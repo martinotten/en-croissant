@@ -188,6 +188,11 @@ impl PgnParser {
             let first = Self::first_non_whitespace_byte(&self.line);
             if Self::is_tag_line(first) {
                 if new_game {
+                    // We've already started reading move-text for the current game,
+                    // and we just read a tag line which belongs to the next game.
+                    // Backtrack by the number of bytes read for this line so that
+                    // the next call to `read_game` will start at that tag line.
+                    self.backtrack_reader(bytes)?;
                     break;
                 }
             } else {
@@ -196,7 +201,8 @@ impl PgnParser {
             self.game.push_str(&self.line);
             self.line.clear();
         }
-        Ok(self.game.clone())
+        // Move the string out instead of cloning it.
+        Ok(std::mem::take(&mut self.game))
     }
 }
 
@@ -556,188 +562,311 @@ mod tests {
         assert!(first.contains("1. e4 e5") && second.contains("1. e4 e5"));
         Ok(())
     }
-}
 
-#[test]
-fn atomic_replace_op_failure_releases_lock() -> std::io::Result<()> {
-    use dashmap::DashMap;
-    use std::fs::OpenOptions;
-    use std::io::Write;
+    // Regression test: ensure that when read_game encounters the start of the
+    // next game's tag line while it has already read move-text for the current
+    // game, the parser does not consume that tag line (it should be visible to
+    // the next read_game call). This reproduces the bug described in the code
+    // review doc: the next game's tag line could be dropped.
+    #[test]
+    fn read_game_preserves_next_game_tag() -> std::io::Result<()> {
+        use std::io::Write;
 
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("atomic_fail.pgn");
-    let mut f = File::create(&file)?;
-    writeln!(f, "[Event \"X\"]")?;
-    writeln!(f, "1. e4 e5")?;
-    f.flush()?;
+        // temp file with two games where the second game's tag directly
+        // follows the first game's move text (no blank line).
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("regression_read_game.pgn");
+        let mut f = File::create(&file)?;
 
-    let pgn_offsets: DashMap<String, Vec<u64>> = DashMap::new();
-    let pgn_meta: DashMap<String, (u64, u64)> = DashMap::new();
-    let pgn_locks: DashMap<String, Arc<Mutex<()>>> = DashMap::new();
+        // First game
+        writeln!(f, "[Event \"Game One\"]")?;
+        writeln!(f, "1. e4 e5")?;
+        // Immediately start next game's tag (no blank line) — this triggers the bug
+        writeln!(f, "[Event \"Game Two\"]")?;
+        writeln!(f, "1. d4 d5")?;
+        f.flush()?;
 
-    // Force the op closure to return an error.
-    let res = atomic_replace(
-        &file,
-        0,
-        &pgn_offsets,
-        &pgn_meta,
-        &pgn_locks,
-        |_parser, _tmp| Err(std::io::Error::new(std::io::ErrorKind::Other, "boom")),
-    );
+        let mut parser = PgnParser::new(File::open(&file)?)?;
 
-    assert!(res.is_err());
+        let first = parser.read_game()?;
+        assert!(
+            first.contains("1. e4 e5"),
+            "first game missing move-text; got: {}",
+            first
+        );
 
-    // Ensure the OS-level lock has been released by attempting a non-blocking
-    // exclusive lock on the file.
-    let f2 = OpenOptions::new().read(true).write(true).open(&file)?;
-    f2.try_lock_exclusive()?;
-    f2.unlock()?;
+        let second = parser.read_game()?;
+        assert!(
+            second.contains("[Event \"Game Two\"]"),
+            "expected second game to include its tag header but it did not; got: {}",
+            second
+        );
 
-    Ok(())
-}
+        Ok(())
+    }
 
-#[test]
-fn atomic_replace_concurrent_writers_atomic_replacement() -> std::io::Result<()> {
-    use dashmap::DashMap;
-    use std::io::Write;
+        #[test]
+        fn atomic_replace_op_failure_releases_lock() -> std::io::Result<()> {
+            use dashmap::DashMap;
+            use std::fs::OpenOptions;
+            use std::io::Write;
 
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("atomic_concurrent.pgn");
-    let mut f = File::create(&file)?;
-    writeln!(f, "[Event \"Init\"]")?;
-    writeln!(f, "1. e4 e5")?;
-    f.flush()?;
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("atomic_fail.pgn");
+            let mut f = File::create(&file)?;
+            writeln!(f, "[Event \"X\"]")?;
+            writeln!(f, "1. e4 e5")?;
+            f.flush()?;
 
-    let pgn_offsets: DashMap<String, Vec<u64>> = DashMap::new();
-    let pgn_meta: DashMap<String, (u64, u64)> = DashMap::new();
-    let pgn_locks: DashMap<String, Arc<Mutex<()>>> = DashMap::new();
+            let pgn_offsets: DashMap<String, Vec<u64>> = DashMap::new();
+            let pgn_meta: DashMap<String, (u64, u64)> = DashMap::new();
+            let pgn_locks: DashMap<String, Arc<Mutex<()>>> = DashMap::new();
 
-    let threads: Vec<_> = (0..8)
-        .map(|i| {
-            let file2 = file.clone();
-            let offs = pgn_offsets.clone();
-            let meta = pgn_meta.clone();
-            let locks = pgn_locks.clone();
-            std::thread::spawn(move || -> std::io::Result<()> {
-                let content = format!("writer-{}", i);
-                atomic_replace(&file2, 0, &offs, &meta, &locks, |_parser, tmp| {
-                    tmp.as_file_mut().write_all(content.as_bytes())?;
-                    Ok(())
+            // Force the op closure to return an error.
+            let res = atomic_replace(
+                &file,
+                0,
+                &pgn_offsets,
+                &pgn_meta,
+                &pgn_locks,
+                |_parser, _tmp| Err(std::io::Error::new(std::io::ErrorKind::Other, "boom")),
+            );
+
+            assert!(res.is_err());
+
+            // Ensure the OS-level lock has been released by attempting a non-blocking
+            // exclusive lock on the file.
+            let f2 = OpenOptions::new().read(true).write(true).open(&file)?;
+            f2.try_lock_exclusive()?;
+            f2.unlock()?;
+
+            Ok(())
+        }
+
+        #[test]
+        fn atomic_replace_concurrent_writers_atomic_replacement() -> std::io::Result<()> {
+            use dashmap::DashMap;
+            use std::io::Write;
+
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("atomic_concurrent.pgn");
+            let mut f = File::create(&file)?;
+            writeln!(f, "[Event \"Init\"]")?;
+            writeln!(f, "1. e4 e5")?;
+            f.flush()?;
+
+            let pgn_offsets: DashMap<String, Vec<u64>> = DashMap::new();
+            let pgn_meta: DashMap<String, (u64, u64)> = DashMap::new();
+            let pgn_locks: DashMap<String, Arc<Mutex<()>>> = DashMap::new();
+
+            let threads: Vec<_> = (0..8)
+                .map(|i| {
+                    let file2 = file.clone();
+                    let offs = pgn_offsets.clone();
+                    let meta = pgn_meta.clone();
+                    let locks = pgn_locks.clone();
+                    std::thread::spawn(move || -> std::io::Result<()> {
+                        let content = format!("writer-{}", i);
+                        atomic_replace(&file2, 0, &offs, &meta, &locks, |_parser, tmp| {
+                            tmp.as_file_mut().write_all(content.as_bytes())?;
+                            Ok(())
+                        })
+                        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
+                    })
                 })
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
-            })
-        })
-        .collect();
+                .collect();
 
-    for t in threads {
-        t.join().expect("thread panicked")?;
+            for t in threads {
+                t.join().expect("thread panicked")?;
+            }
+
+            let final_content = std::fs::read_to_string(&file)?;
+            // final content should match one of the writers exactly
+            let ok = (0..8).any(|i| final_content == format!("writer-{}", i));
+            assert!(ok, "final content not from any writer: {}", final_content);
+
+            Ok(())
+        }
+
+        #[test]
+        fn skip_games_skips_correct_number_of_games() -> std::io::Result<()> {
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("skip_games.pgn");
+            let mut f = File::create(&file)?;
+
+            // Write 5 games
+            for i in 0..5 {
+                writeln!(f, "[Event \"Game {}\"]", i)?;
+                writeln!(f, "\n1. e4 e5\n")?;
+            }
+            f.flush()?;
+
+            let mut parser = PgnParser::new(File::open(&file)?)?;
+            let bytes_skipped = parser.skip_games(3)?;
+            assert!(bytes_skipped > 0);
+
+            // After skipping 3 games, the next game should be "Game 3"
+            let game = parser.read_game()?;
+            assert!(game.contains("[Event \"Game 3\"]"));
+
+            Ok(())
+        }
+
+        #[test]
+        fn skip_games_zero_does_not_advance() -> std::io::Result<()> {
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("skip_zero.pgn");
+            let mut f = File::create(&file)?;
+            writeln!(f, "[Event \"A\"]")?;
+            writeln!(f, "1. e4 e5")?;
+            f.flush()?;
+
+            let mut parser = PgnParser::new(File::open(&file)?)?;
+            let pos_before = parser.position()?;
+            let skipped = parser.skip_games(0)?;
+            let pos_after = parser.position()?;
+            assert_eq!(skipped, 0);
+            assert_eq!(pos_before, pos_after);
+
+            Ok(())
+        }
+
+        #[test]
+        fn skip_games_handles_eof_gracefully() -> std::io::Result<()> {
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("skip_eof.pgn");
+            let mut f = File::create(&file)?;
+            writeln!(f, "[Event \"A\"]")?;
+            writeln!(f, "1. e4 e5")?;
+            f.flush()?;
+
+            let mut parser = PgnParser::new(File::open(&file)?)?;
+            // Try to skip more games than exist
+            let skipped = parser.skip_games(10)?;
+            assert!(skipped > 0);
+
+            // Should be at EOF now
+            let game = parser.read_game()?;
+            assert!(game.is_empty());
+
+            Ok(())
+        }
+
+        #[test]
+        fn skip_games_with_leading_whitespace_tags() -> std::io::Result<()> {
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("skip_leading_ws.pgn");
+            let mut f = File::create(&file)?;
+            for i in 0..3 {
+                writeln!(f, "   [Event \"WS {}\"]", i)?;
+                writeln!(f, "   \n1. d4 d5\n")?;
+            }
+            f.flush()?;
+
+            let mut parser = PgnParser::new(File::open(&file)?)?;
+            parser.skip_games(2)?;
+            let game = parser.read_game()?;
+            assert!(game.contains("[Event \"WS 2\"]"));
+
+            Ok(())
+        }
+
+        #[test]
+        fn skip_games_returns_bytes_read() -> std::io::Result<()> {
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("skip_bytes.pgn");
+            let mut f = File::create(&file)?;
+            for i in 0..2 {
+                writeln!(f, "[Event \"Bytes {}\"]", i)?;
+                writeln!(f, "1. c4 c5")?;
+            }
+            f.flush()?;
+
+            let mut parser = PgnParser::new(File::open(&file)?)?;
+            let bytes = parser.skip_games(1)?;
+            assert!(bytes > 0);
+
+            Ok(())
+        }
+
+        #[test]
+        fn diagnostic_read_game_consumption_check() -> std::io::Result<()> {
+            use std::io::{Read, Seek, SeekFrom, Write};
+
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("diag_read_game.pgn");
+            let mut f = File::create(&file)?;
+
+            // First game (no blank line) then second game's tag on its own line
+            writeln!(f, "[Event \"Game One\"]")?;
+            writeln!(f, "1. e4 e5")?;
+            writeln!(f, "[Event \"Game Two\"]")?;
+            writeln!(f, "1. d4 d5")?;
+            f.flush()?;
+
+            let mut parser = PgnParser::new(File::open(&file)?)?;
+
+            // Read first game
+            let _first = parser.read_game()?;
+
+            // Where is the parser now?
+            let pos = parser.position()?;
+
+            // Read directly from file at that position to see what's next
+            let mut f2 = File::open(&file)?;
+            f2.seek(SeekFrom::Start(pos))?;
+            let mut buf = String::new();
+            f2.read_to_string(&mut buf)?;
+
+            // If the tag was consumed by the first read_game, `buf` will start with "1. d4 d5".
+            // If not consumed, `buf` will start with "[Event \"Game Two\"]".
+            println!("parser position: {}", pos);
+            println!("remaining file content from pos:\n<<{}>>", buf);
+
+            // Assert explicitly that the next content begins with the tag (what we expect after a correct backtrack)
+            assert!(
+                buf.trim_start().starts_with("[Event \"Game Two\"]"),
+                "tag line was consumed; remaining starts with: {:?}",
+                buf.lines().next()
+            );
+
+            Ok(())
+        }
+
+    #[test]
+    fn regression_read_game_tag_backtrack() -> std::io::Result<()> {
+        use std::io::Write;
+
+        // Minimal PGN: game1 then immediately the tag for game2 (no blank line).
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("regression_backtrack.pgn");
+        let mut f = File::create(&file)?;
+
+        writeln!(f, "[Event \"Game1\"]")?;
+        writeln!(f, "1. e4 e5")?;
+        // start next game tag immediately (no separating blank line)
+        writeln!(f, "[Event \"Game2\"]")?;
+        writeln!(f, "1. d4 d5")?;
+        f.flush()?;
+
+        let mut parser = PgnParser::new(File::open(&file)?)?;
+
+        // Read first game (should consume only game1)
+        let first = parser.read_game()?;
+        assert!(
+            first.contains("1. e4 e5"),
+            "first game missing moves: {}",
+            first
+        );
+
+        // The second read_game MUST present the tag for game2.
+        let second = parser.read_game()?;
+        assert!(
+            second.trim_start().starts_with("[Event \"Game2\"]"),
+            "expected next game tag preserved; got: {}",
+            second.lines().next().unwrap_or("<empty>")
+        );
+
+        Ok(())
     }
-
-    let final_content = std::fs::read_to_string(&file)?;
-    // final content should match one of the writers exactly
-    let ok = (0..8).any(|i| final_content == format!("writer-{}", i));
-    assert!(ok, "final content not from any writer: {}", final_content);
-
-    Ok(())
-}
-
-#[test]
-fn skip_games_skips_correct_number_of_games() -> std::io::Result<()> {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("skip_games.pgn");
-    let mut f = File::create(&file)?;
-
-    // Write 5 games
-    for i in 0..5 {
-        writeln!(f, "[Event \"Game {}\"]", i)?;
-        writeln!(f, "\n1. e4 e5\n")?;
-    }
-    f.flush()?;
-
-    let mut parser = PgnParser::new(File::open(&file)?)?;
-    let bytes_skipped = parser.skip_games(3)?;
-    assert!(bytes_skipped > 0);
-
-    // After skipping 3 games, the next game should be "Game 3"
-    let game = parser.read_game()?;
-    assert!(game.contains("[Event \"Game 3\"]"));
-
-    Ok(())
-}
-
-#[test]
-fn skip_games_zero_does_not_advance() -> std::io::Result<()> {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("skip_zero.pgn");
-    let mut f = File::create(&file)?;
-    writeln!(f, "[Event \"A\"]")?;
-    writeln!(f, "1. e4 e5")?;
-    f.flush()?;
-
-    let mut parser = PgnParser::new(File::open(&file)?)?;
-    let pos_before = parser.position()?;
-    let skipped = parser.skip_games(0)?;
-    let pos_after = parser.position()?;
-    assert_eq!(skipped, 0);
-    assert_eq!(pos_before, pos_after);
-
-    Ok(())
-}
-
-#[test]
-fn skip_games_handles_eof_gracefully() -> std::io::Result<()> {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("skip_eof.pgn");
-    let mut f = File::create(&file)?;
-    writeln!(f, "[Event \"A\"]")?;
-    writeln!(f, "1. e4 e5")?;
-    f.flush()?;
-
-    let mut parser = PgnParser::new(File::open(&file)?)?;
-    // Try to skip more games than exist
-    let skipped = parser.skip_games(10)?;
-    assert!(skipped > 0);
-
-    // Should be at EOF now
-    let game = parser.read_game()?;
-    assert!(game.is_empty());
-
-    Ok(())
-}
-
-#[test]
-fn skip_games_with_leading_whitespace_tags() -> std::io::Result<()> {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("skip_leading_ws.pgn");
-    let mut f = File::create(&file)?;
-    for i in 0..3 {
-        writeln!(f, "   [Event \"WS {}\"]", i)?;
-        writeln!(f, "   \n1. d4 d5\n")?;
-    }
-    f.flush()?;
-
-    let mut parser = PgnParser::new(File::open(&file)?)?;
-    parser.skip_games(2)?;
-    let game = parser.read_game()?;
-    assert!(game.contains("[Event \"WS 2\"]"));
-
-    Ok(())
-}
-
-#[test]
-fn skip_games_returns_bytes_read() -> std::io::Result<()> {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("skip_bytes.pgn");
-    let mut f = File::create(&file)?;
-    for i in 0..2 {
-        writeln!(f, "[Event \"Bytes {}\"]", i)?;
-        writeln!(f, "1. c4 c5")?;
-    }
-    f.flush()?;
-
-    let mut parser = PgnParser::new(File::open(&file)?)?;
-    let bytes = parser.skip_games(1)?;
-    assert!(bytes > 0);
-
-    Ok(())
 }
