@@ -18,7 +18,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::{fs::create_dir_all, path::Path};
 
-use chess::{BestMovesPayload, EngineProcess, ReportProgress};
+use chess::{
+    analyze_game, get_best_moves, get_engine_config, get_engine_logs, kill_engine, kill_engines,
+    stop_engine, BestMovesPayload, EngineProcess, ReportProgress,
+};
 use dashmap::DashMap;
 use db::{DatabaseProgress, GameQueryJs, NormalizedGame, PositionStats};
 use derivative::Derivative;
@@ -31,9 +34,6 @@ use tauri::path::BaseDirectory;
 use tauri::{Manager, Window};
 use tauri_plugin_log::{Target, TargetKind};
 
-use crate::chess::{
-    analyze_game, get_engine_config, get_engine_logs, kill_engine, kill_engines, stop_engine,
-};
 use crate::db::{
     clear_games, convert_pgn, create_indexes, delete_database, delete_db_game, delete_empty_games,
     delete_indexes, export_to_pgn, get_player, get_players_game_info, get_tournaments,
@@ -46,7 +46,6 @@ use crate::oauth::authenticate;
 use crate::pgn::{count_pgn_games, delete_game, read_games, write_game};
 use crate::puzzle::{get_puzzle, get_puzzle_db_info};
 use crate::{
-    chess::get_best_moves,
     db::{
         delete_duplicated_games, edit_db_info, get_db_info, get_games, get_players, merge_players,
     },

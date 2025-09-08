@@ -57,6 +57,9 @@ pub enum Error {
     #[error(transparent)]
     SystemTime(#[from] std::time::SystemTimeError),
 
+    #[error(transparent)]
+    UrlParse(#[from] oauth2::url::ParseError),
+
     #[error("No stdin")]
     NoStdin,
 
@@ -65,7 +68,6 @@ pub enum Error {
 
     #[error("No moves found")]
     NoMovesFound,
-
 
     #[error("Search stopped")]
     SearchStopped,
@@ -84,7 +86,6 @@ pub enum Error {
 
     #[error("Players aren't the same. They have played against each other")]
     NotDistinctPlayers,
-
 }
 
 impl serde::Serialize for Error {
