@@ -782,6 +782,149 @@ mod tests {
         let position = pos("4kb1r/p2rqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 b k - 1 14");
         assert_eq!(naive_eval(&position), 20);
     }
+
+    #[test]
+    fn piece_value_maps_all_roles() {
+        assert_eq!(piece_value(Role::Pawn), 90);
+        assert_eq!(piece_value(Role::Knight), 300);
+        assert_eq!(piece_value(Role::Bishop), 300);
+        assert_eq!(piece_value(Role::Rook), 500);
+        assert_eq!(piece_value(Role::Queen), 1000);
+        assert_eq!(piece_value(Role::King), 0);
+    }
+
+    #[test]
+    fn count_material_start_pos_is_zero() {
+        assert_eq!(count_material(&Chess::default()), 0);
+    }
+
+    #[test]
+    fn count_material_checkmate_returns_minus_10000() {
+        // Fool's mate: black delivers mate; side to move (white) is checkmated
+        let position = pos("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3");
+        assert_eq!(count_material(&position), -10000);
+    }
+
+    #[test]
+    fn invert_score_negates_cp_value() {
+        let score = Score {
+            value: ScoreValue::Cp(120),
+            wdl: None,
+            lower_bound: None,
+            upper_bound: None,
+        };
+        let inverted = invert_score(score);
+        assert_eq!(inverted.value, ScoreValue::Cp(-120));
+    }
+
+    #[test]
+    fn invert_score_negates_mate_value() {
+        let score = Score {
+            value: ScoreValue::Mate(3),
+            wdl: None,
+            lower_bound: None,
+            upper_bound: None,
+        };
+        let inverted = invert_score(score);
+        assert_eq!(inverted.value, ScoreValue::Mate(-3));
+    }
+
+    #[test]
+    fn invert_score_swaps_win_loss_wdl() {
+        let score = Score {
+            value: ScoreValue::Cp(0),
+            wdl: Some((60, 30, 10)),
+            lower_bound: None,
+            upper_bound: None,
+        };
+        let inverted = invert_score(score);
+        assert_eq!(inverted.wdl, Some((10, 30, 60)));
+    }
+
+    #[test]
+    fn qsearch_start_pos_is_zero() {
+        assert_eq!(qsearch(&Chess::default(), i32::MIN, i32::MAX), 0);
+    }
+
+    #[test]
+    fn parse_uci_attrs_maps_pv_nps_nodes_depth_multipv_score() {
+        let fen: Fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".parse().unwrap();
+        let uci = vampirc_uci::UciMove::from_to(
+            vampirc_uci::UciSquare::from('e', 2),
+            vampirc_uci::UciSquare::from('e', 4),
+        );
+        let attrs = vec![
+            UciInfoAttribute::Depth(12),
+            UciInfoAttribute::Nodes(1_234_567),
+            UciInfoAttribute::Nps(99_000),
+            UciInfoAttribute::MultiPv(2),
+            UciInfoAttribute::Score(Score {
+                value: ScoreValue::Cp(35),
+                wdl: None,
+                lower_bound: None,
+                upper_bound: None,
+            }),
+            UciInfoAttribute::Pv(vec![uci]),
+        ];
+        let best = parse_uci_attrs(attrs, &fen, &[]).unwrap();
+        assert_eq!(best.depth, 12);
+        assert_eq!(best.nodes, 1_234_567);
+        assert_eq!(best.nps, 99_000);
+        assert_eq!(best.multipv, 2);
+        assert_eq!(best.score.value, ScoreValue::Cp(35));
+        assert_eq!(best.uci_moves, vec!["e2e4".to_string()]);
+        assert!(!best.san_moves.is_empty());
+    }
+
+    #[test]
+    fn parse_uci_attrs_errors_without_pv_moves() {
+        let fen: Fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".parse().unwrap();
+        let attrs = vec![UciInfoAttribute::Depth(1)];
+        let result = parse_uci_attrs(attrs, &fen, &[]);
+        assert!(matches!(result, Err(Error::NoMovesFound)));
+    }
+
+    #[test]
+    fn qsearch_with_alpha_equal_to_stand_pat() {
+        // alpha == stand_pat: the `alpha < stand_pat` guard must not fire,
+        // so the stand_pat value is returned unchanged.
+        let position = pos("rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2");
+        let material = count_material(&position);
+        let result = qsearch(&position, material, i32::MAX);
+        assert_eq!(result, material);
+    }
+
+    #[test]
+    fn qsearch_with_score_equal_to_alpha_keeps_alpha() {
+        // When the best capture line returns exactly alpha, the `score > alpha`
+        // guard must not advance alpha, and alpha is returned.
+        let position = pos("rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2");
+        let stand_pat = count_material(&position);
+        let result = qsearch(&position, stand_pat, i32::MAX);
+        assert_eq!(result, stand_pat);
+    }
+
+    #[test]
+    fn parse_uci_attrs_inverts_score_for_black_to_move() {
+        let fen: Fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1".parse().unwrap();
+        let uci = vampirc_uci::UciMove::from_to(
+            vampirc_uci::UciSquare::from('e', 7),
+            vampirc_uci::UciSquare::from('e', 5),
+        );
+        let attrs = vec![
+            UciInfoAttribute::Score(Score {
+                value: ScoreValue::Cp(50),
+                wdl: None,
+                lower_bound: None,
+                upper_bound: None,
+            }),
+            UciInfoAttribute::Pv(vec![uci]),
+        ];
+        let best = parse_uci_attrs(attrs, &fen, &[]).unwrap();
+        // Black to move: the engine scores are from black's perspective, so the
+        // score is inverted back to white's perspective.
+        assert_eq!(best.score.value, ScoreValue::Cp(-50));
+    }
 }
 
 #[derive(Type, Default, Serialize, Debug)]
