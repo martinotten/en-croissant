@@ -23,15 +23,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
       - name: Sync node version and setup cache
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610 # v3
         with:
           node-version: "24"
           cache: "pnpm"
@@ -63,7 +63,8 @@ jobs:
           node scripts/lint-deps-history-authorization.mjs "$result_file"
           comparison_sha="$(jq -r '.comparisonSha' "$result_file")"
           jq '.authorized' "$result_file" > "$authorized_file"
-          pnpm lint:deps:history "$comparison_sha" --allow-additions-json "$authorized_file"
+          pnpm lint:deps:history "$comparison_sha" \
+            --allow-additions-json "$authorized_file"
 
       - name: Run tests
         run: pnpm test

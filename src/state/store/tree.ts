@@ -675,10 +675,18 @@ function deleteMove(state: TreeState, path: number[]) {
         state.headers.start = undefined;
     } else if (
         state.headers.start &&
-        isPrefix(path.slice(0, -1), state.headers.start) &&
-        state.headers.start[path.length - 1] > index
+        isPrefix(path.slice(0, -1), state.headers.start)
     ) {
-        state.headers.start[path.length - 1] -= 1;
+        const start = state.headers.start;
+        const startIndex = path.length - 1;
+        const startValue = startIndex >= 0 ? start.at(startIndex) : undefined;
+        if (startValue !== undefined && startValue > index) {
+            state.headers.start = [
+                ...start.slice(0, startIndex),
+                startValue - 1,
+                ...start.slice(startIndex + 1),
+            ];
+        }
     }
 }
 
