@@ -1,0 +1,610 @@
+{
+"/Users/martinotten/.codex/sessions/2026/10/01/rollout-2026-10-01T11-58-14-01a0f6e6-7790-77b3-a62c-7b6fe1281d9f.jsonl": {
+"mtime": 1795453867.59673,
+"offset": 17499058
+},
+"/Users/martinotten/.codex/sessions/2026/10/22/rollout-2026-10-22T17-12-57-01a1642c-23df-7ef3-baa0-dd023298defb.jsonl": {
+"mtime": 1795715418.6565797,
+"offset": 711422
+},
+"/Users/martinotten/.codex/sessions/2026/10/22/rollout-2026-10-22T17-15-58-01a1642e-e9bb-7d42-8dbb-f289b8de0c45.jsonl": {
+"mtime": 1795713891.037664,
+"offset": 1738755
+},
+"/Users/martinotten/.codex/sessions/2026/10/29/rollout-2026-10-29T10-10-05-01a186ec-7281-7d20-91fc-ae43b3f53d8a.jsonl": {
+"mtime": 1795429642.9995492,
+"offset": 1068443
+},
+"/Users/martinotten/.codex/sessions/2026/11/10/rollout-2026-11-10T10-24-52-01a1c4c6-4b74-7ea1-95dd-4b2bc030a7f2.jsonl": {
+"mtime": 1796054638.568676,
+"offset": 515528
+},
+"/Users/martinotten/.codex/sessions/2026/11/22/rollout-2026-11-22T17-30-44-01a20418-7f22-7ce0-94d8-d0bdd40c0cdd.jsonl": {
+"mtime": 1795509293.8019993,
+"offset": 986285
+},
+"/Users/martinotten/.codex/sessions/2026/11/23/rollout-2026-11-23T12-02-17-01a20812-2746-76f0-93ed-627740e73972.jsonl": {
+"mtime": 1795434098.9858806,
+"offset": 956022
+},
+"/Users/martinotten/.codex/sessions/2026/11/23/rollout-2026-11-23T17-06-12-01a20928-642c-7493-859d-27eba95a208a.jsonl": {
+"mtime": 1795449976.6396675,
+"offset": 188699
+},
+"/Users/martinotten/.codex/sessions/2026/11/23/rollout-2026-11-23T17-06-57-01a20929-166b-7c32-b095-23ace0559b1f.jsonl": {
+"mtime": 1795450132.0124168,
+"offset": 441745
+},
+"/Users/martinotten/.codex/sessions/2026/11/23/rollout-2026-11-23T17-09-16-01a2092b-3379-78a2-b109-ebc6a55122d2.jsonl": {
+"mtime": 1795450237.365718,
+"offset": 488798
+},
+"/Users/martinotten/.codex/sessions/2026/11/23/rollout-2026-11-23T17-11-01-01a2092c-d14e-7a43-b37b-7264c78105da.jsonl": {
+"mtime": 1795450342.706179,
+"offset": 448039
+},
+"/Users/martinotten/.codex/sessions/2026/11/23/rollout-2026-11-23T17-12-33-01a2092e-33bb-7fa2-bfc0-99de912d84a3.jsonl": {
+"mtime": 1795450463.9572277,
+"offset": 638283
+},
+"/Users/martinotten/.codex/sessions/2026/11/23/rollout-2026-11-23T17-14-43-01a20930-333e-79e3-858a-0a02fe3891bb.jsonl": {
+"mtime": 1795450549.9259956,
+"offset": 389264
+},
+"/Users/martinotten/.codex/sessions/2026/11/23/rollout-2026-11-23T17-16-05-01a20931-745b-70d3-9865-d079c451ee11.jsonl": {
+"mtime": 1795450675.8487968,
+"offset": 599697
+},
+"/Users/martinotten/.codex/sessions/2026/11/23/rollout-2026-11-23T17-18-39-01a20933-cb9c-71b2-a9da-a1ac416a0b64.jsonl": {
+"mtime": 1795450875.4985232,
+"offset": 763201
+},
+"/Users/martinotten/.codex/sessions/2026/11/23/rollout-2026-11-23T17-49-16-01a2094f-d548-7910-a6d3-220e6669e6cb.jsonl": {
+"mtime": 1795452846.1843731,
+"offset": 775365
+},
+"/Users/martinotten/.codex/sessions/2026/11/23/rollout-2026-11-23T17-49-16-01a2094f-d617-75c3-ba02-9766fd39fc23.jsonl": {
+"mtime": 1795452784.836991,
+"offset": 214709
+},
+"/Users/martinotten/.codex/sessions/2026/11/23/rollout-2026-11-23T18-06-12-01a2095f-56f4-7901-a745-b6e42fe9eccb.jsonl": {
+"mtime": 1795453727.29883,
+"offset": 544777
+},
+"/Users/martinotten/.codex/sessions/2026/11/23/rollout-2026-11-23T18-11-07-01a20963-d723-7ad3-ae20-cb590387139b.jsonl": {
+"mtime": 1795453867.8737075,
+"offset": 52175
+},
+"/Users/martinotten/.codex/sessions/2026/11/23/rollout-2026-11-23T18-14-20-01a20966-c735-73c0-8a36-a3b1ebb0a14d.jsonl": {
+"mtime": 1795454190.4961874,
+"offset": 655317
+},
+"/Users/martinotten/.codex/sessions/2026/11/23/rollout-2026-11-23T18-19-08-01a2096b-2b08-7832-9d95-d231477cbeac.jsonl": {
+"mtime": 1795454523.9729726,
+"offset": 540621
+},
+"/Users/martinotten/.codex/sessions/2026/11/23/rollout-2026-11-23T18-27-05-01a20972-75a6-7251-9482-710586c13694.jsonl": {
+"mtime": 1795521774.1851048,
+"offset": 986169
+},
+"/Users/martinotten/.codex/sessions/2026/11/23/rollout-2026-11-23T18-58-10-01a2098e-e7d2-7bb0-b621-e6557ca6796f.jsonl": {
+"mtime": 1795473224.704954,
+"offset": 482994
+},
+"/Users/martinotten/.codex/sessions/2026/11/23/rollout-2026-11-23T19-31-09-01a209ad-1ad9-7410-bb76-7fc2f8f2372a.jsonl": {
+"mtime": 1795458944.9812255,
+"offset": 1107109
+},
+"/Users/martinotten/.codex/sessions/2026/11/23/rollout-2026-11-23T19-38-28-01a209b3-cc52-7452-a646-37dcf7c2cb70.jsonl": {
+"mtime": 1795459198.3758526,
+"offset": 474850
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T01-31-38-01a20af7-25e4-7112-bd3b-47a2a10f5cc7.jsonl": {
+"mtime": 1795498340.4837432,
+"offset": 179091
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T01-31-39-01a20af7-26a1-7181-9a17-f509cc6cb390.jsonl": {
+"mtime": 1795509271.941813,
+"offset": 228016
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T07-50-29-01a20c51-faf6-7440-9d1c-1c2126939f7d.jsonl": {
+"mtime": 1795503195.3587222,
+"offset": 932940
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T09-54-33-01a20cc3-8f41-7142-93b8-54a5f851fb16.jsonl": {
+"mtime": 1796035808.2544887,
+"offset": 1141561
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T09-56-10-01a20cc5-0c0e-7791-9e68-1c2b1be7c22d.jsonl": {
+"mtime": 1795510593.424721,
+"offset": 163892
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T09-58-02-01a20cc6-c2ba-7b03-9493-c47b3c169798.jsonl": {
+"mtime": 1795510861.6512356,
+"offset": 787810
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T11-03-56-01a20d03-1915-7161-8784-e6a4b156896c.jsonl": {
+"mtime": 1795514751.1328561,
+"offset": 608530
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T11-10-25-01a20d09-04c0-7fc1-963d-e065d50411cb.jsonl": {
+"mtime": 1795515029.805903,
+"offset": 214531
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T11-23-38-01a20d15-2365-7562-8ef9-ce141347b767.jsonl": {
+"mtime": 1795515947.7576673,
+"offset": 685470
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T11-40-48-01a20d24-d81a-7e61-87f7-ef947227172c.jsonl": {
+"mtime": 1795558222.706724,
+"offset": 13270858
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T11-40-48-01a20d24-d8b6-7382-acff-6223c79d8172.jsonl": {
+"mtime": 1795536374.0382233,
+"offset": 1504313
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T13-19-43-01a20d7f-67f7-74f3-95ab-bb9c004af5b4.jsonl": {
+"mtime": 1795523816.7553976,
+"offset": 1415141
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T13-19-48-01a20d7f-7c7a-74c3-aa71-ede8a18ed6ac.jsonl": {
+"mtime": 1795523816.761051,
+"offset": 1316761
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T13-19-54-01a20d7f-9401-7842-9529-e12f80780fa6.jsonl": {
+"mtime": 1795523833.2308214,
+"offset": 1118811
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T15-37-06-01a20dfd-2ec6-73f3-9354-3e664859934c.jsonl": {
+"mtime": 1795531134.8395817,
+"offset": 482227
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T15-43-06-01a20e02-ade7-7ea0-852a-009a60776e77.jsonl": {
+"mtime": 1795531516.1164956,
+"offset": 808405
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T15-47-02-01a20e06-4801-7593-a87a-eaa254580c87.jsonl": {
+"mtime": 1795531712.338176,
+"offset": 491673
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T15-51-31-01a20e0a-6047-7dd2-9a26-ddd26b0b8768.jsonl": {
+"mtime": 1795531955.3320127,
+"offset": 495910
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T16-42-00-01a20e38-98f1-7673-a729-dd03cbdb6b6c.jsonl": {
+"mtime": 1795535277.6499894,
+"offset": 1054497
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T16-42-00-01a20e38-9ad6-7de1-85fc-2078f12b0d5c.jsonl": {
+"mtime": 1795535229.8443618,
+"offset": 364551
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T16-42-56-01a20e39-749c-7810-bc63-b5457a904575.jsonl": {
+"mtime": 1795535122.597803,
+"offset": 545450
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T18-18-08-01a20e90-9b51-7f71-bf5e-ee8fea6385b0.jsonl": {
+"mtime": 1795540692.8526907,
+"offset": 244289
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T18-18-37-01a20e91-0e90-7961-b54d-40a8a898cdf7.jsonl": {
+"mtime": 1795540722.1717296,
+"offset": 187276
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T18-20-12-01a20e92-815b-7ba3-953e-99e526589532.jsonl": {
+"mtime": 1795540817.0668733,
+"offset": 187292
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T20-26-38-01a20f06-41ce-7683-a24a-5ec188c2f396.jsonl": {
+"mtime": 1795555311.78505,
+"offset": 6019191
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T20-26-38-01a20f06-420f-7791-9793-c78e7d2c9b83.jsonl": {
+"mtime": 1795551542.4425168,
+"offset": 843543
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T21-20-24-01a20f37-7dd0-7d41-8e37-5a8d9c0591e9.jsonl": {
+"mtime": 1795552520.1677918,
+"offset": 567787
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T21-36-27-01a20f46-2fdb-7313-b314-c56af44262b3.jsonl": {
+"mtime": 1795555300.954223,
+"offset": 1402137
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T22-17-45-01a20f6b-ffdd-7c92-9eac-e30ed94413ab.jsonl": {
+"mtime": 1795557792.5375643,
+"offset": 1375950
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T22-42-58-01a20f83-1555-7e23-8ca1-b73ddb4f9f69.jsonl": {
+"mtime": 1795556702.6668918,
+"offset": 466336
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T23-03-32-01a20f95-ea9f-75c1-ad23-b5cf02c7b7d5.jsonl": {
+"mtime": 1795558216.931803,
+"offset": 703527
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T23-06-40-01a20f98-c5b8-7761-acd0-a4410eba8451.jsonl": {
+"mtime": 1795558057.7037992,
+"offset": 386331
+},
+"/Users/martinotten/.codex/sessions/2026/11/24/rollout-2026-11-24T23-08-27-01a20f9a-689f-71a2-acb0-7f7e80d05bb1.jsonl": {
+"mtime": 1795558328.5585666,
+"offset": 1323557
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T12-30-42-01a21278-e132-7e93-804a-8b3ce91827b1.jsonl": {
+"mtime": 1795606639.615156,
+"offset": 753043
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T12-30-42-01a21278-e340-74e0-a95a-710018427ea4.jsonl": {
+"mtime": 1795606495.1698503,
+"offset": 172954
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T12-39-02-01a21280-82b7-7031-a3e8-d2e5936ef3e0.jsonl": {
+"mtime": 1795606794.9640684,
+"offset": 594403
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T12-41-00-01a21282-50d6-7252-8a32-66bef8f3ebd9.jsonl": {
+"mtime": 1795607071.5954309,
+"offset": 1149458
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T13-44-49-01a212bc-c076-71a1-936d-357454ff5aaf.jsonl": {
+"mtime": 1795610933.7385163,
+"offset": 585790
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T13-50-06-01a212c1-92d1-77b1-aa87-16382e084a42.jsonl": {
+"mtime": 1795634562.2899368,
+"offset": 4338295
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T13-50-06-01a212c1-9498-7622-87d9-5703984f0ae0.jsonl": {
+"mtime": 1795634544.0722096,
+"offset": 1048398
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T14-02-51-01a212cd-4158-7623-a716-cc3a859d5778.jsonl": {
+"mtime": 1795611776.4431949,
+"offset": 215258
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T14-03-08-01a212cd-82f5-72f1-b733-41d7fb985d6e.jsonl": {
+"mtime": 1795611852.1827264,
+"offset": 513755
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T14-05-16-01a212cf-7653-7413-9f16-a969749487b2.jsonl": {
+"mtime": 1795612053.8424237,
+"offset": 796496
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T14-05-44-01a212cf-e6db-7b30-a2de-196e15ed6456.jsonl": {
+"mtime": 1795611986.8191776,
+"offset": 370582
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T14-07-49-01a212d1-ce69-7d03-8936-69559eb269e0.jsonl": {
+"mtime": 1795612164.6632395,
+"offset": 497522
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T14-10-07-01a212d3-e6b1-7350-9290-b4d0f6f23d0e.jsonl": {
+"mtime": 1795612341.411976,
+"offset": 757500
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T14-12-42-01a212d6-45ba-7c83-8a38-48b84ebfcce9.jsonl": {
+"mtime": 1795612476.3926256,
+"offset": 512605
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T14-15-28-01a212d8-cd5b-7821-bd50-befc0432703a.jsonl": {
+"mtime": 1795612707.6544807,
+"offset": 957795
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T14-19-20-01a212dc-58de-7b61-bbf2-0b816fe88981.jsonl": {
+"mtime": 1795612860.368895,
+"offset": 596441
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T14-21-30-01a212de-573a-7962-96f2-b183c63bd434.jsonl": {
+"mtime": 1795613014.2957993,
+"offset": 796979
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T14-24-34-01a212e1-2143-7c53-bd04-b34b3993aa6b.jsonl": {
+"mtime": 1795613210.9249465,
+"offset": 599053
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T14-27-24-01a212e3-b9e9-7ca2-adb1-482a04b2c0c4.jsonl": {
+"mtime": 1795613379.6482968,
+"offset": 768810
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T14-36-39-01a212ec-3562-7bd0-9596-a83133cb459e.jsonl": {
+"mtime": 1796035952.7777214,
+"offset": 574379
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T14-37-43-01a212ed-2d92-7452-866d-ccf946093a82.jsonl": {
+"mtime": 1795614097.9477816,
+"offset": 158091
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T14-52-53-01a212fb-11f3-71c3-82e8-9f69709cd14b.jsonl": {
+"mtime": 1795614779.1518033,
+"offset": 124028
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T14-52-59-01a212fb-293d-7501-9e7d-a41d1cb16314.jsonl": {
+"mtime": 1795614783.8685818,
+"offset": 124044
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T14-56-36-01a212fe-7796-73a0-a610-8f0b55a51bb6.jsonl": {
+"mtime": 1795615001.4238167,
+"offset": 201014
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-35-14-01a21321-d6d1-73a0-b53c-8b924b6aee03.jsonl": {
+"mtime": 1795617320.6213622,
+"offset": 195122
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-35-22-01a21321-f519-78a1-9eac-9867f8ba5ed9.jsonl": {
+"mtime": 1795617327.4340775,
+"offset": 206365
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-35-29-01a21322-0fbf-7c33-9de7-1819e56ae09c.jsonl": {
+"mtime": 1795617333.5641317,
+"offset": 220095
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-35-35-01a21322-27af-73b2-8818-d11cdded88f7.jsonl": {
+"mtime": 1795617340.7294917,
+"offset": 195117
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-35-42-01a21322-4481-7bf2-8651-96519ac8cd60.jsonl": {
+"mtime": 1795617347.857712,
+"offset": 206366
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-35-50-01a21322-61cb-73b1-83f9-a3419f1d88c1.jsonl": {
+"mtime": 1795617355.4782615,
+"offset": 220096
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-35-56-01a21322-7c7e-7861-b85f-119a459f3aa4.jsonl": {
+"mtime": 1795617362.1664736,
+"offset": 195123
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-36-04-01a21322-98a0-7c72-826b-7a51ece02f29.jsonl": {
+"mtime": 1795617369.3454852,
+"offset": 206366
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-36-11-01a21322-b451-7601-8b82-b728a8af702d.jsonl": {
+"mtime": 1795617376.0878735,
+"offset": 220624
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-36-18-01a21322-cee2-7ce2-82af-c355a37636e5.jsonl": {
+"mtime": 1795617383.2422462,
+"offset": 215920
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-36-25-01a21322-eb2f-7601-8f55-935ad67de3c8.jsonl": {
+"mtime": 1795617390.476693,
+"offset": 215920
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-36-32-01a21323-061c-7460-8bf3-145b84cffd7b.jsonl": {
+"mtime": 1795617398.1540406,
+"offset": 215921
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-37-20-01a21323-c048-7a51-8389-1b59f202f7bb.jsonl": {
+"mtime": 1795617694.3870354,
+"offset": 1206707
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-42-10-01a21328-2604-7530-aebf-f63db52c0436.jsonl": {
+"mtime": 1795617754.7497327,
+"offset": 256430
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-42-52-01a21328-ca7b-7663-a733-e5cd60209c13.jsonl": {
+"mtime": 1795617985.3990612,
+"offset": 1088478
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-47-53-01a2132d-6d39-7242-82ef-1496e8b7ad11.jsonl": {
+"mtime": 1795618158.8446643,
+"offset": 487599
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-50-20-01a2132f-a58c-71a1-a48c-f854cc4b2348.jsonl": {
+"mtime": 1795618447.7706687,
+"offset": 1222771
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-55-53-01a21334-b78f-7870-9d10-35d5cf2c2967.jsonl": {
+"mtime": 1795618594.519517,
+"offset": 341381
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-57-09-01a21335-e746-7ad0-991a-d943da9d9296.jsonl": {
+"mtime": 1795619668.390781,
+"offset": 1977262
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T15-57-09-01a21335-e775-77f0-9223-fe1d006520f6.jsonl": {
+"mtime": 1795619647.875402,
+"offset": 459203
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T19-52-19-01a2140d-34a5-7a50-af5c-1bf14acdf44d.jsonl": {
+"mtime": 1795790454.7322295,
+"offset": 15108188
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T19-52-19-01a2140d-3510-7d53-a66c-7f23ef43bf8d.jsonl": {
+"mtime": 1795637365.1901789,
+"offset": 1592154
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T20-50-12-01a21442-334a-7e31-99e9-0f1c4def3fe6.jsonl": {
+"mtime": 1795638193.7644045,
+"offset": 805833
+},
+"/Users/martinotten/.codex/sessions/2026/11/25/rollout-2026-11-25T20-50-17-01a21442-478f-73b2-9382-80733e627502.jsonl": {
+"mtime": 1795637029.8153417,
+"offset": 300865
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T10-00-51-01a21716-0e24-7db2-98c0-92f9c9846ad2.jsonl": {
+"mtime": 1795684405.662092,
+"offset": 428651
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T17-19-08-01a218a7-5398-7562-b4e0-3bcad3b22afa.jsonl": {
+"mtime": 1795710918.1452723,
+"offset": 1330398
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T17-19-08-01a218a7-541c-7a70-9c7b-35bce0e384dc.jsonl": {
+"mtime": 1795710897.5136878,
+"offset": 569167
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T17-23-04-01a218aa-ea6e-7433-ae35-241944f4095a.jsonl": {
+"mtime": 1795710260.8112335,
+"offset": 465687
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T17-23-05-01a218aa-f1a0-7573-8482-a220d218475d.jsonl": {
+"mtime": 1795710222.0211158,
+"offset": 124693
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T17-41-32-01a218bb-d5f9-79a0-b50a-4530b693588e.jsonl": {
+"mtime": 1795711593.1054075,
+"offset": 729900
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T17-41-33-01a218bb-d9e6-75b1-aa9a-b096b1bf058d.jsonl": {
+"mtime": 1795711513.0291839,
+"offset": 310033
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T17-54-44-01a218c7-e89c-7730-9198-fd95536b1a73.jsonl": {
+"mtime": 1795712433.3826332,
+"offset": 804329
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T17-54-44-01a218c7-e8e5-75a1-8588-e29f50ed38a5.jsonl": {
+"mtime": 1795712408.0787888,
+"offset": 526016
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T18-17-11-01a218dc-798f-79f1-bd04-7bbca4ab582f.jsonl": {
+"mtime": 1795713762.6002498,
+"offset": 812601
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T18-17-12-01a218dc-79d0-75d2-b5d4-7779490c8b1e.jsonl": {
+"mtime": 1795713680.0957963,
+"offset": 365759
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T18-29-01-01a218e7-4bac-77b1-b087-70fc25bab8b9.jsonl": {
+"mtime": 1795714340.0360138,
+"offset": 838969
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T18-37-39-01a218ef-3399-7273-9540-05ce1d19a91c.jsonl": {
+"mtime": 1795716083.104865,
+"offset": 2307211
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T18-37-40-01a218ef-37fd-7720-bba6-9361ddf31155.jsonl": {
+"mtime": 1795716076.190542,
+"offset": 464534
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T18-55-28-01a218ff-834c-7543-bccd-f490c811c98a.jsonl": {
+"mtime": 1796035808.0404932,
+"offset": 497526
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T18-56-07-01a21900-1b20-73f3-a613-864bae79e396.jsonl": {
+"mtime": 1795715771.736578,
+"offset": 156179
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T18-58-32-01a21902-5374-77c0-bdb5-261855fc7e1c.jsonl": {
+"mtime": 1795721237.5329916,
+"offset": 2051432
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T18-58-32-01a21902-5415-7303-b246-18ec0e43eba1.jsonl": {
+"mtime": 1795721212.9593246,
+"offset": 1185093
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T23-39-39-01a21a03-b007-73e1-a9a9-44151f3c024c.jsonl": {
+"mtime": 1795757959.388713,
+"offset": 2171664
+},
+"/Users/martinotten/.codex/sessions/2026/11/26/rollout-2026-11-26T23-39-40-01a21a03-b4f7-7bb2-9d96-3eeb80c9de1d.jsonl": {
+"mtime": 1795757946.2158973,
+"offset": 783349
+},
+"/Users/martinotten/.codex/sessions/2026/11/27/rollout-2026-11-27T09-27-36-01a21c1d-f9e6-7182-ac32-5f0e30e469b2.jsonl": {
+"mtime": 1795768755.5908375,
+"offset": 648641
+},
+"/Users/martinotten/.codex/sessions/2026/11/27/rollout-2026-11-27T10-55-59-01a21c6e-e526-7062-9033-499bed6375fa.jsonl": {
+"mtime": 1795779408.4288146,
+"offset": 2141133
+},
+"/Users/martinotten/.codex/sessions/2026/11/27/rollout-2026-11-27T12-36-48-01a21ccb-3235-7262-ae62-cc983523d196.jsonl": {
+"mtime": 1795782266.3233323,
+"offset": 275854
+},
+"/Users/martinotten/.codex/sessions/2026/11/27/rollout-2026-11-27T13-28-36-01a21cfa-a0d1-7d61-9964-e0fe28bef677.jsonl": {
+"mtime": 1795790432.2957711,
+"offset": 943647
+},
+"/Users/martinotten/.codex/sessions/2026/11/27/rollout-2026-11-27T13-54-38-01a21d12-7372-7ce3-8ce9-57216bffc4ea.jsonl": {
+"mtime": 1795784199.9342906,
+"offset": 778765
+},
+"/Users/martinotten/.codex/sessions/2026/11/27/rollout-2026-11-27T15-32-17-01a21d6b-dcc9-7112-b3c2-8f4cc3851996.jsonl": {
+"mtime": 1795815551.033516,
+"offset": 1350767
+},
+"/Users/martinotten/.codex/sessions/2026/11/27/rollout-2026-11-27T15-32-17-01a21d6b-dd1e-7fd1-81c8-2750843b517c.jsonl": {
+"mtime": 1795809707.284402,
+"offset": 474340
+},
+"/Users/martinotten/.codex/sessions/2026/11/27/rollout-2026-11-27T15-33-40-01a21d6d-1e0d-74c2-8e08-201f9777a69f.jsonl": {
+"mtime": 1795790086.3193889,
+"offset": 427158
+},
+"/Users/martinotten/.codex/sessions/2026/11/27/rollout-2026-11-27T15-33-44-01a21d6d-2fa0-72c3-9fb9-4a29e2eada34.jsonl": {
+"mtime": 1795790161.9009426,
+"offset": 441365
+},
+"/Users/martinotten/.codex/sessions/2026/11/27/rollout-2026-11-27T15-33-49-01a21d6d-414b-7fa0-9224-d12228b2ff7d.jsonl": {
+"mtime": 1795790157.828383,
+"offset": 521773
+},
+"/Users/martinotten/.codex/sessions/2026/11/29/rollout-2026-11-29T19-12-03-01a22881-c745-7700-8286-f9cdab1535e3.jsonl": {
+"mtime": 1795976317.6435404,
+"offset": 620221
+},
+"/Users/martinotten/.codex/sessions/2026/11/29/rollout-2026-11-29T19-12-03-01a22881-c7ad-72f0-9d71-b6dcae97566d.jsonl": {
+"mtime": 1795976163.709756,
+"offset": 166826
+},
+"/Users/martinotten/.codex/sessions/2026/11/30/rollout-2026-11-30T08-23-09-01a22b56-0dd0-7750-a247-5f666393b167.jsonl": {
+"mtime": 1796023486.5695229,
+"offset": 492547
+},
+"/Users/martinotten/.codex/sessions/2026/11/30/rollout-2026-11-30T11-39-29-01a22c09-cbf0-7011-a360-b3e9fbc5b4bd.jsonl": {
+"mtime": 1796056931.3866463,
+"offset": 1636993
+},
+"/Users/martinotten/.codex/sessions/2026/11/30/rollout-2026-11-30T11-39-30-01a22c09-d155-76c1-9fd5-4f9a25078897.jsonl": {
+"mtime": 1796050227.2801967,
+"offset": 208367
+},
+"/Users/martinotten/.codex/sessions/2026/11/30/rollout-2026-11-30T11-54-56-01a22c17-f234-7372-a6c3-f9987ccb1ff0.jsonl": {
+"mtime": 1796037370.743444,
+"offset": 1622652
+},
+"/Users/martinotten/.codex/sessions/2026/11/30/rollout-2026-11-30T11-54-56-01a22c17-f25f-73f1-b606-ce313a5d8b8b.jsonl": {
+"mtime": 1796037299.4627612,
+"offset": 409596
+},
+"/Users/martinotten/.codex/sessions/2026/11/30/rollout-2026-11-30T12-19-14-01a22c2e-3136-7322-a432-f3997d8931b1.jsonl": {
+"mtime": 1796037665.0194974,
+"offset": 454709
+},
+"/Users/martinotten/.codex/sessions/2026/11/30/rollout-2026-11-30T12-28-04-01a22c36-4624-7372-9d13-4f165e82b5ef.jsonl": {
+"mtime": 1796038120.7649765,
+"offset": 334174
+},
+"/Users/martinotten/.codex/sessions/2026/11/30/rollout-2026-11-30T15-50-27-01a22cef-9054-7cd0-83e6-e5f1d34469a7.jsonl": {
+"mtime": 1796056824.9565926,
+"offset": 622394
+},
+"/Users/martinotten/.codex/sessions/2026/11/30/rollout-2026-11-30T15-53-42-01a22cf2-8c57-7011-8ead-80c730b168b9.jsonl": {
+"mtime": 1796053225.2198875,
+"offset": 1128581
+},
+"/Users/martinotten/.codex/sessions/2026/11/30/rollout-2026-11-30T15-53-43-01a22cf2-8ce0-7cf3-bef1-ce116db59819.jsonl": {
+"mtime": 1796053201.8162587,
+"offset": 321605
+},
+"/Users/martinotten/.codex/sessions/2026/11/30/rollout-2026-11-30T16-50-37-01a22d26-a63a-7123-a888-55c196a242b7.jsonl": {
+"mtime": 1796065086.826272,
+"offset": 5451063
+},
+"/Users/martinotten/.codex/sessions/2026/11/30/rollout-2026-11-30T16-50-37-01a22d26-a657-7aa0-9e9a-503da995684f.jsonl": {
+"mtime": 1796057393.368153,
+"offset": 877383
+},
+"/Users/martinotten/.codex/sessions/2026/11/30/rollout-2026-11-30T17-49-53-01a22d5c-e8da-7790-82cd-7fb2a54ba711.jsonl": {
+"mtime": 1796065055.2965057,
+"offset": 1358878
+},
+"/Users/martinotten/.codex/sessions/2026/11/30/rollout-2026-11-30T21-59-33-01a22e41-7c87-7571-8e5d-c8c5ce2249ac.jsonl": {
+"mtime": 1796072575.8559017,
+"offset": 423362
+}
+}

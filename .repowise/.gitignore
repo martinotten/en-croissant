@@ -1,0 +1,5 @@
+# repowise owner-digest key (local)
+/events.key
+
+# repowise API keys (local)
+/.env

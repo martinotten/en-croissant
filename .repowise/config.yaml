@@ -1,0 +1,12 @@
+provider: openai
+model: opencode-go/deepseek-v4.1-flash
+embedder: openai
+embedding_model: embeddinggemma-2-bf16
+reasoning: auto
+distill:
+  commands:
+    enabled: true
+hooks:
+  read_skeleton: true
+  search_digest: true
+  read_reread: true

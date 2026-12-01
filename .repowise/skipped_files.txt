@@ -1,0 +1,25 @@
+# Files repowise did not index: path, size, reason (tab-separated)
+aixchess.duckdb_extension	12,239 KB	over the size limit for files without a parser
+public/board-3d/Black-White-Aluminium.png	735 KB	over the size limit for files without a parser
+public/board-3d/Brushed-Aluminium.png	607 KB	over the size limit for files without a parser
+public/board-3d/Classic-Blue.png	614 KB	over the size limit for files without a parser
+public/board-3d/Glass.png	628 KB	over the size limit for files without a parser
+public/board-3d/Gold-Silver.png	604 KB	over the size limit for files without a parser
+public/board-3d/Light-Wood.png	640 KB	over the size limit for files without a parser
+public/board-3d/Marble.png	604 KB	over the size limit for files without a parser
+public/board-3d/Power-Coated.png	855 KB	over the size limit for files without a parser
+public/board-3d/Purple-Black.png	558 KB	over the size limit for files without a parser
+public/board-3d/Rosewood.png	547 KB	over the size limit for files without a parser
+public/pieces-3d/Basic.css	614 KB	over the size limit for files without a parser
+public/pieces-3d/CubesAndPi.css	655 KB	over the size limit for files without a parser
+public/pieces-3d/Experimental.css	661 KB	over the size limit for files without a parser
+public/pieces-3d/Glass.css	765 KB	over the size limit for files without a parser
+public/pieces-3d/Metal.css	673 KB	over the size limit for files without a parser
+public/pieces-3d/ModernJade.css	665 KB	over the size limit for files without a parser
+public/pieces-3d/ModernWood.css	725 KB	over the size limit for files without a parser
+public/pieces-3d/RedVBlue.css	569 KB	over the size limit for files without a parser
+public/pieces-3d/Trimmed.css	577 KB	over the size limit for files without a parser
+public/pieces-3d/Wood.css	719 KB	over the size limit for files without a parser
+src-tauri/resources/vision/chessq-lite-v4.safetensors	61,667 KB	over the size limit for files without a parser
+src/bindings/generated.ts		generated
+tsconfig.tsbuildinfo	686 KB	over the size limit for files without a parser

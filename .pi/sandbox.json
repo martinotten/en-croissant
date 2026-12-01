@@ -1,0 +1,14 @@
+{
+  "network": {
+    "allowedDomains": [
+      "registry.npmjs.org",
+      "bifrost.internal",
+      "bifrost.internal:8888"
+    ]
+  },
+  "filesystem": {
+    "allowRead": [
+      "/Users/martinotten/.local/share/uv/tools/repowise/bin/repowise"
+    ]
+  }
+}
