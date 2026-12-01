@@ -19,6 +19,6 @@
     },
     "plugins": [{ "name": "typescript-plugin-css-modules" }]
   },
-  "include": ["src/**/*"],
+  "include": ["src/**/*", "scripts/fixtures/dependency-gate/src/**/*"],
   "exclude": ["node_modules", "src-tauri"]
 }
