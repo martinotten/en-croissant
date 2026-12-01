@@ -171,3 +171,33 @@ impl Drop for BaseEngine {
         let _ = self.child.start_kill();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn engine_log_gui_serializes_with_camel_case_tag() {
+        let log = EngineLog::Gui("uci\n".to_string());
+        let json = serde_json::to_value(&log).unwrap();
+        assert_eq!(json, serde_json::json!({ "type": "gui", "value": "uci\n" }));
+    }
+
+    #[test]
+    fn engine_log_engine_serializes_with_camel_case_tag() {
+        let log = EngineLog::Engine("uciok\n".to_string());
+        let json = serde_json::to_value(&log).unwrap();
+        assert_eq!(json, serde_json::json!({ "type": "engine", "value": "uciok\n" }));
+    }
+
+    #[test]
+    fn engine_log_round_trips() {
+        let logs = vec![
+            EngineLog::Gui("uci\n".to_string()),
+            EngineLog::Engine("uciok\n".to_string()),
+        ];
+        let json = serde_json::to_string(&logs).unwrap();
+        let back: Vec<EngineLog> = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, logs);
+    }
+}
