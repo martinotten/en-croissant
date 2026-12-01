@@ -57,10 +57,9 @@
       "complexity": "simple",
       "pagerank": 0.001149,
       "communityId": 10,
-      "tags": [
-        "low_signal_summary"
-      ],
-      "summary": "Documentation: current-task.md."
+      "tags": [],
+      "summary": "Documentation: current-task.md.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:.github/FUNDING.yml",
@@ -75,7 +74,8 @@
       "tags": [
         "config"
       ],
-      "summary": "Sponsorship and funding links for the repository."
+      "summary": "Sponsorship and funding links for the repository.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:.github/ISSUE_TEMPLATE/bug.yml",
@@ -88,10 +88,10 @@
       "pagerank": 0.001149,
       "communityId": 12,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: bug.yml."
+      "summary": "Configuration file: bug.yml.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:.github/ISSUE_TEMPLATE/improvement.yml",
@@ -104,10 +104,10 @@
       "pagerank": 0.001149,
       "communityId": 13,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: improvement.yml."
+      "summary": "Configuration file: improvement.yml.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:.github/workflows/release.yml",
@@ -123,7 +123,8 @@
         "config",
         "ci"
       ],
-      "summary": "GitHub Actions CI/CD workflow definition."
+      "summary": "GitHub Actions CI/CD workflow definition.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:.github/workflows/test.yml",
@@ -139,7 +140,8 @@
         "config",
         "ci"
       ],
-      "summary": "GitHub Actions CI/CD workflow definition."
+      "summary": "GitHub Actions CI/CD workflow definition.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:.oxfmtrc.json",
@@ -152,10 +154,10 @@
       "pagerank": 0.001149,
       "communityId": 16,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: .oxfmtrc.json."
+      "summary": "Configuration file: .oxfmtrc.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:.oxlintrc.json",
@@ -168,10 +170,10 @@
       "pagerank": 0.001149,
       "communityId": 17,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: .oxlintrc.json."
+      "summary": "Configuration file: .oxlintrc.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:.pi/sandbox.json",
@@ -184,10 +186,10 @@
       "pagerank": 0.001149,
       "communityId": 18,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: sandbox.json."
+      "summary": "Configuration file: sandbox.json.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:CONTRIBUTING.md",
@@ -200,7 +202,8 @@
       "pagerank": 0.001149,
       "communityId": 19,
       "tags": [],
-      "summary": "How to contribute: workflow, standards, and review process."
+      "summary": "How to contribute: workflow, standards, and review process.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:MUTATION-TESTING.md",
@@ -212,10 +215,9 @@
       "complexity": "moderate",
       "pagerank": 0.001149,
       "communityId": 20,
-      "tags": [
-        "low_signal_summary"
-      ],
-      "summary": "Documentation: MUTATION-TESTING.md."
+      "tags": [],
+      "summary": "Documentation: MUTATION-TESTING.md.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:README.md",
@@ -228,7 +230,8 @@
       "pagerank": 0.001149,
       "communityId": 21,
       "tags": [],
-      "summary": "Project overview and entry point for new readers."
+      "summary": "Project overview and entry point for new readers.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:i18next.config.ts",
@@ -241,7 +244,8 @@
       "pagerank": 0.001149,
       "communityId": 22,
       "tags": [],
-      "summary": "Application module i18next.config."
+      "summary": "Application module i18next.config.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:index.html",
@@ -254,7 +258,8 @@
       "pagerank": 0.001149,
       "communityId": 3,
       "tags": [],
-      "summary": "Application module index."
+      "summary": "Application module index.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:package.json",
@@ -269,7 +274,8 @@
       "tags": [
         "config"
       ],
-      "summary": "Node package manifest: dependencies, scripts, and metadata."
+      "summary": "Node package manifest: dependencies, scripts, and metadata.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:pnpm-workspace.yaml",
@@ -282,10 +288,10 @@
       "pagerank": 0.001149,
       "communityId": 24,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: pnpm-workspace.yaml."
+      "summary": "Configuration file: pnpm-workspace.yaml.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:scripts/mutate-rust.mjs",
@@ -298,7 +304,8 @@
       "pagerank": 0.001149,
       "communityId": 25,
       "tags": [],
-      "summary": "Docs & Tooling module mutate-rust defining run."
+      "summary": "Docs & Tooling module mutate-rust defining run.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:scripts/prepare-aix-extension.mjs",
@@ -311,7 +318,8 @@
       "pagerank": 0.001149,
       "communityId": 26,
       "tags": [],
-      "summary": "Docs & Tooling module prepare-aix-extension defining resolveTarget, releaseUrl, buildHeaders."
+      "summary": "Docs & Tooling module prepare-aix-extension defining resolveTarget, releaseUrl, buildHeaders.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/Cargo.toml",
@@ -324,10 +332,10 @@
       "pagerank": 0.001149,
       "communityId": 27,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: Cargo.toml."
+      "summary": "Configuration file: Cargo.toml.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/build.rs",
@@ -340,7 +348,8 @@
       "pagerank": 0.001149,
       "communityId": 28,
       "tags": [],
-      "summary": "Application module build defining main."
+      "summary": "Application module build defining main.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/capabilities/main.json",
@@ -353,10 +362,10 @@
       "pagerank": 0.001149,
       "communityId": 29,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: main.json."
+      "summary": "Configuration file: main.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/capabilities/migrated.json",
@@ -369,10 +378,10 @@
       "pagerank": 0.001149,
       "communityId": 30,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: migrated.json."
+      "summary": "Configuration file: migrated.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/data/README.md",
@@ -385,7 +394,8 @@
       "pagerank": 0.001149,
       "communityId": 31,
       "tags": [],
-      "summary": "Project overview and entry point for new readers."
+      "summary": "Project overview and entry point for new readers.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/chess.rs",
@@ -398,7 +408,8 @@
       "pagerank": 0.001202,
       "communityId": 4,
       "tags": [],
-      "summary": "`chess.rs` defines `EngineProcess`, `BestMoves`, `BestMovesPayload` and 12 more. It is imported by `src-tauri/src/main.rs`."
+      "summary": "`chess.rs` defines `EngineProcess`, `BestMoves`, `BestMovesPayload` and 12 more. It is imported by `src-tauri/src/main.rs`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/db/annotations.rs",
@@ -411,7 +422,8 @@
       "pagerank": 0.001289,
       "communityId": 4,
       "tags": [],
-      "summary": "Data module annotations defining decode_movetext, Annotations, Annotation."
+      "summary": "Data module annotations defining decode_movetext, Annotations, Annotation.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/db/collection.rs",
@@ -424,7 +436,8 @@
       "pagerank": 0.001187,
       "communityId": 4,
       "tags": [],
-      "summary": "Data module collection defining SelectedIds, SelectedIds, new."
+      "summary": "Data module collection defining SelectedIds, SelectedIds, new.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/db/init-database.sql",
@@ -437,10 +450,10 @@
       "pagerank": 0.001149,
       "communityId": 32,
       "tags": [
-        "data",
-        "low_signal_summary"
+        "data"
       ],
-      "summary": "Data / schema definition: init-database.sql."
+      "summary": "Data / schema definition: init-database.sql.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/db/legacy.rs",
@@ -453,7 +466,8 @@
       "pagerank": 0.001187,
       "communityId": 4,
       "tags": [],
-      "summary": "Data module legacy defining invalid, sqlite_error, is_sqlite."
+      "summary": "Data module legacy defining invalid, sqlite_error, is_sqlite.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/db/legacy_encoding.rs",
@@ -466,7 +480,8 @@
       "pagerank": 0.001243,
       "communityId": 4,
       "tags": [],
-      "summary": "Decoder for the SQLite database format's legal-move indexes and annotations."
+      "summary": "Decoder for the SQLite database format's legal-move indexes and annotations.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/db/mod.rs",
@@ -479,7 +494,8 @@
       "pagerank": 0.00174,
       "communityId": 4,
       "tags": [],
-      "summary": "`mod.rs` defines `DatabaseInfo`, `Sides`, `GameSort` and 33 more. It is imported by 6 files."
+      "summary": "`mod.rs` defines `DatabaseInfo`, `Sides`, `GameSort` and 33 more. It is imported by 6 files.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/db/models.rs",
@@ -492,7 +508,8 @@
       "pagerank": 0.001308,
       "communityId": 4,
       "tags": [],
-      "summary": "`models.rs` defines `Puzzle`, `Player`, `Event` and 2 more. It is imported by `src-tauri/src/db/mod.rs`, `src-tauri/src/db/search.rs` and `src-tauri/src/puzzle.rs`."
+      "summary": "`models.rs` defines `Puzzle`, `Player`, `Event` and 2 more. It is imported by `src-tauri/src/db/mod.rs`, `src-tauri/src/db/search.rs` and `src-tauri/src/puzzle.rs`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/db/pgn.rs",
@@ -505,7 +522,8 @@
       "pagerank": 0.001243,
       "communityId": 4,
       "tags": [],
-      "summary": "Data module pgn defining PgnProcessor, Headers, PgnProcessor."
+      "summary": "Data module pgn defining PgnProcessor, Headers, PgnProcessor.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/db/search.rs",
@@ -518,7 +536,8 @@
       "pagerank": 0.00124,
       "communityId": 4,
       "tags": [],
-      "summary": "`search.rs` defines `PositionQueryJs`, `PositionStats`, `ProgressPayload` and 2 more. It is imported by `src-tauri/src/db/mod.rs` and `src-tauri/src/main.rs`."
+      "summary": "`search.rs` defines `PositionQueryJs`, `PositionStats`, `ProgressPayload` and 2 more. It is imported by `src-tauri/src/db/mod.rs` and `src-tauri/src/main.rs`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/engine/mod.rs",
@@ -531,7 +550,8 @@
       "pagerank": 0.001325,
       "communityId": 4,
       "tags": [],
-      "summary": "Application module mod (3 symbols)."
+      "summary": "Application module mod (3 symbols).",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/engine/process.rs",
@@ -544,7 +564,8 @@
       "pagerank": 0.001573,
       "communityId": 4,
       "tags": [],
-      "summary": "`process.rs` defines `EngineLog`, `EngineReader`, `BaseEngine` and `CREATE_NO_WINDOW`. It is imported by `src-tauri/src/chess.rs`, `src-tauri/src/engine/mod.rs` and `src-tauri/src/game.rs`."
+      "summary": "`process.rs` defines `EngineLog`, `EngineReader`, `BaseEngine` and `CREATE_NO_WINDOW`. It is imported by `src-tauri/src/chess.rs`, `src-tauri/src/engine/mod.rs` and `src-tauri/src/game.rs`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/engine/types.rs",
@@ -557,7 +578,8 @@
       "pagerank": 0.001648,
       "communityId": 4,
       "tags": [],
-      "summary": "Application module types defining EngineOption, GoMode, GoMode."
+      "summary": "Application module types defining EngineOption, GoMode, GoMode.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/engine/uci.rs",
@@ -570,7 +592,8 @@
       "pagerank": 0.001525,
       "communityId": 4,
       "tags": [],
-      "summary": "Application module uci defining parse_fen_to_position, apply_uci_moves, parse_fen_and_apply_moves."
+      "summary": "Application module uci defining parse_fen_to_position, apply_uci_moves, parse_fen_and_apply_moves.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/error.rs",
@@ -583,7 +606,8 @@
       "pagerank": 0.002848,
       "communityId": 4,
       "tags": [],
-      "summary": "`error.rs` defines `Error`. It is imported by 19 files. 11 of them are in `src-tauri/src`."
+      "summary": "`error.rs` defines `Error`. It is imported by 19 files. 11 of them are in `src-tauri/src`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/fs.rs",
@@ -596,7 +620,8 @@
       "pagerank": 0.001202,
       "communityId": 4,
       "tags": [],
-      "summary": "Application module fs defining download_file, unpack_tar_gz, ArchiveKind."
+      "summary": "Application module fs defining download_file, unpack_tar_gz, ArchiveKind.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/game.rs",
@@ -609,7 +634,8 @@
       "pagerank": 0.001202,
       "communityId": 4,
       "tags": [],
-      "summary": "`game.rs` defines `GameId`, `PlayerConfig`, `TimeControl` and 19 more. It is imported by `src-tauri/src/main.rs`."
+      "summary": "`game.rs` defines `GameId`, `PlayerConfig`, `TimeControl` and 19 more. It is imported by `src-tauri/src/main.rs`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/lexer.rs",
@@ -622,7 +648,8 @@
       "pagerank": 0.001202,
       "communityId": 4,
       "tags": [],
-      "summary": "Application module lexer defining Lexer, Token, Lexer."
+      "summary": "Application module lexer defining Lexer, Token, Lexer.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/main.rs",
@@ -637,7 +664,8 @@
       "tags": [
         "entry_point"
       ],
-      "summary": "`main.rs` defines `AppState` and `file_from_args`. It is imported by 9 files. 6 of them are in `src-tauri/src`."
+      "summary": "`main.rs` defines `AppState` and `file_from_args`. It is imported by 9 files. 6 of them are in `src-tauri/src`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/oauth.rs",
@@ -650,7 +678,8 @@
       "pagerank": 0.001202,
       "communityId": 4,
       "tags": [],
-      "summary": "Application module oauth defining create_client, get_available_addr, AuthState."
+      "summary": "Application module oauth defining create_client, get_available_addr, AuthState.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/opening.rs",
@@ -663,7 +692,8 @@
       "pagerank": 0.001202,
       "communityId": 4,
       "tags": [],
-      "summary": "Application module opening defining Opening, OutOpening, OpeningRecord."
+      "summary": "Application module opening defining Opening, OutOpening, OpeningRecord.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/pgn.rs",
@@ -676,7 +706,8 @@
       "pagerank": 0.001202,
       "communityId": 4,
       "tags": [],
-      "summary": "`pgn.rs` defines `count_pgn_games`, `read_games`, `delete_game` and `write_game`. It is imported by `src-tauri/src/main.rs`."
+      "summary": "`pgn.rs` defines `count_pgn_games`, `read_games`, `delete_game` and `write_game`. It is imported by `src-tauri/src/main.rs`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/progress.rs",
@@ -689,7 +720,8 @@
       "pagerank": 0.0013,
       "communityId": 4,
       "tags": [],
-      "summary": "Application module progress defining ProgressItem, ProgressEvent, update_progress."
+      "summary": "Application module progress defining ProgressItem, ProgressEvent, update_progress.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/puzzle.rs",
@@ -702,7 +734,8 @@
       "pagerank": 0.001202,
       "communityId": 4,
       "tags": [],
-      "summary": "`puzzle.rs` defines `PuzzleDatabaseInfo`, `get_puzzle`, `get_puzzle_db_info` and 3 more. It is imported by `src-tauri/src/main.rs`."
+      "summary": "`puzzle.rs` defines `PuzzleDatabaseInfo`, `get_puzzle`, `get_puzzle_db_info` and 3 more. It is imported by `src-tauri/src/main.rs`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/src/sound.rs",
@@ -715,7 +748,8 @@
       "pagerank": 0.001202,
       "communityId": 4,
       "tags": [],
-      "summary": "Application module sound defining SoundServerPort, parse_range, content_type_for."
+      "summary": "Application module sound defining SoundServerPort, parse_range, content_type_for.",
+      "primaryOwner": "BlueManCZ"
     },
     {
       "id": "file:src-tauri/src/vision.rs",
@@ -728,7 +762,8 @@
       "pagerank": 0.001202,
       "communityId": 4,
       "tags": [],
-      "summary": "Application module vision defining recognize_chess_image, recognize, preprocess."
+      "summary": "Application module vision defining recognize_chess_image, recognize, preprocess.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/tauri.conf.json",
@@ -741,10 +776,10 @@
       "pagerank": 0.001149,
       "communityId": 33,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: tauri.conf.json."
+      "summary": "Configuration file: tauri.conf.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src-tauri/tauri.linux.conf.json",
@@ -757,10 +792,10 @@
       "pagerank": 0.001149,
       "communityId": 34,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: tauri.linux.conf.json."
+      "summary": "Configuration file: tauri.linux.conf.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/App.tsx",
@@ -775,7 +810,8 @@
       "tags": [
         "entry_point"
       ],
-      "summary": "`App.tsx` defines `Dirs` and `App`. It is imported by `src/index.tsx`, `src/routes/__root.tsx` and `src/utils/tests/App.test.tsx`."
+      "summary": "`App.tsx` defines `Dirs` and `App`. It is imported by `src/index.tsx`, `src/routes/__root.tsx` and `src/utils/tests/App.test.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/bindings/index.ts",
@@ -788,7 +824,8 @@
       "pagerank": 0.013896,
       "communityId": 2,
       "tags": [],
-      "summary": "Application module index (4 symbols)."
+      "summary": "Application module index (4 symbols).",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/chessground/Chessground.tsx",
@@ -801,7 +838,8 @@
       "pagerank": 0.001766,
       "communityId": 0,
       "tags": [],
-      "summary": "`Chessground.tsx` defines `ChessgroundRef`, `pieceAnimation` and `Chessground`. It is imported by 7 files. 3 of them are in `src/components/boards`."
+      "summary": "`Chessground.tsx` defines `ChessgroundRef`, `pieceAnimation` and `Chessground`. It is imported by 7 files. 3 of them are in `src/components/boards`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/chessground/syncBoardBounds.ts",
@@ -814,7 +852,8 @@
       "pagerank": 0.001337,
       "communityId": 0,
       "tags": [],
-      "summary": "Application module syncBoardBounds defining syncBoardBounds."
+      "summary": "Application module syncBoardBounds defining syncBoardBounds.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/About.tsx",
@@ -827,7 +866,8 @@
       "pagerank": 0.001189,
       "communityId": 3,
       "tags": [],
-      "summary": "`About.tsx` defines `AboutModal`. It is imported by `src/routes/__root.tsx`."
+      "summary": "`About.tsx` defines `AboutModal`. It is imported by `src/routes/__root.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/ErrorComponent.tsx",
@@ -840,7 +880,8 @@
       "pagerank": 0.001182,
       "communityId": 3,
       "tags": [],
-      "summary": "`ErrorComponent.tsx` defines `ErrorComponent`. It is imported by `src/App.tsx`."
+      "summary": "`ErrorComponent.tsx` defines `ErrorComponent`. It is imported by `src/App.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/Sidebar.tsx",
@@ -853,7 +894,8 @@
       "pagerank": 0.001189,
       "communityId": 3,
       "tags": [],
-      "summary": "`Sidebar.tsx` defines `SideBar`. It is imported by `src/routes/__root.tsx`."
+      "summary": "`Sidebar.tsx` defines `SideBar`. It is imported by `src/routes/__root.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/TopBar.tsx",
@@ -866,7 +908,8 @@
       "pagerank": 0.001189,
       "communityId": 3,
       "tags": [],
-      "summary": "`TopBar.tsx` defines `TopBar`. It is imported by `src/routes/__root.tsx`."
+      "summary": "`TopBar.tsx` defines `TopBar`. It is imported by `src/routes/__root.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/boards/AnnotationHint.tsx",
@@ -879,7 +922,8 @@
       "pagerank": 0.001179,
       "communityId": 0,
       "tags": [],
-      "summary": "`AnnotationHint.tsx` defines `AnnotationHint`. It is imported by `src/components/boards/Board.tsx`."
+      "summary": "`AnnotationHint.tsx` defines `AnnotationHint`. It is imported by `src/components/boards/Board.tsx`.",
+      "primaryOwner": "Cankyre"
     },
     {
       "id": "file:src/components/boards/Board.tsx",
@@ -892,7 +936,8 @@
       "pagerank": 0.001251,
       "communityId": 0,
       "tags": [],
-      "summary": "`Board.tsx` is imported by `src/components/boards/BoardAnalysis.tsx` and `src/components/boards/BoardGame.tsx`."
+      "summary": "`Board.tsx` is imported by `src/components/boards/BoardAnalysis.tsx` and `src/components/boards/BoardGame.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/boards/BoardAnalysis.tsx",
@@ -905,7 +950,8 @@
       "pagerank": 0.0012,
       "communityId": 0,
       "tags": [],
-      "summary": "`BoardAnalysis.tsx` defines `BoardAnalysis`. It is imported by `src/components/tabs/BoardsPage.tsx`."
+      "summary": "`BoardAnalysis.tsx` defines `BoardAnalysis`. It is imported by `src/components/tabs/BoardsPage.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/boards/BoardBar.tsx",
@@ -918,7 +964,8 @@
       "pagerank": 0.001179,
       "communityId": 0,
       "tags": [],
-      "summary": "`BoardBar.tsx` defines `BoardBar`. It is imported by `src/components/boards/Board.tsx`."
+      "summary": "`BoardBar.tsx` defines `BoardBar`. It is imported by `src/components/boards/Board.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/boards/BoardControls.tsx",
@@ -931,7 +978,8 @@
       "pagerank": 0.00129,
       "communityId": 0,
       "tags": [],
-      "summary": "`BoardControls.tsx` is imported by `src/components/boards/BoardAnalysis.tsx` and `src/components/boards/GameBoardControls.tsx`."
+      "summary": "`BoardControls.tsx` is imported by `src/components/boards/BoardAnalysis.tsx` and `src/components/boards/GameBoardControls.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/boards/BoardGame.tsx",
@@ -944,7 +992,8 @@
       "pagerank": 0.0012,
       "communityId": 0,
       "tags": [],
-      "summary": "`BoardGame.tsx` defines `BoardGame`. It is imported by `src/components/tabs/BoardsPage.tsx`."
+      "summary": "`BoardGame.tsx` defines `BoardGame`. It is imported by `src/components/tabs/BoardsPage.tsx`.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:src/components/boards/Clock.tsx",
@@ -957,7 +1006,8 @@
       "pagerank": 0.001179,
       "communityId": 0,
       "tags": [],
-      "summary": "`Clock.tsx` defines `Clock`. It is imported by `src/components/boards/Board.tsx`."
+      "summary": "`Clock.tsx` defines `Clock`. It is imported by `src/components/boards/Board.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/boards/EditingCard.tsx",
@@ -970,7 +1020,8 @@
       "pagerank": 0.00129,
       "communityId": 0,
       "tags": [],
-      "summary": "`EditingCard.tsx` defines `EditingCard`. It is imported by `src/components/boards/BoardAnalysis.tsx` and `src/components/boards/GameBoardControls.tsx`."
+      "summary": "`EditingCard.tsx` defines `EditingCard`. It is imported by `src/components/boards/BoardAnalysis.tsx` and `src/components/boards/GameBoardControls.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/boards/EnginesSelect.tsx",
@@ -983,7 +1034,8 @@
       "pagerank": 0.001308,
       "communityId": 1,
       "tags": [],
-      "summary": "`EnginesSelect.tsx` defines `EnginesSelect`. It is imported by `src/components/boards/OpponentForm.tsx`."
+      "summary": "`EnginesSelect.tsx` defines `EnginesSelect`. It is imported by `src/components/boards/OpponentForm.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/boards/EvalBar.tsx",
@@ -996,7 +1048,8 @@
       "pagerank": 0.001179,
       "communityId": 0,
       "tags": [],
-      "summary": "`EvalBar.tsx` defines `EvalBar`. It is imported by `src/components/boards/Board.tsx`."
+      "summary": "`EvalBar.tsx` defines `EvalBar`. It is imported by `src/components/boards/Board.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/boards/EvalListener.tsx",
@@ -1009,7 +1062,8 @@
       "pagerank": 0.001187,
       "communityId": 0,
       "tags": [],
-      "summary": "`EvalListener.tsx` defines `EvalListener`. It is imported by `src/components/boards/BoardAnalysis.tsx`."
+      "summary": "`EvalListener.tsx` defines `EvalListener`. It is imported by `src/components/boards/BoardAnalysis.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/boards/GameBoardControls.tsx",
@@ -1022,7 +1076,8 @@
       "pagerank": 0.001213,
       "communityId": 0,
       "tags": [],
-      "summary": "`GameBoardControls.tsx` defines `GameBoardControls`. It is imported by `src/components/boards/BoardGame.tsx`."
+      "summary": "`GameBoardControls.tsx` defines `GameBoardControls`. It is imported by `src/components/boards/BoardGame.tsx`.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:src/components/boards/GameSetupPanel.tsx",
@@ -1035,7 +1090,8 @@
       "pagerank": 0.001235,
       "communityId": 1,
       "tags": [],
-      "summary": "`GameSetupPanel.tsx` defines `GameSetupPanel`. It is imported by `src/components/boards/GameSidePanel.tsx`."
+      "summary": "`GameSetupPanel.tsx` defines `GameSetupPanel`. It is imported by `src/components/boards/GameSidePanel.tsx`.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:src/components/boards/GameSidePanel.tsx",
@@ -1048,7 +1104,8 @@
       "pagerank": 0.001213,
       "communityId": 1,
       "tags": [],
-      "summary": "`GameSidePanel.tsx` defines `GameSidePanel`. It is imported by `src/components/boards/BoardGame.tsx`."
+      "summary": "`GameSidePanel.tsx` defines `GameSidePanel`. It is imported by `src/components/boards/BoardGame.tsx`.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:src/components/boards/MoveInput.tsx",
@@ -1061,7 +1118,8 @@
       "pagerank": 0.001179,
       "communityId": 0,
       "tags": [],
-      "summary": "`MoveInput.tsx` defines `MoveInput`. It is imported by `src/components/boards/Board.tsx`."
+      "summary": "`MoveInput.tsx` defines `MoveInput`. It is imported by `src/components/boards/Board.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/boards/OpponentForm.tsx",
@@ -1074,7 +1132,8 @@
       "pagerank": 0.001497,
       "communityId": 1,
       "tags": [],
-      "summary": "`OpponentForm.tsx` defines `OpponentForm`. It is imported by `src/components/boards/GameSetupPanel.tsx` and `src/components/boards/gameSetup.ts`."
+      "summary": "`OpponentForm.tsx` defines `OpponentForm`. It is imported by `src/components/boards/GameSetupPanel.tsx` and `src/components/boards/gameSetup.ts`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/boards/PiecesGrid.tsx",
@@ -1087,7 +1146,8 @@
       "pagerank": 0.001465,
       "communityId": 8,
       "tags": [],
-      "summary": "`PiecesGrid.tsx` defines `PiecesGrid`. It is imported by `src/components/boards/EditingCard.tsx` and `src/components/databases/SubFenEditor.tsx`."
+      "summary": "`PiecesGrid.tsx` defines `PiecesGrid`. It is imported by `src/components/boards/EditingCard.tsx` and `src/components/databases/SubFenEditor.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/boards/PromotionModal.tsx",
@@ -1100,7 +1160,8 @@
       "pagerank": 0.001239,
       "communityId": 0,
       "tags": [],
-      "summary": "`PromotionModal.tsx` defines `PromotionModal`. It is imported by `src/components/boards/Board.tsx` and `src/components/puzzles/PuzzleBoard.tsx`."
+      "summary": "`PromotionModal.tsx` defines `PromotionModal`. It is imported by `src/components/boards/Board.tsx` and `src/components/puzzles/PuzzleBoard.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/boards/evalArrows.test.ts",
@@ -1115,7 +1176,8 @@
       "tags": [
         "test"
       ],
-      "summary": "Tests for evalarrows."
+      "summary": "Tests for evalarrows.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:src/components/boards/evalArrows.ts",
@@ -1128,7 +1190,8 @@
       "pagerank": 0.001767,
       "communityId": 0,
       "tags": [],
-      "summary": "`evalArrows.ts` defines `buildEvalArrows` and `arrowColors`. It is imported by 4 files (1 of them tests). Of the others, 2 are in `src/components/panels/analysis`."
+      "summary": "`evalArrows.ts` defines `buildEvalArrows` and `arrowColors`. It is imported by 4 files (1 of them tests). Of the others, 2 are in `src/components/panels/analysis`.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:src/components/boards/gameMoves.test.ts",
@@ -1143,7 +1206,8 @@
       "tags": [
         "test"
       ],
-      "summary": "Tests for gamemoves."
+      "summary": "Tests for gamemoves.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:src/components/boards/gameMoves.ts",
@@ -1156,7 +1220,8 @@
       "pagerank": 0.001766,
       "communityId": 0,
       "tags": [],
-      "summary": "`gameMoves.ts` defines `mainlineMoves`, `appendBackendMoves` and `syncGameMoves`. It is imported by `src/components/boards/gameMoves.test.ts`, `src/components/boards/useLiveGame.ts` and `src/components/boards/useStartGame.ts`."
+      "summary": "`gameMoves.ts` defines `mainlineMoves`, `appendBackendMoves` and `syncGameMoves`. It is imported by `src/components/boards/gameMoves.test.ts`, `src/components/boards/useLiveGame.ts` and `src/components/boards/useStartGame.ts`.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:src/components/boards/gameSetup.ts",
@@ -1169,7 +1234,8 @@
       "pagerank": 0.001278,
       "communityId": 1,
       "tags": [],
-      "summary": "`gameSetup.ts` defines `assignPlayers`, `gameConfig` and `startedGameHeaders`. It is imported by `src/components/boards/useStartGame.ts`."
+      "summary": "`gameSetup.ts` defines `assignPlayers`, `gameConfig` and `startedGameHeaders`. It is imported by `src/components/boards/useStartGame.ts`.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:src/components/boards/useLiveGame.ts",
@@ -1182,7 +1248,8 @@
       "pagerank": 0.001342,
       "communityId": 0,
       "tags": [],
-      "summary": "`useLiveGame.ts` defines `gameClocks` and `useLiveGame`. It is imported by `src/components/boards/BoardGame.tsx` and `src/components/boards/useStartGame.ts`."
+      "summary": "`useLiveGame.ts` defines `gameClocks` and `useLiveGame`. It is imported by `src/components/boards/BoardGame.tsx` and `src/components/boards/useStartGame.ts`.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:src/components/boards/useStartGame.ts",
@@ -1195,7 +1262,8 @@
       "pagerank": 0.001213,
       "communityId": 0,
       "tags": [],
-      "summary": "`useStartGame.ts` defines `useStartGame`. It is imported by `src/components/boards/BoardGame.tsx`."
+      "summary": "`useStartGame.ts` defines `useStartGame`. It is imported by `src/components/boards/BoardGame.tsx`.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:src/components/common/AccountCards.tsx",
@@ -1208,7 +1276,8 @@
       "pagerank": 0.001225,
       "communityId": 6,
       "tags": [],
-      "summary": "`AccountCards.tsx` defines `AccountCards`. It is imported by `src/components/home/Accounts.tsx`."
+      "summary": "`AccountCards.tsx` defines `AccountCards`. It is imported by `src/components/home/Accounts.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/ChallengeHistory.tsx",
@@ -1221,7 +1290,8 @@
       "pagerank": 0.001192,
       "communityId": 2,
       "tags": [],
-      "summary": "`ChallengeHistory.tsx` defines `ChallengeHistory`. It is imported by `src/components/puzzles/Puzzles.tsx`."
+      "summary": "`ChallengeHistory.tsx` defines `ChallengeHistory`. It is imported by `src/components/puzzles/Puzzles.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/Comment.tsx",
@@ -1234,7 +1304,8 @@
       "pagerank": 0.00127,
       "communityId": 0,
       "tags": [],
-      "summary": "`Comment.tsx` is imported by `src/components/common/CompleteMoveCell.tsx` and `src/components/common/GameNotation.tsx`."
+      "summary": "`Comment.tsx` is imported by `src/components/common/CompleteMoveCell.tsx` and `src/components/common/GameNotation.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/CompleteMoveCell.tsx",
@@ -1247,7 +1318,8 @@
       "pagerank": 0.001213,
       "communityId": 0,
       "tags": [],
-      "summary": "`CompleteMoveCell.tsx` is imported by `src/components/common/GameNotation.tsx`."
+      "summary": "`CompleteMoveCell.tsx` is imported by `src/components/common/GameNotation.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/ConfirmModal.tsx",
@@ -1260,7 +1332,8 @@
       "pagerank": 0.001535,
       "communityId": 5,
       "tags": [],
-      "summary": "`ConfirmModal.tsx` defines `ConfirmModal`. It is imported by 6 files."
+      "summary": "`ConfirmModal.tsx` defines `ConfirmModal`. It is imported by 6 files.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/DetachedEval.tsx",
@@ -1273,7 +1346,8 @@
       "pagerank": 0.001187,
       "communityId": 0,
       "tags": [],
-      "summary": "`DetachedEval.tsx` is imported by `src/components/boards/BoardAnalysis.tsx`."
+      "summary": "`DetachedEval.tsx` is imported by `src/components/boards/BoardAnalysis.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/EngineLogsView.tsx",
@@ -1286,7 +1360,8 @@
       "pagerank": 0.001348,
       "communityId": 1,
       "tags": [],
-      "summary": "`EngineLogsView.tsx` defines `LogsFilter` and `EngineLogsView`. It is imported by `src/components/boards/GameSidePanel.tsx` and `src/components/panels/analysis/LogsPanel.tsx`."
+      "summary": "`EngineLogsView.tsx` defines `LogsFilter` and `EngineLogsView`. It is imported by `src/components/boards/GameSidePanel.tsx` and `src/components/panels/analysis/LogsPanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/EvalChart.tsx",
@@ -1299,7 +1374,8 @@
       "pagerank": 0.001212,
       "communityId": 0,
       "tags": [],
-      "summary": "`EvalChart.tsx` defines `EvalChart`. It is imported by `src/components/panels/analysis/ReportPanel.tsx`."
+      "summary": "`EvalChart.tsx` defines `EvalChart`. It is imported by `src/components/panels/analysis/ReportPanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/FileInput.tsx",
@@ -1312,7 +1388,8 @@
       "pagerank": 0.001504,
       "communityId": 1,
       "tags": [],
-      "summary": "`FileInput.tsx` defines `FileInput`. It is imported by 4 files."
+      "summary": "`FileInput.tsx` defines `FileInput`. It is imported by 4 files.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/GameInfo.tsx",
@@ -1325,7 +1402,8 @@
       "pagerank": 0.001351,
       "communityId": 5,
       "tags": [],
-      "summary": "`GameInfo.tsx` is imported by `src/components/boards/GameSidePanel.tsx`, `src/components/databases/GameCard.tsx` and `src/components/panels/info/InfoPanel.tsx`."
+      "summary": "`GameInfo.tsx` is imported by `src/components/boards/GameSidePanel.tsx`, `src/components/databases/GameCard.tsx` and `src/components/panels/info/InfoPanel.tsx`.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:src/components/common/GameNotation.tsx",
@@ -1338,7 +1416,8 @@
       "pagerank": 0.001425,
       "communityId": 0,
       "tags": [],
-      "summary": "`GameNotation.tsx` is imported by 4 files. 2 of them are in `src/components/boards`."
+      "summary": "`GameNotation.tsx` is imported by 4 files. 2 of them are in `src/components/boards`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/GenericCard.tsx",
@@ -1351,7 +1430,8 @@
       "pagerank": 0.001504,
       "communityId": 5,
       "tags": [],
-      "summary": "`GenericCard.tsx` defines `GenericCard`. It is imported by 5 files."
+      "summary": "`GenericCard.tsx` defines `GenericCard`. It is imported by 5 files.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/GoModeInput.tsx",
@@ -1364,7 +1444,8 @@
       "pagerank": 0.001453,
       "communityId": 1,
       "tags": [],
-      "summary": "`GoModeInput.tsx` defines `GoModeInput`. It is imported by `src/components/boards/OpponentForm.tsx`, `src/components/engines/EnginesPage.tsx` and `src/components/panels/analysis/EngineSettingsForm.tsx`."
+      "summary": "`GoModeInput.tsx` defines `GoModeInput`. It is imported by `src/components/boards/OpponentForm.tsx`, `src/components/engines/EnginesPage.tsx` and `src/components/panels/analysis/EngineSettingsForm.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/ImportImageButton.tsx",
@@ -1377,7 +1458,8 @@
       "pagerank": 0.001319,
       "communityId": 0,
       "tags": [],
-      "summary": "Utility module ImportImageButton defining ImportImageButton."
+      "summary": "Utility module ImportImageButton defining ImportImageButton.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/InlineInput.tsx",
@@ -1390,7 +1472,8 @@
       "pagerank": 0.001262,
       "communityId": 5,
       "tags": [],
-      "summary": "Utility module InlineInput defining InlineInputProps, InlineInput."
+      "summary": "Utility module InlineInput defining InlineInputProps, InlineInput.",
+      "primaryOwner": "xiaoas"
     },
     {
       "id": "file:src/components/common/LocalImage.tsx",
@@ -1403,7 +1486,8 @@
       "pagerank": 0.001318,
       "communityId": 1,
       "tags": [],
-      "summary": "`LocalImage.tsx` defines `LocalImage`. It is imported by `src/components/engines/EnginesPage.tsx` and `src/components/panels/analysis/EngineSelection.tsx`."
+      "summary": "`LocalImage.tsx` defines `LocalImage`. It is imported by `src/components/engines/EnginesPage.tsx` and `src/components/panels/analysis/EngineSelection.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/MoveCell.tsx",
@@ -1416,7 +1500,8 @@
       "pagerank": 0.001255,
       "communityId": 0,
       "tags": [],
-      "summary": "`MoveCell.tsx` defines `MoveCell`. It is imported by `src/components/common/CompleteMoveCell.tsx` and `src/components/panels/analysis/AnalysisRow.tsx`."
+      "summary": "`MoveCell.tsx` defines `MoveCell`. It is imported by `src/components/common/CompleteMoveCell.tsx` and `src/components/panels/analysis/AnalysisRow.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/MoveControls.tsx",
@@ -1429,7 +1514,8 @@
       "pagerank": 0.001425,
       "communityId": 0,
       "tags": [],
-      "summary": "`MoveControls.tsx` is imported by 4 files. 2 of them are in `src/components/boards`."
+      "summary": "`MoveControls.tsx` is imported by 4 files. 2 of them are in `src/components/boards`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/OpenFolderButton.tsx",
@@ -1442,7 +1528,8 @@
       "pagerank": 0.001359,
       "communityId": 2,
       "tags": [],
-      "summary": "`OpenFolderButton.tsx` defines `OpenFolderButton`. It is imported by `src/components/databases/DatabasesPage.tsx`, `src/components/engines/EnginesPage.tsx` and `src/components/files/FilesPage.tsx`."
+      "summary": "`OpenFolderButton.tsx` defines `OpenFolderButton`. It is imported by `src/components/databases/DatabasesPage.tsx`, `src/components/engines/EnginesPage.tsx` and `src/components/files/FilesPage.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/OpeningName.tsx",
@@ -1455,7 +1542,8 @@
       "pagerank": 0.001305,
       "communityId": 0,
       "tags": [],
-      "summary": "`OpeningName.tsx` defines `OpeningName`. It is imported by `src/components/common/GameNotation.tsx` and `src/components/databases/GamePreview.tsx`."
+      "summary": "`OpeningName.tsx` defines `OpeningName`. It is imported by `src/components/common/GameNotation.tsx` and `src/components/databases/GamePreview.tsx`.",
+      "primaryOwner": "Liad Hermelin"
     },
     {
       "id": "file:src/components/common/Piece.tsx",
@@ -1468,7 +1556,8 @@
       "pagerank": 0.001719,
       "communityId": 8,
       "tags": [],
-      "summary": "`Piece.tsx` defines `PieceComponent`. It is imported by `src/components/boards/PiecesGrid.tsx`, `src/components/boards/PromotionModal.tsx` and `src/components/settings/PiecesSelect.tsx`."
+      "summary": "`Piece.tsx` defines `PieceComponent`. It is imported by `src/components/boards/PiecesGrid.tsx`, `src/components/boards/PromotionModal.tsx` and `src/components/settings/PiecesSelect.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/ProgressButton.tsx",
@@ -1481,7 +1570,8 @@
       "pagerank": 0.001425,
       "communityId": 2,
       "tags": [],
-      "summary": "`ProgressButton.tsx` is imported by 4 files."
+      "summary": "`ProgressButton.tsx` is imported by 4 files.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/ShowMaterial.tsx",
@@ -1494,7 +1584,8 @@
       "pagerank": 0.001179,
       "communityId": 0,
       "tags": [],
-      "summary": "`ShowMaterial.tsx` defines `ShowMaterial`. It is imported by `src/components/boards/Board.tsx`."
+      "summary": "`ShowMaterial.tsx` defines `ShowMaterial`. It is imported by `src/components/boards/Board.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/TimeInput.tsx",
@@ -1507,7 +1598,8 @@
       "pagerank": 0.001915,
       "communityId": 1,
       "tags": [],
-      "summary": "`TimeInput.tsx` defines `TimeType` and `TimeInput`. It is imported by `src/components/boards/OpponentForm.tsx`, `src/components/common/GoModeInput.tsx` and `src/state/atoms.ts`."
+      "summary": "`TimeInput.tsx` defines `TimeType` and `TimeInput`. It is imported by `src/components/boards/OpponentForm.tsx`, `src/components/common/GoModeInput.tsx` and `src/state/atoms.ts`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/ToggleButtonGroup.tsx",
@@ -1520,7 +1612,8 @@
       "pagerank": 0.001244,
       "communityId": 6,
       "tags": [],
-      "summary": "`ToggleButtonGroup.tsx` defines `ToggleButtonGroupOption` and `ToggleButtonGroup`. It is imported by `src/components/panels/database/options/LichessOptionsPanel.tsx`."
+      "summary": "`ToggleButtonGroup.tsx` defines `ToggleButtonGroupOption` and `ToggleButtonGroup`. It is imported by `src/components/panels/database/options/LichessOptionsPanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/common/TreeStateContext.tsx",
@@ -1533,7 +1626,8 @@
       "pagerank": 0.004324,
       "communityId": 0,
       "tags": [],
-      "summary": "`TreeStateContext.tsx` defines `TreeStateProvider` and `TreeStateContext`. It is imported by 36 files. 9 of them are in `src/components/boards`."
+      "summary": "`TreeStateContext.tsx` defines `TreeStateProvider` and `TreeStateContext`. It is imported by 36 files. 9 of them are in `src/components/boards`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/AddDatabase.tsx",
@@ -1546,7 +1640,8 @@
       "pagerank": 0.001207,
       "communityId": 2,
       "tags": [],
-      "summary": "`AddDatabase.tsx` defines `AddDatabase`. It is imported by `src/components/databases/DatabasesPage.tsx`."
+      "summary": "`AddDatabase.tsx` defines `AddDatabase`. It is imported by `src/components/databases/DatabasesPage.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/ConditionCard.tsx",
@@ -1559,7 +1654,8 @@
       "pagerank": 0.001327,
       "communityId": 8,
       "tags": [],
-      "summary": "UI module ConditionCard defining ConditionCardProps, RuleEditor, ConditionCard."
+      "summary": "UI module ConditionCard defining ConditionCardProps, RuleEditor, ConditionCard.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/DatabaseView.tsx",
@@ -1572,7 +1668,8 @@
       "pagerank": 0.001691,
       "communityId": 2,
       "tags": [],
-      "summary": "`DatabaseView.tsx` defines `DatabaseView`. It is imported by `src/routes/databases/$databaseId.tsx`."
+      "summary": "`DatabaseView.tsx` defines `DatabaseView`. It is imported by `src/routes/databases/$databaseId.tsx`.",
+      "primaryOwner": "Andrey Moskvitin"
     },
     {
       "id": "file:src/components/databases/DatabaseViewStateContext.ts",
@@ -1585,7 +1682,8 @@
       "pagerank": 0.001744,
       "communityId": 2,
       "tags": [],
-      "summary": "`DatabaseViewStateContext.ts` defines `DatabaseViewStateContext`. It is imported by 7 files. 5 of them are in `src/components/databases`."
+      "summary": "`DatabaseViewStateContext.ts` defines `DatabaseViewStateContext`. It is imported by 7 files. 5 of them are in `src/components/databases`.",
+      "primaryOwner": "Andrey Moskvitin"
     },
     {
       "id": "file:src/components/databases/DatabasesPage.tsx",
@@ -1598,7 +1696,8 @@
       "pagerank": 0.00151,
       "communityId": 2,
       "tags": [],
-      "summary": "`DatabasesPage.tsx` defines `DatabasesPage`. It is imported by `src/routes/databases/index.tsx`."
+      "summary": "`DatabasesPage.tsx` defines `DatabasesPage`. It is imported by `src/routes/databases/index.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/EventSearchInput.tsx",
@@ -1611,7 +1710,8 @@
       "pagerank": 0.001253,
       "communityId": 2,
       "tags": [],
-      "summary": "UI module EventSearchInput defining EventSearchInput."
+      "summary": "UI module EventSearchInput defining EventSearchInput.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/FideInfo.tsx",
@@ -1624,7 +1724,8 @@
       "pagerank": 0.001344,
       "communityId": 2,
       "tags": [],
-      "summary": "`FideInfo.tsx` defines `FideInfo`. It is imported by `src/components/boards/Board.tsx`, `src/components/common/GameInfo.tsx` and `src/components/home/PersonalCard.tsx`."
+      "summary": "`FideInfo.tsx` defines `FideInfo`. It is imported by `src/components/boards/Board.tsx`, `src/components/common/GameInfo.tsx` and `src/components/home/PersonalCard.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/GameCard.tsx",
@@ -1637,7 +1738,8 @@
       "pagerank": 0.001211,
       "communityId": 5,
       "tags": [],
-      "summary": "`GameCard.tsx` defines `GameCard`. It is imported by `src/components/databases/GameTable.tsx`."
+      "summary": "`GameCard.tsx` defines `GameCard`. It is imported by `src/components/databases/GameTable.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/GameFilters.tsx",
@@ -1650,7 +1752,8 @@
       "pagerank": 0.001471,
       "communityId": 2,
       "tags": [],
-      "summary": "UI module GameFilters defining RatingSlider, FilterDropdown, GameFiltersProps."
+      "summary": "UI module GameFilters defining RatingSlider, FilterDropdown, GameFiltersProps.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/GamePreview.tsx",
@@ -1663,7 +1766,8 @@
       "pagerank": 0.001304,
       "communityId": 0,
       "tags": [],
-      "summary": "`GamePreview.tsx` defines `GamePreviewWrapper`. It is imported by `src/components/databases/GameCard.tsx` and `src/components/files/FileCard.tsx`."
+      "summary": "`GamePreview.tsx` defines `GamePreviewWrapper`. It is imported by `src/components/databases/GameCard.tsx` and `src/components/files/FileCard.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/GameTable.tsx",
@@ -1676,7 +1780,8 @@
       "pagerank": 0.001309,
       "communityId": 2,
       "tags": [],
-      "summary": "`GameTable.tsx` defines `GameTable`. It is imported by `src/components/databases/DatabaseView.tsx`."
+      "summary": "`GameTable.tsx` defines `GameTable`. It is imported by `src/components/databases/DatabaseView.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/GridLayout.tsx",
@@ -1689,7 +1794,8 @@
       "pagerank": 0.001376,
       "communityId": 2,
       "tags": [],
-      "summary": "`GridLayout.tsx` defines `GridLayout`. It is imported by `src/components/databases/GameTable.tsx`, `src/components/databases/PlayerTable.tsx` and `src/components/databases/TournamentTable.tsx`."
+      "summary": "`GridLayout.tsx` defines `GridLayout`. It is imported by `src/components/databases/GameTable.tsx`, `src/components/databases/PlayerTable.tsx` and `src/components/databases/TournamentTable.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/PieceInput.tsx",
@@ -1702,7 +1808,8 @@
       "pagerank": 0.00131,
       "communityId": 8,
       "tags": [],
-      "summary": "UI module PieceInput defining parsePieceCounts, serializeCounts, PieceCountCell."
+      "summary": "UI module PieceInput defining parsePieceCounts, serializeCounts, PieceCountCell.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/PlayerCard.tsx",
@@ -1715,7 +1822,8 @@
       "pagerank": 0.001228,
       "communityId": 2,
       "tags": [],
-      "summary": "`PlayerCard.tsx` defines `PlayerCard`. It is imported by `src/components/databases/PlayerTable.tsx`."
+      "summary": "`PlayerCard.tsx` defines `PlayerCard`. It is imported by `src/components/databases/PlayerTable.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/PlayerSearchInput.tsx",
@@ -1728,7 +1836,8 @@
       "pagerank": 0.001312,
       "communityId": 2,
       "tags": [],
-      "summary": "`PlayerSearchInput.tsx` defines `PlayerSearchInput`. It is imported by `src/components/databases/DatabasesPage.tsx` and `src/components/databases/GameFilters.tsx`."
+      "summary": "`PlayerSearchInput.tsx` defines `PlayerSearchInput`. It is imported by `src/components/databases/DatabasesPage.tsx` and `src/components/databases/GameFilters.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/PlayerTable.tsx",
@@ -1741,7 +1850,8 @@
       "pagerank": 0.001309,
       "communityId": 2,
       "tags": [],
-      "summary": "`PlayerTable.tsx` defines `PlayerTable`. It is imported by `src/components/databases/DatabaseView.tsx`."
+      "summary": "`PlayerTable.tsx` defines `PlayerTable`. It is imported by `src/components/databases/DatabaseView.tsx`.",
+      "primaryOwner": "Andrey Moskvitin"
     },
     {
       "id": "file:src/components/databases/ScoutfishQueryModal.tsx",
@@ -1754,7 +1864,8 @@
       "pagerank": 0.001253,
       "communityId": 8,
       "tags": [],
-      "summary": "UI module ScoutfishQueryModal defining ScoutfishQueryModalProps, ScoutfishQueryModal."
+      "summary": "UI module ScoutfishQueryModal defining ScoutfishQueryModalProps, ScoutfishQueryModal.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/SideInput.tsx",
@@ -1767,7 +1878,8 @@
       "pagerank": 0.001253,
       "communityId": 2,
       "tags": [],
-      "summary": "`SideInput.tsx` defines `SideInput`. It is imported by `src/components/databases/GameFilters.tsx`."
+      "summary": "`SideInput.tsx` defines `SideInput`. It is imported by `src/components/databases/GameFilters.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/SpeedBadge.tsx",
@@ -1780,7 +1892,8 @@
       "pagerank": 0.001149,
       "communityId": 2,
       "tags": [],
-      "summary": "`SpeedBadge.tsx` defines `SpeeedBadge`."
+      "summary": "`SpeedBadge.tsx` defines `SpeeedBadge`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/SubFenEditor.tsx",
@@ -1793,7 +1906,8 @@
       "pagerank": 0.00131,
       "communityId": 8,
       "tags": [],
-      "summary": "UI module SubFenEditor defining SubFenEditorProps, SubFenEditor."
+      "summary": "UI module SubFenEditor defining SubFenEditorProps, SubFenEditor.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/TournamentCard.tsx",
@@ -1806,7 +1920,8 @@
       "pagerank": 0.001235,
       "communityId": 2,
       "tags": [],
-      "summary": "`TournamentCard.tsx` defines `TournamentCard`. It is imported by `src/components/databases/TournamentTable.tsx`."
+      "summary": "`TournamentCard.tsx` defines `TournamentCard`. It is imported by `src/components/databases/TournamentTable.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/TournamentTable.tsx",
@@ -1819,7 +1934,8 @@
       "pagerank": 0.001309,
       "communityId": 2,
       "tags": [],
-      "summary": "`TournamentTable.tsx` defines `TournamentTable`. It is imported by `src/components/databases/DatabaseView.tsx`."
+      "summary": "`TournamentTable.tsx` defines `TournamentTable`. It is imported by `src/components/databases/DatabaseView.tsx`.",
+      "primaryOwner": "Andrey Moskvitin"
     },
     {
       "id": "file:src/components/databases/countries.json",
@@ -1832,10 +1948,10 @@
       "pagerank": 0.001372,
       "communityId": 2,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: countries.json."
+      "summary": "Configuration file: countries.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/scoutfishQuery.ts",
@@ -1848,7 +1964,8 @@
       "pagerank": 0.001488,
       "communityId": 8,
       "tags": [],
-      "summary": "Application module scoutfishQuery defining ConditionRule, ScoutfishCondition, ScoutfishQueryState."
+      "summary": "Application module scoutfishQuery defining ConditionRule, ScoutfishCondition, ScoutfishQueryState.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/databases/useGameCollection.tsx",
@@ -1861,7 +1978,8 @@
       "pagerank": 0.001273,
       "communityId": 2,
       "tags": [],
-      "summary": "UI module useGameCollection defining collectionKey, useGameCollection."
+      "summary": "UI module useGameCollection defining collectionKey, useGameCollection.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/engines/AddEngine.tsx",
@@ -1874,7 +1992,8 @@
       "pagerank": 0.001205,
       "communityId": 1,
       "tags": [],
-      "summary": "`AddEngine.tsx` defines `AddEngine`. It is imported by `src/components/engines/EnginesPage.tsx`."
+      "summary": "`AddEngine.tsx` defines `AddEngine`. It is imported by `src/components/engines/EnginesPage.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/engines/EditEngine.tsx",
@@ -1887,7 +2006,8 @@
       "pagerank": 0.001149,
       "communityId": 1,
       "tags": [],
-      "summary": "`EditEngine.tsx` defines `EditEngine`."
+      "summary": "`EditEngine.tsx` defines `EditEngine`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/engines/EngineForm.tsx",
@@ -1900,7 +2020,8 @@
       "pagerank": 0.001376,
       "communityId": 1,
       "tags": [],
-      "summary": "`EngineForm.tsx` defines `EngineForm`. It is imported by `src/components/engines/AddEngine.tsx` and `src/components/engines/EditEngine.tsx`."
+      "summary": "`EngineForm.tsx` defines `EngineForm`. It is imported by `src/components/engines/AddEngine.tsx` and `src/components/engines/EditEngine.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/engines/EnginesPage.tsx",
@@ -1913,7 +2034,8 @@
       "pagerank": 0.001526,
       "communityId": 1,
       "tags": [],
-      "summary": "`EnginesPage.tsx` defines `EnginesPage`. It is imported by `src/routes/engines.tsx`."
+      "summary": "`EnginesPage.tsx` defines `EnginesPage`. It is imported by `src/routes/engines.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/files/DirectoryTree.tsx",
@@ -1926,7 +2048,8 @@
       "pagerank": 0.001245,
       "communityId": 5,
       "tags": [],
-      "summary": "UI module DirectoryTree defining flattenFiles, filterTree, getEventPoint."
+      "summary": "UI module DirectoryTree defining flattenFiles, filterTree, getEventPoint.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/files/FileCard.tsx",
@@ -1939,7 +2062,8 @@
       "pagerank": 0.001245,
       "communityId": 5,
       "tags": [],
-      "summary": "UI module FileCard defining FileCard."
+      "summary": "UI module FileCard defining FileCard.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/files/FileIcon.tsx",
@@ -1952,7 +2076,8 @@
       "pagerank": 0.001389,
       "communityId": 5,
       "tags": [],
-      "summary": "UI module FileIcon defining getFileIcon, FileIcon."
+      "summary": "UI module FileIcon defining getFileIcon, FileIcon.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/files/FilesPage.tsx",
@@ -1965,7 +2090,8 @@
       "pagerank": 0.001691,
       "communityId": 5,
       "tags": [],
-      "summary": "`FilesPage.tsx` defines `FilesPage`. It is imported by `src/routes/files.tsx`."
+      "summary": "`FilesPage.tsx` defines `FilesPage`. It is imported by `src/routes/files.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/files/Modals.tsx",
@@ -1978,7 +2104,8 @@
       "pagerank": 0.001245,
       "communityId": 5,
       "tags": [],
-      "summary": "`Modals.tsx` defines `CreateModal`, `EditModal` and `CreateDirectoryModal`. It is imported by `src/components/files/FilesPage.tsx`."
+      "summary": "`Modals.tsx` defines `CreateModal`, `EditModal` and `CreateDirectoryModal`. It is imported by `src/components/files/FilesPage.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/files/file.ts",
@@ -1991,7 +2118,8 @@
       "pagerank": 0.002612,
       "communityId": 5,
       "tags": [],
-      "summary": "`file.ts` defines `FileType`, `FileInfoMetadata`, `FileMetadata` and 4 more. It is imported by 9 files (1 of them tests). Of the others, 5 are in `src/components/files`."
+      "summary": "`file.ts` defines `FileType`, `FileInfoMetadata`, `FileMetadata` and 4 more. It is imported by 9 files (1 of them tests). Of the others, 5 are in `src/components/files`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/files/opening.ts",
@@ -2004,7 +2132,8 @@
       "pagerank": 0.001721,
       "communityId": 0,
       "tags": [],
-      "summary": "`opening.ts` defines `Position`, `buildFromTree`, `getStats` and 6 more. It is imported by 5 files."
+      "summary": "`opening.ts` defines `Position`, `buildFromTree`, `getStats` and 6 more. It is imported by 5 files.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/home/AccountCard.tsx",
@@ -2017,7 +2146,8 @@
       "pagerank": 0.001244,
       "communityId": 6,
       "tags": [],
-      "summary": "`AccountCard.tsx` defines `AccountCard`. It is imported by `src/components/common/AccountCards.tsx`."
+      "summary": "`AccountCard.tsx` defines `AccountCard`. It is imported by `src/components/common/AccountCards.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/home/Accounts.tsx",
@@ -2030,7 +2160,8 @@
       "pagerank": 0.001436,
       "communityId": 6,
       "tags": [],
-      "summary": "`Accounts.tsx` defines `Accounts`. It is imported by `src/components/home/AccountsPage.tsx`."
+      "summary": "`Accounts.tsx` defines `Accounts`. It is imported by `src/components/home/AccountsPage.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/home/AccountsPage.tsx",
@@ -2043,7 +2174,8 @@
       "pagerank": 0.001691,
       "communityId": 3,
       "tags": [],
-      "summary": "`AccountsPage.tsx` defines `AccountsPage`. It is imported by `src/routes/accounts.tsx`."
+      "summary": "`AccountsPage.tsx` defines `AccountsPage`. It is imported by `src/routes/accounts.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/home/Databases.tsx",
@@ -2056,7 +2188,8 @@
       "pagerank": 0.001436,
       "communityId": 2,
       "tags": [],
-      "summary": "`Databases.tsx` defines `Databases`. It is imported by `src/components/home/AccountsPage.tsx`."
+      "summary": "`Databases.tsx` defines `Databases`. It is imported by `src/components/home/AccountsPage.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/home/EmptyAccounts.tsx",
@@ -2069,7 +2202,8 @@
       "pagerank": 0.001244,
       "communityId": 6,
       "tags": [],
-      "summary": "UI module EmptyAccounts defining EmptyAccounts."
+      "summary": "UI module EmptyAccounts defining EmptyAccounts.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/home/LichessLogo.tsx",
@@ -2082,7 +2216,8 @@
       "pagerank": 0.001296,
       "communityId": 6,
       "tags": [],
-      "summary": "`LichessLogo.tsx` defines `LichessLogo`. It is imported by `src/components/home/AccountCard.tsx` and `src/components/home/Accounts.tsx`."
+      "summary": "`LichessLogo.tsx` defines `LichessLogo`. It is imported by `src/components/home/AccountCard.tsx` and `src/components/home/Accounts.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/home/PersonalCard.tsx",
@@ -2095,7 +2230,8 @@
       "pagerank": 0.00141,
       "communityId": 2,
       "tags": [],
-      "summary": "UI module PersonalCard defining PersonalPlayerCard."
+      "summary": "UI module PersonalCard defining PersonalPlayerCard.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/home/PersonalCardPanels/DateRangeTabs.tsx",
@@ -2108,7 +2244,8 @@
       "pagerank": 0.001228,
       "communityId": 7,
       "tags": [],
-      "summary": "UI module DateRangeTabs defining DateRange, DateRangeTabsProps, DateRangeTabs."
+      "summary": "UI module DateRangeTabs defining DateRange, DateRangeTabsProps, DateRangeTabs.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/home/PersonalCardPanels/OpeningsPanel.tsx",
@@ -2121,7 +2258,8 @@
       "pagerank": 0.001209,
       "communityId": 1,
       "tags": [],
-      "summary": "UI module OpeningsPanel defining OpeningSource, OpeningsPanel."
+      "summary": "UI module OpeningsPanel defining OpeningSource, OpeningsPanel.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/home/PersonalCardPanels/OverviewPanel.tsx",
@@ -2134,7 +2272,8 @@
       "pagerank": 0.001209,
       "communityId": 7,
       "tags": [],
-      "summary": "UI module OverviewPanel defining fillMissingMonths, mergeYears, extractGameStats."
+      "summary": "UI module OverviewPanel defining fillMissingMonths, mergeYears, extractGameStats.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/home/PersonalCardPanels/RatingsPanel.styles.ts",
@@ -2147,7 +2286,8 @@
       "pagerank": 0.001228,
       "communityId": 7,
       "tags": [],
-      "summary": "`RatingsPanel.styles.ts` defines `tooltipContentStyle` and `tooltipCursorStyle`. It is imported by `src/components/home/PersonalCardPanels/RatingsPanel.tsx`."
+      "summary": "`RatingsPanel.styles.ts` defines `tooltipContentStyle` and `tooltipCursorStyle`. It is imported by `src/components/home/PersonalCardPanels/RatingsPanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/home/PersonalCardPanels/RatingsPanel.tsx",
@@ -2160,7 +2300,8 @@
       "pagerank": 0.001209,
       "communityId": 7,
       "tags": [],
-      "summary": "UI module RatingsPanel defining RatingsPanel."
+      "summary": "UI module RatingsPanel defining RatingsPanel.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/home/PersonalCardPanels/ResultsChart.tsx",
@@ -2173,7 +2314,8 @@
       "pagerank": 0.001252,
       "communityId": 7,
       "tags": [],
-      "summary": "UI module ResultsChart defining ResultsChart."
+      "summary": "UI module ResultsChart defining ResultsChart.",
+      "primaryOwner": "Fabio Buracchi"
     },
     {
       "id": "file:src/components/home/PersonalCardPanels/TimeControlSelector.tsx",
@@ -2186,7 +2328,8 @@
       "pagerank": 0.001331,
       "communityId": 7,
       "tags": [],
-      "summary": "UI module TimeControlSelector defining TimeControlSelectorProps, TimeControlSelector."
+      "summary": "UI module TimeControlSelector defining TimeControlSelectorProps, TimeControlSelector.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/home/PersonalCardPanels/TimeRangeSlider.tsx",
@@ -2199,7 +2342,8 @@
       "pagerank": 0.001228,
       "communityId": 7,
       "tags": [],
-      "summary": "UI module TimeRangeSlider defining TimeRangeSliderProps, TimeRangeSlider."
+      "summary": "UI module TimeRangeSlider defining TimeRangeSliderProps, TimeRangeSlider.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/home/PersonalCardPanels/WebsiteAccountSelector.tsx",
@@ -2212,7 +2356,8 @@
       "pagerank": 0.001331,
       "communityId": 7,
       "tags": [],
-      "summary": "`WebsiteAccountSelector.tsx` defines `WebsiteAccountSelector`. It is imported by `src/components/home/PersonalCardPanels/OverviewPanel.tsx` and `src/components/home/PersonalCardPanels/RatingsPanel.tsx`."
+      "summary": "`WebsiteAccountSelector.tsx` defines `WebsiteAccountSelector`. It is imported by `src/components/home/PersonalCardPanels/OverviewPanel.tsx` and `src/components/home/PersonalCardPanels/RatingsPanel.tsx`.",
+      "primaryOwner": "Fabio Buracchi"
     },
     {
       "id": "file:src/components/icons/Chessboard.tsx",
@@ -2225,7 +2370,8 @@
       "pagerank": 0.001209,
       "communityId": 5,
       "tags": [],
-      "summary": "UI module Chessboard defining Chessboard."
+      "summary": "UI module Chessboard defining Chessboard.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/analysis/AnalysisPanel.tsx",
@@ -2238,7 +2384,8 @@
       "pagerank": 0.001187,
       "communityId": 0,
       "tags": [],
-      "summary": "`AnalysisPanel.tsx` is imported by `src/components/boards/BoardAnalysis.tsx`."
+      "summary": "`AnalysisPanel.tsx` is imported by `src/components/boards/BoardAnalysis.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/analysis/AnalysisRow.tsx",
@@ -2251,7 +2398,8 @@
       "pagerank": 0.001202,
       "communityId": 0,
       "tags": [],
-      "summary": "`AnalysisRow.tsx` defines `AnalysisRow`. It is imported by `src/components/panels/analysis/BestMoves.tsx`."
+      "summary": "`AnalysisRow.tsx` defines `AnalysisRow`. It is imported by `src/components/panels/analysis/BestMoves.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/analysis/BestMoves.tsx",
@@ -2264,7 +2412,8 @@
       "pagerank": 0.001195,
       "communityId": 0,
       "tags": [],
-      "summary": "`BestMoves.tsx` is imported by `src/components/panels/analysis/AnalysisPanel.tsx`."
+      "summary": "`BestMoves.tsx` is imported by `src/components/panels/analysis/AnalysisPanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/analysis/CoresSlider.tsx",
@@ -2277,7 +2426,8 @@
       "pagerank": 0.001238,
       "communityId": 1,
       "tags": [],
-      "summary": "`CoresSlider.tsx` defines `CoresSlider`. It is imported by `src/components/panels/analysis/EngineSettingsForm.tsx`."
+      "summary": "`CoresSlider.tsx` defines `CoresSlider`. It is imported by `src/components/panels/analysis/EngineSettingsForm.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/analysis/EngineSelection.tsx",
@@ -2290,7 +2440,8 @@
       "pagerank": 0.001195,
       "communityId": 1,
       "tags": [],
-      "summary": "`EngineSelection.tsx` is imported by `src/components/panels/analysis/AnalysisPanel.tsx`."
+      "summary": "`EngineSelection.tsx` is imported by `src/components/panels/analysis/AnalysisPanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/analysis/EngineSettingsForm.tsx",
@@ -2303,7 +2454,8 @@
       "pagerank": 0.001362,
       "communityId": 1,
       "tags": [],
-      "summary": "`EngineSettingsForm.tsx` defines `Settings`. It is imported by `src/components/boards/OpponentForm.tsx` and `src/components/panels/analysis/BestMoves.tsx`."
+      "summary": "`EngineSettingsForm.tsx` defines `Settings`. It is imported by `src/components/boards/OpponentForm.tsx` and `src/components/panels/analysis/BestMoves.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/analysis/HashSlider.tsx",
@@ -2316,7 +2468,8 @@
       "pagerank": 0.001238,
       "communityId": 1,
       "tags": [],
-      "summary": "`HashSlider.tsx` defines `HashSlider`. It is imported by `src/components/panels/analysis/EngineSettingsForm.tsx`."
+      "summary": "`HashSlider.tsx` defines `HashSlider`. It is imported by `src/components/panels/analysis/EngineSettingsForm.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/analysis/LinesSlider.tsx",
@@ -2329,7 +2482,8 @@
       "pagerank": 0.001294,
       "communityId": 1,
       "tags": [],
-      "summary": "`LinesSlider.tsx` defines `LinesSlider`. It is imported by `src/components/engines/EnginesPage.tsx` and `src/components/panels/analysis/EngineSettingsForm.tsx`."
+      "summary": "`LinesSlider.tsx` defines `LinesSlider`. It is imported by `src/components/engines/EnginesPage.tsx` and `src/components/panels/analysis/EngineSettingsForm.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/analysis/LogsPanel.tsx",
@@ -2342,7 +2496,8 @@
       "pagerank": 0.001195,
       "communityId": 1,
       "tags": [],
-      "summary": "`LogsPanel.tsx` defines `LogsPanel`. It is imported by `src/components/panels/analysis/AnalysisPanel.tsx`."
+      "summary": "`LogsPanel.tsx` defines `LogsPanel`. It is imported by `src/components/panels/analysis/AnalysisPanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/analysis/ReportModal.tsx",
@@ -2355,7 +2510,8 @@
       "pagerank": 0.001212,
       "communityId": 1,
       "tags": [],
-      "summary": "`ReportModal.tsx` is imported by `src/components/panels/analysis/ReportPanel.tsx`."
+      "summary": "`ReportModal.tsx` is imported by `src/components/panels/analysis/ReportPanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/analysis/ReportPanel.tsx",
@@ -2368,7 +2524,8 @@
       "pagerank": 0.001195,
       "communityId": 0,
       "tags": [],
-      "summary": "`ReportPanel.tsx` defines `ReportPanel`. It is imported by `src/components/panels/analysis/AnalysisPanel.tsx`."
+      "summary": "`ReportPanel.tsx` defines `ReportPanel`. It is imported by `src/components/panels/analysis/AnalysisPanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/analysis/ScoreBubble.tsx",
@@ -2381,7 +2538,8 @@
       "pagerank": 0.001311,
       "communityId": 0,
       "tags": [],
-      "summary": "`ScoreBubble.tsx` defines `ScoreBubble`. It is imported by `src/components/common/DetachedEval.tsx`, `src/components/panels/analysis/AnalysisPanel.tsx` and `src/components/panels/analysis/AnalysisRow.tsx`."
+      "summary": "`ScoreBubble.tsx` defines `ScoreBubble`. It is imported by `src/components/common/DetachedEval.tsx`, `src/components/panels/analysis/AnalysisPanel.tsx` and `src/components/panels/analysis/AnalysisRow.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/analysis/TablebaseInfo.tsx",
@@ -2394,7 +2552,8 @@
       "pagerank": 0.001195,
       "communityId": 0,
       "tags": [],
-      "summary": "`TablebaseInfo.tsx` defines `TablebaseInfo`. It is imported by `src/components/panels/analysis/AnalysisPanel.tsx`."
+      "summary": "`TablebaseInfo.tsx` defines `TablebaseInfo`. It is imported by `src/components/panels/analysis/AnalysisPanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/annotation/AnnotationEditor.tsx",
@@ -2407,7 +2566,8 @@
       "pagerank": 0.00125,
       "communityId": 0,
       "tags": [],
-      "summary": "`AnnotationEditor.tsx` defines `AnnotationEditor`. It is imported by `src/components/panels/annotation/AnnotationPanel.tsx`."
+      "summary": "`AnnotationEditor.tsx` defines `AnnotationEditor`. It is imported by `src/components/panels/annotation/AnnotationPanel.tsx`.",
+      "primaryOwner": "Spentine"
     },
     {
       "id": "file:src/components/panels/annotation/AnnotationPanel.tsx",
@@ -2420,7 +2580,8 @@
       "pagerank": 0.001187,
       "communityId": 0,
       "tags": [],
-      "summary": "`AnnotationPanel.tsx` defines `AnnotationPanel`. It is imported by `src/components/boards/BoardAnalysis.tsx`."
+      "summary": "`AnnotationPanel.tsx` defines `AnnotationPanel`. It is imported by `src/components/boards/BoardAnalysis.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/database/DatabaseLoader.tsx",
@@ -2433,7 +2594,8 @@
       "pagerank": 0.001223,
       "communityId": 6,
       "tags": [],
-      "summary": "`DatabaseLoader.tsx` defines `DatabaseLoader`. It is imported by `src/components/panels/database/DatabasePanel.tsx`."
+      "summary": "`DatabaseLoader.tsx` defines `DatabaseLoader`. It is imported by `src/components/panels/database/DatabasePanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/database/DatabasePanel.tsx",
@@ -2446,7 +2608,8 @@
       "pagerank": 0.002011,
       "communityId": 6,
       "tags": [],
-      "summary": "`DatabasePanel.tsx` defines `LocalOptions`. It is imported by `src/components/boards/BoardAnalysis.tsx`, `src/state/atoms.ts` and `src/utils/db.ts`."
+      "summary": "`DatabasePanel.tsx` defines `LocalOptions`. It is imported by `src/components/boards/BoardAnalysis.tsx`, `src/state/atoms.ts` and `src/utils/db.ts`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/database/GamesTable.tsx",
@@ -2459,7 +2622,8 @@
       "pagerank": 0.001223,
       "communityId": 6,
       "tags": [],
-      "summary": "`GamesTable.tsx` is imported by `src/components/panels/database/DatabasePanel.tsx`."
+      "summary": "`GamesTable.tsx` is imported by `src/components/panels/database/DatabasePanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/database/NoDatabaseWarning.tsx",
@@ -2472,7 +2636,8 @@
       "pagerank": 0.001223,
       "communityId": 6,
       "tags": [],
-      "summary": "`NoDatabaseWarning.tsx` defines `NoDatabaseWarning`. It is imported by `src/components/panels/database/DatabasePanel.tsx`."
+      "summary": "`NoDatabaseWarning.tsx` defines `NoDatabaseWarning`. It is imported by `src/components/panels/database/DatabasePanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/database/OpeningsTable.tsx",
@@ -2485,7 +2650,8 @@
       "pagerank": 0.001223,
       "communityId": 0,
       "tags": [],
-      "summary": "`OpeningsTable.tsx` is imported by `src/components/panels/database/DatabasePanel.tsx`."
+      "summary": "`OpeningsTable.tsx` is imported by `src/components/panels/database/DatabasePanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/database/options/LichessOptionsPanel.tsx",
@@ -2498,7 +2664,8 @@
       "pagerank": 0.001223,
       "communityId": 6,
       "tags": [],
-      "summary": "`LichessOptionsPanel.tsx` defines `LichessOptionsPanel`. It is imported by `src/components/panels/database/DatabasePanel.tsx`."
+      "summary": "`LichessOptionsPanel.tsx` defines `LichessOptionsPanel`. It is imported by `src/components/panels/database/DatabasePanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/database/options/LocalOptionsPanel.tsx",
@@ -2511,7 +2678,8 @@
       "pagerank": 0.001223,
       "communityId": 6,
       "tags": [],
-      "summary": "`LocalOptionsPanel.tsx` defines `LocalOptionsPanel`. It is imported by `src/components/panels/database/DatabasePanel.tsx`."
+      "summary": "`LocalOptionsPanel.tsx` defines `LocalOptionsPanel`. It is imported by `src/components/panels/database/DatabasePanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/database/options/MastersOptionsPanel.tsx",
@@ -2524,7 +2692,8 @@
       "pagerank": 0.001223,
       "communityId": 6,
       "tags": [],
-      "summary": "`MastersOptionsPanel.tsx` defines `MasterOptionsPanel`. It is imported by `src/components/panels/database/DatabasePanel.tsx`."
+      "summary": "`MastersOptionsPanel.tsx` defines `MasterOptionsPanel`. It is imported by `src/components/panels/database/DatabasePanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/info/FenInput.tsx",
@@ -2537,7 +2706,8 @@
       "pagerank": 0.001306,
       "communityId": 0,
       "tags": [],
-      "summary": "`FenInput.tsx` is imported by `src/components/boards/EditingCard.tsx`."
+      "summary": "`FenInput.tsx` is imported by `src/components/boards/EditingCard.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/info/FenSearch.tsx",
@@ -2550,7 +2720,8 @@
       "pagerank": 0.00131,
       "communityId": 0,
       "tags": [],
-      "summary": "`FenSearch.tsx` defines `FenSearch`. It is imported by `src/components/panels/info/FenInput.tsx` and `src/components/panels/info/InfoPanel.tsx`."
+      "summary": "`FenSearch.tsx` defines `FenSearch`. It is imported by `src/components/panels/info/FenInput.tsx` and `src/components/panels/info/InfoPanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/info/FileInfo.tsx",
@@ -2563,7 +2734,8 @@
       "pagerank": 0.001186,
       "communityId": 5,
       "tags": [],
-      "summary": "`FileInfo.tsx` defines `FileInfo`. It is imported by `src/components/panels/info/InfoPanel.tsx`."
+      "summary": "`FileInfo.tsx` defines `FileInfo`. It is imported by `src/components/panels/info/InfoPanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/info/GameSelector.tsx",
@@ -2576,7 +2748,8 @@
       "pagerank": 0.001262,
       "communityId": 5,
       "tags": [],
-      "summary": "`GameSelector.tsx` defines `GameSelector`. It is imported by `src/components/files/FileCard.tsx` and `src/components/panels/info/InfoPanel.tsx`."
+      "summary": "`GameSelector.tsx` defines `GameSelector`. It is imported by `src/components/files/FileCard.tsx` and `src/components/panels/info/InfoPanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/info/InfoPanel.tsx",
@@ -2589,7 +2762,8 @@
       "pagerank": 0.001187,
       "communityId": 5,
       "tags": [],
-      "summary": "`InfoPanel.tsx` defines `InfoPanel`. It is imported by `src/components/boards/BoardAnalysis.tsx`."
+      "summary": "`InfoPanel.tsx` defines `InfoPanel`. It is imported by `src/components/boards/BoardAnalysis.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/info/PgnInput.tsx",
@@ -2602,7 +2776,8 @@
       "pagerank": 0.001186,
       "communityId": 0,
       "tags": [],
-      "summary": "`PgnInput.tsx` defines `PgnInput`. It is imported by `src/components/panels/info/InfoPanel.tsx`."
+      "summary": "`PgnInput.tsx` defines `PgnInput`. It is imported by `src/components/panels/info/InfoPanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/practice/PracticePanel.tsx",
@@ -2615,7 +2790,8 @@
       "pagerank": 0.001187,
       "communityId": 0,
       "tags": [],
-      "summary": "`PracticePanel.tsx` defines `PracticePanel`. It is imported by `src/components/boards/BoardAnalysis.tsx`."
+      "summary": "`PracticePanel.tsx` defines `PracticePanel`. It is imported by `src/components/boards/BoardAnalysis.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/panels/practice/RepertoireInfo.tsx",
@@ -2628,7 +2804,8 @@
       "pagerank": 0.001205,
       "communityId": 0,
       "tags": [],
-      "summary": "`RepertoireInfo.tsx` defines `RepertoireInfo`. It is imported by `src/components/panels/practice/PracticePanel.tsx`."
+      "summary": "`RepertoireInfo.tsx` defines `RepertoireInfo`. It is imported by `src/components/panels/practice/PracticePanel.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/puzzles/AddPuzzle.tsx",
@@ -2641,7 +2818,8 @@
       "pagerank": 0.001192,
       "communityId": 2,
       "tags": [],
-      "summary": "`AddPuzzle.tsx` defines `AddPuzzle`. It is imported by `src/components/puzzles/Puzzles.tsx`."
+      "summary": "`AddPuzzle.tsx` defines `AddPuzzle`. It is imported by `src/components/puzzles/Puzzles.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/puzzles/PuzzleBoard.tsx",
@@ -2654,7 +2832,8 @@
       "pagerank": 0.001192,
       "communityId": 0,
       "tags": [],
-      "summary": "`PuzzleBoard.tsx` defines `PuzzleBoard`. It is imported by `src/components/puzzles/Puzzles.tsx`."
+      "summary": "`PuzzleBoard.tsx` defines `PuzzleBoard`. It is imported by `src/components/puzzles/Puzzles.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/puzzles/Puzzles.tsx",
@@ -2667,7 +2846,8 @@
       "pagerank": 0.0012,
       "communityId": 2,
       "tags": [],
-      "summary": "`Puzzles.tsx` defines `Puzzles`. It is imported by `src/components/tabs/BoardsPage.tsx`."
+      "summary": "`Puzzles.tsx` defines `Puzzles`. It is imported by `src/components/tabs/BoardsPage.tsx`.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:src/components/settings/BoardSelect.tsx",
@@ -2680,7 +2860,8 @@
       "pagerank": 0.001202,
       "communityId": 1,
       "tags": [],
-      "summary": "Config module BoardSelect defining SelectOption, BoardSelect."
+      "summary": "Config module BoardSelect defining SelectOption, BoardSelect.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/settings/ColorControl.tsx",
@@ -2693,7 +2874,8 @@
       "pagerank": 0.001202,
       "communityId": 1,
       "tags": [],
-      "summary": "`ColorControl.tsx` defines `ColorControl`. It is imported by `src/components/settings/SettingsPage.tsx`."
+      "summary": "`ColorControl.tsx` defines `ColorControl`. It is imported by `src/components/settings/SettingsPage.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/settings/DimensionToggle.tsx",
@@ -2706,7 +2888,8 @@
       "pagerank": 0.001202,
       "communityId": 1,
       "tags": [],
-      "summary": "Config module DimensionToggle defining DimensionToggle."
+      "summary": "Config module DimensionToggle defining DimensionToggle.",
+      "primaryOwner": "Hizome"
     },
     {
       "id": "file:src/components/settings/FontSizeSlider.tsx",
@@ -2719,7 +2902,8 @@
       "pagerank": 0.001202,
       "communityId": 1,
       "tags": [],
-      "summary": "`FontSizeSlider.tsx` defines `FontSizeSlider`. It is imported by `src/components/settings/SettingsPage.tsx`."
+      "summary": "`FontSizeSlider.tsx` defines `FontSizeSlider`. It is imported by `src/components/settings/SettingsPage.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/settings/KeybindInput.tsx",
@@ -2732,7 +2916,8 @@
       "pagerank": 0.001202,
       "communityId": 1,
       "tags": [],
-      "summary": "`KeybindInput.tsx` defines `KeybindInput`. It is imported by `src/components/settings/SettingsPage.tsx`."
+      "summary": "`KeybindInput.tsx` defines `KeybindInput`. It is imported by `src/components/settings/SettingsPage.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/settings/PiecesSelect.tsx",
@@ -2745,7 +2930,8 @@
       "pagerank": 0.001202,
       "communityId": 1,
       "tags": [],
-      "summary": "`PiecesSelect.tsx` defines `PiecesSelect`. It is imported by `src/components/settings/SettingsPage.tsx`."
+      "summary": "`PiecesSelect.tsx` defines `PiecesSelect`. It is imported by `src/components/settings/SettingsPage.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/settings/RepertoireMinGamesSetting.tsx",
@@ -2758,7 +2944,8 @@
       "pagerank": 0.001202,
       "communityId": 1,
       "tags": [],
-      "summary": "`RepertoireMinGamesSetting.tsx` defines `RepertoireMinGamesSetting`. It is imported by `src/components/settings/SettingsPage.tsx`."
+      "summary": "`RepertoireMinGamesSetting.tsx` defines `RepertoireMinGamesSetting`. It is imported by `src/components/settings/SettingsPage.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/settings/SettingsNumberInput.tsx",
@@ -2771,7 +2958,8 @@
       "pagerank": 0.001149,
       "communityId": 35,
       "tags": [],
-      "summary": "`SettingsNumberInput.tsx` defines `SettingsNumberInput`."
+      "summary": "`SettingsNumberInput.tsx` defines `SettingsNumberInput`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/settings/SettingsPage.tsx",
@@ -2784,7 +2972,8 @@
       "pagerank": 0.00151,
       "communityId": 1,
       "tags": [],
-      "summary": "`SettingsPage.tsx` defines `Page`. It is imported by `src/routes/settings.tsx`."
+      "summary": "`SettingsPage.tsx` defines `Page`. It is imported by `src/routes/settings.tsx`.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:src/components/settings/SettingsSwitch.tsx",
@@ -2797,7 +2986,8 @@
       "pagerank": 0.001202,
       "communityId": 1,
       "tags": [],
-      "summary": "`SettingsSwitch.tsx` defines `SettingsSwitch`. It is imported by `src/components/settings/SettingsPage.tsx`."
+      "summary": "`SettingsSwitch.tsx` defines `SettingsSwitch`. It is imported by `src/components/settings/SettingsPage.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/settings/SoundSelect.tsx",
@@ -2810,7 +3000,8 @@
       "pagerank": 0.001202,
       "communityId": 1,
       "tags": [],
-      "summary": "`SoundSelect.tsx` defines `SoundSelect`. It is imported by `src/components/settings/SettingsPage.tsx`."
+      "summary": "`SoundSelect.tsx` defines `SoundSelect`. It is imported by `src/components/settings/SettingsPage.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/settings/ThemeButton.tsx",
@@ -2823,7 +3014,8 @@
       "pagerank": 0.001202,
       "communityId": 1,
       "tags": [],
-      "summary": "`ThemeButton.tsx` defines `ThemeButton`. It is imported by `src/components/settings/SettingsPage.tsx`."
+      "summary": "`ThemeButton.tsx` defines `ThemeButton`. It is imported by `src/components/settings/SettingsPage.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/settings/VolumeSlider.tsx",
@@ -2836,7 +3028,8 @@
       "pagerank": 0.001202,
       "communityId": 1,
       "tags": [],
-      "summary": "`VolumeSlider.tsx` defines `VolumeSlider`. It is imported by `src/components/settings/SettingsPage.tsx`."
+      "summary": "`VolumeSlider.tsx` defines `VolumeSlider`. It is imported by `src/components/settings/SettingsPage.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/tabs/BoardTab.tsx",
@@ -2849,7 +3042,8 @@
       "pagerank": 0.0012,
       "communityId": 5,
       "tags": [],
-      "summary": "`BoardTab.tsx` defines `BoardTab`. It is imported by `src/components/tabs/BoardsPage.tsx`."
+      "summary": "`BoardTab.tsx` defines `BoardTab`. It is imported by `src/components/tabs/BoardsPage.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/tabs/BoardsPage.tsx",
@@ -2862,7 +3056,8 @@
       "pagerank": 0.001691,
       "communityId": 5,
       "tags": [],
-      "summary": "`BoardsPage.tsx` defines `BoardsPage`. It is imported by `src/routes/index.tsx`."
+      "summary": "`BoardsPage.tsx` defines `BoardsPage`. It is imported by `src/routes/index.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/tabs/ConfirmChangesModal.tsx",
@@ -2875,7 +3070,8 @@
       "pagerank": 0.001238,
       "communityId": 5,
       "tags": [],
-      "summary": "`ConfirmChangesModal.tsx` defines `ConfirmChangesModal`. It is imported by `src/components/panels/info/InfoPanel.tsx` and `src/components/tabs/BoardsPage.tsx`."
+      "summary": "`ConfirmChangesModal.tsx` defines `ConfirmChangesModal`. It is imported by `src/components/panels/info/InfoPanel.tsx` and `src/components/tabs/BoardsPage.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/tabs/CreateRepertoireModal.tsx",
@@ -2888,7 +3084,8 @@
       "pagerank": 0.001209,
       "communityId": 5,
       "tags": [],
-      "summary": "`CreateRepertoireModal.tsx` defines `CreateRepertoireModal`. It is imported by `src/components/tabs/NewTabHome.tsx`."
+      "summary": "`CreateRepertoireModal.tsx` defines `CreateRepertoireModal`. It is imported by `src/components/tabs/NewTabHome.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/tabs/ImportModal.tsx",
@@ -2901,7 +3098,8 @@
       "pagerank": 0.001209,
       "communityId": 5,
       "tags": [],
-      "summary": "`ImportModal.tsx` defines `ImportModal`. It is imported by `src/components/tabs/NewTabHome.tsx`."
+      "summary": "`ImportModal.tsx` defines `ImportModal`. It is imported by `src/components/tabs/NewTabHome.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/components/tabs/NewTabHome.tsx",
@@ -2914,7 +3112,8 @@
       "pagerank": 0.0012,
       "communityId": 5,
       "tags": [],
-      "summary": "`NewTabHome.tsx` defines `NewTabHome`. It is imported by `src/components/tabs/BoardsPage.tsx`."
+      "summary": "`NewTabHome.tsx` defines `NewTabHome`. It is imported by `src/components/tabs/BoardsPage.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/hooks/useDeleteMove.ts",
@@ -2927,7 +3126,8 @@
       "pagerank": 0.001341,
       "communityId": 0,
       "tags": [],
-      "summary": "Application module useDeleteMove defining useDeleteMove."
+      "summary": "Application module useDeleteMove defining useDeleteMove.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/hooks/useGameTimer.ts",
@@ -2940,7 +3140,8 @@
       "pagerank": 0.001149,
       "communityId": 1,
       "tags": [],
-      "summary": "`useGameTimer.ts` defines `useGameTimer`."
+      "summary": "`useGameTimer.ts` defines `useGameTimer`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/hooks/useProgress.ts",
@@ -2953,7 +3154,8 @@
       "pagerank": 0.001452,
       "communityId": 2,
       "tags": [],
-      "summary": "`useProgress.ts` defines `useProgress`. It is imported by `src/components/common/ProgressButton.tsx`."
+      "summary": "`useProgress.ts` defines `useProgress`. It is imported by `src/components/common/ProgressButton.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/index.tsx",
@@ -2968,7 +3170,8 @@
       "tags": [
         "entry_point"
       ],
-      "summary": "`index.tsx` is imported by `index.html`."
+      "summary": "`index.tsx` is imported by `index.html`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/routeTree.gen.ts",
@@ -2981,7 +3184,8 @@
       "pagerank": 0.001182,
       "communityId": 3,
       "tags": [],
-      "summary": "Application module routeTree.gen defining FileRoutesByFullPath, FileRoutesByTo, FileRoutesById."
+      "summary": "Application module routeTree.gen defining FileRoutesByFullPath, FileRoutesByTo, FileRoutesById.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/routes/__root.tsx",
@@ -2994,7 +3198,8 @@
       "pagerank": 0.001275,
       "communityId": 3,
       "tags": [],
-      "summary": "`__root.tsx` defines `Route`. It is imported by `src/routeTree.gen.ts`."
+      "summary": "`__root.tsx` defines `Route`. It is imported by `src/routeTree.gen.ts`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/routes/accounts.tsx",
@@ -3007,7 +3212,8 @@
       "pagerank": 0.001275,
       "communityId": 3,
       "tags": [],
-      "summary": "`accounts.tsx` defines `Route`. It is imported by `src/routeTree.gen.ts`."
+      "summary": "`accounts.tsx` defines `Route`. It is imported by `src/routeTree.gen.ts`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/routes/databases/$databaseId.tsx",
@@ -3020,7 +3226,8 @@
       "pagerank": 0.001275,
       "communityId": 3,
       "tags": [],
-      "summary": "`$databaseId.tsx` defines `Route`. It is imported by `src/routeTree.gen.ts`."
+      "summary": "`$databaseId.tsx` defines `Route`. It is imported by `src/routeTree.gen.ts`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/routes/databases/index.tsx",
@@ -3033,7 +3240,8 @@
       "pagerank": 0.001275,
       "communityId": 2,
       "tags": [],
-      "summary": "`index.tsx` defines `Route`. It is imported by `src/routeTree.gen.ts`."
+      "summary": "`index.tsx` defines `Route`. It is imported by `src/routeTree.gen.ts`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/routes/engines.tsx",
@@ -3046,7 +3254,8 @@
       "pagerank": 0.001331,
       "communityId": 3,
       "tags": [],
-      "summary": "`engines.tsx` defines `Route`. It is imported by `src/components/engines/EnginesPage.tsx` and `src/routeTree.gen.ts`."
+      "summary": "`engines.tsx` defines `Route`. It is imported by `src/components/engines/EnginesPage.tsx` and `src/routeTree.gen.ts`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/routes/files.tsx",
@@ -3059,7 +3268,8 @@
       "pagerank": 0.001275,
       "communityId": 3,
       "tags": [],
-      "summary": "API module files (1 symbols)."
+      "summary": "API module files (1 symbols).",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/routes/index.tsx",
@@ -3072,7 +3282,8 @@
       "pagerank": 0.001275,
       "communityId": 3,
       "tags": [],
-      "summary": "API module index (1 symbols)."
+      "summary": "API module index (1 symbols).",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/routes/settings.tsx",
@@ -3085,7 +3296,8 @@
       "pagerank": 0.001275,
       "communityId": 3,
       "tags": [],
-      "summary": "`settings.tsx` defines `Route`. It is imported by `src/routeTree.gen.ts`."
+      "summary": "`settings.tsx` defines `Route`. It is imported by `src/routeTree.gen.ts`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/state/atoms.ts",
@@ -3098,7 +3310,8 @@
       "pagerank": 0.011007,
       "communityId": 1,
       "tags": [],
-      "summary": "`atoms.ts` defines `RecentFile`, `DatabaseConversionState`, `GameInputColor` and 113 more. It is imported by 79 files (1 of them tests). Of the others, 9 are in `src/components/settings`."
+      "summary": "`atoms.ts` defines `RecentFile`, `DatabaseConversionState`, `GameInputColor` and 113 more. It is imported by 85 files (1 of them tests). Of the others, 14 are in `src/components/boards`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/state/keybinds.ts",
@@ -3111,7 +3324,8 @@
       "pagerank": 0.001776,
       "communityId": 0,
       "tags": [],
-      "summary": "Application module keybinds defining defaultStorage."
+      "summary": "`keybinds.ts` defines `keyMapAtom`. It is imported by 10 files. 3 of them are in `src/components/boards`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/state/store/database.ts",
@@ -3124,7 +3338,8 @@
       "pagerank": 0.002715,
       "communityId": 2,
       "tags": [],
-      "summary": "Data module database defining DatabaseViewStore, useActiveDatabaseViewStore, useActiveDatabaseViewStore."
+      "summary": "Data module database defining DatabaseViewStore, useActiveDatabaseViewStore, useActiveDatabaseViewStore.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/state/store/debouncedStorage.ts",
@@ -3137,20 +3352,21 @@
       "pagerank": 0.001452,
       "communityId": 0,
       "tags": [],
-      "summary": "Data module debouncedStorage defining flush, scheduleFlush, bindFlushHandlers."
+      "summary": "Data module debouncedStorage defining flush, scheduleFlush, bindFlushHandlers.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/state/store/tree.ts",
       "type": "file",
       "filePath": "src/state/store/tree.ts",
       "language": "typescript",
-      "symbolCount": 19,
-      "lineCount": 738,
+      "symbolCount": 22,
+      "lineCount": 710,
       "complexity": "complex",
       "pagerank": 0.004728,
       "communityId": 0,
       "tags": [],
-      "summary": "`tree.ts` defines `TreeStoreState`, `TreeStore` and `createTreeStore`. It is imported by 11 files (3 of them tests). Of the others, 3 are in `src/components/boards`.",
+      "summary": "Data module tree defining TreeStoreState, createTreeStore, navigationActions.",
       "primaryOwner": "Francisco Salgueiro"
     },
     {
@@ -3164,7 +3380,8 @@
       "pagerank": 0.001508,
       "communityId": 1,
       "tags": [],
-      "summary": "`utils.ts` defines `createZodStorage` and `createAsyncZodStorage`. It is imported by `src/state/atoms.ts`."
+      "summary": "`utils.ts` defines `createZodStorage` and `createAsyncZodStorage`. It is imported by `src/state/atoms.ts`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/styles/theme.ts",
@@ -3177,7 +3394,8 @@
       "pagerank": 0.001149,
       "communityId": 36,
       "tags": [],
-      "summary": "`theme.ts` belongs to the App Core and Bindings layer and is an entry point into it."
+      "summary": "`theme.ts` belongs to the App Core and Bindings layer and is an entry point into it.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/translation/be-BY.json",
@@ -3190,10 +3408,10 @@
       "pagerank": 0.001224,
       "communityId": 3,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: be-BY.json."
+      "summary": "Configuration file: be-BY.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/translation/de-DE.json",
@@ -3206,10 +3424,10 @@
       "pagerank": 0.001224,
       "communityId": 3,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: de-DE.json."
+      "summary": "Configuration file: de-DE.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/translation/en-GB.json",
@@ -3222,10 +3440,10 @@
       "pagerank": 0.001224,
       "communityId": 3,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: en-GB.json."
+      "summary": "Configuration file: en-GB.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/translation/en-US.json",
@@ -3238,10 +3456,10 @@
       "pagerank": 0.001224,
       "communityId": 3,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: en-US.json."
+      "summary": "Configuration file: en-US.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/translation/es-ES.json",
@@ -3254,10 +3472,10 @@
       "pagerank": 0.001224,
       "communityId": 3,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: es-ES.json."
+      "summary": "Configuration file: es-ES.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/translation/fr-FR.json",
@@ -3270,10 +3488,10 @@
       "pagerank": 0.001224,
       "communityId": 3,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: fr-FR.json."
+      "summary": "Configuration file: fr-FR.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/translation/it-IT.json",
@@ -3286,10 +3504,10 @@
       "pagerank": 0.001224,
       "communityId": 3,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: it-IT.json."
+      "summary": "Configuration file: it-IT.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/translation/ko-KR.json",
@@ -3302,10 +3520,10 @@
       "pagerank": 0.001224,
       "communityId": 3,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: ko-KR.json."
+      "summary": "Configuration file: ko-KR.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/translation/nb-NO.json",
@@ -3318,10 +3536,10 @@
       "pagerank": 0.001224,
       "communityId": 3,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: nb-NO.json."
+      "summary": "Configuration file: nb-NO.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/translation/pl-PL.json",
@@ -3334,10 +3552,10 @@
       "pagerank": 0.001224,
       "communityId": 3,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: pl-PL.json."
+      "summary": "Configuration file: pl-PL.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/translation/pt-PT.json",
@@ -3350,10 +3568,10 @@
       "pagerank": 0.001224,
       "communityId": 3,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: pt-PT.json."
+      "summary": "Configuration file: pt-PT.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/translation/ru-RU.json",
@@ -3366,10 +3584,10 @@
       "pagerank": 0.001224,
       "communityId": 3,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: ru-RU.json."
+      "summary": "Configuration file: ru-RU.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/translation/tr-TR.json",
@@ -3382,10 +3600,10 @@
       "pagerank": 0.001224,
       "communityId": 3,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: tr-TR.json."
+      "summary": "Configuration file: tr-TR.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/translation/uk-UA.json",
@@ -3398,10 +3616,10 @@
       "pagerank": 0.001224,
       "communityId": 3,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: uk-UA.json."
+      "summary": "Configuration file: uk-UA.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/translation/zh-CN.json",
@@ -3414,10 +3632,10 @@
       "pagerank": 0.001224,
       "communityId": 3,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: zh-CN.json."
+      "summary": "Configuration file: zh-CN.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/translation/zh-TW.json",
@@ -3430,10 +3648,10 @@
       "pagerank": 0.001224,
       "communityId": 3,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: zh-TW.json."
+      "summary": "Configuration file: zh-TW.json.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/annotation.ts",
@@ -3446,7 +3664,8 @@
       "pagerank": 0.004422,
       "communityId": 0,
       "tags": [],
-      "summary": "`annotation.ts` defines `Annotation`, `addPieceSymbol`, `isBasicAnnotation` and 2 more. It is imported by 14 files (2 of them tests)."
+      "summary": "`annotation.ts` defines `Annotation`, `addPieceSymbol`, `isBasicAnnotation` and 2 more. It is imported by 14 files (2 of them tests).",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/chess.com/api.tsx",
@@ -3459,7 +3678,8 @@
       "pagerank": 0.002714,
       "communityId": 6,
       "tags": [],
-      "summary": "`api.tsx` defines `ChessComStats`, `getChessComAccount`, `downloadChessCom` and 2 more. It is imported by 5 files."
+      "summary": "`api.tsx` defines `ChessComStats`, `getChessComAccount`, `downloadChessCom` and 2 more. It is imported by 5 files.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/chess.com/tcn.ts",
@@ -3472,7 +3692,8 @@
       "pagerank": 0.001313,
       "communityId": 6,
       "tags": [],
-      "summary": "`tcn.ts` defines `decodeTCN`. It is imported by `src/utils/chess.com/api.tsx`."
+      "summary": "`tcn.ts` defines `decodeTCN`. It is imported by `src/utils/chess.com/api.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/chess.ts",
@@ -3485,7 +3706,8 @@
       "pagerank": 0.004174,
       "communityId": 0,
       "tags": [],
-      "summary": "`chess.ts` defines `BestMoves`, `MoveAnalysis`, `PiecesCount` and 19 more. It is imported by 27 files (2 of them tests)."
+      "summary": "`chess.ts` defines `BestMoves`, `MoveAnalysis`, `PiecesCount` and 19 more. It is imported by 27 files (2 of them tests).",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/chessdb/api.ts",
@@ -3498,7 +3720,8 @@
       "pagerank": 0.001208,
       "communityId": 0,
       "tags": [],
-      "summary": "`api.ts` defines `getBestMoves`. It is imported by `src/components/boards/EvalListener.tsx`."
+      "summary": "`api.ts` defines `getBestMoves`. It is imported by `src/components/boards/EvalListener.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/chessops.ts",
@@ -3511,7 +3734,8 @@
       "pagerank": 0.005239,
       "communityId": 0,
       "tags": [],
-      "summary": "Utility module chessops defining positionFromFen, swapMove, squareToCoordinates."
+      "summary": "Utility module chessops defining positionFromFen, swapMove, squareToCoordinates.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/clock.ts",
@@ -3524,7 +3748,8 @@
       "pagerank": 0.001847,
       "communityId": 0,
       "tags": [],
-      "summary": "`clock.ts` defines `TimeControlField` and `getClockInfo`. It is imported by `src/components/boards/Clock.tsx`, `src/state/atoms.ts` and `src/utils/tests/clock.test.ts`."
+      "summary": "`clock.ts` defines `TimeControlField` and `getClockInfo`. It is imported by `src/components/boards/Clock.tsx`, `src/state/atoms.ts` and `src/utils/tests/clock.test.ts`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/db.ts",
@@ -3537,7 +3762,8 @@
       "pagerank": 0.004378,
       "communityId": 2,
       "tags": [],
-      "summary": "`db.ts` defines `SuccessDatabaseInfo`, `Sides`, `CompleteGame` and 12 more. It is imported by 21 files. 10 of them are in `src/components/databases`."
+      "summary": "`db.ts` defines `SuccessDatabaseInfo`, `Sides`, `CompleteGame` and 12 more. It is imported by 21 files. 10 of them are in `src/components/databases`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/directories.ts",
@@ -3550,7 +3776,8 @@
       "pagerank": 0.003151,
       "communityId": 2,
       "tags": [],
-      "summary": "`directories.ts` defines `getDatabasesDir`, `getDocumentDir`, `getEnginesDir` and `getPuzzlesDir`. It is imported by 11 files (1 of them tests). Of the others, 2 are in `src/utils`."
+      "summary": "`directories.ts` defines `getDatabasesDir`, `getDocumentDir`, `getEnginesDir` and `getPuzzlesDir`. It is imported by 11 files (1 of them tests). Of the others, 2 are in `src/utils`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/engines.ts",
@@ -3563,7 +3790,8 @@
       "pagerank": 0.002755,
       "communityId": 1,
       "tags": [],
-      "summary": "`engines.ts` defines `EngineSettings`, `LocalEngine`, `RemoteEngine` and 7 more. It is imported by 14 files. 6 of them are in `src/components/panels/analysis`."
+      "summary": "`engines.ts` defines `EngineSettings`, `LocalEngine`, `RemoteEngine` and 7 more. It is imported by 14 files. 6 of them are in `src/components/panels/analysis`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/fideMatch.ts",
@@ -3576,7 +3804,8 @@
       "pagerank": 0.001209,
       "communityId": 2,
       "tags": [],
-      "summary": "Utility module fideMatch defining normalizeName, isMatchingFidePlayer."
+      "summary": "Utility module fideMatch defining normalizeName, isMatchingFidePlayer.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/files.ts",
@@ -3589,7 +3818,8 @@
       "pagerank": 0.001918,
       "communityId": 5,
       "tags": [],
-      "summary": "`files.ts` defines `usePlatform`, `openFile` and `createFile`. It is imported by 9 files. 3 of them are in `src/components/files`."
+      "summary": "`files.ts` defines `usePlatform`, `openFile` and `createFile`. It is imported by 9 files. 3 of them are in `src/components/files`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/format.ts",
@@ -3602,7 +3832,8 @@
       "pagerank": 0.002589,
       "communityId": 5,
       "tags": [],
-      "summary": "`format.ts` defines `formatNumber`, `formatBytes`, `capitalize` and 5 more. It is imported by 19 files."
+      "summary": "`format.ts` defines `formatNumber`, `formatBytes`, `capitalize` and 5 more. It is imported by 19 files.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/http.ts",
@@ -3615,7 +3846,8 @@
       "pagerank": 0.001584,
       "communityId": 6,
       "tags": [],
-      "summary": "Utility module http defining initUserAgent, apiHeaders."
+      "summary": "Utility module http defining initUserAgent, apiHeaders.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/import.ts",
@@ -3628,7 +3860,8 @@
       "pagerank": 0.001346,
       "communityId": 6,
       "tags": [],
-      "summary": "Utility module import defining getGameFromUrl."
+      "summary": "Utility module import defining getGameFromUrl.",
+      "primaryOwner": "Francesco De Lucchini"
     },
     {
       "id": "file:src/utils/launch.ts",
@@ -3641,7 +3874,8 @@
       "pagerank": 0.001236,
       "communityId": 0,
       "tags": [],
-      "summary": "Utility module launch defining openCommandLineFile, handleDeepLink."
+      "summary": "Utility module launch defining openCommandLineFile, handleDeepLink.",
+      "primaryOwner": "Francesco De Lucchini"
     },
     {
       "id": "file:src/utils/lichess/api.tsx",
@@ -3654,7 +3888,8 @@
       "pagerank": 0.003452,
       "communityId": 6,
       "tags": [],
-      "summary": "`api.tsx` defines `TablebaseCategory`, `TablebaseMove`, `LichessAccount` and 10 more. It is imported by 12 files. 3 of them are in `src/components/home`."
+      "summary": "`api.tsx` defines `TablebaseCategory`, `TablebaseMove`, `LichessAccount` and 10 more. It is imported by 12 files. 3 of them are in `src/components/home`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/lichess/explorer.ts",
@@ -3667,7 +3902,8 @@
       "pagerank": 0.00186,
       "communityId": 6,
       "tags": [],
-      "summary": "`explorer.ts` defines `LichessGameSpeed`, `LichessRating`, `LichessGamesOptions` and 5 more. It is imported by 4 files."
+      "summary": "`explorer.ts` defines `LichessGameSpeed`, `LichessRating`, `LichessGamesOptions` and 5 more. It is imported by 4 files.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/markdown.ts",
@@ -3680,7 +3916,8 @@
       "pagerank": 0.001614,
       "communityId": 0,
       "tags": [],
-      "summary": "Utility module markdown defining isPlainText."
+      "summary": "Utility module markdown defining isPlainText.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/misc.ts",
@@ -3693,7 +3930,8 @@
       "pagerank": 0.002608,
       "communityId": 0,
       "tags": [],
-      "summary": "`misc.ts` defines `isPrefix`, `takeWhile`, `skipWhile` and 3 more. It is imported by 7 files (1 of them tests)."
+      "summary": "`misc.ts` defines `isPrefix`, `takeWhile`, `skipWhile` and 3 more. It is imported by 7 files (1 of them tests).",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/phase.ts",
@@ -3706,7 +3944,8 @@
       "pagerank": 0.001213,
       "communityId": 0,
       "tags": [],
-      "summary": "Utility module phase defining majorsAndMinors, backrankSparse, score."
+      "summary": "Utility module phase defining majorsAndMinors, backrankSparse, score.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/puzzles.ts",
@@ -3719,7 +3958,8 @@
       "pagerank": 0.001504,
       "communityId": 2,
       "tags": [],
-      "summary": "`puzzles.ts` defines `Completion`, `Puzzle` and `getPuzzleDatabases`. It is imported by 4 files. 3 of them are in `src/components/puzzles`."
+      "summary": "`puzzles.ts` defines `Completion`, `Puzzle` and `getPuzzleDatabases`. It is imported by 4 files. 3 of them are in `src/components/puzzles`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/ratingRange.ts",
@@ -3732,7 +3972,8 @@
       "pagerank": 0.001228,
       "communityId": 7,
       "tags": [],
-      "summary": "Utility module ratingRange defining getRatingDateBounds, getRatingRangeIndices."
+      "summary": "Utility module ratingRange defining getRatingDateBounds, getRatingRangeIndices.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/repertoire.ts",
@@ -3745,7 +3986,8 @@
       "pagerank": 0.001265,
       "communityId": 0,
       "tags": [],
-      "summary": "`repertoire.ts` defines `PositionMove`, `computeTreeCoverage`, `findNextGap` and 2 more. It is imported by `src/components/panels/info/InfoPanel.tsx` and `src/components/panels/practice/RepertoireInfo.tsx`."
+      "summary": "`repertoire.ts` defines `PositionMove`, `computeTreeCoverage`, `findNextGap` and 2 more. It is imported by `src/components/panels/info/InfoPanel.tsx` and `src/components/panels/practice/RepertoireInfo.tsx`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/score.ts",
@@ -3758,7 +4000,8 @@
       "pagerank": 0.00329,
       "communityId": 0,
       "tags": [],
-      "summary": "`score.ts` defines `formatScore`, `getWinChance`, `normalizeScore` and 4 more. It is imported by 10 files (1 of them tests). Of the others, 3 are in `src/components/panels/analysis`."
+      "summary": "`score.ts` defines `formatScore`, `getWinChance`, `normalizeScore` and 4 more. It is imported by 10 files (1 of them tests). Of the others, 3 are in `src/components/panels/analysis`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/session.ts",
@@ -3771,7 +4014,8 @@
       "pagerank": 0.001767,
       "communityId": 6,
       "tags": [],
-      "summary": "`session.ts` defines `LichessSession`, `ChessComSession` and `Session`. It is imported by 4 files. 2 of them are in `src/components/home`."
+      "summary": "`session.ts` defines `LichessSession`, `ChessComSession` and `Session`. It is imported by 4 files. 2 of them are in `src/components/home`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/sound.ts",
@@ -3784,7 +4028,8 @@
       "pagerank": 0.001809,
       "communityId": 1,
       "tags": [],
-      "summary": "Utility module sound defining isLinux, getSoundServerPort, playSound."
+      "summary": "Utility module sound defining isLinux, getSoundServerPort, playSound.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/tabs.ts",
@@ -3797,7 +4042,8 @@
       "pagerank": 0.003322,
       "communityId": 5,
       "tags": [],
-      "summary": "`tabs.ts` defines `GameOrigin`, `Tab`, `getTabFile` and 7 more. It is imported by 24 files (1 of them tests). Of the others, 6 are in `src/components/tabs`."
+      "summary": "`tabs.ts` defines `GameOrigin`, `Tab`, `getTabFile` and 7 more. It is imported by 24 files (1 of them tests). Of the others, 6 are in `src/components/tabs`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/tests/App.test.tsx",
@@ -3812,7 +4058,8 @@
       "tags": [
         "test"
       ],
-      "summary": "Tests for app."
+      "summary": "Tests for app.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:src/utils/tests/chess.test.ts",
@@ -3827,7 +4074,8 @@
       "tags": [
         "test"
       ],
-      "summary": "Tests for chess."
+      "summary": "Tests for chess.",
+      "primaryOwner": "Li Zhenghua"
     },
     {
       "id": "file:src/utils/tests/chessops.test.ts",
@@ -3842,7 +4090,8 @@
       "tags": [
         "test"
       ],
-      "summary": "Tests for chessops."
+      "summary": "Tests for chessops.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/tests/clock.test.ts",
@@ -3857,7 +4106,8 @@
       "tags": [
         "test"
       ],
-      "summary": "Tests for clock."
+      "summary": "Tests for clock.",
+      "primaryOwner": "Hercules"
     },
     {
       "id": "file:src/utils/tests/markdown.test.tsx",
@@ -3872,7 +4122,8 @@
       "tags": [
         "test"
       ],
-      "summary": "Tests for markdown."
+      "summary": "Tests for markdown.",
+      "primaryOwner": "Luc500"
     },
     {
       "id": "file:src/utils/tests/misc.test.ts",
@@ -3887,7 +4138,8 @@
       "tags": [
         "test"
       ],
-      "summary": "Tests for misc."
+      "summary": "Tests for misc.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/tests/score.test.ts",
@@ -3902,7 +4154,8 @@
       "tags": [
         "test"
       ],
-      "summary": "Tests for score."
+      "summary": "Tests for score.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/tests/store.test.ts",
@@ -3917,7 +4170,8 @@
       "tags": [
         "test"
       ],
-      "summary": "Tests for store."
+      "summary": "Tests for store.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/tests/tabs.test.ts",
@@ -3932,7 +4186,8 @@
       "tags": [
         "test"
       ],
-      "summary": "Tests for tabs."
+      "summary": "Tests for tabs.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:src/utils/tests/timeControl.test.ts",
@@ -3947,7 +4202,8 @@
       "tags": [
         "test"
       ],
-      "summary": "Tests for timecontrol."
+      "summary": "Tests for timecontrol.",
+      "primaryOwner": "Hercules"
     },
     {
       "id": "file:src/utils/tests/variation.test.ts",
@@ -3962,7 +4218,8 @@
       "tags": [
         "test"
       ],
-      "summary": "Tests for variation."
+      "summary": "Tests for variation.",
+      "primaryOwner": "Hercules"
     },
     {
       "id": "file:src/utils/timeControl.ts",
@@ -3975,7 +4232,8 @@
       "pagerank": 0.001819,
       "communityId": 7,
       "tags": [],
-      "summary": "Utility module timeControl defining getTimeControl."
+      "summary": "Utility module timeControl defining getTimeControl.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/treeReducer.ts",
@@ -3988,7 +4246,8 @@
       "pagerank": 0.00689,
       "communityId": 0,
       "tags": [],
-      "summary": "`treeReducer.ts` defines `TreeState`, `TreeNode`, `ListNode` and 11 more. It is imported by 31 files (5 of them tests). Of the others, 6 are in `src/utils`."
+      "summary": "`treeReducer.ts` defines `TreeState`, `TreeNode`, `ListNode` and 11 more. It is imported by 31 files (5 of them tests). Of the others, 6 are in `src/utils`.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/utils/unwrap.tsx",
@@ -4001,7 +4260,8 @@
       "pagerank": 0.004939,
       "communityId": 5,
       "tags": [],
-      "summary": "Utility module unwrap defining unwrap."
+      "summary": "Utility module unwrap defining unwrap.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:src/vite-env.d.ts",
@@ -4014,7 +4274,8 @@
       "pagerank": 0.001149,
       "communityId": 37,
       "tags": [],
-      "summary": "Application module vite-env.d."
+      "summary": "Application module vite-env.d.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:stryker.config.json",
@@ -4027,10 +4288,10 @@
       "pagerank": 0.001149,
       "communityId": 38,
       "tags": [
-        "config",
-        "low_signal_summary"
+        "config"
       ],
-      "summary": "Configuration file: stryker.config.json."
+      "summary": "Configuration file: stryker.config.json.",
+      "primaryOwner": "Martin Otten"
     },
     {
       "id": "file:tsconfig.json",
@@ -4045,7 +4306,8 @@
       "tags": [
         "config"
       ],
-      "summary": "TypeScript compiler configuration."
+      "summary": "TypeScript compiler configuration.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "file:vite.config.ts",
@@ -4058,7 +4320,8 @@
       "pagerank": 0.001149,
       "communityId": 39,
       "tags": [],
-      "summary": "`vite.config.ts` belongs to the App Core and IPC Bindings layer and is an entry point into it."
+      "summary": "`vite.config.ts` belongs to the App Core and IPC Bindings layer and is an entry point into it.",
+      "primaryOwner": "Francisco Salgueiro"
     },
     {
       "id": "function:src-tauri/src/db/mod.rs:annotation_only_games_and_custom_fen_are_preserved",
@@ -5582,6 +5845,15 @@
       "summary": ""
     },
     {
+      "id": "function:src/state/store/tree.ts:addBestMoveVariation",
+      "type": "function",
+      "filePath": "src/state/store/tree.ts",
+      "name": "addBestMoveVariation",
+      "language": "typescript",
+      "tags": [],
+      "summary": ""
+    },
+    {
       "id": "function:src/state/store/tree.ts:createTreeStore",
       "type": "function",
       "filePath": "src/state/store/tree.ts",
@@ -5604,6 +5876,15 @@
       "type": "function",
       "filePath": "src/state/store/tree.ts",
       "name": "getBoardState",
+      "language": "typescript",
+      "tags": [],
+      "summary": ""
+    },
+    {
+      "id": "function:src/state/store/tree.ts:getTrendAnnotation",
+      "type": "function",
+      "filePath": "src/state/store/tree.ts",
+      "name": "getTrendAnnotation",
       "language": "typescript",
       "tags": [],
       "summary": ""
@@ -22724,6 +23005,13 @@
     },
     {
       "source": "file:src/state/store/tree.ts",
+      "target": "function:src/state/store/tree.ts:addBestMoveVariation",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/state/store/tree.ts",
       "target": "function:src/state/store/tree.ts:createTreeStore",
       "type": "contains",
       "direction": "forward",
@@ -22739,6 +23027,13 @@
     {
       "source": "file:src/state/store/tree.ts",
       "target": "function:src/state/store/tree.ts:getBoardState",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1.0
+    },
+    {
+      "source": "file:src/state/store/tree.ts",
+      "target": "function:src/state/store/tree.ts:getTrendAnnotation",
       "type": "contains",
       "direction": "forward",
       "weight": 1.0
@@ -25899,7 +26194,8 @@
       "depth": 0,
       "kind": "overview",
       "reason": "Start here for the end-to-end picture before diving into the code.",
-      "layer_id": "layer:application"
+      "layer_id": "layer:application",
+      "wikiPageIds": []
     },
     {
       "order": 2,
@@ -25909,7 +26205,8 @@
       "depth": 0,
       "kind": "code",
       "reason": "An entry point \u2014 execution and imports fan out from here.",
-      "layer_id": "layer:application"
+      "layer_id": "layer:application",
+      "wikiPageIds": []
     },
     {
       "order": 3,
@@ -25919,7 +26216,8 @@
       "depth": 0,
       "kind": "code",
       "reason": "An entry point \u2014 execution and imports fan out from here.",
-      "layer_id": "layer:application"
+      "layer_id": "layer:application",
+      "wikiPageIds": []
     },
     {
       "order": 4,
@@ -25929,7 +26227,8 @@
       "depth": 0,
       "kind": "code",
       "reason": "An entry point \u2014 execution and imports fan out from here.",
-      "layer_id": "layer:application"
+      "layer_id": "layer:application",
+      "wikiPageIds": []
     },
     {
       "order": 5,
@@ -25939,7 +26238,8 @@
       "depth": 1,
       "kind": "code",
       "reason": "A re-export hub \u2014 the package's public surface fans out from here.",
-      "layer_id": "layer:application"
+      "layer_id": "layer:application",
+      "wikiPageIds": []
     },
     {
       "order": 6,
@@ -25949,7 +26249,8 @@
       "depth": 1,
       "kind": "code",
       "reason": "The Docs & Tooling layer's anchor \u2014 its most depended-on file.",
-      "layer_id": "layer:docs-tooling"
+      "layer_id": "layer:docs-tooling",
+      "wikiPageIds": []
     },
     {
       "order": 7,
@@ -25959,7 +26260,8 @@
       "depth": 1,
       "kind": "code",
       "reason": "Directly used by the entry points above; a core collaborator.",
-      "layer_id": "layer:utility"
+      "layer_id": "layer:utility",
+      "wikiPageIds": []
     },
     {
       "order": 8,
@@ -25969,7 +26271,8 @@
       "depth": 1,
       "kind": "code",
       "reason": "The API layer's anchor \u2014 its most depended-on file.",
-      "layer_id": "layer:api"
+      "layer_id": "layer:api",
+      "wikiPageIds": []
     },
     {
       "order": 9,
@@ -25979,7 +26282,8 @@
       "depth": 1,
       "kind": "code",
       "reason": "The Config layer's anchor \u2014 its most depended-on file.",
-      "layer_id": "layer:config"
+      "layer_id": "layer:config",
+      "wikiPageIds": []
     },
     {
       "order": 10,
@@ -25989,7 +26293,8 @@
       "depth": 1,
       "kind": "code",
       "reason": "Directly used by the entry points above; a core collaborator.",
-      "layer_id": "layer:data"
+      "layer_id": "layer:data",
+      "wikiPageIds": []
     },
     {
       "order": 11,
@@ -25999,7 +26304,8 @@
       "depth": 1,
       "kind": "code",
       "reason": "The UI layer's anchor \u2014 its most depended-on file.",
-      "layer_id": "layer:ui"
+      "layer_id": "layer:ui",
+      "wikiPageIds": []
     },
     {
       "order": 12,
@@ -26009,7 +26315,8 @@
       "depth": 2,
       "kind": "code",
       "reason": "The test suite \u2014 how the system's behavior is verified.",
-      "layer_id": "layer:test"
+      "layer_id": "layer:test",
+      "wikiPageIds": []
     }
   ],
   "modules": [
