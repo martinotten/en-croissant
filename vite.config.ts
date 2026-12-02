@@ -45,6 +45,20 @@ export default defineConfig({
     test: {
         environment: "jsdom",
         exclude: [...configDefaults.exclude, ".worktrees/**", "e2e/**"],
+        // Used by the quality ratchet (scripts/quality): totals and diff coverage.
+        coverage: {
+            provider: "v8",
+            reporter: ["json-summary", "lcov", "text-summary"],
+            reportsDirectory: "coverage/unit",
+            include: ["src/**/*.{ts,tsx}"],
+            exclude: [
+                "src/**/*.test.{ts,tsx}",
+                "src/**/tests/**",
+                "src/**/*.d.ts",
+                "src/bindings/generated.ts",
+                "src/routeTree.gen.ts",
+            ],
+        },
     },
     define: {
         "import.meta.env.VITE_PLATFORM": JSON.stringify(os.platform()),

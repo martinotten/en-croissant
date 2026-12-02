@@ -848,7 +848,9 @@ mod tests {
 
     #[test]
     fn parse_uci_attrs_maps_pv_nps_nodes_depth_multipv_score() {
-        let fen: Fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".parse().unwrap();
+        let fen: Fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+            .parse()
+            .unwrap();
         let uci = vampirc_uci::UciMove::from_to(
             vampirc_uci::UciSquare::from('e', 2),
             vampirc_uci::UciSquare::from('e', 4),
@@ -878,7 +880,9 @@ mod tests {
 
     #[test]
     fn parse_uci_attrs_errors_without_pv_moves() {
-        let fen: Fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".parse().unwrap();
+        let fen: Fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+            .parse()
+            .unwrap();
         let attrs = vec![UciInfoAttribute::Depth(1)];
         let result = parse_uci_attrs(attrs, &fen, &[]);
         assert!(matches!(result, Err(Error::NoMovesFound)));
@@ -906,7 +910,9 @@ mod tests {
 
     #[test]
     fn parse_uci_attrs_inverts_score_for_black_to_move() {
-        let fen: Fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1".parse().unwrap();
+        let fen: Fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1"
+            .parse()
+            .unwrap();
         let uci = vampirc_uci::UciMove::from_to(
             vampirc_uci::UciSquare::from('e', 7),
             vampirc_uci::UciSquare::from('e', 5),

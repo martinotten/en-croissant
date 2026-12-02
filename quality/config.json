@@ -1,0 +1,43 @@
+{
+  "thresholds": {
+    "diffCoverage": {
+      "lines": 90,
+      "branches": 90
+    },
+    "mutation": {
+      "ts": 95,
+      "rust": 95
+    }
+  },
+  "duplication": {
+    "window": 10,
+    "minChars": 200
+  },
+  "tsStrictFlags": [
+    "noUncheckedIndexedAccess",
+    "noImplicitOverride",
+    "noFallthroughCasesInSwitch",
+    "noUnusedLocals",
+    "noUnusedParameters",
+    "noImplicitReturns",
+    "exactOptionalPropertyTypes"
+  ],
+  "clippy": {
+    "warn": [
+      "clippy::unwrap_used",
+      "clippy::expect_used",
+      "clippy::panic",
+      "clippy::indexing_slicing",
+      "clippy::todo",
+      "clippy::unimplemented",
+      "clippy::dbg_macro",
+      "clippy::cognitive_complexity",
+      "clippy::too_many_lines",
+      "clippy::excessive_nesting",
+      "clippy::large_futures",
+      "clippy::needless_pass_by_value",
+      "clippy::redundant_clone"
+    ]
+  },
+  "oxlintIgnore": ["src/bindings/generated.ts", "src/routeTree.gen.ts", "**/fixtures/**"]
+}

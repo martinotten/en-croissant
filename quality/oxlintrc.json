@@ -1,0 +1,127 @@
+{
+  "$schema": "../node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "import", "react", "oxc", "typescript", "vitest"],
+  "env": {
+    "builtin": true
+  },
+  "settings": {
+    "jsx-a11y": {
+      "polymorphicPropName": null,
+      "components": {},
+      "attributes": {}
+    },
+    "next": {
+      "rootDir": []
+    },
+    "react": {
+      "formComponents": [],
+      "linkComponents": [],
+      "version": null,
+      "componentWrapperFunctions": []
+    },
+    "jsdoc": {
+      "ignorePrivate": false,
+      "ignoreInternal": false,
+      "ignoreReplacesDocs": true,
+      "overrideReplacesDocs": true,
+      "augmentsExtendsReplacesDocs": false,
+      "implementsReplacesDocs": false,
+      "exemptDestructuredRootsFromChecks": false,
+      "tagNamePreference": {}
+    },
+    "vitest": {
+      "typecheck": false
+    }
+  },
+  "categories": {
+    "correctness": "warn",
+    "suspicious": "warn"
+  },
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    "eslint/no-underscore-dangle": "off",
+    "import/no-unassigned-import": "off",
+    "eslint/complexity": [
+      "warn",
+      {
+        "max": 10
+      }
+    ],
+    "eslint/max-depth": [
+      "warn",
+      {
+        "max": 3
+      }
+    ],
+    "eslint/max-lines-per-function": [
+      "warn",
+      {
+        "max": 50,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "eslint/max-params": [
+      "warn",
+      {
+        "max": 3
+      }
+    ],
+    "eslint/max-lines": [
+      "warn",
+      {
+        "max": 400,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "eslint/max-nested-callbacks": [
+      "warn",
+      {
+        "max": 3
+      }
+    ],
+    "import/max-dependencies": [
+      "warn",
+      {
+        "max": 10
+      }
+    ],
+    "eslint/eqeqeq": "warn",
+    "eslint/radix": "warn",
+    "eslint/require-await": "warn",
+    "eslint/no-promise-executor-return": "warn",
+    "eslint/prefer-promise-reject-errors": "warn",
+    "eslint/no-loop-func": "warn",
+    "eslint/no-lonely-if": "warn",
+    "react/jsx-no-useless-fragment": "warn",
+    "typescript/ban-ts-comment": "warn",
+    "typescript/no-explicit-any": "warn",
+    "typescript/no-non-null-assertion": "warn",
+    "vitest/no-conditional-in-test": "warn",
+    "oxc/branches-sharing-code": "warn",
+    "typescript/no-floating-promises": "warn",
+    "typescript/no-misused-promises": "warn",
+    "typescript/await-thenable": "warn",
+    "typescript/no-unnecessary-type-assertion": "warn",
+    "typescript/switch-exhaustiveness-check": "warn",
+    "vitest/require-mock-type-parameters": "off"
+  },
+  "overrides": [
+    {
+      "files": ["**/*.test.ts", "**/*.test.tsx", "e2e/**/*.spec.ts"],
+      "rules": {
+        "eslint/max-lines-per-function": "off",
+        "eslint/max-nested-callbacks": "off",
+        "import/max-dependencies": "off",
+        "typescript/no-non-null-assertion": "off"
+      }
+    },
+    {
+      "files": ["**/scripts/lint-deps-fixtures.mjs"],
+      "rules": {
+        "typescript/no-floating-promises": "off"
+      }
+    }
+  ]
+}

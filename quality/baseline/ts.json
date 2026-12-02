@@ -1,0 +1,1978 @@
+{
+  "area": "ts",
+  "values": {
+    "coverage-ts": {
+      "*": {
+        "branches": 7.13,
+        "functions": 14.51,
+        "lines": 12.77,
+        "statements": 8.8
+      }
+    },
+    "duplication": {
+      "src/App.tsx": {
+        "duplicated-lines": 10
+      },
+      "src/adapters/tauri/databases.ts": {
+        "duplicated-lines": 11
+      },
+      "src/application/databases/databaseQueries.ts": {
+        "duplicated-lines": 11
+      },
+      "src/chessground/Chessground.tsx": {
+        "duplicated-lines": 22
+      },
+      "src/components/databases/PlayerTable.tsx": {
+        "duplicated-lines": 14
+      },
+      "src/components/databases/TournamentTable.tsx": {
+        "duplicated-lines": 14
+      },
+      "src/components/files/Modals.tsx": {
+        "duplicated-lines": 39
+      },
+      "src/components/panels/database/DatabasePanel.tsx": {
+        "duplicated-lines": 22
+      },
+      "src/components/panels/info/FileInfo.tsx": {
+        "duplicated-lines": 10
+      },
+      "src/components/panels/info/InfoPanel.tsx": {
+        "duplicated-lines": 10
+      },
+      "src/components/panels/practice/PracticePanel.tsx": {
+        "duplicated-lines": 20
+      },
+      "src/components/panels/practice/RepertoireInfo.tsx": {
+        "duplicated-lines": 24
+      },
+      "src/components/settings/BoardSelect.tsx": {
+        "duplicated-lines": 14
+      },
+      "src/components/settings/SoundSelect.tsx": {
+        "duplicated-lines": 14
+      },
+      "src/components/tabs/ImportModal.tsx": {
+        "duplicated-lines": 20
+      },
+      "src/routes/__root.tsx": {
+        "duplicated-lines": 10
+      },
+      "src/utils/chessdb/api.ts": {
+        "duplicated-lines": 13
+      },
+      "src/utils/lichess/api.tsx": {
+        "duplicated-lines": 13
+      }
+    },
+    "oxlint": {
+      "e2e/persistence.tabs.spec.ts": {
+        "typescript(no-non-null-assertion)": 4
+      },
+      "e2e/tauri-mock/commands.ts": {
+        "eslint(complexity)": 2,
+        "eslint(max-depth)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-shadow)": 1,
+        "typescript(no-explicit-any)": 3
+      },
+      "e2e/tauri-mock/fs.ts": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "typescript(no-explicit-any)": 1
+      },
+      "e2e/tauri-mock/install.ts": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "eslint(require-await)": 1,
+        "typescript(no-explicit-any)": 2,
+        "typescript(no-unsafe-type-assertion)": 5
+      },
+      "scripts/lint-deps-fixtures.mjs": {
+        "eslint(max-lines-per-function)": 1,
+        "vitest(no-conditional-in-test)": 2
+      },
+      "scripts/lint-deps-history-authorization.mjs": {
+        "eslint(complexity)": 3,
+        "eslint(max-lines-per-function)": 1,
+        "eslint(max-params)": 1,
+        "eslint(no-loop-func)": 1,
+        "eslint(require-await)": 1,
+        "typescript(require-array-sort-compare)": 2
+      },
+      "scripts/lint-deps-history-authorization.test.mjs": {
+        "eslint(max-lines-per-function)": 1
+      },
+      "scripts/lint-deps-history.mjs": {
+        "eslint(preserve-caught-error)": 1
+      },
+      "scripts/lint-deps.mjs": {
+        "typescript(require-array-sort-compare)": 4
+      },
+      "src/App.tsx": {
+        "eslint(max-lines-per-function)": 4,
+        "eslint(no-shadow)": 2,
+        "import(max-dependencies)": 1,
+        "import(no-named-as-default)": 1,
+        "typescript(consistent-return)": 1,
+        "typescript(no-floating-promises)": 7,
+        "typescript(no-unnecessary-type-assertion)": 1,
+        "typescript(restrict-template-expressions)": 4
+      },
+      "src/adapters/browser/timers.ts": {
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/adapters/chessground/shapes.test.ts": {
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/adapters/feedback/mantineFeedback.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 2,
+        "typescript(consistent-return)": 1
+      },
+      "src/adapters/network-accounts/chessComAccount.test.ts": {
+        "eslint(require-await)": 4,
+        "typescript(unbound-method)": 2
+      },
+      "src/adapters/network-accounts/chessComDownload.ts": {
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/adapters/network-accounts/lichessAccount.test.ts": {
+        "eslint(require-await)": 4,
+        "typescript(unbound-method)": 2
+      },
+      "src/adapters/network-accounts/lichessAccount.ts": {
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/adapters/network-imports/chessComGame.test.ts": {
+        "eslint(require-await)": 3,
+        "typescript(unbound-method)": 6,
+        "vitest(no-conditional-expect)": 2,
+        "vitest(no-conditional-in-test)": 1,
+        "vitest(require-to-throw-message)": 1
+      },
+      "src/adapters/network-imports/lichessGame.test.ts": {
+        "eslint(require-await)": 4,
+        "typescript(unbound-method)": 1
+      },
+      "src/adapters/network-imports/tcn.ts": {
+        "typescript(no-non-null-assertion)": 2,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/adapters/session/tabSchema.ts": {
+        "typescript(no-unnecessary-type-parameters)": 2
+      },
+      "src/adapters/session/tabSessionStore.test.ts": {
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/adapters/session/treeSessionStorage.node.test.ts": {
+        "typescript(unbound-method)": 1
+      },
+      "src/adapters/session/treeSessionStorage.ts": {
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/adapters/tauri/accountDownloads.ts": {
+        "typescript(no-floating-promises)": 1
+      },
+      "src/adapters/tauri/databases.test.ts": {
+        "eslint(require-await)": 15,
+        "typescript(unbound-method)": 5,
+        "vitest(no-conditional-in-test)": 1
+      },
+      "src/adapters/tauri/databases.ts": {
+        "eslint(max-lines-per-function)": 1,
+        "eslint(require-await)": 2,
+        "typescript(unbound-method)": 5
+      },
+      "src/adapters/tauri/fileReader.ts": {
+        "typescript(unbound-method)": 2
+      },
+      "src/adapters/tauri/liveGameEvents.test.ts": {
+        "typescript(no-explicit-any)": 3
+      },
+      "src/adapters/tauri/pgnLexer.ts": {
+        "typescript(consistent-return)": 1,
+        "typescript(unbound-method)": 1
+      },
+      "src/adapters/tauri/saveFile.test.ts": {
+        "eslint(require-await)": 8,
+        "typescript(unbound-method)": 5
+      },
+      "src/adapters/tauri/saveFile.ts": {
+        "eslint(require-await)": 2
+      },
+      "src/adapters/tauri/startGame.ts": {
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/application/accounts/downloadGames.test.ts": {
+        "eslint(require-await)": 6,
+        "typescript(unbound-method)": 12
+      },
+      "src/application/accounts/downloadGames.ts": {
+        "eslint(max-params)": 1,
+        "eslint(radix)": 2
+      },
+      "src/application/accounts/lookupAccount.test.ts": {
+        "eslint(require-await)": 3,
+        "typescript(no-unsafe-type-assertion)": 1,
+        "typescript(unbound-method)": 1
+      },
+      "src/application/databases/databaseCatalog.ts": {
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/application/databases/databaseQueries.ts": {
+        "eslint(complexity)": 1,
+        "eslint(max-params)": 1
+      },
+      "src/application/databases/tests/databaseQueries.test.ts": {
+        "eslint(require-await)": 2,
+        "typescript(no-unsafe-type-assertion)": 2,
+        "typescript(unbound-method)": 2
+      },
+      "src/application/feedback/importDeepLink.test.ts": {
+        "eslint(require-await)": 4,
+        "typescript(unbound-method)": 16
+      },
+      "src/application/feedback/importDeepLink.ts": {
+        "typescript(restrict-template-expressions)": 1
+      },
+      "src/application/files/openFile.ts": {
+        "eslint(max-lines-per-function)": 1
+      },
+      "src/application/files/saveFile.ts": {
+        "eslint(complexity)": 1,
+        "eslint(max-params)": 4,
+        "eslint(require-await)": 1
+      },
+      "src/application/files/tests/openFile.test.ts": {
+        "typescript(unbound-method)": 7
+      },
+      "src/application/files/tests/saveFile.test.ts": {
+        "eslint(require-await)": 9,
+        "typescript(unbound-method)": 16
+      },
+      "src/application/game/liveGame.ts": {
+        "eslint(max-lines-per-function)": 1,
+        "typescript(unbound-method)": 1
+      },
+      "src/application/game/startGame.ts": {
+        "eslint(max-params)": 1
+      },
+      "src/application/game/tests/liveGame.test.ts": {
+        "eslint(no-loop-func)": 1,
+        "typescript(unbound-method)": 14
+      },
+      "src/application/game/tests/startGame.test.ts": {
+        "eslint(require-await)": 1,
+        "typescript(unbound-method)": 2
+      },
+      "src/application/network-imports/getGameFromUrl.test.ts": {
+        "eslint(require-await)": 2,
+        "typescript(unbound-method)": 14
+      },
+      "src/application/network-imports/getGameFromUrl.ts": {
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/application/tree/tests/nextPosition.test.ts": {
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/chessground/Chessground.tsx": {
+        "eslint(eqeqeq)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "react(exhaustive-effect-dependencies)": 1,
+        "react(set-state-in-effect)": 1,
+        "react-hooks(exhaustive-deps)": 1,
+        "typescript(consistent-return)": 1
+      },
+      "src/components/About.tsx": {
+        "typescript(await-thenable)": 3,
+        "typescript(no-floating-promises)": 1
+      },
+      "src/components/ErrorComponent.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "typescript(no-base-to-string)": 1,
+        "typescript(no-misused-promises)": 1
+      },
+      "src/components/TopBar.tsx": {
+        "eslint(max-lines-per-function)": 2,
+        "typescript(no-floating-promises)": 3,
+        "typescript(no-misused-promises)": 3
+      },
+      "src/components/boards/AnnotationHint.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "react(jsx-no-useless-fragment)": 26
+      },
+      "src/components/boards/Board.tsx": {
+        "eslint(complexity)": 2,
+        "eslint(max-depth)": 2,
+        "eslint(max-lines)": 1,
+        "eslint(max-lines-per-function)": 2,
+        "eslint(no-promise-executor-return)": 1,
+        "eslint(no-shadow)": 3,
+        "import(max-dependencies)": 1,
+        "react(preserve-manual-memoization)": 1,
+        "react(purity)": 1,
+        "typescript(no-floating-promises)": 3,
+        "typescript(no-non-null-assertion)": 4,
+        "typescript(no-unnecessary-type-assertion)": 1,
+        "typescript(no-unsafe-type-assertion)": 2
+      },
+      "src/components/boards/BoardAnalysis.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-unused-expressions)": 1,
+        "eslint(require-await)": 2,
+        "import(max-dependencies)": 1,
+        "typescript(no-floating-promises)": 4,
+        "typescript(no-misused-promises)": 1,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/boards/BoardControls.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(eqeqeq)": 2,
+        "eslint(max-lines-per-function)": 1,
+        "eslint(require-await)": 1,
+        "import(max-dependencies)": 1,
+        "typescript(no-floating-promises)": 1,
+        "typescript(no-misused-promises)": 2,
+        "typescript(no-non-null-assertion)": 1,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/boards/BoardGame.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "import(max-dependencies)": 1,
+        "typescript(no-misused-promises)": 2,
+        "typescript(no-non-null-assertion)": 3
+      },
+      "src/components/boards/Clock.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-unused-vars)": 1,
+        "typescript(no-non-null-assertion)": 1,
+        "typescript(no-unnecessary-template-expression)": 1
+      },
+      "src/components/boards/EditingCard.tsx": {
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/boards/EnginesSelect.test.tsx": {
+        "eslint(require-await)": 8,
+        "typescript(no-unsafe-type-assertion)": 1,
+        "typescript(unbound-method)": 1
+      },
+      "src/components/boards/EnginesSelect.tsx": {
+        "eslint(no-shadow)": 2
+      },
+      "src/components/boards/EvalBar.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1
+      },
+      "src/components/boards/EvalListener.tsx": {
+        "eslint(max-lines-per-function)": 2,
+        "eslint(max-nested-callbacks)": 1,
+        "eslint(no-lonely-if)": 1,
+        "eslint(no-shadow)": 2,
+        "eslint(no-unused-vars)": 1,
+        "import(max-dependencies)": 1,
+        "react(exhaustive-effect-dependencies)": 1,
+        "react(memo-dependencies)": 1,
+        "react-hooks(exhaustive-deps)": 4,
+        "typescript(consistent-return)": 1,
+        "typescript(no-floating-promises)": 4,
+        "typescript(no-non-null-assertion)": 8,
+        "typescript(no-unnecessary-type-assertion)": 1,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/boards/GameBoardControls.tsx": {
+        "typescript(no-misused-promises)": 1
+      },
+      "src/components/boards/GameSetupPanel.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "typescript(no-misused-promises)": 1
+      },
+      "src/components/boards/GameSidePanel.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "import(max-dependencies)": 1,
+        "typescript(consistent-return)": 1,
+        "typescript(no-floating-promises)": 1,
+        "typescript(no-misused-promises)": 2,
+        "typescript(no-non-null-assertion)": 2,
+        "typescript(no-unnecessary-type-assertion)": 1
+      },
+      "src/components/boards/MoveInput.tsx": {
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/boards/OpponentForm.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-shadow)": 2,
+        "typescript(no-unnecessary-type-assertion)": 1
+      },
+      "src/components/boards/PiecesGrid.tsx": {
+        "eslint(no-shadow)": 1
+      },
+      "src/components/boards/PromotionModal.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "react(jsx-no-useless-fragment)": 1
+      },
+      "src/components/boards/evalArrows.ts": {
+        "eslint(max-params)": 2
+      },
+      "src/components/boards/useLiveGame.ts": {
+        "typescript(consistent-return)": 1
+      },
+      "src/components/boards/useStartGame.test.tsx": {
+        "eslint(require-await)": 3
+      },
+      "src/components/boards/useStartGame.ts": {
+        "eslint(max-lines-per-function)": 1
+      },
+      "src/components/common/AccountCards.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-depth)": 1,
+        "eslint(max-lines-per-function)": 2,
+        "eslint(no-shadow)": 3,
+        "eslint(no-unused-vars)": 1,
+        "import(max-dependencies)": 1,
+        "react(set-state-in-effect)": 1,
+        "typescript(consistent-return)": 1,
+        "typescript(no-misused-promises)": 2,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/common/ChallengeHistory.tsx": {
+        "eslint(max-lines-per-function)": 2
+      },
+      "src/components/common/Comment.tsx": {
+        "react(no-unstable-nested-components)": 2
+      },
+      "src/components/common/CompleteMoveCell.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 2,
+        "import(max-dependencies)": 1,
+        "typescript(no-misused-promises)": 1,
+        "typescript(no-non-null-assertion)": 5,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/common/DetachedEval.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-unused-vars)": 1,
+        "import(max-dependencies)": 1,
+        "typescript(no-non-null-assertion)": 3
+      },
+      "src/components/common/EngineLogsView.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "react(incompatible-library)": 1,
+        "typescript(no-misused-promises)": 1,
+        "typescript(no-unnecessary-type-assertion)": 1
+      },
+      "src/components/common/EvalChart.tsx": {
+        "eslint(complexity)": 2,
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-unused-vars)": 2,
+        "import(max-dependencies)": 1,
+        "react(no-unstable-nested-components)": 2,
+        "react-hooks(exhaustive-deps)": 1,
+        "typescript(consistent-return)": 1,
+        "typescript(no-explicit-any)": 2,
+        "typescript(no-non-null-assertion)": 1,
+        "typescript(no-unnecessary-boolean-literal-compare)": 1,
+        "typescript(no-unnecessary-type-assertion)": 2,
+        "typescript(no-unsafe-type-assertion)": 1,
+        "typescript(restrict-template-expressions)": 1
+      },
+      "src/components/common/GameInfo.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 2,
+        "eslint(radix)": 2,
+        "import(max-dependencies)": 1,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/common/GameNotation.tsx": {
+        "eslint(complexity)": 3,
+        "eslint(max-lines)": 1,
+        "eslint(max-lines-per-function)": 5,
+        "eslint(max-params)": 5,
+        "eslint(no-unused-vars)": 2,
+        "import(max-dependencies)": 1,
+        "typescript(no-non-null-assertion)": 4
+      },
+      "src/components/common/GenericCard.tsx": {
+        "eslint(no-unused-vars)": 1
+      },
+      "src/components/common/GoModeInput.tsx": {
+        "eslint(no-shadow)": 2
+      },
+      "src/components/common/ImportImageButton.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-shadow)": 1,
+        "typescript(no-misused-promises)": 1
+      },
+      "src/components/common/InlineInput.tsx": {
+        "typescript(no-unnecessary-type-assertion)": 2,
+        "typescript(no-unsafe-type-assertion)": 2
+      },
+      "src/components/common/LocalImage.tsx": {
+        "typescript(await-thenable)": 1,
+        "typescript(consistent-return)": 1
+      },
+      "src/components/common/MoveCell.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "react(refs)": 2
+      },
+      "src/components/common/MoveControls.tsx": {
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/common/OpenFolderButton.tsx": {
+        "typescript(no-misused-promises)": 1
+      },
+      "src/components/common/OpeningName.tsx": {
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/common/Piece.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "typescript(no-non-null-assertion)": 1,
+        "typescript(no-unnecessary-type-assertion)": 3,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/common/ProgressButton.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-lonely-if)": 1
+      },
+      "src/components/common/ShowMaterial.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1
+      },
+      "src/components/common/TimeInput.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/common/TreeStateContext.tsx": {
+        "react(refs)": 1
+      },
+      "src/components/databases/AddDatabase.tsx": {
+        "eslint(max-lines-per-function)": 2,
+        "import(max-dependencies)": 1,
+        "typescript(consistent-return)": 2,
+        "typescript(no-misused-promises)": 2,
+        "typescript(no-non-null-assertion)": 2,
+        "typescript(no-unnecessary-type-assertion)": 1
+      },
+      "src/components/databases/ConditionCard.tsx": {
+        "eslint(complexity)": 2,
+        "eslint(max-lines-per-function)": 3,
+        "typescript(no-unsafe-type-assertion)": 2
+      },
+      "src/components/databases/DatabaseCard.tsx": {
+        "eslint(max-lines-per-function)": 1
+      },
+      "src/components/databases/DatabaseView.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "typescript(no-non-null-assertion)": 1,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/databases/DatabasesPage.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "import(max-dependencies)": 1,
+        "typescript(no-floating-promises)": 3
+      },
+      "src/components/databases/EventSearchInput.tsx": {
+        "typescript(no-misused-promises)": 1,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/databases/FideInfo.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-shadow)": 1
+      },
+      "src/components/databases/GameCard.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "import(max-dependencies)": 1,
+        "typescript(no-floating-promises)": 2,
+        "typescript(no-misused-promises)": 1
+      },
+      "src/components/databases/GameFilters.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines)": 1,
+        "eslint(max-lines-per-function)": 2,
+        "import(max-dependencies)": 1,
+        "typescript(no-unnecessary-type-assertion)": 5,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/databases/GamePreview.tsx": {
+        "eslint(no-shadow)": 1,
+        "import(max-dependencies)": 1,
+        "react(jsx-no-useless-fragment)": 1,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/databases/GameTable.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-shadow)": 1,
+        "import(max-dependencies)": 1,
+        "typescript(no-misused-promises)": 1,
+        "typescript(no-non-null-assertion)": 7,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/databases/PieceInput.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-shadow)": 1
+      },
+      "src/components/databases/PlayerCard.tsx": {
+        "eslint(no-shadow)": 2,
+        "typescript(no-non-null-assertion)": 2
+      },
+      "src/components/databases/PlayerSearchInput.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/databases/PlayerTable.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(eqeqeq)": 2,
+        "eslint(max-lines-per-function)": 1,
+        "import(max-dependencies)": 1,
+        "typescript(no-non-null-assertion)": 6,
+        "typescript(no-unnecessary-type-assertion)": 3,
+        "typescript(no-unsafe-type-assertion)": 3
+      },
+      "src/components/databases/ScoutfishQueryModal.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-shadow)": 1,
+        "typescript(no-unnecessary-type-assertion)": 1
+      },
+      "src/components/databases/SelectedDatabasePanel.tsx": {
+        "eslint(max-lines)": 1,
+        "eslint(max-lines-per-function)": 4,
+        "eslint(no-shadow)": 1,
+        "eslint(require-await)": 2,
+        "import(max-dependencies)": 1,
+        "react(exhaustive-effect-dependencies)": 1,
+        "react-hooks(exhaustive-deps)": 1,
+        "typescript(no-floating-promises)": 1,
+        "typescript(no-misused-promises)": 10
+      },
+      "src/components/databases/SideInput.tsx": {
+        "eslint(max-lines-per-function)": 1
+      },
+      "src/components/databases/SubFenEditor.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/databases/TournamentCard.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-shadow)": 2,
+        "import(max-dependencies)": 1,
+        "typescript(no-floating-promises)": 2,
+        "typescript(no-non-null-assertion)": 2,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/databases/TournamentTable.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(eqeqeq)": 2,
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-shadow)": 2,
+        "import(max-dependencies)": 1,
+        "typescript(no-non-null-assertion)": 6,
+        "typescript(no-unnecessary-type-assertion)": 3,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/databases/scoutfishQuery.ts": {
+        "eslint(complexity)": 1,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/databases/useGameCollection.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(eqeqeq)": 3,
+        "eslint(max-lines-per-function)": 1,
+        "eslint(max-params)": 1,
+        "eslint(no-shadow)": 1
+      },
+      "src/components/engines/AddEngine.tsx": {
+        "eslint(max-lines-per-function)": 2,
+        "import(max-dependencies)": 1,
+        "typescript(ban-ts-comment)": 1,
+        "typescript(consistent-return)": 2,
+        "typescript(no-floating-promises)": 4,
+        "typescript(no-unnecessary-template-expression)": 1
+      },
+      "src/components/engines/EditEngine.tsx": {
+        "typescript(consistent-return)": 2,
+        "typescript(no-floating-promises)": 1
+      },
+      "src/components/engines/EngineForm.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "eslint(require-await)": 1,
+        "import(max-dependencies)": 1,
+        "react(refs)": 5,
+        "typescript(no-misused-promises)": 2,
+        "typescript(no-unnecessary-type-assertion)": 3,
+        "typescript(no-unsafe-type-assertion)": 2
+      },
+      "src/components/engines/EnginesPage.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-depth)": 1,
+        "eslint(max-lines)": 1,
+        "eslint(max-lines-per-function)": 4,
+        "eslint(no-shadow)": 8,
+        "import(max-dependencies)": 1,
+        "react(exhaustive-effect-dependencies)": 1,
+        "react(set-state-in-effect)": 1,
+        "react-hooks(exhaustive-deps)": 1,
+        "typescript(no-explicit-any)": 4,
+        "typescript(no-floating-promises)": 8,
+        "typescript(no-misused-promises)": 3,
+        "typescript(no-non-null-assertion)": 1,
+        "typescript(no-unnecessary-type-assertion)": 1,
+        "typescript(no-unsafe-type-assertion)": 4
+      },
+      "src/components/files/DirectoryTree.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines)": 1,
+        "eslint(max-lines-per-function)": 3,
+        "import(max-dependencies)": 1,
+        "import(no-named-as-default)": 1,
+        "oxc(branches-sharing-code)": 1,
+        "typescript(consistent-return)": 1,
+        "typescript(no-non-null-assertion)": 4,
+        "typescript(no-unnecessary-type-assertion)": 5,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/files/FileCard.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "import(max-dependencies)": 1,
+        "react(exhaustive-effect-dependencies)": 1,
+        "react(set-state-in-effect)": 1,
+        "typescript(no-floating-promises)": 2,
+        "typescript(no-misused-promises)": 1
+      },
+      "src/components/files/FileIcon.tsx": {
+        "react(static-components)": 1,
+        "typescript(no-explicit-any)": 1,
+        "typescript(no-redundant-type-constituents)": 1,
+        "typescript(switch-exhaustiveness-check)": 1
+      },
+      "src/components/files/FilesPage.tsx": {
+        "eslint(max-lines-per-function)": 2,
+        "import(max-dependencies)": 1,
+        "react(exhaustive-effect-dependencies)": 1,
+        "react(set-state-in-effect)": 2,
+        "typescript(no-misused-promises)": 4,
+        "typescript(no-unnecessary-type-assertion)": 1
+      },
+      "src/components/files/Modals.tsx": {
+        "eslint(max-lines-per-function)": 3,
+        "typescript(no-floating-promises)": 3
+      },
+      "src/components/files/opening.ts": {
+        "eslint(max-params)": 2
+      },
+      "src/components/home/AccountCard.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-shadow)": 1,
+        "eslint(no-unused-vars)": 1,
+        "import(max-dependencies)": 1,
+        "react(exhaustive-effect-dependencies)": 1,
+        "react-hooks(exhaustive-deps)": 1,
+        "typescript(no-floating-promises)": 3,
+        "typescript(no-misused-promises)": 2,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/home/Accounts.tsx": {
+        "eslint(max-lines-per-function)": 2,
+        "eslint(no-shadow)": 2,
+        "import(max-dependencies)": 1,
+        "react(exhaustive-effect-dependencies)": 1,
+        "react-hooks(exhaustive-deps)": 1,
+        "typescript(no-floating-promises)": 1,
+        "typescript(no-misused-promises)": 4
+      },
+      "src/components/home/Databases.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-shadow)": 1,
+        "eslint(no-unused-vars)": 1,
+        "import(max-dependencies)": 1,
+        "react(set-state-in-effect)": 1,
+        "typescript(no-floating-promises)": 1,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/home/PersonalCard.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "import(max-dependencies)": 1,
+        "typescript(no-non-null-assertion)": 1,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/home/PersonalCardPanels/OpeningsPanel.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-shadow)": 1,
+        "eslint(no-unused-vars)": 3,
+        "import(max-dependencies)": 1,
+        "typescript(no-misused-promises)": 1,
+        "typescript(no-unnecessary-type-assertion)": 1
+      },
+      "src/components/home/PersonalCardPanels/OverviewPanel.tsx": {
+        "eslint(max-lines-per-function)": 2,
+        "eslint(no-shadow)": 1,
+        "eslint(no-unmodified-loop-condition)": 2,
+        "import(max-dependencies)": 1,
+        "react(no-unstable-nested-components)": 1,
+        "typescript(no-unnecessary-type-arguments)": 1,
+        "typescript(restrict-template-expressions)": 1
+      },
+      "src/components/home/PersonalCardPanels/RatingsPanel.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-shadow)": 1,
+        "import(max-dependencies)": 1,
+        "typescript(no-non-null-assertion)": 2,
+        "typescript(no-unnecessary-type-assertion)": 1
+      },
+      "src/components/home/PersonalCardPanels/TimeControlSelector.tsx": {
+        "react(exhaustive-effect-dependencies)": 2,
+        "react(set-state-in-effect)": 1,
+        "react-hooks(exhaustive-deps)": 3
+      },
+      "src/components/home/PersonalCardPanels/WebsiteAccountSelector.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "react(exhaustive-effect-dependencies)": 2,
+        "react-hooks(exhaustive-deps)": 2
+      },
+      "src/components/panels/analysis/AnalysisPanel.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-shadow)": 1,
+        "import(max-dependencies)": 1,
+        "typescript(no-floating-promises)": 1,
+        "typescript(no-non-null-assertion)": 5,
+        "typescript(no-unnecessary-type-assertion)": 1
+      },
+      "src/components/panels/analysis/AnalysisRow.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 2,
+        "eslint(no-shadow)": 2,
+        "import(max-dependencies)": 1,
+        "react(exhaustive-effect-dependencies)": 1,
+        "react(refs)": 1,
+        "react-hooks(exhaustive-deps)": 1,
+        "typescript(no-non-null-assertion)": 1,
+        "typescript(no-unnecessary-type-assertion)": 1
+      },
+      "src/components/panels/analysis/BestMoves.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "import(max-dependencies)": 1,
+        "typescript(no-non-null-assertion)": 2
+      },
+      "src/components/panels/analysis/CoresSlider.tsx": {
+        "eslint(radix)": 1
+      },
+      "src/components/panels/analysis/EngineSelection.tsx": {
+        "typescript(no-floating-promises)": 2,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/panels/analysis/EngineSettingsForm.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "import(max-dependencies)": 1,
+        "typescript(no-floating-promises)": 1,
+        "typescript(no-misused-promises)": 1,
+        "typescript(no-non-null-assertion)": 2
+      },
+      "src/components/panels/analysis/HashSlider.tsx": {
+        "react(jsx-no-useless-fragment)": 1,
+        "react(set-state-in-effect)": 1
+      },
+      "src/components/panels/analysis/LinesSlider.tsx": {
+        "eslint(radix)": 1
+      },
+      "src/components/panels/analysis/LogsPanel.tsx": {
+        "typescript(no-misused-promises)": 1,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/panels/analysis/ReportModal.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "import(max-dependencies)": 1,
+        "react(exhaustive-effect-dependencies)": 1,
+        "react-hooks(exhaustive-deps)": 1,
+        "typescript(consistent-return)": 2,
+        "typescript(no-explicit-any)": 1,
+        "typescript(no-floating-promises)": 1,
+        "typescript(no-non-null-assertion)": 1,
+        "typescript(no-unnecessary-type-assertion)": 1,
+        "typescript(no-unsafe-type-assertion)": 3,
+        "typescript(switch-exhaustiveness-check)": 1
+      },
+      "src/components/panels/analysis/ReportPanel.tsx": {
+        "eslint(max-lines-per-function)": 2,
+        "import(max-dependencies)": 1,
+        "typescript(no-floating-promises)": 1,
+        "typescript(no-non-null-assertion)": 3,
+        "typescript(no-unnecessary-type-assertion)": 1
+      },
+      "src/components/panels/analysis/ScoreBubble.tsx": {
+        "eslint(max-lines-per-function)": 1
+      },
+      "src/components/panels/analysis/TablebaseInfo.tsx": {
+        "eslint(max-lines-per-function)": 2,
+        "eslint(no-shadow)": 1,
+        "eslint(no-unused-vars)": 1,
+        "typescript(no-non-null-assertion)": 3
+      },
+      "src/components/panels/analysis/useEngineSettings.ts": {
+        "typescript(no-floating-promises)": 1,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/panels/annotation/AnnotationEditor.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-shadow)": 1,
+        "import(max-dependencies)": 1,
+        "import(no-named-as-default)": 2,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/panels/annotation/AnnotationPanel.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "typescript(no-non-null-assertion)": 2
+      },
+      "src/components/panels/database/DatabaseLoader.tsx": {
+        "eslint(no-unused-vars)": 1,
+        "eslint(require-await)": 1,
+        "react(exhaustive-effect-dependencies)": 1,
+        "react-hooks(exhaustive-deps)": 1,
+        "typescript(no-floating-promises)": 1,
+        "typescript(no-misused-promises)": 1
+      },
+      "src/components/panels/database/DatabasePanel.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-shadow)": 1,
+        "eslint(require-await)": 2,
+        "import(max-dependencies)": 1,
+        "react(exhaustive-effect-dependencies)": 1,
+        "typescript(no-non-null-assertion)": 3,
+        "typescript(no-unnecessary-type-assertion)": 1,
+        "typescript(no-unnecessary-type-conversion)": 1
+      },
+      "src/components/panels/database/GamesTable.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-shadow)": 1,
+        "typescript(no-floating-promises)": 2
+      },
+      "src/components/panels/database/OpeningsTable.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "import(max-dependencies)": 1,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/panels/database/options/LichessOptionsPanel.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "import(max-dependencies)": 1,
+        "react(purity)": 2,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/panels/database/options/MastersOptionsPanel.tsx": {
+        "react(purity)": 2
+      },
+      "src/components/panels/info/FenInput.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "react(exhaustive-effect-dependencies)": 1,
+        "react(immutability)": 1,
+        "typescript(no-non-null-assertion)": 5,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/panels/info/FenSearch.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-shadow)": 3,
+        "react(set-state-in-effect)": 1,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/panels/info/FileInfo.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "typescript(no-misused-promises)": 1
+      },
+      "src/components/panels/info/GameSelector.tsx": {
+        "eslint(max-lines-per-function)": 2,
+        "import(max-dependencies)": 1,
+        "react(incompatible-library)": 1,
+        "react-hooks(exhaustive-deps)": 2,
+        "typescript(no-floating-promises)": 2,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/panels/info/InfoPanel.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "import(max-dependencies)": 1,
+        "typescript(no-misused-promises)": 4,
+        "typescript(no-non-null-assertion)": 2
+      },
+      "src/components/panels/info/PgnInput.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "react(set-state-in-effect)": 1,
+        "typescript(no-misused-promises)": 1,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/panels/practice/PracticeModals.tsx": {
+        "react(purity)": 1,
+        "typescript(no-non-null-assertion)": 2
+      },
+      "src/components/panels/practice/PracticePanel.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines)": 1,
+        "eslint(max-lines-per-function)": 2,
+        "import(max-dependencies)": 1,
+        "react(set-state-in-effect)": 1,
+        "typescript(consistent-return)": 2,
+        "typescript(no-non-null-assertion)": 5,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/panels/practice/PracticeSessionPanels.tsx": {
+        "eslint(max-lines-per-function)": 1
+      },
+      "src/components/panels/practice/RepertoireInfo.tsx": {
+        "eslint(complexity)": 4,
+        "eslint(eqeqeq)": 1,
+        "eslint(max-lines)": 1,
+        "eslint(max-lines-per-function)": 3,
+        "import(max-dependencies)": 1,
+        "react(exhaustive-effect-dependencies)": 1,
+        "react(refs)": 1,
+        "react(set-state-in-effect)": 2,
+        "react-hooks(exhaustive-deps)": 2,
+        "typescript(consistent-return)": 1,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/puzzles/AddPuzzle.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "import(max-dependencies)": 1,
+        "typescript(no-floating-promises)": 1
+      },
+      "src/components/puzzles/PuzzleBoard.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-unused-expressions)": 1,
+        "import(max-dependencies)": 1,
+        "typescript(no-floating-promises)": 1,
+        "typescript(no-misused-promises)": 1,
+        "typescript(no-non-null-assertion)": 3
+      },
+      "src/components/puzzles/PuzzleSolutionControls.tsx": {
+        "eslint(max-params)": 1,
+        "eslint(no-promise-executor-return)": 1,
+        "typescript(no-misused-promises)": 1,
+        "typescript(no-non-null-assertion)": 3
+      },
+      "src/components/puzzles/PuzzleStats.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1
+      },
+      "src/components/puzzles/Puzzles.tsx": {
+        "eslint(max-lines-per-function)": 3,
+        "import(max-dependencies)": 1,
+        "typescript(no-floating-promises)": 1,
+        "typescript(no-misused-promises)": 2,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/components/puzzles/puzzleSessionHelpers.ts": {
+        "typescript(no-unnecessary-type-parameters)": 1
+      },
+      "src/components/puzzles/usePuzzlesSession.ts": {
+        "eslint(max-lines-per-function)": 1,
+        "eslint(max-nested-callbacks)": 1,
+        "import(max-dependencies)": 1,
+        "react(purity)": 1,
+        "react(set-state-in-effect)": 1,
+        "typescript(consistent-return)": 1,
+        "typescript(no-floating-promises)": 2,
+        "typescript(no-non-null-assertion)": 2
+      },
+      "src/components/settings/BoardSelect.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "react(exhaustive-effect-dependencies)": 1
+      },
+      "src/components/settings/FontSizeSlider.tsx": {
+        "eslint(radix)": 1,
+        "react(set-state-in-effect)": 1,
+        "typescript(no-unnecessary-type-assertion)": 1
+      },
+      "src/components/settings/KeybindInput.tsx": {
+        "react(jsx-no-useless-fragment)": 1
+      },
+      "src/components/settings/PiecesSelect.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "react(exhaustive-effect-dependencies)": 1
+      },
+      "src/components/settings/RepertoireMinGamesSetting.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "react(set-state-in-effect)": 1,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/settings/SettingsNumberInput.tsx": {
+        "eslint(no-shadow)": 1,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/settings/SettingsPage.tsx": {
+        "eslint(max-lines)": 1,
+        "eslint(max-lines-per-function)": 9,
+        "import(max-dependencies)": 1,
+        "import(no-named-as-default)": 1,
+        "typescript(no-floating-promises)": 1,
+        "typescript(no-misused-promises)": 1,
+        "typescript(no-unsafe-type-assertion)": 11
+      },
+      "src/components/settings/ThemeButton.tsx": {
+        "typescript(no-unnecessary-type-assertion)": 1
+      },
+      "src/components/settings/VolumeSlider.tsx": {
+        "react(set-state-in-effect)": 1,
+        "typescript(no-unnecessary-type-assertion)": 1
+      },
+      "src/components/tabs/BoardTab.tsx": {
+        "eslint(max-lines-per-function)": 1
+      },
+      "src/components/tabs/BoardsPage.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-depth)": 1,
+        "eslint(max-lines-per-function)": 2,
+        "eslint(max-nested-callbacks)": 1,
+        "eslint(no-lonely-if)": 1,
+        "eslint(no-shadow)": 4,
+        "import(max-dependencies)": 1,
+        "typescript(consistent-return)": 1,
+        "typescript(no-floating-promises)": 2,
+        "typescript(no-misused-promises)": 3
+      },
+      "src/components/tabs/ConfirmChangesModal.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "typescript(no-misused-promises)": 1
+      },
+      "src/components/tabs/CreateRepertoireModal.tsx": {
+        "eslint(max-lines-per-function)": 2,
+        "import(max-dependencies)": 1,
+        "typescript(no-floating-promises)": 2,
+        "typescript(no-unnecessary-type-assertion)": 1
+      },
+      "src/components/tabs/ImportModal.tsx": {
+        "eslint(complexity)": 1,
+        "eslint(max-depth)": 3,
+        "eslint(max-lines-per-function)": 3,
+        "eslint(no-shadow)": 2,
+        "import(max-dependencies)": 1,
+        "typescript(no-floating-promises)": 2,
+        "typescript(no-misused-promises)": 2,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/components/tabs/NewTabHome.tsx": {
+        "eslint(max-lines-per-function)": 1,
+        "eslint(no-shadow)": 3,
+        "import(max-dependencies)": 1,
+        "react(exhaustive-effect-dependencies)": 1,
+        "react-hooks(exhaustive-deps)": 1,
+        "typescript(no-floating-promises)": 2,
+        "typescript(no-misused-promises)": 1,
+        "typescript(no-unnecessary-type-assertion)": 1
+      },
+      "src/domain/pgn/parser.ts": {
+        "eslint(complexity)": 2,
+        "eslint(max-depth)": 2,
+        "eslint(max-lines-per-function)": 2
+      },
+      "src/domain/tree/annotation.ts": {
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/hooks/useDefaultDatabases.ts": {
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/hooks/useDefaultEngines.ts": {
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/hooks/useDeleteMove.ts": {
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/hooks/useGameTimer.ts": {
+        "eslint(max-lines-per-function)": 1,
+        "react(exhaustive-effect-dependencies)": 2,
+        "react(set-state-in-effect)": 1,
+        "react-hooks(exhaustive-deps)": 1
+      },
+      "src/hooks/usePlatform.ts": {
+        "eslint(require-await)": 1
+      },
+      "src/hooks/useProgress.ts": {
+        "typescript(no-floating-promises)": 3
+      },
+      "src/index.tsx": {
+        "import(max-dependencies)": 1,
+        "import(no-named-as-default-member)": 1,
+        "typescript(no-floating-promises)": 1,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/presentation/annotation.test.ts": {
+        "typescript(no-unsafe-type-assertion)": 2
+      },
+      "src/presentation/annotation.ts": {
+        "typescript(no-unsafe-type-assertion)": 3
+      },
+      "src/presentation/gameImports.ts": {
+        "eslint(max-params)": 1,
+        "import(max-dependencies)": 1
+      },
+      "src/routes/__root.tsx": {
+        "eslint(max-lines)": 1,
+        "eslint(max-lines-per-function)": 2,
+        "eslint(no-shadow)": 1,
+        "eslint(require-await)": 2,
+        "import(max-dependencies)": 1,
+        "react(memo-dependencies)": 1,
+        "react-hooks(exhaustive-deps)": 2,
+        "typescript(no-floating-promises)": 13,
+        "typescript(no-misused-promises)": 6,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/routes/databases/index.tsx": {
+        "eslint(require-await)": 1
+      },
+      "src/state/atoms/engineAnalysis.ts": {
+        "eslint(complexity)": 1,
+        "eslint(no-shadow)": 2,
+        "import(max-dependencies)": 1,
+        "typescript(no-non-null-assertion)": 3
+      },
+      "src/state/atoms/engines.ts": {
+        "typescript(no-unnecessary-type-assertion)": 1,
+        "typescript(no-unsafe-type-assertion)": 2
+      },
+      "src/state/atoms/game.ts": {
+        "typescript(no-unsafe-type-assertion)": 2
+      },
+      "src/state/atoms/practice.ts": {
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/state/atoms/preferences/notation.ts": {
+        "eslint(radix)": 1
+      },
+      "src/state/atoms/tabScoped.ts": {
+        "eslint(no-shadow)": 2
+      },
+      "src/state/atoms/tabs.ts": {
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/state/keybinds.ts": {
+        "eslint(no-shadow)": 1
+      },
+      "src/state/store/database.ts": {
+        "eslint(max-lines-per-function)": 1,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/state/store/tree.ts": {
+        "eslint(complexity)": 2,
+        "eslint(max-depth)": 1,
+        "eslint(max-lines)": 1,
+        "eslint(max-lines-per-function)": 3,
+        "eslint(max-params)": 2,
+        "import(max-dependencies)": 1,
+        "typescript(consistent-return)": 1,
+        "typescript(no-floating-promises)": 2
+      },
+      "src/state/tests/engineAnalysis.test.ts": {
+        "eslint(require-await)": 8,
+        "typescript(no-floating-promises)": 1,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/state/tests/persistedAtoms.engines.test.ts": {
+        "eslint(require-await)": 6,
+        "typescript(no-floating-promises)": 2
+      },
+      "src/state/tests/persistedAtoms.local.test.ts": {
+        "eslint(max-lines)": 1,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/state/tests/referenceDbAtom.test.ts": {
+        "eslint(no-promise-executor-return)": 1,
+        "vitest(no-conditional-in-test)": 1
+      },
+      "src/state/tests/tabScopedAtoms.test.ts": {
+        "typescript(no-explicit-any)": 2
+      },
+      "src/state/utils.ts": {
+        "eslint(require-await)": 2,
+        "typescript(no-floating-promises)": 3,
+        "typescript(restrict-template-expressions)": 1
+      },
+      "src/utils/chess.com/api.tsx": {
+        "eslint(require-await)": 3
+      },
+      "src/utils/chess.ts": {
+        "eslint(complexity)": 4,
+        "eslint(eqeqeq)": 2,
+        "eslint(max-depth)": 3,
+        "eslint(max-lines)": 1,
+        "eslint(max-lines-per-function)": 3,
+        "eslint(no-shadow)": 1,
+        "eslint(no-unused-vars)": 4,
+        "import(max-dependencies)": 1,
+        "typescript(no-non-null-assertion)": 3,
+        "typescript(no-unnecessary-template-expression)": 1
+      },
+      "src/utils/chessdb/api.ts": {
+        "eslint(radix)": 1,
+        "typescript(no-non-null-assertion)": 1,
+        "typescript(no-unsafe-type-assertion)": 2
+      },
+      "src/utils/chessops.ts": {
+        "eslint(no-unused-vars)": 1,
+        "typescript(consistent-return)": 1
+      },
+      "src/utils/clock.ts": {
+        "eslint(complexity)": 1,
+        "eslint(max-lines-per-function)": 1,
+        "eslint(max-params)": 1,
+        "eslint(no-shadow)": 1,
+        "eslint(radix)": 3
+      },
+      "src/utils/db.ts": {
+        "eslint(prefer-promise-reject-errors)": 1,
+        "typescript(no-non-null-assertion)": 1,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/utils/engines.ts": {
+        "eslint(max-params)": 1
+      },
+      "src/utils/files.ts": {
+        "eslint(max-params)": 1,
+        "eslint(require-await)": 1,
+        "import(max-dependencies)": 1
+      },
+      "src/utils/import.ts": {
+        "eslint(require-await)": 1
+      },
+      "src/utils/launch.ts": {
+        "eslint(max-params)": 1,
+        "import(max-dependencies)": 1,
+        "typescript(no-floating-promises)": 2,
+        "typescript(no-misused-promises)": 1
+      },
+      "src/utils/lichess/api.tsx": {
+        "eslint(max-params)": 1,
+        "eslint(no-shadow)": 1,
+        "eslint(radix)": 1,
+        "eslint(require-await)": 3,
+        "import(max-dependencies)": 1,
+        "typescript(no-non-null-assertion)": 2,
+        "typescript(no-unnecessary-type-assertion)": 1,
+        "typescript(no-unsafe-type-assertion)": 1
+      },
+      "src/utils/lichess/explorer.ts": {
+        "eslint(complexity)": 1
+      },
+      "src/utils/phase.ts": {
+        "eslint(complexity)": 1
+      },
+      "src/utils/ratingRange.ts": {
+        "eslint(max-params)": 1
+      },
+      "src/utils/repertoire.ts": {
+        "eslint(complexity)": 2,
+        "eslint(max-depth)": 2,
+        "eslint(max-lines-per-function)": 3,
+        "eslint(max-params)": 3,
+        "eslint(no-lonely-if)": 1,
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/utils/score.ts": {
+        "eslint(complexity)": 1,
+        "eslint(max-params)": 1,
+        "eslint(no-shadow)": 1
+      },
+      "src/utils/sound.ts": {
+        "typescript(no-non-null-assertion)": 1
+      },
+      "src/utils/tabs.ts": {
+        "import(max-dependencies)": 1
+      },
+      "src/utils/tests/App.test.tsx": {
+        "eslint(max-lines)": 1,
+        "eslint(no-shadow)": 1,
+        "eslint(require-await)": 10,
+        "import(no-named-as-default)": 1,
+        "typescript(unbound-method)": 4,
+        "vitest(no-conditional-in-test)": 1
+      },
+      "src/utils/tests/chess.test.ts": {
+        "typescript(no-unnecessary-type-assertion)": 1,
+        "typescript(no-unsafe-type-assertion)": 1,
+        "vitest(no-conditional-in-test)": 1
+      },
+      "src/utils/tests/clock.test.ts": {
+        "vitest(no-conditional-in-test)": 3
+      },
+      "src/utils/tests/files.test.ts": {
+        "vitest(no-conditional-in-test)": 1
+      },
+      "src/utils/tests/launch.test.ts": {
+        "eslint(no-unused-vars)": 2,
+        "eslint(require-await)": 2
+      },
+      "src/utils/tests/store.test.ts": {
+        "eslint(max-lines)": 1
+      },
+      "src/utils/tests/tabs.test.ts": {
+        "eslint(max-lines)": 1,
+        "eslint(no-promise-executor-return)": 2,
+        "eslint(require-await)": 2,
+        "vitest(no-conditional-in-test)": 4
+      },
+      "src/utils/timeControl.ts": {
+        "eslint(complexity)": 1
+      },
+      "src/utils/treeReducer.ts": {
+        "eslint(no-shadow)": 1,
+        "eslint(no-unused-vars)": 7,
+        "typescript(no-non-null-assertion)": 2
+      },
+      "src/utils/unwrap.tsx": {
+        "typescript(no-floating-promises)": 1
+      }
+    },
+    "suppressions": {
+      "src/components/engines/AddEngine.tsx": {
+        "unjustified": 1
+      },
+      "src/hooks/useThrottledEffect.ts": {
+        "unjustified": 1
+      },
+      "src/state/tests/persistedAtoms.local.test.ts": {
+        "unjustified": 1
+      }
+    },
+    "tsc-strict": {
+      "src/App.tsx": {
+        "TS18048": 4
+      },
+      "src/adapters/feedback/mantineFeedback.test.tsx": {
+        "TS2532": 5
+      },
+      "src/adapters/network-accounts/chessComAccount.ts": {
+        "TS2322": 1
+      },
+      "src/adapters/network-accounts/chessComDownload.ts": {
+        "TS2322": 1
+      },
+      "src/adapters/network-imports/chessComGame.ts": {
+        "TS2322": 1
+      },
+      "src/adapters/network-imports/tcn.ts": {
+        "TS2322": 1,
+        "TS2345": 2,
+        "TS2769": 1
+      },
+      "src/adapters/tauri/databases.ts": {
+        "TS2322": 1,
+        "TS2375": 2
+      },
+      "src/adapters/tauri/networkHttp.ts": {
+        "TS2379": 1
+      },
+      "src/application/accounts/downloadGames.ts": {
+        "TS2345": 2,
+        "TS2379": 1
+      },
+      "src/application/accounts/lookupAccount.test.ts": {
+        "TS2322": 1
+      },
+      "src/application/databases/databaseQueries.ts": {
+        "TS2375": 4
+      },
+      "src/application/errors.ts": {
+        "TS4114": 1
+      },
+      "src/application/feedback/feedback.ts": {
+        "TS2375": 1
+      },
+      "src/application/game/tests/liveGame.test.ts": {
+        "TS2322": 3,
+        "TS2722": 6
+      },
+      "src/application/network-imports/getGameFromUrl.ts": {
+        "TS2345": 1
+      },
+      "src/application/tabs/placeTab.ts": {
+        "TS2532": 1
+      },
+      "src/application/tree/nextPosition.ts": {
+        "TS2322": 2,
+        "TS2538": 1
+      },
+      "src/bindings/generated.ts": {
+        "TS6133": 1
+      },
+      "src/chessground/Chessground.tsx": {
+        "TS2379": 2
+      },
+      "src/components/ErrorComponent.tsx": {
+        "TS2375": 1
+      },
+      "src/components/Sidebar.tsx": {
+        "TS2464": 1
+      },
+      "src/components/boards/Board.tsx": {
+        "TS18048": 2,
+        "TS2322": 1,
+        "TS2345": 1,
+        "TS2375": 5,
+        "TS2379": 1,
+        "TS2412": 1,
+        "TS2532": 2,
+        "TS2538": 1
+      },
+      "src/components/boards/BoardAnalysis.tsx": {
+        "TS18048": 15
+      },
+      "src/components/boards/BoardControls.tsx": {
+        "TS18048": 2
+      },
+      "src/components/boards/BoardGame.tsx": {
+        "TS2322": 1,
+        "TS2375": 1
+      },
+      "src/components/boards/Clock.tsx": {
+        "TS2379": 1,
+        "TS6133": 1
+      },
+      "src/components/boards/EditingCard.tsx": {
+        "TS2375": 1
+      },
+      "src/components/boards/EnginesSelect.test.tsx": {
+        "TS2345": 7
+      },
+      "src/components/boards/EnginesSelect.tsx": {
+        "TS2345": 1
+      },
+      "src/components/boards/EvalBar.tsx": {
+        "TS2375": 3
+      },
+      "src/components/boards/EvalListener.tsx": {
+        "TS2379": 1,
+        "TS2532": 1,
+        "TS6133": 1
+      },
+      "src/components/boards/GameSetupPanel.tsx": {
+        "TS2345": 1
+      },
+      "src/components/boards/GameSidePanel.tsx": {
+        "TS7030": 1
+      },
+      "src/components/boards/OpponentForm.tsx": {
+        "TS2345": 3,
+        "TS2375": 2
+      },
+      "src/components/boards/evalArrows.test.ts": {
+        "TS2532": 1
+      },
+      "src/components/boards/evalArrows.ts": {
+        "TS2532": 1
+      },
+      "src/components/boards/gameMoves.test.ts": {
+        "TS2532": 2
+      },
+      "src/components/boards/gameMoves.ts": {
+        "TS2322": 1,
+        "TS2379": 1
+      },
+      "src/components/boards/useStartGame.ts": {
+        "TS2375": 2,
+        "TS2379": 1
+      },
+      "src/components/common/AccountCards.tsx": {
+        "TS2345": 1,
+        "TS2375": 1,
+        "TS2379": 1,
+        "TS6133": 1,
+        "TS7030": 1
+      },
+      "src/components/common/CompleteMoveCell.tsx": {
+        "TS2345": 1,
+        "TS2375": 1
+      },
+      "src/components/common/DetachedEval.tsx": {
+        "TS2375": 1,
+        "TS2379": 1,
+        "TS6133": 1
+      },
+      "src/components/common/EngineLogsView.tsx": {
+        "TS2322": 1
+      },
+      "src/components/common/EvalChart.tsx": {
+        "TS18048": 11,
+        "TS2375": 2,
+        "TS2532": 4,
+        "TS2538": 1,
+        "TS6133": 2,
+        "TS7030": 1
+      },
+      "src/components/common/FileInput.tsx": {
+        "TS2375": 2
+      },
+      "src/components/common/GameInfo.tsx": {
+        "TS2379": 1
+      },
+      "src/components/common/GameNotation.tsx": {
+        "TS18048": 4,
+        "TS2322": 1,
+        "TS2345": 3,
+        "TS2375": 4,
+        "TS2532": 5,
+        "TS6133": 2
+      },
+      "src/components/common/GenericCard.tsx": {
+        "TS2464": 2,
+        "TS6133": 1
+      },
+      "src/components/common/MoveCell.tsx": {
+        "TS2532": 4,
+        "TS2538": 1
+      },
+      "src/components/common/MoveControls.tsx": {
+        "TS18048": 11
+      },
+      "src/components/common/ProgressButton.tsx": {
+        "TS2375": 1
+      },
+      "src/components/databases/AddDatabase.tsx": {
+        "TS2345": 1,
+        "TS7030": 2
+      },
+      "src/components/databases/ConditionCard.tsx": {
+        "TS2375": 1
+      },
+      "src/components/databases/GameFilters.tsx": {
+        "TS2375": 9,
+        "TS2379": 14
+      },
+      "src/components/databases/GamePreview.tsx": {
+        "TS2375": 1
+      },
+      "src/components/databases/GameTable.tsx": {
+        "TS2375": 1
+      },
+      "src/components/databases/PlayerTable.tsx": {
+        "TS2375": 2,
+        "TS2532": 3
+      },
+      "src/components/databases/ScoutfishQueryModal.tsx": {
+        "TS2322": 1,
+        "TS2345": 1,
+        "TS2375": 1
+      },
+      "src/components/databases/SelectedDatabasePanel.tsx": {
+        "TS2345": 1,
+        "TS2375": 2
+      },
+      "src/components/databases/SubFenEditor.tsx": {
+        "TS2345": 1
+      },
+      "src/components/databases/TournamentCard.tsx": {
+        "TS6133": 1
+      },
+      "src/components/databases/TournamentTable.tsx": {
+        "TS2532": 3
+      },
+      "src/components/databases/scoutfishQuery.ts": {
+        "TS2322": 1
+      },
+      "src/components/engines/AddEngine.tsx": {
+        "TS7030": 2
+      },
+      "src/components/engines/EditEngine.tsx": {
+        "TS7030": 2
+      },
+      "src/components/engines/EnginesPage.tsx": {
+        "TS2375": 3,
+        "TS2532": 3
+      },
+      "src/components/files/DirectoryTree.tsx": {
+        "TS18048": 2,
+        "TS2375": 1,
+        "TS2464": 3
+      },
+      "src/components/files/FileCard.tsx": {
+        "TS2345": 1
+      },
+      "src/components/files/opening.ts": {
+        "TS2322": 2,
+        "TS2532": 4
+      },
+      "src/components/home/AccountCard.tsx": {
+        "TS18048": 1,
+        "TS2532": 4,
+        "TS2769": 1,
+        "TS6133": 1
+      },
+      "src/components/home/Databases.tsx": {
+        "TS2345": 1,
+        "TS2532": 1,
+        "TS6133": 1
+      },
+      "src/components/home/PersonalCard.tsx": {
+        "TS2375": 4
+      },
+      "src/components/home/PersonalCardPanels/OpeningsPanel.tsx": {
+        "TS2345": 1,
+        "TS6133": 3
+      },
+      "src/components/home/PersonalCardPanels/OverviewPanel.tsx": {
+        "TS2532": 3
+      },
+      "src/components/home/PersonalCardPanels/RatingsPanel.tsx": {
+        "TS18048": 1,
+        "TS2322": 2,
+        "TS2345": 2,
+        "TS2375": 2,
+        "TS2532": 1
+      },
+      "src/components/home/PersonalCardPanels/TimeControlSelector.tsx": {
+        "TS2375": 1
+      },
+      "src/components/home/PersonalCardPanels/TimeRangeSlider.tsx": {
+        "TS2769": 1
+      },
+      "src/components/home/PersonalCardPanels/WebsiteAccountSelector.tsx": {
+        "TS2345": 1
+      },
+      "src/components/panels/analysis/AnalysisPanel.tsx": {
+        "TS2345": 1,
+        "TS2375": 1,
+        "TS2532": 1
+      },
+      "src/components/panels/analysis/AnalysisRow.tsx": {
+        "TS2375": 2
+      },
+      "src/components/panels/analysis/BestMoves.tsx": {
+        "TS2375": 1
+      },
+      "src/components/panels/analysis/BestMovesToolbar.tsx": {
+        "TS2375": 1,
+        "TS2532": 1
+      },
+      "src/components/panels/analysis/EngineSettingsForm.tsx": {
+        "TS2375": 4
+      },
+      "src/components/panels/analysis/HashSlider.tsx": {
+        "TS2375": 1
+      },
+      "src/components/panels/analysis/ReportModal.tsx": {
+        "TS2532": 1,
+        "TS7030": 2
+      },
+      "src/components/panels/analysis/ReportPanel.tsx": {
+        "TS2375": 4
+      },
+      "src/components/panels/analysis/useEngineSettings.ts": {
+        "TS2379": 1
+      },
+      "src/components/panels/annotation/AnnotationPanel.tsx": {
+        "TS2375": 1
+      },
+      "src/components/panels/database/DatabaseLoader.tsx": {
+        "TS6133": 1
+      },
+      "src/components/panels/database/DatabasePanel.tsx": {
+        "TS2375": 1
+      },
+      "src/components/panels/database/GamesTable.tsx": {
+        "TS2379": 1
+      },
+      "src/components/panels/database/OpeningsTable.tsx": {
+        "TS6133": 1
+      },
+      "src/components/panels/database/options/LichessOptionsPanel.tsx": {
+        "TS2375": 2
+      },
+      "src/components/panels/database/options/MastersOptionsPanel.tsx": {
+        "TS2375": 2
+      },
+      "src/components/panels/info/FenSearch.tsx": {
+        "TS2379": 1
+      },
+      "src/components/panels/info/GameSelector.tsx": {
+        "TS2375": 1,
+        "TS2464": 1,
+        "TS2532": 2
+      },
+      "src/components/panels/info/InfoPanel.tsx": {
+        "TS18048": 2,
+        "TS2345": 1,
+        "TS2375": 1
+      },
+      "src/components/panels/practice/PracticeModals.tsx": {
+        "TS2339": 2
+      },
+      "src/components/panels/practice/PracticePanel.tsx": {
+        "TS2375": 2,
+        "TS2532": 3,
+        "TS2538": 1
+      },
+      "src/components/panels/practice/RepertoireInfo.tsx": {
+        "TS18048": 3,
+        "TS2322": 3
+      },
+      "src/components/puzzles/PuzzleBoard.tsx": {
+        "TS2322": 1,
+        "TS2375": 1
+      },
+      "src/components/puzzles/PuzzleStats.tsx": {
+        "TS2532": 2
+      },
+      "src/components/puzzles/usePuzzlesSession.ts": {
+        "TS2345": 3,
+        "TS2532": 6
+      },
+      "src/components/settings/BoardSelect.tsx": {
+        "TS2345": 1
+      },
+      "src/components/settings/ColorControl.tsx": {
+        "TS2532": 3
+      },
+      "src/components/settings/KeybindInput.tsx": {
+        "TS2464": 1,
+        "TS2532": 1
+      },
+      "src/components/settings/PiecesSelect.tsx": {
+        "TS2532": 1
+      },
+      "src/components/settings/SettingsNumberInput.tsx": {
+        "TS2375": 1
+      },
+      "src/components/tabs/BoardTab.tsx": {
+        "TS2464": 1
+      },
+      "src/components/tabs/BoardsPage.tsx": {
+        "TS18048": 3,
+        "TS2345": 1,
+        "TS2532": 7
+      },
+      "src/components/tabs/ImportModal.tsx": {
+        "TS2345": 1
+      },
+      "src/domain/pgn/parser.ts": {
+        "TS18048": 11,
+        "TS2322": 1,
+        "TS2339": 5,
+        "TS2345": 5,
+        "TS2375": 1,
+        "TS2379": 1,
+        "TS2532": 3
+      },
+      "src/domain/tree/tree.ts": {
+        "TS2322": 1,
+        "TS2375": 1
+      },
+      "src/routes/__root.tsx": {
+        "TS18048": 8,
+        "TS2375": 1,
+        "TS2379": 1
+      },
+      "src/state/atoms/engineAnalysis.ts": {
+        "TS2379": 2,
+        "TS2532": 1
+      },
+      "src/state/keybinds.ts": {
+        "TS2532": 2
+      },
+      "src/state/store/database.ts": {
+        "TS2375": 2,
+        "TS2412": 4
+      },
+      "src/state/store/tree.ts": {
+        "TS18048": 4,
+        "TS2322": 3,
+        "TS2345": 5,
+        "TS2379": 4,
+        "TS2412": 1,
+        "TS2532": 13,
+        "TS2769": 1,
+        "TS7030": 1
+      },
+      "src/state/tests/engineAnalysis.test.ts": {
+        "TS2532": 4
+      },
+      "src/state/tests/persistedAtoms.engines.test.ts": {
+        "TS2532": 3
+      },
+      "src/state/tests/persistedAtoms.session.test.ts": {
+        "TS2532": 10
+      },
+      "src/utils/chess.ts": {
+        "TS2322": 3,
+        "TS2532": 6,
+        "TS2538": 2,
+        "TS6133": 4
+      },
+      "src/utils/chessdb/api.ts": {
+        "TS2532": 3
+      },
+      "src/utils/chessops.ts": {
+        "TS6133": 1
+      },
+      "src/utils/clock.ts": {
+        "TS2322": 4,
+        "TS2345": 1,
+        "TS2532": 5
+      },
+      "src/utils/files.ts": {
+        "TS2379": 2
+      },
+      "src/utils/format.ts": {
+        "TS2532": 1
+      },
+      "src/utils/phase.ts": {
+        "TS2345": 4
+      },
+      "src/utils/repertoire.ts": {
+        "TS2345": 4
+      },
+      "src/utils/score.ts": {
+        "TS2532": 4
+      },
+      "src/utils/sound.ts": {
+        "TS18048": 3
+      },
+      "src/utils/tabs.ts": {
+        "TS2379": 1
+      },
+      "src/utils/tests/App.test.tsx": {
+        "TS18048": 7
+      },
+      "src/utils/tests/clock.test.ts": {
+        "TS18048": 2,
+        "TS2322": 1,
+        "TS2379": 1,
+        "TS2412": 1,
+        "TS2532": 2
+      },
+      "src/utils/tests/files.test.ts": {
+        "TS2532": 1
+      },
+      "src/utils/tests/launch.test.ts": {
+        "TS2345": 2,
+        "TS2532": 2,
+        "TS6133": 2
+      },
+      "src/utils/tests/store.test.ts": {
+        "TS2375": 3,
+        "TS2532": 4
+      },
+      "src/utils/tests/tabs.test.ts": {
+        "TS2379": 1,
+        "TS2532": 8
+      },
+      "src/utils/timeControl.ts": {
+        "TS18048": 2
+      },
+      "src/utils/treeReducer.ts": {
+        "TS2322": 3,
+        "TS2345": 1,
+        "TS6133": 6,
+        "TS6196": 1
+      }
+    }
+  }
+}

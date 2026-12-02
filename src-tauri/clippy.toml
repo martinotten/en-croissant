@@ -1,0 +1,10 @@
+# Thresholds for the quality ratchet (scripts/quality). They may only be lowered; see quality/README.md.
+cognitive-complexity-threshold = 10
+too-many-lines-threshold = 50
+too-many-arguments-threshold = 4
+excessive-nesting-threshold = 4
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-dbg-in-tests = true

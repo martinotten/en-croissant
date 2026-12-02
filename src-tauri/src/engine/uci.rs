@@ -85,25 +85,36 @@ mod tests {
     fn apply_uci_moves_plays_moves_in_order() {
         let mut pos = parse_fen_to_position(START_FEN).unwrap();
         apply_uci_moves(&mut pos, &["e2e4".to_string(), "e7e5".to_string()]).unwrap();
-        assert_eq!(fen_of(&pos), "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2");
+        assert_eq!(
+            fen_of(&pos),
+            "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+        );
     }
 
     #[test]
     fn apply_uci_moves_rejects_illegal_move() {
         let mut pos = parse_fen_to_position(START_FEN).unwrap();
         let err = apply_uci_moves(&mut pos, &["e2e5".to_string()]).unwrap_err();
-        assert!(matches!(err, Error::ParseUciMove(_) | Error::IllegalUciMove(_)));
+        assert!(matches!(
+            err,
+            Error::ParseUciMove(_) | Error::IllegalUciMove(_)
+        ));
     }
 
     #[test]
     fn parse_fen_and_apply_moves_combines_parse_and_play() {
         let pos = parse_fen_and_apply_moves(START_FEN, &["g1f3".to_string()]).unwrap();
-        assert_eq!(fen_of(&pos), "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1");
+        assert_eq!(
+            fen_of(&pos),
+            "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1"
+        );
     }
 
     #[test]
     fn normalize_uci_moves_for_fen_rewrites_legal_moves() {
-        let moves = normalize_uci_moves_for_fen(START_FEN, &["e2e4".to_string(), "e7e5".to_string()]).unwrap();
+        let moves =
+            normalize_uci_moves_for_fen(START_FEN, &["e2e4".to_string(), "e7e5".to_string()])
+                .unwrap();
         assert_eq!(moves, vec!["e2e4".to_string(), "e7e5".to_string()]);
     }
 
@@ -114,7 +125,8 @@ mod tests {
         let moves = normalize_uci_moves_for_fen(
             "8/P7/8/8/8/8/8/K6k w - - 0 1",
             &["a7a8q".to_string(), "h1h2".to_string()],
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(moves, vec!["a7a8q".to_string(), "h1h2".to_string()]);
     }
 

@@ -1,0 +1,135 @@
+{
+  "area": "rust",
+  "values": {
+    "clippy": {
+      "src-tauri/build.rs": {
+        "clippy::expect_used": 3
+      },
+      "src-tauri/src/chess.rs": {
+        "clippy::cognitive_complexity": 2,
+        "clippy::excessive_nesting": 5,
+        "clippy::indexing_slicing": 2,
+        "clippy::needless_pass_by_value": 1,
+        "clippy::too_many_arguments": 2,
+        "clippy::too_many_lines": 2,
+        "clippy::unwrap_used": 5
+      },
+      "src-tauri/src/db/annotations.rs": {
+        "clippy::expect_used": 1,
+        "clippy::too_many_lines": 1,
+        "clippy::unwrap_used": 1
+      },
+      "src-tauri/src/db/collection.rs": {
+        "clippy::field_reassign_with_default": 1,
+        "clippy::too_many_arguments": 1
+      },
+      "src-tauri/src/db/legacy.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::needless_pass_by_value": 1
+      },
+      "src-tauri/src/db/legacy_encoding.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::excessive_nesting": 5,
+        "clippy::indexing_slicing": 7,
+        "clippy::redundant_clone": 1,
+        "clippy::too_many_lines": 2
+      },
+      "src-tauri/src/db/mod.rs": {
+        "clippy::cognitive_complexity": 2,
+        "clippy::excessive_nesting": 1,
+        "clippy::expect_used": 2,
+        "clippy::too_many_arguments": 1,
+        "clippy::too_many_lines": 8,
+        "clippy::unwrap_used": 2
+      },
+      "src-tauri/src/db/pgn.rs": {
+        "clippy::redundant_clone": 1
+      },
+      "src-tauri/src/db/search.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::too_many_arguments": 1,
+        "clippy::too_many_lines": 1
+      },
+      "src-tauri/src/engine/process.rs": {
+        "clippy::excessive_nesting": 1
+      },
+      "src-tauri/src/error.rs": {
+        "dead_code": 1
+      },
+      "src-tauri/src/fs.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::excessive_nesting": 1,
+        "clippy::too_many_arguments": 1,
+        "clippy::unwrap_used": 1
+      },
+      "src-tauri/src/game.rs": {
+        "clippy::cognitive_complexity": 3,
+        "clippy::excessive_nesting": 8,
+        "clippy::indexing_slicing": 1,
+        "clippy::too_many_arguments": 1,
+        "clippy::too_many_lines": 4
+      },
+      "src-tauri/src/main.rs": {
+        "clippy::excessive_nesting": 1,
+        "clippy::expect_used": 6,
+        "clippy::needless_bool": 1,
+        "clippy::too_many_lines": 1,
+        "clippy::unwrap_used": 1
+      },
+      "src-tauri/src/oauth.rs": {
+        "clippy::expect_used": 1,
+        "clippy::unwrap_used": 7
+      },
+      "src-tauri/src/opening.rs": {
+        "clippy::expect_used": 5,
+        "clippy::needless_pass_by_value": 1,
+        "clippy::redundant_clone": 1,
+        "clippy::unwrap_used": 2
+      },
+      "src-tauri/src/pgn.rs": {
+        "clippy::excessive_nesting": 4,
+        "clippy::indexing_slicing": 1,
+        "clippy::unwrap_used": 3
+      },
+      "src-tauri/src/progress.rs": {
+        "clippy::needless_pass_by_value": 5,
+        "clippy::redundant_clone": 1,
+        "clippy::too_many_arguments": 1
+      },
+      "src-tauri/src/puzzle.rs": {
+        "clippy::expect_used": 1,
+        "clippy::needless_pass_by_value": 6,
+        "clippy::too_many_arguments": 1,
+        "clippy::unwrap_used": 2
+      },
+      "src-tauri/src/sound.rs": {
+        "clippy::excessive_nesting": 1,
+        "clippy::expect_used": 2,
+        "clippy::indexing_slicing": 1,
+        "clippy::needless_pass_by_value": 1,
+        "clippy::too_many_lines": 1,
+        "clippy::unwrap_used": 1
+      },
+      "src-tauri/src/vision.rs": {
+        "clippy::excessive_nesting": 4,
+        "clippy::indexing_slicing": 12,
+        "clippy::needless_pass_by_value": 4
+      }
+    },
+    "coverage-rust": {
+      "*": {
+        "functions": 50.22,
+        "lines": 52.51,
+        "regions": 53.51
+      }
+    },
+    "rust-suppressions": {
+      "src-tauri/src/db/search.rs": {
+        "unjustified": 1
+      },
+      "src-tauri/src/engine/process.rs": {
+        "unjustified": 1
+      }
+    }
+  }
+}

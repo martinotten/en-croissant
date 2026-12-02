@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from "node:fs";
 import { test as base, expect, type Page } from "@playwright/test";
 import type { E2EConfig } from "./tauri-mock/types";
 
@@ -18,7 +19,7 @@ type Fixtures = {
 
 export const test = base.extend<Fixtures>({
     e2eConfig: [{}, { option: true }],
-    page: async ({ page, e2eConfig }, use) => {
+    page: async ({ page, e2eConfig, browserName }, use, testInfo) => {
         // Collected on the Playwright side so they survive reloads (restartApp): the mock's own
         // window.__E2E_UNHANDLED__ starts empty on every page load.
         const pageErrors: string[] = [];
@@ -32,7 +33,10 @@ export const test = base.extend<Fixtures>({
         await page.addInitScript((config) => {
             window.__E2E_CONFIG__ = config;
         }, e2eConfig);
+        const coverage = process.env.E2E_COVERAGE === "1" && browserName === "chromium";
+        if (coverage) await page.coverage.startJSCoverage({ resetOnNavigation: false });
         await use(page);
+        if (coverage) await saveCoverage(page, testInfo.testId);
         expect(unhandled, "Tauri commands without a mock handler").toEqual([]);
         expect(pageErrors, "uncaught page errors").toEqual([]);
     },
@@ -51,8 +55,16 @@ export const test = base.extend<Fixtures>({
     },
 });
 
+/** Raw V8 coverage of the app's own modules, converted to lcov by scripts/quality/e2e-coverage.mjs. */
+async function saveCoverage(page: Page, testId: string) {
+    const entries = await page.coverage.stopJSCoverage();
+    const own = entries.filter((e) => new URL(e.url).pathname.startsWith("/src/"));
+    mkdirSync("coverage/e2e-raw", { recursive: true });
+    writeFileSync(`coverage/e2e-raw/${testId}.json`, JSON.stringify(own));
+}
+
 /** Whether the mock file system holds a file whose path ends with `suffix`. */
-export async function mockFileExists(page: Page, suffix: string): Promise<boolean> {
+export function mockFileExists(page: Page, suffix: string): Promise<boolean> {
     return page.evaluate((s) => window.__E2E_FS_PATHS__().some((path) => path.endsWith(s)), suffix);
 }
 
