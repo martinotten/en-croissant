@@ -1,14 +1,42 @@
+import { makeUci, parseSquare, parseUci } from "chessops";
+import { INITIAL_FEN } from "chessops/fen";
 import { expect, test, vi } from "vitest";
+import { parsePgnTokens } from "@/domain/pgn";
 import { ANNOTATION_INFO, type Annotation, NAG_INFO } from "../annotation";
-import { parseSquare } from "chessops";
+import {
+    defaultPGN,
+    getGameStats,
+    getLastMainlinePosition,
+    getMainLine,
+    getMaterialDiff,
+    getMoveDestination,
+    getMoveText,
+    getOpening,
+    getPGN,
+    getVariationLine,
+    hasMorePriority,
+    headersToPGN,
+    makeClk,
+    makeLan,
+    parseKeyboardMove,
+    parsePGN,
+    stripClock,
+    uciNormalize,
+} from "../chess";
+import { positionFromFen } from "../chessops";
 import type { GameHeaders } from "../treeReducer";
-import { getMoveDestination, hasMorePriority, headersToPGN, parsePGN } from "../chess";
 
-const { lexPgn } = vi.hoisted(() => ({
+const { lexPgn, getOpeningFromFens } = vi.hoisted(() => ({
     lexPgn: vi.fn<(pgn: string) => Promise<{ status: "ok"; data: unknown[] }>>(),
+    getOpeningFromFens:
+        vi.fn<
+            (
+                fens: string[],
+            ) => Promise<{ status: "ok"; data: string } | { status: "error"; error: string }>
+        >(),
 }));
 
-vi.mock("@/bindings", () => ({ commands: { lexPgn } }));
+vi.mock("@/bindings", () => ({ commands: { lexPgn, getOpeningFromFens } }));
 
 type HeaderToken = {
     type: "Header";
@@ -128,4 +156,315 @@ test("PGN export writes ratings as integers or as the unrated dash", () => {
     const missing = headersToPGN(headers());
     expect(missing).not.toContain("[WhiteElo ");
     expect(missing).not.toContain("[BlackElo ");
+});
+
+const san = (value: string) => ({ type: "San" as const, value });
+
+function tree(...moves: string[]) {
+    return parsePgnTokens(moves.map(san));
+}
+
+test("makeClk formats seconds as clock time", () => {
+    expect(makeClk(0)).toBe("0:00:00");
+    expect(makeClk(-5)).toBe("0:00:00");
+    expect(makeClk(59.1234)).toBe("0:00:59.123");
+    expect(makeClk(3661.5)).toBe("1:01:01.5");
+});
+
+test("getLastMainlinePosition follows the first child of the main line", () => {
+    expect(getLastMainlinePosition(tree().root)).toEqual([]);
+    expect(getLastMainlinePosition(tree("e4").root)).toEqual([]);
+    expect(getLastMainlinePosition(tree("e4", "e5", "Nf3").root)).toEqual([0, 0]);
+});
+
+test("getMainLine returns the whole main line in uci", () => {
+    expect(getMainLine(tree().root)).toEqual([]);
+    expect(getMainLine(tree("e4").root)).toEqual(["e2e4"]);
+    expect(getMainLine(tree("e4", "e5", "Nf3").root)).toEqual(["e2e4", "e7e5", "g1f3"]);
+});
+
+test("getMainLine tolerates a tree without a position", () => {
+    const broken = tree("e4");
+    broken.root.fen = "not a fen";
+
+    expect(getMainLine(broken.root)).toEqual([]);
+});
+
+test("getVariationLine resolves a variation path", () => {
+    const parsed = parsePgnTokens([
+        san("e4"),
+        { type: "ParenOpen" },
+        san("d4"),
+        san("d5"),
+        { type: "ParenClose" },
+    ]);
+
+    expect(getVariationLine(parsed.root, [1])).toEqual(["d2d4"]);
+    expect(getVariationLine(parsed.root, [1], true)).toEqual(["d2d4", "d7d5"]);
+    expect(getVariationLine(parsed.root, [5])).toEqual([]);
+});
+
+test("uciNormalize keeps ordinary moves untouched", () => {
+    const [position] = positionFromFen(INITIAL_FEN);
+    const move = parseUci("e2e4")!;
+
+    expect(uciNormalize(position!, move)).toBe("e2e4");
+});
+
+test("defaultPGN is a bare game", () => {
+    expect(defaultPGN()).toBe(
+        '[Event "?"]\n[Site "?"]\n[Date "????.??.??"]\n[Round "?"]\n[White "?"]\n[Black "?"]\n[Result "*"]\n\n*',
+    );
+});
+
+test("headersToPGN escapes values and puts the roster first", () => {
+    const pgn = headersToPGN({
+        id: 0,
+        fen: "",
+        result: "*",
+        event: "",
+        site: "",
+        white: "",
+        black: "",
+        other: { Custom: 'back\\slash and "quote"', Skipped: undefined },
+        time: "12:00:00",
+        start: [0, 1],
+        orientation: "black",
+        time_control: "600+5",
+        white_time_control: "300+3",
+        black_time_control: "300+3",
+        eco: "B20",
+        variant: "Standard",
+    });
+
+    const tags = pgn.trim().split("\n");
+    expect(tags.slice(0, 8)).toEqual([
+        '[Event "?"]',
+        '[Site "?"]',
+        '[Date "????.??.??"]',
+        '[Round "?"]',
+        '[White "?"]',
+        '[Black "?"]',
+        '[Result "*"]',
+        '[Custom "back\\\\slash and \\"quote\\""]',
+    ]);
+    expect(pgn).toContain('[UTCTime "12:00:00"]');
+    expect(pgn).toContain('[Start "[0,1]"]');
+    expect(pgn).toContain('[Orientation "black"]');
+    expect(pgn).toContain('[TimeControl "600+5"]');
+    expect(pgn).toContain('[WhiteTimeControl "300+3"]');
+    expect(pgn).toContain('[BlackTimeControl "300+3"]');
+    expect(pgn).toContain('[ECO "B20"]');
+    expect(pgn).toContain('[Variant "Standard"]');
+    expect(pgn).not.toContain("Skipped");
+});
+
+const EXPORT_OPTIONS = {
+    headers: null,
+    glyphs: false,
+    comments: false,
+    variations: false,
+    extraMarkups: false,
+};
+
+test("getPGN writes the main line with move numbers", () => {
+    expect(getPGN(tree("e4", "e5", "Nf3").root, EXPORT_OPTIONS)).toBe("1. e4 e5 2. Nf3");
+});
+
+test("getPGN omits the body for an empty path", () => {
+    expect(getPGN(tree("e4").root, { ...EXPORT_OPTIONS, path: [] })).toBe("");
+});
+
+test("getPGN writes setup and result tags with headers", () => {
+    const parsed = tree("e4", "e5");
+    parsed.root.fen = parsed.root.children[0].fen;
+
+    const pgn = getPGN(parsed.root, {
+        ...EXPORT_OPTIONS,
+        headers: parsed.headers,
+        root: true,
+    });
+
+    expect(pgn).toContain('[SetUp "1"]');
+    expect(pgn).toContain(`[FEN "${parsed.root.fen}"]`);
+    expect(pgn).toContain('[Result "*"]');
+    expect(pgn.endsWith("*")).toBe(true);
+});
+
+test("getPGN exports variations in parentheses", () => {
+    const parsed = parsePgnTokens([
+        san("e4"),
+        { type: "ParenOpen" },
+        san("d4"),
+        { type: "ParenClose" },
+    ]);
+
+    const pgn = getPGN(parsed.root, { ...EXPORT_OPTIONS, variations: true });
+    expect(pgn).toContain("(1. d4");
+});
+
+test("getPGN follows the export path", () => {
+    const parsed = parsePgnTokens([
+        san("e4"),
+        { type: "ParenOpen" },
+        san("d4"),
+        san("d5"),
+        { type: "ParenClose" },
+    ]);
+
+    expect(getPGN(parsed.root, { ...EXPORT_OPTIONS, path: [1, 0] })).toBe("1. d4 d5");
+});
+
+test("getMoveText renders glyphs, markups, clocks and comments", () => {
+    const node = tree("e4").root.children[0];
+    node.annotations = ["!!"];
+    node.unknownNags = [99];
+    node.score = { value: { type: "cp", value: 50 }, wdl: null };
+    node.depth = 20;
+    node.clock = 180;
+    node.elapsedTime = 5;
+    node.shapes = [
+        { orig: "a1", dest: undefined, brush: "red" },
+        { orig: "h1", dest: "h8", brush: "blue" },
+    ];
+    node.comment = "nice";
+
+    const text = getMoveText(node, { glyphs: true, comments: true, extraMarkups: true });
+
+    expect(text).toContain("1. e4 $3 $99 ");
+    expect(text).toContain("[%eval +0.50,20]");
+    expect(text).toContain("[%emt 0:00:05]");
+    expect(text).toContain("[%clk 0:03:00]");
+    expect(text).toContain("[%csl Ra1]");
+    expect(text).toContain("[%cal Bh1h8]");
+    expect(text).toContain("{");
+    expect(text).toContain("nice");
+});
+
+test("getMoveText renders mate evaluations and skips empty markup", () => {
+    const node = tree("e4").root.children[0];
+    node.score = { value: { type: "mate", value: 3 }, wdl: null };
+
+    expect(getMoveText(node, { glyphs: false, comments: true, extraMarkups: true })).toContain(
+        "[%eval #3]",
+    );
+
+    const blackToMove = parsePgnTokens(
+        [san("e5")],
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1",
+    );
+    expect(
+        getMoveText(blackToMove.root.children[0], {
+            glyphs: false,
+            comments: true,
+            extraMarkups: true,
+            isFirst: true,
+        }),
+    ).toBe("1... e5 ");
+});
+
+test("parseKeyboardMove accepts san, uci and forgiving castling", () => {
+    expect(makeUci(parseKeyboardMove("e4", INITIAL_FEN)!)).toBe("e2e4");
+    expect(makeUci(parseKeyboardMove("e2e4", INITIAL_FEN)!)).toBe("e2e4");
+    expect(makeUci(parseKeyboardMove("nf3", INITIAL_FEN)!)).toBe("g1f3");
+    expect(makeUci(parseKeyboardMove("kf1", "8/8/8/8/8/8/8/4K2k w - - 0 1")!)).toBe("e1f1");
+    const castlingFen = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1";
+    // chessops encodes castling as the king moving onto its rook.
+    expect(makeUci(parseKeyboardMove("0-0", castlingFen)!)).toBe("e1h1");
+    expect(makeUci(parseKeyboardMove("o-o-o", castlingFen)!)).toBe("e1a1");
+    expect(parseKeyboardMove("Zz9", INITIAL_FEN)).toBeNull();
+    expect(parseKeyboardMove("e4", "not a fen")).toBeNull();
+});
+
+test("getOpening collects the fens along the position", async () => {
+    getOpeningFromFens.mockResolvedValue({ status: "ok", data: "Sicilian Defense" });
+    const parsed = tree("e4", "e5", "Nf3");
+
+    await expect(getOpening(parsed.root, [0, 0])).resolves.toBe("Sicilian Defense");
+    expect(getOpeningFromFens).toHaveBeenCalledWith([
+        parsed.root.fen,
+        parsed.root.children[0].fen,
+        parsed.root.children[0].children[0].fen,
+    ]);
+});
+
+test("getOpening stops at a missing child and reports failures", async () => {
+    getOpeningFromFens.mockResolvedValue({ status: "error", error: "boom" });
+    const parsed = tree("e4");
+
+    await expect(getOpening(parsed.root, [3, 4])).resolves.toBe("");
+    expect(getOpeningFromFens).toHaveBeenCalledWith([parsed.root.fen]);
+});
+
+test("getGameStats returns zeros for an empty game", () => {
+    expect(getGameStats(tree().root)).toEqual({
+        whiteCPL: 0,
+        blackCPL: 0,
+        whiteAccuracy: 0,
+        blackAccuracy: 0,
+        whiteAnnotations: { "??": 0, "?": 0, "?!": 0, "!!": 0, "!": 0, "!?": 0 },
+        blackAnnotations: { "??": 0, "?": 0, "?!": 0, "!!": 0, "!": 0, "!?": 0 },
+    });
+});
+
+test("getGameStats counts annotations per colour", () => {
+    const parsed = tree("e4", "e5", "Nf3");
+    const white = parsed.root.children[0];
+    const black = white.children[0];
+
+    white.annotations = ["!!", "N"];
+    black.annotations = ["??"];
+
+    const stats = getGameStats(parsed.root);
+    expect(stats.whiteAnnotations["!!"]).toBe(1);
+    expect(stats.blackAnnotations["??"]).toBe(1);
+});
+
+test("getGameStats averages the centipawn losses of the main line", () => {
+    const parsed = tree("e4", "e5");
+    const white = parsed.root.children[0];
+    const black = white.children[0];
+
+    parsed.root.score = { value: { type: "cp", value: 20 }, wdl: null };
+    white.score = { value: { type: "cp", value: 0 }, wdl: null };
+    black.score = { value: { type: "cp", value: 100 }, wdl: null };
+
+    const stats = getGameStats(parsed.root);
+    expect(stats.whiteCPL).toBe(20);
+    expect(stats.blackCPL).toBe(100);
+    expect(stats.whiteAccuracy).toBeGreaterThan(0);
+    expect(stats.blackAccuracy).toBeGreaterThan(0);
+});
+
+test("getMaterialDiff reports the material balance", () => {
+    expect(getMaterialDiff(INITIAL_FEN)).toEqual({
+        pieces: { p: 0, n: 0, b: 0, r: 0, q: 0 },
+        whiteCaptured: { p: 0, n: 0, b: 0, r: 0, q: 0 },
+        blackCaptured: { p: 0, n: 0, b: 0, r: 0, q: 0 },
+        diff: 0,
+    });
+
+    const afterCaptures = getMaterialDiff(
+        "rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNB1KBNR w KQkq - 0 1",
+    );
+    expect(afterCaptures?.pieces.q).toBe(0);
+    expect(afterCaptures?.diff).toBe(0);
+
+    expect(getMaterialDiff("not a fen")).toBeNull();
+});
+
+test("stripClock drops the clock fields of a fen", () => {
+    expect(stripClock("8/8/8/8/8/8/8/K6k w - - 12 34 1000 0")).toBe(
+        "8/8/8/8/8/8/8/K6k w - - 12 34",
+    );
+});
+
+test("makeLan expands a move into long algebraic notation", () => {
+    expect(makeLan({ move: { from: 27, to: 36 }, san: "dxe5" })).toBe("d4xe5");
+    expect(makeLan({ move: { from: 51, to: 59, promotion: "queen" }, san: "d8=Q+" })).toBe(
+        "d7-d8=Q+",
+    );
+    expect(makeLan({ move: { from: 4, to: 6 }, san: "O-O" })).toBe("O-O");
+    expect(makeLan({ move: null, san: null })).toBe("");
+    expect(makeLan({ move: { role: "knight" } as never, san: "N@f3" })).toBe("N@f3");
 });
