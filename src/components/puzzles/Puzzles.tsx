@@ -184,7 +184,7 @@ function PuzzleToolbar({
           </ActionIcon>
         </Tooltip>
         <Tooltip label={t("SideBar.Settings")}>
-          <ActionIcon onClick={onToggleSettings}>
+          <ActionIcon onClick={onToggleSettings} aria-label={t("SideBar.Settings")}>
             <IconSettings size={20} />
           </ActionIcon>
         </Tooltip>

@@ -34,3 +34,7 @@ src-tauri/gen/
 
 # Local worktrees
 .worktrees/
+
+# Playwright E2E output
+/test-results/
+/playwright-report/

@@ -1,0 +1,59 @@
+import { test as base, expect, type Page } from "@playwright/test";
+import type { E2EConfig } from "./tauri-mock/types";
+
+/** Must match the console.warn prefix in tauri-mock/install.ts. */
+const UNHANDLED_PREFIX = "[e2e] unhandled IPC: ";
+
+type Fixtures = {
+    /** Mock backend setup for the test: seeded files and queued dialog answers. */
+    e2eConfig: E2EConfig;
+    /**
+     * Simulates closing and reopening the app: sessionStorage is cleared (a new webview session),
+     * localStorage and the mock fs persist. Use it for durable state.
+     */
+    restartApp: () => Promise<void>;
+    /** Reloads the window (the app's Reload menu item): sessionStorage persists too. */
+    reloadApp: () => Promise<void>;
+};
+
+export const test = base.extend<Fixtures>({
+    e2eConfig: [{}, { option: true }],
+    page: async ({ page, e2eConfig }, use) => {
+        // Collected on the Playwright side so they survive reloads (restartApp): the mock's own
+        // window.__E2E_UNHANDLED__ starts empty on every page load.
+        const pageErrors: string[] = [];
+        const unhandled: string[] = [];
+        page.on("pageerror", (error) => pageErrors.push(error.message));
+        page.on("console", (message) => {
+            const text = message.text();
+            if (text.startsWith(UNHANDLED_PREFIX))
+                unhandled.push(text.slice(UNHANDLED_PREFIX.length));
+        });
+        await page.addInitScript((config) => {
+            window.__E2E_CONFIG__ = config;
+        }, e2eConfig);
+        await use(page);
+        expect(unhandled, "Tauri commands without a mock handler").toEqual([]);
+        expect(pageErrors, "uncaught page errors").toEqual([]);
+    },
+    restartApp: async ({ page }, use) => {
+        await use(async () => {
+            await page.evaluate(() => sessionStorage.clear());
+            await page.reload();
+            await expect(page.getByRole("tabpanel").first()).toBeVisible();
+        });
+    },
+    reloadApp: async ({ page }, use) => {
+        await use(async () => {
+            await page.reload();
+            await expect(page.getByRole("tabpanel").first()).toBeVisible();
+        });
+    },
+});
+
+/** Whether the mock file system holds a file whose path ends with `suffix`. */
+export async function mockFileExists(page: Page, suffix: string): Promise<boolean> {
+    return page.evaluate((s) => window.__E2E_FS_PATHS__().some((path) => path.endsWith(s)), suffix);
+}
+
+export { expect };
