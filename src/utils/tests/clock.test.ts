@@ -137,3 +137,13 @@ test("per-player time controls still override an unknown shared control", () => 
     expect(clocks.white).toEqual({ value: 598.2, progress: 598.2 / 600 });
     expect(clocks.black).toEqual({ value: 598.5, progress: 598.5 / 900 });
 });
+
+test("a game without a known turn falls back to the initial time of the shared control", () => {
+    const input = clockFixture();
+    input.headers.time_control = "600+2";
+
+    const clocks = getClockInfo({ ...input, pos: null, position: [0] });
+
+    expect(clocks.white).toEqual({ value: 600, progress: 1 });
+    expect(clocks.black).toEqual({ value: 600, progress: 1 });
+});

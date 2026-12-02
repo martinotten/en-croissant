@@ -139,3 +139,51 @@ describe("startGame", () => {
         expect(order).toEqual(["starting", "backend", "clock"]);
     });
 });
+
+describe("startGame headers", () => {
+    const port = () => ({ start: vi.fn(async () => state) }) as StartGamePort;
+    const run = async (overrides: Partial<StartGameInput> = {}) =>
+        (await startGame(input(overrides), port(), { now: () => new Date("2024-05-06T07:08:09.000Z") }))
+            .headers;
+
+    it("labels two humans as a player match without engine ratings", async () => {
+        const headers = await run({ first: human, second: { ...human, name: "Bob" } });
+
+        expect(headers.event).toBe("Player Match");
+        expect(headers.time_control).toBe("180+2");
+        expect(headers).not.toHaveProperty("white_elo");
+        expect(headers).not.toHaveProperty("black_elo");
+    });
+
+    it("labels two engines as an engine match with both ratings", async () => {
+        const second = { ...engine, name: "Leela", elo: 2700, go: { t: "Infinite" as const } };
+        const headers = await run({ first: engine, second });
+
+        expect(headers.event).toBe("Engine Match");
+        expect(headers.white_elo).toBe(2800);
+        expect(headers.black_elo).toBe(2700);
+        expect(headers.orientation).toBe("white");
+    });
+
+    it("splits differing time controls and omits a shared one", async () => {
+        const headers = await run({
+            first: human,
+            second: { type: "human", name: "Bob", timeControl: { seconds: 60_000 } },
+        });
+
+        expect(headers.time_control).toBeUndefined();
+        expect(headers.white_time_control).toBe("180+2");
+        expect(headers.black_time_control).toBe("60");
+    });
+
+    it("omits the time control entirely when none is configured", async () => {
+        const headers = await run({
+            first: { type: "human", name: "Alice" },
+            second: { type: "human", name: "Bob" },
+        });
+
+        expect(headers.time_control).toBeUndefined();
+        expect(headers.white_time_control).toBeUndefined();
+        expect(headers.black_time_control).toBeUndefined();
+    });
+});
