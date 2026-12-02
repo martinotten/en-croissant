@@ -7,15 +7,15 @@ import { match } from "ts-pattern";
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { type EngineOptions, events, type GoMode } from "@/bindings";
+import { currentThreatAtom } from "@/state/atoms/boardView";
 import {
-  activeTabAtom,
-  currentThreatAtom,
   engineMovesFamily,
   engineProgressFamily,
-  enginesAtom,
   firstEngineWithLinesFamily,
   tabEngineSettingsFamily,
-} from "@/state/atoms";
+} from "@/state/atoms/engineAnalysis";
+import { enginesAtom } from "@/state/atoms/engines";
+import { activeTabAtom } from "@/state/atoms";
 import { getVariationLine } from "@/utils/chess";
 import { getBestMoves as chessdbGetBestMoves } from "@/utils/chessdb/api";
 import { positionFromFen, swapMove } from "@/utils/chessops";

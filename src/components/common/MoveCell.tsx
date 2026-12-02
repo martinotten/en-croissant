@@ -3,7 +3,7 @@ import { IconFlag } from "@tabler/icons-react";
 import { useAtom } from "jotai";
 import type { ReactNode, RefObject } from "react";
 import { moveNotationTypeAtom } from "@/state/atoms/preferences/notation";
-import { currentShowCommentsAtom } from "@/state/atoms";
+import { currentShowCommentsAtom } from "@/state/atoms/notationView";
 import { ANNOTATION_INFO, type Annotation, addPieceSymbol } from "@/utils/annotation";
 import classes from "./MoveCell.module.css";
 

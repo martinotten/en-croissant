@@ -11,7 +11,8 @@ import {
   currentLocalOptionsAtom,
 } from "@/state/atoms/databasePanel";
 import { storedReferenceDbAtom } from "@/state/atoms/databases";
-import { activeTabAtom, tabsAtom, tabFamily } from "@/state/atoms";
+import { tabFamily } from "@/state/atoms/boardView";
+import { activeTabAtom, tabsAtom } from "@/state/atoms";
 import { createTab } from "@/utils/tabs";
 import classes from "./OpeningsPanel.module.css";
 

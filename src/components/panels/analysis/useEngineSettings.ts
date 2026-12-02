@@ -1,6 +1,8 @@
 import { useAtom, useAtomValue } from "jotai";
 import { useCallback, useEffect } from "react";
-import { activeTabAtom, enginesAtom, tabEngineSettingsFamily } from "@/state/atoms";
+import { tabEngineSettingsFamily } from "@/state/atoms/engineAnalysis";
+import { enginesAtom } from "@/state/atoms/engines";
+import { activeTabAtom } from "@/state/atoms";
 import type { Engine } from "@/utils/engines";
 import type { Settings } from "./EngineSettingsForm";
 

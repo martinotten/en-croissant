@@ -7,15 +7,14 @@ import { memo, useContext, useDeferredValue, useMemo } from "react";
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import type { GoMode } from "@/bindings";
+import { currentDetachedEngineAtom, currentThreatAtom } from "@/state/atoms/boardView";
 import {
-  activeTabAtom,
-  currentDetachedEngineAtom,
-  currentThreatAtom,
   engineMovesFamily,
   engineProgressFamily,
-  enginesAtom,
   tabEngineSettingsFamily,
-} from "@/state/atoms";
+} from "@/state/atoms/engineAnalysis";
+import { enginesAtom } from "@/state/atoms/engines";
+import { activeTabAtom } from "@/state/atoms";
 import { getVariationLine } from "@/utils/chess";
 import { positionFromFen, swapMove } from "@/utils/chessops";
 import type { EngineSettings } from "@/utils/engines";

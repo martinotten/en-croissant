@@ -38,7 +38,7 @@ import {
   currentInvisibleAtom,
   currentShowCommentsAtom,
   currentShowVariationsAtom,
-} from "@/state/atoms";
+} from "@/state/atoms/notationView";
 import { keyMapAtom } from "@/state/keybinds";
 import { formatScore } from "@/utils/score";
 import { getNodeAtPath, type TreeNode } from "@/utils/treeReducer";

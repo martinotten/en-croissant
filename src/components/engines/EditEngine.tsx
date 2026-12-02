@@ -1,7 +1,7 @@
 import { useForm } from "@mantine/form";
 import { useAtom } from "jotai";
 import { useTranslation } from "react-i18next";
-import { enginesAtom } from "@/state/atoms";
+import { enginesAtom } from "@/state/atoms/engines";
 import type { LocalEngine } from "@/utils/engines";
 import EngineForm from "./EngineForm";
 

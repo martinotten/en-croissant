@@ -8,7 +8,7 @@ import { useStore } from "zustand";
 import { commands, type GoMode } from "@/bindings";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
 import { referenceDbAtom } from "@/state/atoms/databases";
-import { enginesAtom } from "@/state/atoms";
+import { enginesAtom } from "@/state/atoms/engines";
 import type { LocalEngine } from "@/utils/engines";
 
 const reportSettingsAtom = atomWithStorage("report-settings", {

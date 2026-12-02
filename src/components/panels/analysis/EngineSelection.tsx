@@ -5,7 +5,8 @@ import { useAtom, useAtomValue } from "jotai";
 import { memo } from "react";
 import { Trans } from "react-i18next";
 import LocalImage from "@/components/common/LocalImage";
-import { activeTabAtom, enginesAtom } from "@/state/atoms";
+import { enginesAtom } from "@/state/atoms/engines";
+import { activeTabAtom } from "@/state/atoms";
 import { type Engine, stopEngine } from "@/utils/engines";
 
 function EngineBox({ engine, toggleEnabled }: { engine: Engine; toggleEnabled: () => void }) {

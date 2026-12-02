@@ -1,6 +1,7 @@
 import type { createStore } from "jotai/vanilla";
 import { addRecentFileAtom } from "@/adapters/session/recentFiles";
-import { activeTabAtom, tabFamily, tabsAtom } from "@/state/atoms";
+import { tabFamily } from "@/state/atoms/boardView";
+import { activeTabAtom, tabsAtom } from "@/state/atoms";
 import type { TabPublicationPort } from "@/application/tabs/ports";
 import { placeTab } from "@/application/tabs/placeTab";
 import type { Tab } from "@/application/tabs/types";

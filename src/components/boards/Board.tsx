@@ -45,12 +45,10 @@ import {
   practiceSessionStatsAtom,
   practiceStateAtom,
 } from "@/state/atoms/practice";
-import {
-  bestMovesFamily,
-  currentEvalOpenAtom,
-  currentShowCommentsAtom,
-  currentTabAtom,
-} from "@/state/atoms";
+import { currentEvalOpenAtom } from "@/state/atoms/boardView";
+import { bestMovesFamily } from "@/state/atoms/engineAnalysis";
+import { currentShowCommentsAtom } from "@/state/atoms/notationView";
+import { currentTabAtom } from "@/state/atoms";
 import { keyMapAtom } from "@/state/keybinds";
 import classes from "@/styles/Chessboard.module.css";
 import { ANNOTATION_INFO, isBasicAnnotation } from "@/utils/annotation";

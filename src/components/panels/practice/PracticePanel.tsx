@@ -24,12 +24,9 @@ import {
   practiceSessionStatsAtom,
   practiceStateAtom,
 } from "@/state/atoms/practice";
-import {
-  currentEvalOpenAtom,
-  currentInvisibleAtom,
-  currentShowCommentsAtom,
-  currentTabAtom,
-} from "@/state/atoms";
+import { currentEvalOpenAtom } from "@/state/atoms/boardView";
+import { currentInvisibleAtom, currentShowCommentsAtom } from "@/state/atoms/notationView";
+import { currentTabAtom } from "@/state/atoms";
 import { getTabFile, getTabGameNumber } from "@/utils/tabs";
 import { findFen } from "@/utils/treeReducer";
 import { LogsModal, PositionsModal } from "./PracticeModals";
