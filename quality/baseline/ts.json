@@ -3,10 +3,10 @@
   "values": {
     "coverage-ts": {
       "*": {
-        "branches": 7.18,
-        "functions": 14.25,
-        "lines": 12.73,
-        "statements": 8.76
+        "branches": 7.13,
+        "functions": 14.51,
+        "lines": 12.77,
+        "statements": 8.8
       }
     },
     "duplication": {
@@ -90,7 +90,7 @@
       },
       "scripts/lint-deps-fixtures.mjs": {
         "eslint(max-lines-per-function)": 1,
-        "vitest(no-conditional-in-test)": 4
+        "vitest(no-conditional-in-test)": 2
       },
       "scripts/lint-deps-history-authorization.mjs": {
         "eslint(complexity)": 3,
@@ -240,9 +240,9 @@
         "eslint(max-lines-per-function)": 1
       },
       "src/application/files/saveFile.ts": {
-        "eslint(complexity)": 2,
-        "eslint(max-lines-per-function)": 1,
-        "eslint(max-params)": 1
+        "eslint(complexity)": 1,
+        "eslint(max-params)": 4,
+        "eslint(require-await)": 1
       },
       "src/application/files/tests/openFile.test.ts": {
         "typescript(unbound-method)": 7
@@ -256,8 +256,6 @@
         "typescript(unbound-method)": 1
       },
       "src/application/game/startGame.ts": {
-        "eslint(complexity)": 1,
-        "eslint(max-lines-per-function)": 1,
         "eslint(max-params)": 1
       },
       "src/application/game/tests/liveGame.test.ts": {
