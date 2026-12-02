@@ -21,6 +21,10 @@ export function handleAppCommand(name: string, a: Record<string, any>, fs: MockF
     switch (name) {
         case "close_splashscreen":
             return null;
+        case "kill_engines":
+        case "abort_game":
+            // Closing a tab stops its engines and aborts a running game.
+            return null;
         case "file_exists":
             return fs.exists(a.path);
         case "lex_pgn":
