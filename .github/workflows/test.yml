@@ -110,7 +110,7 @@ jobs:
 
   rust:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60 # cold build of both targets takes ~40 min, cached ~8
     defaults:
       run:
         working-directory: src-tauri
