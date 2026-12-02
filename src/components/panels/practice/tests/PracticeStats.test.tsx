@@ -11,6 +11,14 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+/** Count shown in the same card as the given label. */
+function bucket(container: HTMLElement, label: string) {
+  const card = [...container.querySelectorAll(".mantine-Paper-root")].find(
+    (candidate) => candidate.firstElementChild?.textContent === label,
+  );
+  return card?.lastElementChild?.textContent ?? "";
+}
+
 function mount(ui: React.ReactElement) {
   const { container } = render(<MantineProvider>{ui}</MantineProvider>);
   return container;
@@ -43,16 +51,12 @@ test("rounds the practiced share", () => {
   expect(text(container)).toContain("33%");
 });
 
-test("lists the three deck buckets", () => {
+test("lists each deck bucket with its own count", () => {
   const container = mount(<DeckStats stats={{ total: 9, practiced: 4, due: 3, unseen: 2 }} />);
 
-  const visible = text(container);
-  expect(visible).toContain("Board.Practice.Practiced");
-  expect(visible).toContain("4");
-  expect(visible).toContain("Board.Practice.Due");
-  expect(visible).toContain("3");
-  expect(visible).toContain("Board.Practice.Unseen");
-  expect(visible).toContain("2");
+  expect(bucket(container, "Board.Practice.Practiced")).toBe("4");
+  expect(bucket(container, "Board.Practice.Due")).toBe("3");
+  expect(bucket(container, "Board.Practice.Unseen")).toBe("2");
 });
 
 test("shows the streak before anything was answered", () => {

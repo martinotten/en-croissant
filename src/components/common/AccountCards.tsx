@@ -109,6 +109,7 @@ function PlayerSession({
               size="sm"
               variant="subtle"
               color="green"
+              aria-label="Save player name"
               onClick={() => {
                 setEdit(false);
                 setSessions((prev) =>
@@ -131,6 +132,7 @@ function PlayerSession({
               size="sm"
               variant="subtle"
               color="gray"
+              aria-label="Rename player"
               onClick={() => {
                 setEdit(true);
               }}
@@ -142,6 +144,7 @@ function PlayerSession({
             size="sm"
             variant="subtle"
             color="red"
+            aria-label="Remove player"
             onClick={() =>
               setSessions((sessions) =>
                 sessions.filter(

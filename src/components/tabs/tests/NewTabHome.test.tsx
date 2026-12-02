@@ -5,7 +5,7 @@ import NewTabHome from "@/components/tabs/NewTabHome";
 import { commands } from "@/bindings";
 import { recentFilesAtom } from "@/adapters/session/recentFiles";
 import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
-import { click, render, text, waitFor } from "@/tests/harness";
+import { click, flush, render, text, waitFor } from "@/tests/harness";
 
 const navigate = vi.hoisted(() => vi.fn<(options: { to: string }) => void>());
 const createTab = vi.hoisted(() =>
@@ -153,6 +153,7 @@ test("keeps recent files that are still on disk", async () => {
   ]);
 
   await waitFor(() => expect(commands.fileExists).toHaveBeenCalledWith("/here.pgn"));
+  await flush();
   expect(store.get(recentFilesAtom)).toHaveLength(1);
 });
 

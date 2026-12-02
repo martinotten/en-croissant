@@ -209,10 +209,12 @@ test("switches the opening side through the orientation select", () => {
   const { container, treeStore } = mount({}, { editable: true, simplified: true });
 
   const select = container.querySelector("input[readonly]") as HTMLInputElement;
-  select.dispatchEvent(new MouseEvent("mouseDown", { bubbles: true }));
+  select.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+
   const black = [...document.querySelectorAll("[role='option']")].find((option) =>
     option.textContent?.includes("Fen.Black"),
   ) as HTMLElement;
+  expect(black).toBeDefined();
   black.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
   expect(treeStore?.getState().headers.orientation).toBe("black");

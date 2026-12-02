@@ -53,7 +53,7 @@ test("keeps the rating window while not progressive", () => {
     expect(nextRatingRange([800, 1200], false, 1600)).toEqual([800, 1200]);
 });
 
-test("widens the window upward in progressive mode", () => {
+test("moves the window to the range just above the puzzle rating", () => {
     expect(nextRatingRange([800, 1200], true, 1600)).toEqual([1650, 1700]);
 });
 
@@ -61,7 +61,7 @@ test("keeps the window when the puzzle has no rating yet", () => {
     expect(nextRatingRange([800, 1200], true, undefined)).toEqual([800, 1200]);
 });
 
-test("shows the side to move at the bottom", () => {
+test("orients the puzzle for the side that answers", () => {
     expect(puzzleOrientation(puzzle(0))).toBe("black");
 
     const blackToMove = {

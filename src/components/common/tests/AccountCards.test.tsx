@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 import AccountCards from "@/components/common/AccountCards";
 import { sessionsAtom } from "@/state/atoms/accounts";
 import type { Session } from "@/utils/session";
-import { click, setInputValue, render, text, waitFor } from "@/tests/harness";
+import { click, flush, render, setInputValue, text, waitFor } from "@/tests/harness";
 
 const getLichessAccount = vi.hoisted(() =>
   vi.fn<(args: { token?: string; username: string }) => Promise<unknown>>(),
@@ -159,11 +159,9 @@ test("links a session to its downloaded database", () => {
 test("renames the player of all their sessions", () => {
   const { store, container } = mount([lichessSession("Alice")]);
 
-  click(container.querySelector("[class*='mantine-ActionIcon-root']") as HTMLElement);
-  const field = container.querySelector("input") as HTMLInputElement;
-  setInputValue(field, "Alicia");
-  const icons = [...container.querySelectorAll("button")];
-  click(icons[1] ?? icons[0]);
+  click(container.querySelector("[aria-label='Rename player']") as HTMLElement);
+  setInputValue(container.querySelector("input") as HTMLInputElement, "Alicia");
+  click(container.querySelector("[aria-label='Save player name']") as HTMLElement);
 
   expect(store.get(sessionsAtom).every((session) => session.player === "Alicia")).toBe(true);
 });
@@ -171,11 +169,10 @@ test("renames the player of all their sessions", () => {
 test("removes every session of a deleted player", () => {
   const { store, container } = mount([lichessSession("Alice"), chessComSession("Bob")]);
 
-  const aliceBlock = [...container.querySelectorAll("[class*='mantine-Stack-root']")]
-    .filter((block) => block.textContent?.includes("Alice"))
-    .at(-1) as HTMLElement;
-  const remove = [...aliceBlock.querySelectorAll("button")][1] as HTMLElement;
-  click(remove);
+  const aliceBlock = [...container.querySelectorAll("[aria-label='Remove player']")].find((button) =>
+    button.closest("[class*='mantine-Stack-root']")?.textContent?.includes("Alice"),
+  ) as HTMLElement;
+  click(aliceBlock);
 
   expect(store.get(sessionsAtom).map((session) => session.player)).toEqual(["Bob"]);
 });
@@ -189,13 +186,19 @@ test("logs out a single lichess account", () => {
 });
 
 test("refreshes a lichess account from the api", async () => {
-  getLichessAccount.mockResolvedValue({ id: "Alice", username: "Alice", perfs: {} });
+  getLichessAccount.mockResolvedValue({
+    id: "Alice",
+    username: "Alice",
+    perfs: { blitz: { games: 10, rating: 1800, prog: 5 } },
+  });
   const { store, container } = mount([lichessSession("Alice")]);
 
   click(button(container, "reload:Alice"));
 
-  await waitFor(() => expect(store.get(sessionsAtom)[0].lichess?.account.id).toBe("Alice"));
+  const session = () => store.get(sessionsAtom)[0];
+  await waitFor(() => expect(session()?.lichess?.account.perfs?.blitz?.rating).toBe(1800));
   expect(getLichessAccount).toHaveBeenCalledWith({ token: "token", username: "Alice" });
+  expect(session()?.updatedAt).not.toBe(1);
 });
 
 test("keeps the session when the lichess refresh fails", async () => {
@@ -205,7 +208,10 @@ test("keeps the session when the lichess refresh fails", async () => {
   click(button(container, "reload:Alice"));
 
   await waitFor(() => expect(getLichessAccount).toHaveBeenCalled());
-  expect(store.get(sessionsAtom)[0].updatedAt).toBe(1);
+  await flush();
+  expect(store.get(sessionsAtom)).toHaveLength(1);
+  expect(store.get(sessionsAtom)[0]?.updatedAt).toBe(1);
+  expect(store.get(sessionsAtom)[0]?.lichess?.account).toBeDefined();
 });
 
 test("refreshes a chess.com account from the api", async () => {
@@ -214,6 +220,6 @@ test("refreshes a chess.com account from the api", async () => {
 
   click(button(container, "reload:Bob"));
 
-  await waitFor(() => expect(store.get(sessionsAtom)[0].updatedAt).not.toBe(2));
+  await waitFor(() => expect(store.get(sessionsAtom)[0]?.updatedAt).not.toBe(2));
   expect(getChessComAccount).toHaveBeenCalledWith("Bob");
 });

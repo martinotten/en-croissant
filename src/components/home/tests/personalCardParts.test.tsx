@@ -18,16 +18,26 @@ vi.mock("react-i18next", () => ({
 vi.mock("@/components/databases/GameFilters", () => ({
   GameFilters: ({
     file,
+    query,
+    setQuery,
     hidePositionSearch,
     alwaysExpanded,
   }: {
     file: string;
+    query: { player: string | null; minRating?: number };
+    setQuery: (query: unknown) => void;
     hidePositionSearch: boolean;
     alwaysExpanded: boolean;
   }) => (
-    <div>{`filters:${file}:${hidePositionSearch ? "noPosition" : "position"}:${
-      alwaysExpanded ? "expanded" : "collapsed"
-    }`}</div>
+    <div>
+      <div>{`filters:${file}:${hidePositionSearch ? "noPosition" : "position"}:${
+        alwaysExpanded ? "expanded" : "collapsed"
+      }`}</div>
+      <div>{`player:${query.player}`}</div>
+      <button type="button" onClick={() => setQuery({ ...query, player: "Bob" })}>
+        set-player
+      </button>
+    </div>
   ),
 }));
 
@@ -129,4 +139,5 @@ test("hands the local filter options to the game filters", () => {
   const { container } = mount(<LocalOptionsPanel file="db.duckdb" />, store);
 
   expect(text(container)).toContain("filters:db.duckdb:noPosition:expanded");
+  expect(text(container)).toContain("player:Alice");
 });
