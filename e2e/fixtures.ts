@@ -24,7 +24,7 @@ export const test = base.extend<Fixtures>({
     restartApp: async ({ page }, use) => {
         await use(async () => {
             await page.reload();
-            await expect(page.getByRole("tabpanel")).toBeVisible();
+            await expect(page.getByRole("tabpanel").first()).toBeVisible();
         });
     },
 });

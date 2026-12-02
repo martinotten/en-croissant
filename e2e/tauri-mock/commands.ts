@@ -16,6 +16,8 @@ export function handleAppCommand(name: string, a: Record<string, any>, fs: MockF
             return null;
         case "file_exists":
             return fs.exists(a.path);
+        case "lex_pgn":
+            return lexPgn(a.pgn);
         case "count_pgn_games":
             return splitGames(fs.readText(a.file)).length;
         case "read_games":
@@ -42,4 +44,65 @@ export function handleAppCommand(name: string, a: Record<string, any>, fs: MockF
             return [];
     }
     return undefined;
+}
+
+// Minimal PGN lexer shaped like src-tauri/src/lexer.rs (tags, movetext SAN/NAG/parens/comments/outcome).
+function lexPgn(pgn: string): any[] {
+    const tokens: any[] = [];
+    let i = 0;
+    const n = pgn.length;
+    while (i < n) {
+        const c = pgn[i];
+        if (/\s/.test(c)) {
+            i++;
+            continue;
+        }
+        if (c === "[") {
+            const end = pgn.indexOf("]", i);
+            const body = pgn.slice(i + 1, end);
+            i = end + 1;
+            const m = /^([^"]+)"((?:[^"\\]|\\.)*)"$/.exec(body);
+            if (m) {
+                tokens.push({
+                    type: "Header",
+                    value: { tag: m[1].trim(), value: m[2].replace(/\\(.)/g, "$1") },
+                });
+            }
+            continue;
+        }
+        if (c === "{") {
+            let depth = 1;
+            let j = i + 1;
+            while (j < n && depth > 0) {
+                if (pgn[j] === "{") depth++;
+                else if (pgn[j] === "}") depth--;
+                j++;
+            }
+            tokens.push({ type: "Comment", value: pgn.slice(i + 1, j - 1) });
+            i = j;
+            continue;
+        }
+        if (c === "(") {
+            tokens.push({ type: "ParenOpen" });
+            i++;
+            continue;
+        }
+        if (c === ")") {
+            tokens.push({ type: "ParenClose" });
+            i++;
+            continue;
+        }
+        let j = i;
+        while (j < n && !/\s/.test(pgn[j]) && !"(){}[]".includes(pgn[j])) {
+            j++;
+        }
+        const tok = pgn.slice(i, j);
+        i = j;
+        if (/^(1-0|0-1|1\/2-1\/2|\*)$/.test(tok)) tokens.push({ type: "Outcome", value: tok });
+        else if (/^\d+\.{1,3}$/.test(tok)) {
+            // move number, skip
+        } else if (/^\$\d+$/.test(tok)) tokens.push({ type: "Nag", value: tok });
+        else if (/^[A-Za-z]/.test(tok)) tokens.push({ type: "San", value: tok });
+    }
+    return tokens;
 }
