@@ -15,7 +15,7 @@ export const puzzleRatingRangeAtom = atomWithStorage<[number, number]>(
 
 export const puzzleThemeAtom = atomWithStorage<string | null>("puzzle-theme", null);
 
-export const puzzleTimerFamily = atomFamily((_tab: string) => atom<number | null>(null));
+const puzzleTimerFamily = atomFamily((_tab: string) => atom<number | null>(null));
 export const currentPuzzleTimerAtom = tabValue(puzzleTimerFamily);
 
 const currentPuzzleFamily = atomFamily((_tab: string) => atom(0));

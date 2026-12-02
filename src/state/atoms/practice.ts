@@ -58,9 +58,7 @@ export type PracticeState = {
     positionIndex?: number;
 };
 
-export const practiceStateFamily = atomFamily((_tab: string) =>
-    atom<PracticeState>({ phase: "idle" }),
-);
+const practiceStateFamily = atomFamily((_tab: string) => atom<PracticeState>({ phase: "idle" }));
 export const practiceStateAtom = tabValue(practiceStateFamily);
 
 export type PracticeSessionStats = {
