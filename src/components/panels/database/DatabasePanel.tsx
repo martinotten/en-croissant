@@ -22,12 +22,11 @@ import {
   currentDbTabAtom,
   currentDbTypeAtom,
   currentLocalOptionsAtom,
-  currentTabAtom,
   lichessOptionsAtom,
   masterOptionsAtom,
-  referenceDbAtom,
-  storedReferenceDbAtom,
-} from "@/state/atoms";
+} from "@/state/atoms/databasePanel";
+import { referenceDbAtom, storedReferenceDbAtom } from "@/state/atoms/databases";
+import { currentTabAtom } from "@/state/atoms";
 import { getDatabases, type Opening, query_games, searchPosition } from "@/utils/db";
 import { formatNumber } from "@/utils/format";
 import { convertToNormalized, getLichessGames, getMasterGames } from "@/utils/lichess/api";

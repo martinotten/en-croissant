@@ -28,7 +28,7 @@ import { useTranslation } from "react-i18next";
 import type { DatabaseInfo } from "@/bindings";
 import { commands, events } from "@/bindings";
 import { storedDatabasesDirAtom } from "@/state/atoms/directories";
-import { databaseConversionStateAtom } from "@/state/atoms";
+import { databaseConversionStateAtom } from "@/state/atoms/databases";
 import { downloadChessCom } from "@/utils/chess.com/api";
 import { getDatabases, query_games } from "@/utils/db";
 import { capitalize } from "@/utils/format";

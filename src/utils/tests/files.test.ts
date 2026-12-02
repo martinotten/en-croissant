@@ -5,7 +5,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { FileMetadata } from "@/application/files/types";
 import type { Tab } from "@/application/tabs/types";
 import { defaultPanelTabAtom } from "@/state/atoms/preferences/app";
-import { activeTabAtom, recentFilesAtom, tabFamily, tabsAtom } from "@/state/atoms";
+import { recentFilesAtom } from "@/adapters/session/recentFiles";
+import { activeTabAtom, tabFamily, tabsAtom } from "@/state/atoms";
 import { openFile } from "@/utils/files";
 
 const mocks = vi.hoisted(() => ({

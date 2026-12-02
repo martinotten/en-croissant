@@ -6,13 +6,8 @@ import { useCallback, useContext, useEffect, useState } from "react";
 import { useStore } from "zustand";
 import { tauriGameCommands } from "@/adapters/tauri/gameCommands";
 import { getGameEngineLogs, type EngineLog } from "@/adapters/tauri/engineCompatibility";
-import {
-  activeTabAtom,
-  currentGameIdAtom,
-  currentGameStateAtom,
-  currentPlayersAtom,
-  tabsAtom,
-} from "@/state/atoms";
+import { currentGameIdAtom, currentGameStateAtom, currentPlayersAtom } from "@/state/atoms/game";
+import { activeTabAtom, tabsAtom } from "@/state/atoms";
 import EngineLogsView from "../common/EngineLogsView";
 import GameInfo from "../common/GameInfo";
 import { TreeStateContext } from "../common/TreeStateContext";

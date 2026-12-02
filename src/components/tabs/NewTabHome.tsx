@@ -13,15 +13,10 @@ import {
 } from "@mantine/core";
 import { useAtom, useSetAtom, useStore } from "jotai";
 import { useCallback, useEffect, useState } from "react";
-import {
-  activeTabAtom,
-  addRecentFileAtom,
-  deckAtomFamily,
-  type RecentFile,
-  recentFilesAtom,
-  tabFamily,
-  tabsAtom,
-} from "@/state/atoms";
+import { addRecentFileAtom, recentFilesAtom } from "@/adapters/session/recentFiles";
+import { type RecentFileRecord as RecentFile } from "@/application/recent-files/RecentFilesPort";
+import { deckAtomFamily } from "@/state/atoms/practice";
+import { activeTabAtom, tabFamily, tabsAtom } from "@/state/atoms";
 import type { Tab } from "@/utils/tabs";
 import { createTab } from "@/utils/tabs";
 import { unwrap } from "@/utils/unwrap";

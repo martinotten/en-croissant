@@ -17,7 +17,7 @@ import {
 import { IconDatabase, IconPlus, IconSearch } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import type { DatabaseInfo } from "@/application/databases/types";
-import type { DatabaseConversionState } from "@/state/atoms";
+import type { DatabaseConversionState } from "@/state/atoms/databases";
 import type { SuccessDatabaseInfo } from "@/utils/db";
 import DatabaseCard from "./DatabaseCard";
 

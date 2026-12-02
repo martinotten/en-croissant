@@ -5,7 +5,8 @@ import { notifications } from "@mantine/notifications";
 import { createStore } from "jotai/vanilla";
 import { error } from "@tauri-apps/plugin-log";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { activeTabAtom, recentFilesAtom, tabsAtom } from "@/state/atoms";
+import { recentFilesAtom } from "@/adapters/session/recentFiles";
+import { activeTabAtom, tabsAtom } from "@/state/atoms";
 import { openCommandLineFile } from "@/utils/launch";
 
 const mocks = vi.hoisted(() => ({

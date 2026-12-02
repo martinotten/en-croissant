@@ -31,7 +31,8 @@ import {
   storedEnginesDirAtom,
   storedPuzzlesDirAtom,
 } from "@/state/atoms/directories";
-import { activeTabAtom, databaseConversionStateAtom, tabsAtom } from "@/state/atoms";
+import { databaseConversionStateAtom } from "@/state/atoms/databases";
+import { activeTabAtom, tabsAtom } from "@/state/atoms";
 
 import "@/styles/chessgroundBaseOverride.css";
 import "@/styles/chessgroundColorsOverride.css";

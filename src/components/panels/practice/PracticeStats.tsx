@@ -1,7 +1,7 @@
 import { Group, Paper, Progress, SimpleGrid, Stack, Text, ThemeIcon, Tooltip } from "@mantine/core";
 import { IconCheck, IconFlame, IconTarget, IconX } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import type { PracticeSessionStats } from "@/state/atoms";
+import type { PracticeSessionStats } from "@/state/atoms/practice";
 
 export interface PracticeStatsData {
   total: number;

@@ -26,7 +26,7 @@ import type { KeyedMutator } from "swr";
 import { commands } from "@/bindings";
 import type { DatabaseInfo } from "@/application/databases/types";
 import { storedDatabasesDirAtom } from "@/state/atoms/directories";
-import { databaseConversionStateAtom } from "@/state/atoms";
+import { databaseConversionStateAtom } from "@/state/atoms/databases";
 import { getDatabases, isDefaultDatabaseInstalled, type SuccessDatabaseInfo } from "@/utils/db";
 import { useDefaultDatabases } from "@/hooks/useDefaultDatabases";
 import { capitalize, formatBytes, formatNumber } from "@/utils/format";

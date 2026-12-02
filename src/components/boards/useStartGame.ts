@@ -6,7 +6,6 @@ import {
 } from "@/application/game/startGame";
 import { tauriStartGamePort } from "@/adapters/tauri/startGame";
 import {
-    activeTabAtom,
     currentGameIdAtom,
     currentGameStateAtom,
     currentPlayersAtom,
@@ -16,9 +15,9 @@ import {
     gameOpeningBookPathAtom,
     gamePlayer1SettingsAtom,
     gamePlayer2SettingsAtom,
-    tabsAtom,
     type OpponentSettings,
-} from "@/state/atoms";
+} from "@/state/atoms/game";
+import { activeTabAtom, tabsAtom } from "@/state/atoms";
 import type { TreeStore } from "@/state/store/tree";
 import { reportCommandError } from "@/utils/unwrap";
 import { appendBackendMoves, mainlineMoves } from "./gameMoves";

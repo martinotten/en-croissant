@@ -23,7 +23,7 @@ import {
   gamePlayer1SettingsAtom,
   gamePlayer2SettingsAtom,
   gameSameTimeControlAtom,
-} from "@/state/atoms";
+} from "@/state/atoms/game";
 import FileInput from "../common/FileInput";
 import { OpponentForm } from "./OpponentForm";
 

@@ -14,7 +14,7 @@ import {
   storedEnginesDirAtom,
   storedPuzzlesDirAtom,
 } from "@/state/atoms/directories";
-import { databaseConversionStateAtom } from "@/state/atoms";
+import { databaseConversionStateAtom } from "@/state/atoms/databases";
 import { getDatabasesDir, getDocumentDir, getEnginesDir, getPuzzlesDir } from "@/utils/directories";
 import { initUserAgent } from "@/utils/http";
 import { handleDeepLink, openCommandLineFile } from "@/utils/launch";

@@ -25,7 +25,8 @@ import {
   useContext,
 } from "react";
 import { expandedDirectoriesAtom } from "@/state/atoms/directories";
-import { activeTabAtom, deckAtomFamily, tabsAtom } from "@/state/atoms";
+import { deckAtomFamily } from "@/state/atoms/practice";
+import { activeTabAtom, tabsAtom } from "@/state/atoms";
 import { openFile } from "@/utils/files";
 import classes from "./DirectoryTree.module.css";
 import type { Directory, FileMetadata } from "./file";

@@ -40,14 +40,16 @@ import {
   snapArrowsAtom,
 } from "@/state/atoms/preferences/board";
 import {
-  bestMovesFamily,
-  currentEvalOpenAtom,
-  currentShowCommentsAtom,
-  currentTabAtom,
   deckAtomFamily,
   practiceCardStartTimeAtom,
   practiceSessionStatsAtom,
   practiceStateAtom,
+} from "@/state/atoms/practice";
+import {
+  bestMovesFamily,
+  currentEvalOpenAtom,
+  currentShowCommentsAtom,
+  currentTabAtom,
 } from "@/state/atoms";
 import { keyMapAtom } from "@/state/keybinds";
 import classes from "@/styles/Chessboard.module.css";

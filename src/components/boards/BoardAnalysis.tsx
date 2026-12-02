@@ -16,16 +16,15 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 import { autoSaveAtom, isCompactLayoutAtom } from "@/state/atoms/preferences/app";
+import { currentPracticeTabAtom, practiceStateAtom } from "@/state/atoms/practice";
 import {
   allEnabledAtom,
   currentAnalysisTabAtom,
   currentBoardEditingAtom,
-  currentPracticeTabAtom,
   currentReportModalOpenAtom,
   currentTabAtom,
   currentTabSelectedAtom,
   enableAllAtom,
-  practiceStateAtom,
   tabsAtom,
 } from "@/state/atoms";
 import { keyMapAtom } from "@/state/keybinds";
