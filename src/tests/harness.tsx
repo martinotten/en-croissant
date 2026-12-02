@@ -23,6 +23,16 @@ if (typeof window.matchMedia !== "function") {
     }) as MediaQueryList;
 }
 
+// Mantine's segmented control and sliders measure themselves with a ResizeObserver.
+if (typeof globalThis.ResizeObserver !== "function") {
+  class StubResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  globalThis.ResizeObserver = StubResizeObserver as unknown as typeof ResizeObserver;
+}
+
 export { act };
 
 const cleanups: (() => void)[] = [];
