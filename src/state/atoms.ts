@@ -4,7 +4,7 @@ import { exists, mkdir, readTextFile, writeTextFile } from "@tauri-apps/plugin-f
 import { parseUci } from "chessops";
 import { INITIAL_FEN, makeFen } from "chessops/fen";
 import equal from "fast-deep-equal";
-import { atom, type PrimitiveAtom } from "jotai";
+import { atom } from "jotai";
 import {
     atomFamily,
     atomWithDefault,
@@ -12,7 +12,6 @@ import {
     createJSONStorage,
     unwrap,
 } from "jotai/utils";
-import type { AtomFamily } from "jotai/vanilla/utils/atomFamily";
 import type {
     AsyncStorage,
     AsyncStringStorage,
@@ -35,10 +34,13 @@ import {
     masterOptionsSchema,
 } from "@/utils/lichess/explorer";
 import { getWinChance, normalizeScore } from "@/utils/score";
-import { genID, type Tab, tabSchema } from "@/utils/tabs";
 import { getEnginesDir } from "../utils/directories";
 import type { Session } from "../utils/session";
 import { createAsyncZodStorage, createZodStorage } from "./utils";
+import { activeTabAtom } from "./atoms/tabs";
+import { tabValue } from "./atoms/tabScoped";
+
+export * from "./atoms/tabs";
 
 const zodArray = <Input, Output>(itemSchema: z.ZodType<Output, z.ZodTypeDef, Input>) => {
     const catchValue = {} as never;
@@ -51,54 +53,10 @@ const zodArray = <Input, Output>(itemSchema: z.ZodType<Output, z.ZodTypeDef, Inp
     return res as z.ZodType<Output[], z.ZodTypeDef, Input[]>;
 };
 
-// Tabs
-
-const firstTab: Tab = {
-    name: "Tab.NewTab",
-    value: genID(),
-    type: "new",
-    gameOrigin: {
-        kind: "none",
-    },
-};
-
-export const tabsAtom = atomWithStorage<Tab[]>(
-    "tabs",
-    [firstTab],
-    createZodStorage(z.array(tabSchema), sessionStorage),
-);
-
-export const activeTabAtom = atomWithStorage<string | null>(
-    "activeTab",
-    firstTab.value,
-    createJSONStorage(() => sessionStorage),
-);
-
 export const expandedDirectoriesAtom = atomWithStorage<string[]>(
     "expanded-directories",
     [],
     createZodStorage(z.array(z.string()), sessionStorage),
-);
-
-export const currentTabAtom = atom(
-    (get) => {
-        const tabs = get(tabsAtom);
-        const activeTab = get(activeTabAtom);
-        return tabs.find((tab) => tab.value === activeTab);
-    },
-    (get, set, newValue: Tab | ((currentTab: Tab) => Tab)) => {
-        const tabs = get(tabsAtom);
-        const activeTab = get(activeTabAtom);
-        const nextValue =
-            typeof newValue === "function" ? newValue(get(currentTabAtom)!) : newValue;
-        const newTabs = tabs.map((tab) => {
-            if (tab.value === activeTab) {
-                return nextValue;
-            }
-            return tab;
-        });
-        set(tabsAtom, newTabs);
-    },
 );
 
 // Directories
@@ -367,27 +325,6 @@ export const gameOpeningBookEnabledAtom = atomWithStorage<boolean>(
 );
 
 export const gameOpeningBookMaxPlyAtom = atomWithStorage<number>("game-opening-book-max-ply", 40);
-
-function tabValue<T extends object | string | boolean | number | null | undefined>(
-    family: AtomFamily<string, PrimitiveAtom<T>>,
-) {
-    return atom(
-        (get) => {
-            const tab = get(currentTabAtom);
-            if (!tab) throw new Error("No tab selected");
-            const atom = family(tab.value);
-            return get(atom);
-        },
-        (get, set, newValue: T | ((currentValue: T) => T)) => {
-            const tab = get(currentTabAtom);
-            if (!tab) throw new Error("No tab selected");
-            const nextValue =
-                typeof newValue === "function" ? newValue(get(tabValue(family))) : newValue;
-            const atom = family(tab.value);
-            set(atom, nextValue);
-        },
-    );
-}
 
 // Puzzles
 export const hidePuzzleRatingAtom = atomWithStorage<boolean>("hide-puzzle-rating", false);
