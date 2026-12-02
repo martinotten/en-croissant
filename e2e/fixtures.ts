@@ -1,6 +1,9 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import type { E2EConfig } from "./tauri-mock/types";
 
+/** Must match the console.warn prefix in tauri-mock/install.ts. */
+const UNHANDLED_PREFIX = "[e2e] unhandled IPC: ";
+
 type Fixtures = {
     /** Mock backend setup for the test: seeded files and queued dialog answers. */
     e2eConfig: E2EConfig;
@@ -11,13 +14,20 @@ type Fixtures = {
 export const test = base.extend<Fixtures>({
     e2eConfig: [{}, { option: true }],
     page: async ({ page, e2eConfig }, use) => {
+        // Collected on the Playwright side so they survive reloads (restartApp): the mock's own
+        // window.__E2E_UNHANDLED__ starts empty on every page load.
         const pageErrors: string[] = [];
+        const unhandled: string[] = [];
         page.on("pageerror", (error) => pageErrors.push(error.message));
+        page.on("console", (message) => {
+            const text = message.text();
+            if (text.startsWith(UNHANDLED_PREFIX))
+                unhandled.push(text.slice(UNHANDLED_PREFIX.length));
+        });
         await page.addInitScript((config) => {
             window.__E2E_CONFIG__ = config;
         }, e2eConfig);
         await use(page);
-        const unhandled = await page.evaluate(() => window.__E2E_UNHANDLED__ ?? []).catch(() => []);
         expect(unhandled, "Tauri commands without a mock handler").toEqual([]);
         expect(pageErrors, "uncaught page errors").toEqual([]);
     },

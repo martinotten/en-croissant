@@ -1,7 +1,9 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
-const PGN = `[Event "Test Event"]
+// The first Event header has a "]" inside its quoted value: the mock lexer must not end the
+// header there (it used to loop forever on the leftover bracket).
+const PGN = `[Event "Test [Rapid] ] Event"]
 [White "Alice"]
 [Black "Bob"]
 [Result "1-0"]
@@ -62,6 +64,8 @@ test("records the opened file under Recent Files after restart", async ({ page, 
 
     // New tab -> home -> Recent Files lists the file.
     await page.keyboard.press("Control+t");
-    await expect(page.getByText("Recent Files")).toBeVisible();
-    await expect(page.getByText("Alice - Bob").first()).toBeVisible();
+    // Scope to the home panel: the restored "Alice - Bob" tab is still in the tab bar, outside it.
+    const home = page.getByRole("tabpanel");
+    await expect(home.getByText("Recent Files")).toBeVisible();
+    await expect(home.getByRole("button", { name: /^Alice - Bob/ })).toBeVisible();
 });

@@ -64,7 +64,7 @@ export const GAMES = [
         black_elo: 2795,
         result: "0-1",
         ply_count: 24,
-        moves: "e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 f4 c5 Nf3 Nc6 Be3 Qb6 O-O a6 Be2 cxd4 Nxd4 Nxd4 Bxd4 Bc5 Bxc5 Qxc5",
+        moves: "e4 e6 d4 d5 Nc3 Nf6 e5 Nfd7 f4 c5 Nf3 Nc6 Be3 Qb6 Be2 a6 O-O cxd4 Nxd4 Nxd4 Bxd4 Bc5 Bxc5 Qxc5",
         time_control: "120+30",
         other: null,
     },

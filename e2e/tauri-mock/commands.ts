@@ -83,15 +83,18 @@ function lexPgn(pgn: string): any[] {
             continue;
         }
         if (c === "[") {
-            const end = pgn.indexOf("]", i);
-            const body = pgn.slice(i + 1, end);
-            i = end + 1;
-            const m = /^([^"]+)"((?:[^"\\]|\\.)*)"$/.exec(body);
+            // Match the whole header so a "]" inside the quoted value does not end it early.
+            const header = /\[\s*([^\s"\]]+)\s*"((?:[^"\\]|\\.)*)"\s*\]/y;
+            header.lastIndex = i;
+            const m = header.exec(pgn);
             if (m) {
                 tokens.push({
                     type: "Header",
-                    value: { tag: m[1].trim(), value: m[2].replace(/\\(.)/g, "$1") },
+                    value: { tag: m[1], value: m[2].replace(/\\(.)/g, "$1") },
                 });
+                i = header.lastIndex;
+            } else {
+                i++; // malformed header: skip the bracket
             }
             continue;
         }
@@ -120,6 +123,10 @@ function lexPgn(pgn: string): any[] {
         let j = i;
         while (j < n && !/\s/.test(pgn[j]) && !"(){}[]".includes(pgn[j])) {
             j++;
+        }
+        if (j === i) {
+            i++; // stray delimiter such as "]": skip it so the loop always advances
+            continue;
         }
         const tok = pgn.slice(i, j);
         i = j;
