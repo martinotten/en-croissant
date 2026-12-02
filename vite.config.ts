@@ -44,7 +44,7 @@ export default defineConfig({
     },
     test: {
         environment: "jsdom",
-        exclude: [...configDefaults.exclude, ".worktrees/**"],
+        exclude: [...configDefaults.exclude, ".worktrees/**", "e2e/**"],
     },
     define: {
         "import.meta.env.VITE_PLATFORM": JSON.stringify(os.platform()),
