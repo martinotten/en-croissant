@@ -27,7 +27,6 @@ import {
     masterOptionsSchema,
 } from "@/utils/lichess/explorer";
 import { getWinChance, normalizeScore } from "@/utils/score";
-import type { Session } from "../utils/session";
 import { createZodStorage } from "./utils";
 import { activeTabAtom } from "./atoms/tabs";
 import { tabValue } from "./atoms/tabScoped";
@@ -41,10 +40,11 @@ export * from "./atoms/preferences/board";
 export * from "./atoms/preferences/notation";
 export * from "./atoms/preferences/app";
 export * from "./atoms/preferences/sound";
+export * from "./atoms/accounts";
+export * from "./atoms/puzzles";
 
 // Settings
 
-export const sessionsAtom = atomWithStorage<Session[]>("sessions", []);
 export { addRecentFileAtom, recentFilesAtom } from "@/adapters/session/recentFiles";
 export type { RecentFileRecord as RecentFile } from "@/application/recent-files/RecentFilesPort";
 
@@ -66,8 +66,6 @@ export const referenceDbAtom = unwrap(
     }),
     () => null,
 );
-
-export const selectedPuzzleDbAtom = atomWithStorage<string | null>("puzzle-db", null);
 
 export type DatabaseConversionState = {
     inProgress: boolean;
@@ -158,21 +156,8 @@ export const gameOpeningBookEnabledAtom = atomWithStorage<boolean>(
 export const gameOpeningBookMaxPlyAtom = atomWithStorage<number>("game-opening-book-max-ply", 40);
 
 // Puzzles
-export const hidePuzzleRatingAtom = atomWithStorage<boolean>("hide-puzzle-rating", false);
-export const progressivePuzzlesAtom = atomWithStorage<boolean>("progressive-puzzles", false);
-export const jumpToNextPuzzleAtom = atomWithStorage<boolean>("puzzle-jump-immediately", true);
-export const trackPuzzleTimeAtom = atomWithStorage<boolean>("track-puzzle-time", true);
-export const puzzleRatingRangeAtom = atomWithStorage<[number, number]>(
-    "puzzle-ratings",
-    [1000, 1500],
-);
-
-export const puzzleThemeAtom = atomWithStorage<string | null>("puzzle-theme", null);
 
 export const coverageMinGamesAtom = atomWithStorage<number>("coverage-min-games", 50);
-
-export const puzzleTimerFamily = atomFamily((_tab: string) => atom<number | null>(null));
-export const currentPuzzleTimerAtom = tabValue(puzzleTimerFamily);
 
 // CP / WDL
 
@@ -266,9 +251,6 @@ const pgnOptionsFamily = atomFamily((_tab: string) =>
     }),
 );
 export const currentPgnOptionsAtom = tabValue(pgnOptionsFamily);
-
-const currentPuzzleFamily = atomFamily((_tab: string) => atom(0));
-export const currentPuzzleAtom = tabValue(currentPuzzleFamily);
 
 // Game
 
