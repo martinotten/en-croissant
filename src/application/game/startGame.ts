@@ -137,6 +137,59 @@ function formatTimeControl({ timeControl: control }: StartGameOpponent): string 
     return increment ? `${seconds}+${increment}` : `${seconds}`;
 }
 
+function eventName(whiteEngine: boolean, blackEngine: boolean): string {
+    if (whiteEngine && blackEngine) return "Engine Match";
+    if (whiteEngine || blackEngine) return "Player vs Engine";
+    return "Player Match";
+}
+
+function engineEloFields(players: { white: StartGameOpponent; black: StartGameOpponent }) {
+    return {
+        ...(players.white.type === "engine" && { white_elo: players.white.elo }),
+        ...(players.black.type === "engine" && { black_elo: players.black.elo }),
+    };
+}
+
+type TimeControlFields = {
+    time_control: string | undefined;
+    white_time_control?: string;
+    black_time_control?: string;
+};
+
+function timeControlFields(players: {
+    white: StartGameOpponent;
+    black: StartGameOpponent;
+}): TimeControlFields {
+    const white = formatTimeControl(players.white);
+    const black = formatTimeControl(players.black);
+    if (white !== black) {
+        return { time_control: undefined, white_time_control: white, black_time_control: black };
+    }
+    if (white === "-") return { time_control: undefined };
+    return { time_control: white };
+}
+
+function buildHeaders(
+    state: StartedGameState,
+    players: { white: StartGameOpponent; black: StartGameOpponent },
+    iso: string,
+): StartedGameResult["headers"] {
+    const whiteEngine = players.white.type === "engine";
+    const blackEngine = players.black.type === "engine";
+    return {
+        white: state.whitePlayer,
+        black: state.blackPlayer,
+        event: eventName(whiteEngine, blackEngine),
+        site: "En Croissant",
+        date: iso.slice(0, 10).replace(/-/g, "."),
+        time: iso.slice(11, 19),
+        orientation: whiteEngine && !blackEngine ? "black" : "white",
+        ...engineEloFields(players),
+        ...timeControlFields(players),
+        fen: state.initialFen,
+    };
+}
+
 export async function startGame(
     input: StartGameInput,
     port: StartGamePort,
@@ -164,42 +217,13 @@ export async function startGame(
         openingBook,
     };
     const state = await port.start(gameId, config);
-    const whiteEngine = players.white.type === "engine";
-    const blackEngine = players.black.type === "engine";
-    const whiteTimeControl = formatTimeControl(players.white);
-    const blackTimeControl = formatTimeControl(players.black);
     const iso = (deps.now ?? (() => new Date()))().toISOString();
-    const headers: StartedGameResult["headers"] = {
-        white: state.whitePlayer,
-        black: state.blackPlayer,
-        event:
-            whiteEngine && blackEngine
-                ? "Engine Match"
-                : whiteEngine || blackEngine
-                  ? "Player vs Engine"
-                  : "Player Match",
-        site: "En Croissant",
-        date: iso.slice(0, 10).replace(/-/g, "."),
-        time: iso.slice(11, 19),
-        orientation: whiteEngine && !blackEngine ? "black" : "white",
-        ...(players.white.type === "engine" && { white_elo: players.white.elo }),
-        ...(players.black.type === "engine" && { black_elo: players.black.elo }),
-        time_control:
-            whiteTimeControl === blackTimeControl && whiteTimeControl !== "-"
-                ? whiteTimeControl
-                : undefined,
-        ...(whiteTimeControl !== blackTimeControl && {
-            white_time_control: whiteTimeControl,
-            black_time_control: blackTimeControl,
-        }),
-        fen: state.initialFen,
-    };
 
     return {
         gameId,
         players,
         state,
-        headers,
+        headers: buildHeaders(state, players, iso),
         tabName: `${state.whitePlayer} vs. ${state.blackPlayer}`,
     };
 }

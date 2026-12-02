@@ -55,66 +55,97 @@ export function getDefaultGameFilename(headers: GameHeaders, now?: Date): string
     return `${iso.slice(0, 10)}_${iso.slice(11, 16).replace(":", ".")}_analysis`;
 }
 
+type FileOrigin = Extract<GameOrigin, { kind: "file" | "temp_file" }>;
+
+type FileTarget = {
+    filePath: string;
+    gameNumber: number;
+    newOrigin?: GameOrigin;
+};
+
+function asFileOrigin(origin: GameOrigin | undefined): FileOrigin | undefined {
+    return origin?.kind === "file" || origin?.kind === "temp_file" ? origin : undefined;
+}
+
+function fileMetadata(filePath: string, numGames: number, now: () => Date): FileMetadata {
+    return {
+        type: "file",
+        name: filePath,
+        path: filePath,
+        numGames,
+        metadata: { tags: [], type: "game" },
+        lastModified: now().getTime(),
+    };
+}
+
+async function saveToDatabase(
+    origin: Extract<GameOrigin, { kind: "database" }>,
+    input: SaveFileInput,
+    port: SaveFilePort,
+    state: SaveFileStatePort,
+): Promise<SaveFileOutcome> {
+    const written = await port.writeDatabaseGame(origin.database, origin.gameId, input.pgn);
+    if (written.status === "error") return { status: "command-error", error: written.error };
+    state.saveTree();
+    return { status: "saved" };
+}
+
+async function chooseFileTarget(
+    input: SaveFileInput,
+    tempOrigin: FileOrigin | undefined,
+    port: SaveFilePort,
+    now: () => Date,
+): Promise<FileTarget | SaveFileOutcome> {
+    const defaultPath = await port.resolvePath(
+        input.directory,
+        `${getDefaultGameFilename(input.headers, now())}.pgn`,
+    );
+    const choice = await port.choosePath(defaultPath);
+    if (choice === null) return { status: "cancelled" };
+    const filePath = choice.endsWith(".pgn") ? choice : `${choice}.pgn`;
+    if (tempOrigin) await port.copyFile(tempOrigin.file.path, filePath);
+    const gameNumber = tempOrigin?.gameNumber ?? 0;
+    return {
+        filePath,
+        gameNumber,
+        newOrigin: {
+            kind: "file",
+            gameNumber,
+            file: fileMetadata(filePath, tempOrigin?.file.numGames ?? 1, now),
+        },
+    };
+}
+
+async function resolveFileTarget(
+    input: SaveFileInput,
+    origin: GameOrigin | undefined,
+    port: SaveFilePort,
+    now: () => Date,
+): Promise<FileTarget | SaveFileOutcome> {
+    const fileOrigin = asFileOrigin(origin);
+    const isTempFile = origin?.kind === "temp_file";
+    // Reuse the path of an existing file, unless the user explicitly saves a temp file.
+    if (fileOrigin && !(isTempFile && input.isUserSave)) {
+        return { filePath: fileOrigin.file.path, gameNumber: fileOrigin.gameNumber };
+    }
+    return chooseFileTarget(input, isTempFile ? fileOrigin : undefined, port, now);
+}
+
 export async function saveFile(
     input: SaveFileInput,
     port: SaveFilePort,
     state: SaveFileStatePort,
     now: () => Date = () => new Date(),
 ): Promise<SaveFileOutcome> {
-    const { tab, pgn } = input;
-    const origin = tab?.gameOrigin;
-    const fileOrigin = origin?.kind === "file" || origin?.kind === "temp_file" ? origin : undefined;
-    const databaseOrigin = origin?.kind === "database" ? origin : undefined;
-    const isTempFile = origin?.kind === "temp_file";
+    const origin = input.tab?.gameOrigin;
+    if (origin?.kind === "database") return saveToDatabase(origin, input, port, state);
 
-    if (databaseOrigin) {
-        const written = await port.writeDatabaseGame(
-            databaseOrigin.database,
-            databaseOrigin.gameId,
-            pgn,
-        );
-        if (written.status === "error") return { status: "command-error", error: written.error };
-        state.saveTree();
-        return { status: "saved" };
-    }
+    const target = await resolveFileTarget(input, origin, port, now);
+    if ("status" in target) return target;
 
-    let filePath: string;
-    let newOrigin: GameOrigin | undefined;
-    if (fileOrigin && !(isTempFile && input.isUserSave)) {
-        filePath = fileOrigin.file.path;
-    } else {
-        const defaultPath = await port.resolvePath(
-            input.directory,
-            `${getDefaultGameFilename(input.headers, now())}.pgn`,
-        );
-
-        const choice = await port.choosePath(defaultPath);
-        if (choice === null) return { status: "cancelled" };
-        filePath = choice.endsWith(".pgn") ? choice : `${choice}.pgn`;
-
-        if (isTempFile && fileOrigin) {
-            await port.copyFile(fileOrigin.file.path, filePath);
-        }
-
-        const numGames = isTempFile && fileOrigin ? fileOrigin.file.numGames : 1;
-        const file: FileMetadata = {
-            type: "file",
-            name: filePath,
-            path: filePath,
-            numGames,
-            metadata: { tags: [], type: "game" },
-            lastModified: now().getTime(),
-        };
-        newOrigin = {
-            kind: "file",
-            gameNumber: fileOrigin?.gameNumber ?? 0,
-            file,
-        };
-    }
-
-    const written = await port.writeGame(filePath, fileOrigin?.gameNumber ?? 0, pgn);
+    const written = await port.writeGame(target.filePath, target.gameNumber, input.pgn);
     if (written.status === "error") return { status: "command-error", error: written.error };
-    if (newOrigin && tab) state.updateTabOrigin(tab.value, newOrigin);
+    if (target.newOrigin && input.tab) state.updateTabOrigin(input.tab.value, target.newOrigin);
     state.saveTree();
     return { status: "saved" };
 }
