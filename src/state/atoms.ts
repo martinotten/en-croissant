@@ -1,6 +1,4 @@
 import type { MantineColor } from "@mantine/core";
-import { resolve } from "@tauri-apps/api/path";
-import { exists, mkdir, readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { parseUci } from "chessops";
 import { INITIAL_FEN, makeFen } from "chessops/fen";
 import equal from "fast-deep-equal";
@@ -12,11 +10,7 @@ import {
     createJSONStorage,
     unwrap,
 } from "jotai/utils";
-import type {
-    AsyncStorage,
-    AsyncStringStorage,
-    SyncStorage,
-} from "jotai/vanilla/utils/atomWithStorage";
+import type { SyncStorage } from "jotai/vanilla/utils/atomWithStorage";
 import type { ReviewLog } from "ts-fsrs";
 import { z } from "zod";
 import { commands, type BestMoves, type GoMode } from "@/bindings";
@@ -26,7 +20,7 @@ import { type Position, positionSchema } from "@/components/files/opening";
 import type { LocalOptions } from "@/components/panels/database/DatabasePanel";
 import { positionFromFen, swapMove } from "@/utils/chessops";
 import type { SuccessDatabaseInfo } from "@/utils/db";
-import { type Engine, type EngineSettings, type LocalEngine, engineSchema } from "@/utils/engines";
+import { type EngineSettings, type LocalEngine } from "@/utils/engines";
 import {
     type LichessGamesOptions,
     lichessGamesOptionsSchema,
@@ -34,24 +28,14 @@ import {
     masterOptionsSchema,
 } from "@/utils/lichess/explorer";
 import { getWinChance, normalizeScore } from "@/utils/score";
-import { getEnginesDir } from "../utils/directories";
 import type { Session } from "../utils/session";
-import { createAsyncZodStorage, createZodStorage } from "./utils";
+import { createZodStorage } from "./utils";
 import { activeTabAtom } from "./atoms/tabs";
 import { tabValue } from "./atoms/tabScoped";
+import { enginesAtom } from "./atoms/engines";
 
 export * from "./atoms/tabs";
-
-const zodArray = <Input, Output>(itemSchema: z.ZodType<Output, z.ZodTypeDef, Input>) => {
-    const catchValue = {} as never;
-
-    const res = z
-        .array(itemSchema.catch(catchValue))
-        .transform((a) => a.filter((o): o is Output => o !== catchValue))
-        .catch([]);
-
-    return res as z.ZodType<Output[], z.ZodTypeDef, Input[]>;
-};
+export * from "./atoms/engines";
 
 export const expandedDirectoriesAtom = atomWithStorage<string[]>(
     "expanded-directories",
@@ -72,69 +56,6 @@ export const storedEnginesDirAtom = atomWithStorage<string>("engines-dir", "", u
 export const storedPuzzlesDirAtom = atomWithStorage<string>("puzzles-dir", "", undefined, {
     getOnInit: true,
 });
-
-async function ensureParentDir(path: string): Promise<void> {
-    const separator = path.includes("\\") ? "\\" : "/";
-    const lastSeparator = path.lastIndexOf(separator);
-    if (lastSeparator === -1) return;
-
-    const parentDir = path.slice(0, lastSeparator);
-    if (!parentDir) return;
-
-    if (!(await exists(parentDir))) {
-        await mkdir(parentDir, { recursive: true });
-    }
-}
-
-async function getEnginesStoragePath(key: string): Promise<string> {
-    const enginesDir = await getEnginesDir();
-    const filename = key.replace(/^engines[\\/]/, "");
-    return resolve(enginesDir, filename);
-}
-
-const enginesFileStorage: AsyncStringStorage = {
-    async getItem(key) {
-        try {
-            return await readTextFile(await getEnginesStoragePath(key));
-        } catch {
-            return null;
-        }
-    },
-    async setItem(key, newValue) {
-        const path = await getEnginesStoragePath(key);
-        await ensureParentDir(path);
-        await writeTextFile(path, newValue);
-    },
-    async removeItem(key) {
-        const path = await getEnginesStoragePath(key);
-        try {
-            await writeTextFile(path, "[]");
-        } catch {
-            // no-op
-        }
-    },
-};
-
-const enginesSchema = zodArray(engineSchema).transform((engines) => {
-    const ids = new Set<string>();
-
-    return engines.map((engine) => {
-        if (ids.has(engine.id)) {
-            return { ...engine, id: crypto.randomUUID() };
-        }
-        ids.add(engine.id);
-        return engine;
-    });
-});
-
-export const enginesAtom = unwrap(
-    atomWithStorage<Engine[]>(
-        "engines/engines.json",
-        [],
-        createAsyncZodStorage(enginesSchema, enginesFileStorage) as AsyncStorage<Engine[]>,
-    ),
-    (prev) => prev,
-);
 
 // Settings
 

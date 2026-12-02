@@ -9,7 +9,7 @@ import { EnginesSelect } from "./EnginesSelect";
 
 const holder = vi.hoisted(() => ({ engines: null as unknown }));
 
-vi.mock("@/state/atoms", async () => {
+vi.mock("@/state/atoms/engines", async () => {
   const { atom } = await import("jotai");
   return { enginesAtom: atom(() => holder.engines) };
 });
