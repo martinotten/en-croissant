@@ -4,7 +4,7 @@ import { useAtom, useSetAtom } from "jotai";
 import { DataTable } from "mantine-datatable";
 import { memo, useState } from "react";
 import type { NormalizedGame } from "@/application/databases/types";
-import { activeTabAtom, tabsAtom } from "@/state/atoms";
+import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { createTab } from "@/utils/tabs";
 
 function GamesTable({

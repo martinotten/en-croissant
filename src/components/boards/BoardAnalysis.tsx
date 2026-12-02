@@ -24,7 +24,7 @@ import {
   currentTabSelectedAtom,
 } from "@/state/atoms/boardView";
 import { allEnabledAtom, enableAllAtom } from "@/state/atoms/engineAnalysis";
-import { currentTabAtom, tabsAtom } from "@/state/atoms";
+import { currentTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { keyMapAtom } from "@/state/keybinds";
 import { defaultPGN } from "@/utils/chess";
 import { getTabFile, saveToFile } from "@/utils/tabs";

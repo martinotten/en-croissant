@@ -10,7 +10,7 @@ import { match } from "ts-pattern";
 import { tauriGameCommands } from "@/adapters/tauri/gameCommands";
 import { commands } from "@/bindings";
 import { isCompactLayoutAtom, showTabBarAtom } from "@/state/atoms/preferences/app";
-import { activeTabAtom, tabsAtom } from "@/state/atoms";
+import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { keyMapAtom } from "@/state/keybinds";
 import { treeSessionStorage } from "@/adapters/session/treeSessionStorage";
 import { createTreeStore } from "@/state/store/tree";

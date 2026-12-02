@@ -14,7 +14,7 @@ import {
   tabEngineSettingsFamily,
 } from "@/state/atoms/engineAnalysis";
 import { enginesAtom } from "@/state/atoms/engines";
-import { activeTabAtom } from "@/state/atoms";
+import { activeTabAtom } from "@/state/atoms/tabs";
 import { getVariationLine } from "@/utils/chess";
 import { positionFromFen, swapMove } from "@/utils/chessops";
 import type { EngineSettings } from "@/utils/engines";

@@ -3,7 +3,7 @@ import { IconReload } from "@tabler/icons-react";
 import { useAtom } from "jotai";
 import { useTranslation } from "react-i18next";
 import { commands } from "@/bindings";
-import { currentTabAtom } from "@/state/atoms";
+import { currentTabAtom } from "@/state/atoms/tabs";
 import { formatNumber } from "@/utils/format";
 import { getTabFile } from "@/utils/tabs";
 import { unwrap } from "@/utils/unwrap";

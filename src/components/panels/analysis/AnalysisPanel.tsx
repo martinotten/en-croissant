@@ -29,7 +29,7 @@ import { TreeStateContext } from "@/components/common/TreeStateContext";
 import { currentAnalysisTabAtom, currentExpandedEnginesAtom } from "@/state/atoms/boardView";
 import { allEnabledAtom, enableAllAtom, engineMovesFamily } from "@/state/atoms/engineAnalysis";
 import { enginesAtom } from "@/state/atoms/engines";
-import { activeTabAtom } from "@/state/atoms";
+import { activeTabAtom } from "@/state/atoms/tabs";
 import { getVariationLine } from "@/utils/chess";
 import { getPiecesCount, hasCaptures, isOp1, positionFromFen } from "@/utils/chessops";
 import type { Engine } from "@/utils/engines";

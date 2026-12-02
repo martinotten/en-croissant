@@ -17,7 +17,7 @@ import { addRecentFileAtom, recentFilesAtom } from "@/adapters/session/recentFil
 import { type RecentFileRecord as RecentFile } from "@/application/recent-files/RecentFilesPort";
 import { deckAtomFamily } from "@/state/atoms/practice";
 import { tabFamily } from "@/state/atoms/boardView";
-import { activeTabAtom, tabsAtom } from "@/state/atoms";
+import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import type { Tab } from "@/utils/tabs";
 import { createTab } from "@/utils/tabs";
 import { unwrap } from "@/utils/unwrap";

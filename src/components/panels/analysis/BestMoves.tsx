@@ -18,7 +18,7 @@ import { useTranslation } from "react-i18next";
 import type { BestMoves } from "@/bindings";
 import { currentDetachedEngineAtom, currentThreatAtom } from "@/state/atoms/boardView";
 import { engineMovesFamily, engineProgressFamily } from "@/state/atoms/engineAnalysis";
-import { activeTabAtom } from "@/state/atoms";
+import { activeTabAtom } from "@/state/atoms/tabs";
 import type { Engine } from "@/utils/engines";
 import { formatNodes } from "@/utils/format";
 import { formatScore } from "@/utils/score";

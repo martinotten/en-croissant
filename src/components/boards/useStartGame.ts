@@ -17,7 +17,7 @@ import {
     gamePlayer2SettingsAtom,
     type OpponentSettings,
 } from "@/state/atoms/game";
-import { activeTabAtom, tabsAtom } from "@/state/atoms";
+import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import type { TreeStore } from "@/state/store/tree";
 import { reportCommandError } from "@/utils/unwrap";
 import { appendBackendMoves, mainlineMoves } from "./gameMoves";

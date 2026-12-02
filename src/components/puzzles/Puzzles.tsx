@@ -33,7 +33,7 @@ import {
   puzzleRatingRangeAtom,
   trackPuzzleTimeAtom,
 } from "@/state/atoms/puzzles";
-import { activeTabAtom, tabsAtom } from "@/state/atoms";
+import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { formatThemeLabel } from "@/utils/format";
 import type { Puzzle } from "@/utils/puzzles";
 import { createTab } from "@/utils/tabs";

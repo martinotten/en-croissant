@@ -23,7 +23,7 @@ import { match } from "ts-pattern";
 import { commands } from "@/bindings";
 import { addRecentFileAtom } from "@/adapters/session/recentFiles";
 import { boardEditingFamily } from "@/state/atoms/boardView";
-import { currentTabAtom, tabsAtom } from "@/state/atoms";
+import { currentTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { parsePGN } from "@/utils/chess";
 import { chessopsError } from "@/utils/chessops";
 import { createFile, openFile } from "@/utils/files";

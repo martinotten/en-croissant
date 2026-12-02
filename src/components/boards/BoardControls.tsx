@@ -23,7 +23,7 @@ import { useStore } from "zustand";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
 import { autoSaveAtom } from "@/state/atoms/preferences/app";
 import { eraseDrawablesOnClickAtom } from "@/state/atoms/preferences/board";
-import { activeTabAtom, currentTabAtom, tabsAtom } from "@/state/atoms";
+import { activeTabAtom, currentTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { keyMapAtom } from "@/state/keybinds";
 import { getPGN } from "@/utils/chess";
 import { createTab } from "@/utils/tabs";

@@ -26,7 +26,7 @@ import {
   masterOptionsAtom,
 } from "@/state/atoms/databasePanel";
 import { referenceDbAtom, storedReferenceDbAtom } from "@/state/atoms/databases";
-import { currentTabAtom } from "@/state/atoms";
+import { currentTabAtom } from "@/state/atoms/tabs";
 import { getDatabases, type Opening, query_games, searchPosition } from "@/utils/db";
 import { formatNumber } from "@/utils/format";
 import { convertToNormalized, getLichessGames, getMasterGames } from "@/utils/lichess/api";

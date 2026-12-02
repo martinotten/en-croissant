@@ -7,7 +7,7 @@ import type { Tab } from "@/application/tabs/types";
 import { defaultPanelTabAtom } from "@/state/atoms/preferences/app";
 import { recentFilesAtom } from "@/adapters/session/recentFiles";
 import { tabFamily } from "@/state/atoms/boardView";
-import { activeTabAtom, tabsAtom } from "@/state/atoms";
+import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { openFile } from "@/utils/files";
 
 const mocks = vi.hoisted(() => ({

@@ -2,7 +2,7 @@ import { useAtom, useAtomValue } from "jotai";
 import { useCallback, useEffect } from "react";
 import { tabEngineSettingsFamily } from "@/state/atoms/engineAnalysis";
 import { enginesAtom } from "@/state/atoms/engines";
-import { activeTabAtom } from "@/state/atoms";
+import { activeTabAtom } from "@/state/atoms/tabs";
 import type { Engine } from "@/utils/engines";
 import type { Settings } from "./EngineSettingsForm";
 

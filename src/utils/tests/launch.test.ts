@@ -6,7 +6,7 @@ import { createStore } from "jotai/vanilla";
 import { error } from "@tauri-apps/plugin-log";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { recentFilesAtom } from "@/adapters/session/recentFiles";
-import { activeTabAtom, tabsAtom } from "@/state/atoms";
+import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { openCommandLineFile } from "@/utils/launch";
 
 const mocks = vi.hoisted(() => ({

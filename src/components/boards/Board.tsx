@@ -48,7 +48,7 @@ import {
 import { currentEvalOpenAtom } from "@/state/atoms/boardView";
 import { bestMovesFamily } from "@/state/atoms/engineAnalysis";
 import { currentShowCommentsAtom } from "@/state/atoms/notationView";
-import { currentTabAtom } from "@/state/atoms";
+import { currentTabAtom } from "@/state/atoms/tabs";
 import { keyMapAtom } from "@/state/keybinds";
 import classes from "@/styles/Chessboard.module.css";
 import { ANNOTATION_INFO, isBasicAnnotation } from "@/utils/annotation";

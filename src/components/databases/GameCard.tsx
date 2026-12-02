@@ -17,7 +17,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { unwrap } from "@/utils/unwrap";
 import { commands } from "@/bindings";
 import type { NormalizedGame } from "@/application/databases/types";
-import { activeTabAtom, tabsAtom } from "@/state/atoms";
+import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { createTab } from "@/utils/tabs";
 import GamePreview from "./GamePreview";
 import GameInfo from "../common/GameInfo";

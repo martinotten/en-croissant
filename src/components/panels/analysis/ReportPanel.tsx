@@ -11,7 +11,7 @@ import EvalChart from "@/components/common/EvalChart";
 import ProgressButton from "@/components/common/ProgressButton";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
 import { currentReportModalOpenAtom } from "@/state/atoms/boardView";
-import { activeTabAtom } from "@/state/atoms";
+import { activeTabAtom } from "@/state/atoms/tabs";
 import { ANNOTATION_INFO, isBasicAnnotation } from "@/utils/annotation";
 import { getGameStats, getMainLine } from "@/utils/chess";
 import classes from "./AnalysisPanel.module.css";

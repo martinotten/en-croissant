@@ -4,7 +4,7 @@ import { useState } from "react";
 import useSWR from "swr";
 import { commands } from "@/bindings";
 import { enginesAtom } from "@/state/atoms/engines";
-import { activeTabAtom } from "@/state/atoms";
+import { activeTabAtom } from "@/state/atoms/tabs";
 import type { LocalEngine } from "@/utils/engines";
 import { unwrap } from "@/utils/unwrap";
 import EngineLogsView from "../../common/EngineLogsView";

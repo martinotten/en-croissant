@@ -2,7 +2,7 @@ import { createStore } from "jotai/vanilla";
 import { describe, expect, it, vi } from "vitest";
 import type { Tab } from "@/application/tabs/types";
 import { tabFamily } from "@/state/atoms/boardView";
-import { activeTabAtom, tabsAtom } from "@/state/atoms";
+import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { createJotaiTabsAdapter } from "./jotaiTabs";
 
 const existingTab: Tab = {

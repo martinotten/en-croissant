@@ -3,7 +3,7 @@ import { useCallback, useContext } from "react";
 import { tauriGameCommands } from "@/adapters/tauri/gameCommands";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
 import { currentGameIdAtom, currentGameStateAtom } from "@/state/atoms/game";
-import { currentTabAtom } from "@/state/atoms";
+import { currentTabAtom } from "@/state/atoms/tabs";
 
 export function useDeleteMove() {
     const store = useContext(TreeStateContext)!;
