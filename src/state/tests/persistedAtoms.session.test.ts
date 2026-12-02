@@ -4,7 +4,6 @@ import {
     activeTabAtom,
     databaseConversionStateAtom,
     expandedDirectoriesAtom,
-    selectedDatabaseAtom,
     tabsAtom,
 } from "@/state/atoms";
 
@@ -121,20 +120,5 @@ describe("databaseConversionStateAtom", () => {
         store.set(databaseConversionStateAtom, value);
         expect(sessionStorage.getItem("database-conversion-state")).toBe(JSON.stringify(value));
         expect(localStorage.getItem("database-conversion-state")).toBeNull();
-    });
-});
-
-describe("selectedDatabaseAtom (dead, to be removed)", () => {
-    it("defaults to null", () => {
-        const store = createStore();
-        expect(store.get(selectedDatabaseAtom)).toBeNull();
-    });
-
-    it("set(null) leaves localStorage empty", () => {
-        const store = createStore();
-        store.set(selectedDatabaseAtom, null);
-        expect(localStorage.getItem("database-view")).toBeNull();
-        // characterizes current behaviour: setting null still writes JSON null to sessionStorage
-        expect(sessionStorage.getItem("database-view")).toBe("null");
     });
 });

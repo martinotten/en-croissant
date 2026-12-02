@@ -23,7 +23,7 @@ import type {
     Tournament,
     TournamentQuery,
 } from "@/application/databases/types";
-import type { LocalOptions } from "@/components/panels/database/DatabasePanel";
+import type { LocalOptions } from "@/state/atoms/databasePanel";
 import { getDatabasesDir } from "@/utils/directories";
 import { unwrap } from "./unwrap";
 

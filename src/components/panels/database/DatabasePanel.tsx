@@ -32,13 +32,13 @@ import { getDatabases, type Opening, query_games, searchPosition } from "@/utils
 import { formatNumber } from "@/utils/format";
 import { convertToNormalized, getLichessGames, getMasterGames } from "@/utils/lichess/api";
 import type { LichessGamesOptions, MasterGamesOptions } from "@/utils/lichess/explorer";
-import type { DatabaseGameQuery } from "@/application/databases/types";
 import DatabaseLoader from "./DatabaseLoader";
 import GamesTable from "./GamesTable";
 import NoDatabaseWarning from "./NoDatabaseWarning";
 import OpeningsTable from "./OpeningsTable";
 import LichessOptionsPanel from "./options/LichessOptionsPanel";
 import LocalOptionsPanel from "./options/LocalOptionsPanel";
+import type { LocalOptions } from "@/state/atoms/databasePanel";
 import MasterOptionsPanel from "./options/MastersOptionsPanel";
 
 type DBType =
@@ -55,10 +55,6 @@ type DBType =
       fen: string;
       token: string;
     };
-
-export type LocalOptions = Omit<DatabaseGameQuery, "options"> & {
-  path: string | null;
-};
 
 function sortOpenings(openings: Opening[]) {
   return openings.sort((a, b) => b.total - a.total);

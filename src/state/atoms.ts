@@ -2,30 +2,16 @@ import { parseUci } from "chessops";
 import { INITIAL_FEN, makeFen } from "chessops/fen";
 import equal from "fast-deep-equal";
 import { atom } from "jotai";
-import {
-    atomFamily,
-    atomWithDefault,
-    atomWithStorage,
-    createJSONStorage,
-    unwrap,
-} from "jotai/utils";
+import { atomFamily, atomWithDefault, atomWithStorage } from "jotai/utils";
 import type { SyncStorage } from "jotai/vanilla/utils/atomWithStorage";
 import type { ReviewLog } from "ts-fsrs";
 import { z } from "zod";
-import { commands, type BestMoves, type GoMode } from "@/bindings";
+import type { BestMoves, GoMode } from "@/bindings";
 import type { TimeType } from "@/components/common/TimeInput";
 import type { TimeControlField } from "@/utils/clock";
 import { type Position, positionSchema } from "@/components/files/opening";
-import type { LocalOptions } from "@/components/panels/database/DatabasePanel";
 import { positionFromFen, swapMove } from "@/utils/chessops";
-import type { SuccessDatabaseInfo } from "@/utils/db";
 import { type EngineSettings, type LocalEngine } from "@/utils/engines";
-import {
-    type LichessGamesOptions,
-    lichessGamesOptionsSchema,
-    type MasterGamesOptions,
-    masterOptionsSchema,
-} from "@/utils/lichess/explorer";
 import { getWinChance, normalizeScore } from "@/utils/score";
 import { createZodStorage } from "./utils";
 import { activeTabAtom } from "./atoms/tabs";
@@ -42,58 +28,13 @@ export * from "./atoms/preferences/app";
 export * from "./atoms/preferences/sound";
 export * from "./atoms/accounts";
 export * from "./atoms/puzzles";
+export * from "./atoms/databases";
+export * from "./atoms/databasePanel";
 
 // Settings
 
 export { addRecentFileAtom, recentFilesAtom } from "@/adapters/session/recentFiles";
 export type { RecentFileRecord as RecentFile } from "@/application/recent-files/RecentFilesPort";
-
-// Database
-
-export const storedReferenceDbAtom = atomWithStorage<string | null>("reference-database", null);
-
-export const referenceDbAtom = unwrap(
-    atom(async (get) => {
-        const path = get(storedReferenceDbAtom);
-        if (!path) return null;
-
-        try {
-            const result = await commands.getDbInfo(path);
-            return result.status === "ok" && !result.data.needs_conversion ? path : null;
-        } catch {
-            return null;
-        }
-    }),
-    () => null,
-);
-
-export type DatabaseConversionState = {
-    inProgress: boolean;
-    totalGames: number;
-    elapsedSeconds: number;
-    targetDatabasePath: string | null;
-    targetDatabaseTitle: string | null;
-    sourceFileName: string | null;
-};
-
-export const databaseConversionStateAtom = atomWithStorage<DatabaseConversionState>(
-    "database-conversion-state",
-    {
-        inProgress: false,
-        totalGames: 0,
-        elapsedSeconds: 0,
-        targetDatabasePath: null,
-        targetDatabaseTitle: null,
-        sourceFileName: null,
-    },
-    createJSONStorage(() => sessionStorage),
-);
-
-export const selectedDatabaseAtom = atomWithStorage<SuccessDatabaseInfo | null>(
-    "database-view",
-    null,
-    createJSONStorage(() => sessionStorage),
-);
 
 // Game Settings
 
@@ -197,39 +138,6 @@ export const currentTabSelectedAtom = tabValue(tabFamily);
 
 const reportModalOpenFamily = atomFamily((_tab: string) => atom(false));
 export const currentReportModalOpenAtom = tabValue(reportModalOpenFamily);
-
-const localOptionsFamily = atomFamily((_tab: string) => atom<Omit<LocalOptions, "path">>({}));
-export const currentLocalOptionsAtom = tabValue(localOptionsFamily);
-
-export const lichessOptionsAtom = atomWithStorage<LichessGamesOptions>(
-    "lichess-all-options",
-    {
-        ratings: [1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500],
-        speeds: ["bullet", "blitz", "rapid", "classical", "correspondence"],
-        color: "white",
-    },
-    createZodStorage(lichessGamesOptionsSchema, localStorage),
-    {
-        getOnInit: true,
-    },
-);
-
-export const masterOptionsAtom = atomWithStorage<MasterGamesOptions>(
-    "lichess-master-options",
-    {},
-    createZodStorage(masterOptionsSchema, localStorage),
-    {
-        getOnInit: true,
-    },
-);
-
-const dbTypeFamily = atomFamily((_tab: string) =>
-    atom<"local" | "lch_all" | "lch_master">("local"),
-);
-export const currentDbTypeAtom = tabValue(dbTypeFamily);
-
-const dbTabFamily = atomFamily((_tab: string) => atom("stats"));
-export const currentDbTabAtom = tabValue(dbTabFamily);
 
 const analysisTabFamily = atomFamily((_tab: string) => atom("engines"));
 export const currentAnalysisTabAtom = tabValue(analysisTabFamily);
