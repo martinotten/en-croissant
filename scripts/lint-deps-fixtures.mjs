@@ -4,19 +4,22 @@ import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import test from "node:test";
+import { after, before, describe, test } from "node:test";
 
 const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const fixtureRoot = join(repoRoot, "scripts/fixtures/dependency-gate");
 
-test("dependency rules catch direct, type-only, re-export, and transitive edges", async () => {
-  const root = await mkdtemp(join(tmpdir(), "dependency-gate-"));
-  try {
-    for (const file of await allFiles(fixtureRoot)) {
-      const target = join(root, relative(fixtureRoot, file));
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, await readFile(file));
-    }
+describe("dependency rules", () => {
+  let root;
+  let violations = [];
+
+  const has = (rule, from, to) =>
+    violations.some((entry) => entry.rule.name === rule && entry.from === from && entry.to === to);
+
+  before(async () => {
+    root = await mkdtemp(join(tmpdir(), "dependency-gate-"));
+    const fixtureFiles = await allFiles(fixtureRoot);
+    await Promise.all(fixtureFiles.map((file) => copyFixture(root, file)));
     await writeFile(
       join(root, "tsconfig.json"),
       JSON.stringify({
@@ -42,16 +45,29 @@ test("dependency rules catch direct, type-only, re-export, and transitive edges"
         { cwd: root, encoding: "utf8" },
       ),
     );
-    const violations = report.summary.violations;
-    const has = (rule, from, to) =>
-      violations.some(
-        (entry) => entry.rule.name === rule && entry.from === from && entry.to === to,
-      );
+    violations = report.summary.violations;
+  });
 
+  after(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  test("domain code may import chessops but not framework packages", () => {
     assert.ok(
       has("domain-chessops-only-external", "src/domain/direct.ts", "node_modules/react/index.d.ts"),
       "direct framework import",
     );
+    assert.ok(
+      !has(
+        "domain-chessops-only-external",
+        "src/domain/chessops.ts",
+        "node_modules/chessops/index.d.ts",
+      ),
+      "chessops is allowed in domain",
+    );
+  });
+
+  test("type-only and re-export edges into legacy code are flagged", () => {
     assert.ok(
       has("legacy-src-bindings", "src/domain/type-only.ts", "src/bindings/types.ts"),
       "type-only aliased import",
@@ -60,6 +76,9 @@ test("dependency rules catch direct, type-only, re-export, and transitive edges"
       has("legacy-core-utils", "src/domain/reexport.ts", "src/utils/unwrap.tsx"),
       "re-export to legacy utility",
     );
+  });
+
+  test("transitive paths through legacy utilities and the Chessground adapter are flagged", () => {
     assert.ok(
       has(
         "domain-chessops-only-external",
@@ -84,6 +103,9 @@ test("dependency rules catch direct, type-only, re-export, and transitive edges"
       ),
       "infrastructure path through Chessground adapter",
     );
+  });
+
+  test("application code cannot reach adapters", () => {
     assert.ok(
       has(
         "application-no-adapters-or-presentation",
@@ -92,14 +114,9 @@ test("dependency rules catch direct, type-only, re-export, and transitive edges"
       ),
       "application cannot reach adapters",
     );
-    assert.ok(
-      !has(
-        "domain-chessops-only-external",
-        "src/domain/chessops.ts",
-        "node_modules/chessops/index.d.ts",
-      ),
-      "chessops is allowed in domain",
-    );
+  });
+
+  test("state atoms avoid the barrel and imports across feature modules", () => {
     assert.ok(
       has("no-state-atoms-barrel", "src/state/barrel-user.ts", "src/state/atoms/index.ts"),
       "import through the atoms barrel",
@@ -120,6 +137,9 @@ test("dependency rules catch direct, type-only, re-export, and transitive edges"
       ),
       "shared tabs module is allowed",
     );
+  });
+
+  test("unresolved imports are reported for aliased and relative specifiers", () => {
     assert.ok(
       has("unresolved-source-import", "src/domain/unresolved.ts", "@missing/not-found"),
       "unresolved alias",
@@ -134,9 +154,7 @@ test("dependency rules catch direct, type-only, re-export, and transitive edges"
         violations.filter((entry) => entry.from === "src/domain/unresolved-relative.ts"),
       ),
     );
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  });
 });
 
 async function allFiles(directory) {
@@ -149,6 +167,12 @@ async function allFiles(directory) {
       }),
     )
   ).flat();
+}
+
+async function copyFixture(root, file) {
+  const target = join(root, relative(fixtureRoot, file));
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, await readFile(file));
 }
 
 async function writeFixture(root, path, contents) {
