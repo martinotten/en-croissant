@@ -1,7 +1,7 @@
 import { Combobox, Group, Input, InputBase, ScrollArea, Text, useCombobox } from "@mantine/core";
 import { useAtom } from "jotai";
 import { useTranslation } from "react-i18next";
-import { soundCollectionAtom } from "@/state/atoms";
+import { soundCollectionAtom } from "@/state/atoms/preferences/sound";
 import { playSound } from "@/utils/sound";
 
 type Item = {

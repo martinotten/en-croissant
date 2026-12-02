@@ -1,7 +1,7 @@
 import { CheckIcon, ColorSwatch, Group, Input, useMantineTheme } from "@mantine/core";
 import { useColorScheme } from "@mantine/hooks";
 import { useAtom } from "jotai";
-import { primaryColorAtom } from "@/state/atoms";
+import { primaryColorAtom } from "@/state/atoms/preferences/app";
 
 export default function ColorControl() {
   const [primaryColor, setPrimaryColor] = useAtom(primaryColorAtom);

@@ -13,7 +13,7 @@ import {
     puzzleThemeAtom,
     selectedPuzzleDbAtom,
     trackPuzzleTimeAtom,
-} from "@/state/atoms";
+} from "@/state/atoms/puzzles";
 import { positionFromFen } from "@/utils/chessops";
 import { getPuzzleDatabases, type Completion, type Puzzle } from "@/utils/puzzles";
 import { unwrap } from "@/utils/unwrap";

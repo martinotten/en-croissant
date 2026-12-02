@@ -16,13 +16,9 @@ import { useAtom, useAtomValue } from "jotai";
 import { memo, startTransition, useDeferredValue, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { BestMoves } from "@/bindings";
-import {
-  activeTabAtom,
-  currentDetachedEngineAtom,
-  currentThreatAtom,
-  engineMovesFamily,
-  engineProgressFamily,
-} from "@/state/atoms";
+import { currentDetachedEngineAtom, currentThreatAtom } from "@/state/atoms/boardView";
+import { engineMovesFamily, engineProgressFamily } from "@/state/atoms/engineAnalysis";
+import { activeTabAtom } from "@/state/atoms/tabs";
 import type { Engine } from "@/utils/engines";
 import { formatNodes } from "@/utils/format";
 import { formatScore } from "@/utils/score";

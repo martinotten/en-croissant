@@ -3,7 +3,7 @@ import type { Piece } from "chessops";
 import { useAtomValue } from "jotai";
 import type { RefObject } from "react";
 import { tauriGameCommands } from "@/adapters/tauri/gameCommands";
-import { currentGameIdAtom, currentGameStateAtom, currentPlayersAtom } from "@/state/atoms";
+import { currentGameIdAtom, currentGameStateAtom, currentPlayersAtom } from "@/state/atoms/game";
 import GameNotation from "../common/GameNotation";
 import MoveControls from "../common/MoveControls";
 import BoardControls from "./BoardControls";

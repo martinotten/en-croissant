@@ -14,7 +14,7 @@ import { match } from "ts-pattern";
 import ToggleButtonGroup, {
   type ToggleButtonGroupOption,
 } from "@/components/common/ToggleButtonGroup";
-import { lichessOptionsAtom } from "@/state/atoms";
+import { lichessOptionsAtom } from "@/state/atoms/databasePanel";
 import { capitalize } from "@/utils/format";
 import { MIN_DATE } from "@/utils/lichess/api";
 import type { LichessGameSpeed, LichessRating } from "@/utils/lichess/explorer";

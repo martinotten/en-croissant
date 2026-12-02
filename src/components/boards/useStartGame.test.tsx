@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { commands } from "@/bindings";
-import { currentGameStateAtom } from "@/state/atoms";
+import { currentGameStateAtom } from "@/state/atoms/game";
 import { createTreeStore } from "@/state/store/tree";
 import { useStartGame } from "./useStartGame";
 

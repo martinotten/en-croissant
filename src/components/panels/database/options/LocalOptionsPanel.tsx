@@ -1,6 +1,6 @@
 import { Box } from "@mantine/core";
 import { useAtom } from "jotai";
-import { currentLocalOptionsAtom } from "@/state/atoms";
+import { currentLocalOptionsAtom } from "@/state/atoms/databasePanel";
 import { GameFilters } from "@/components/databases/GameFilters";
 
 function LocalOptionsPanel({ file }: { file: string }) {

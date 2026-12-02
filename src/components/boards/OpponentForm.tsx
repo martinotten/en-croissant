@@ -12,10 +12,10 @@ import { useTranslation } from "react-i18next";
 import GoModeInput from "@/components/common/GoModeInput";
 import TimeInput from "@/components/common/TimeInput";
 import EngineSettingsForm from "@/components/panels/analysis/EngineSettingsForm";
-import { DEFAULT_TIME_CONTROL, type OpponentSettings } from "@/state/atoms";
+import { DEFAULT_TIME_CONTROL, type OpponentSettings } from "@/state/atoms/game";
 import { EnginesSelect } from "./EnginesSelect";
 
-export type { OpponentSettings } from "@/state/atoms";
+export type { OpponentSettings } from "@/state/atoms/game";
 
 export function OpponentForm({
   sameTimeControl,

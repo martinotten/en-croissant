@@ -15,7 +15,7 @@ import { useContext, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { CategoricalChartFunc } from "recharts/types/chart/types";
 import { useStore } from "zustand";
-import { reportTypeAtom } from "@/state/atoms";
+import { reportTypeAtom } from "@/state/atoms/boardView";
 import { ANNOTATION_INFO, isBasicAnnotation } from "@/utils/annotation";
 import { positionFromFen } from "@/utils/chessops";
 import { skipWhile, takeWhile } from "@/utils/misc";

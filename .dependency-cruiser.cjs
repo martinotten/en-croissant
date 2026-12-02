@@ -2,6 +2,22 @@
 module.exports = {
   forbidden: [
     {
+      name: "no-state-atoms-barrel",
+      comment:
+        "Import atoms from their feature module (src/state/atoms/<feature>.ts), not from a barrel; see .agent/plans/split-atoms.md.",
+      severity: "error",
+      from: { path: "^src/" },
+      to: { path: "^src/state/(atoms\\.tsx?|atoms/index\\.tsx?)$" },
+    },
+    {
+      name: "state-atoms-shared-siblings-only",
+      comment:
+        "Feature atom modules may only import the shared modules tabs, tabScoped, engines and preferences/* from src/state/atoms.",
+      severity: "error",
+      from: { path: "^src/state/atoms/" },
+      to: { path: "^src/state/atoms/(?!(tabs|tabScoped|engines)\\.ts$|preferences/)" },
+    },
+    {
       name: "legacy-core-utils",
       severity: "error",
       from: { path: "^src/(domain|application)/" },

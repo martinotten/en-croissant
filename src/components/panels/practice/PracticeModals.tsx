@@ -15,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { formatDate } from "ts-fsrs";
 import { useStore } from "zustand";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
-import type { PracticeData } from "@/state/atoms";
+import type { PracticeData } from "@/state/atoms/practice";
 import { findFen, getNodeAtPath } from "@/utils/treeReducer";
 
 function MoveLabel({ halfMoves, san }: { halfMoves: number; san?: string | null }) {

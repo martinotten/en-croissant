@@ -5,7 +5,7 @@ import { useAtom, useSetAtom } from "jotai";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { commands } from "@/bindings";
-import { activeTabAtom, tabsAtom } from "@/state/atoms";
+import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { openFile } from "@/utils/files";
 import { capitalize } from "@/utils/format";
 import { unwrap } from "@/utils/unwrap";

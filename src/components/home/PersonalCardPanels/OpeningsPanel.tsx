@@ -6,14 +6,13 @@ import { useAtom, useSetAtom, useStore } from "jotai";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  activeTabAtom,
-  tabsAtom,
-  storedReferenceDbAtom,
-  tabFamily,
   currentDbTypeAtom,
   currentDbTabAtom,
   currentLocalOptionsAtom,
-} from "@/state/atoms";
+} from "@/state/atoms/databasePanel";
+import { storedReferenceDbAtom } from "@/state/atoms/databases";
+import { tabFamily } from "@/state/atoms/boardView";
+import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { createTab } from "@/utils/tabs";
 import classes from "./OpeningsPanel.module.css";
 

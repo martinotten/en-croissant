@@ -2,7 +2,7 @@ import { Group, NumberInput, Select } from "@mantine/core";
 import { useAtom } from "jotai";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { coverageMinGamesAtom } from "@/state/atoms";
+import { coverageMinGamesAtom } from "@/state/atoms/practice";
 
 export default function RepertoireMinGamesSetting() {
   const { t } = useTranslation();

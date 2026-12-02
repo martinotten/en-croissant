@@ -2,7 +2,7 @@ import { Group } from "@mantine/core";
 import { YearPickerInput } from "@mantine/dates";
 import { useAtom } from "jotai";
 import { useTranslation } from "react-i18next";
-import { masterOptionsAtom } from "@/state/atoms";
+import { masterOptionsAtom } from "@/state/atoms/databasePanel";
 import { MIN_DATE } from "@/utils/lichess/api";
 
 const MasterOptionsPanel = () => {

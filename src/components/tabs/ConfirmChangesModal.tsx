@@ -2,7 +2,7 @@ import { Button, Group, Modal, Stack, Text } from "@mantine/core";
 import { useLoaderData } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useState } from "react";
-import { tabsAtom } from "@/state/atoms";
+import { tabsAtom } from "@/state/atoms/tabs";
 import type { TreeStore } from "@/state/store/tree";
 import { saveToFile, type Tab } from "@/utils/tabs";
 

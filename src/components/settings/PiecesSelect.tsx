@@ -11,7 +11,7 @@ import {
 import { useAtom } from "jotai";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { is3dAtom, pieceSetAtom } from "@/state/atoms";
+import { is3dAtom, pieceSetAtom } from "@/state/atoms/preferences/board";
 import PieceComponent from "../common/Piece";
 
 type Item = {

@@ -26,7 +26,7 @@ import { useTranslation } from "react-i18next";
 import type { DatabaseInfo } from "@/application/databases/types";
 import { databaseMaintenance } from "@/adapters/tauri/databaseMaintenance";
 import type { SuccessDatabaseInfo } from "@/utils/db";
-import { tabsAtom } from "@/state/atoms";
+import { tabsAtom } from "@/state/atoms/tabs";
 import { useAtomValue } from "jotai";
 import { useActiveDatabaseViewStore } from "@/state/store/database";
 import { formatNumber } from "@/utils/format";

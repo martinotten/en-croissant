@@ -11,7 +11,7 @@ import {
 import { useAtom } from "jotai";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { boardImageAtom, is3dAtom } from "@/state/atoms";
+import { boardImageAtom, is3dAtom } from "@/state/atoms/preferences/board";
 
 const boardImages2d: string[] = [
   "blue.png",

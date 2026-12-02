@@ -7,7 +7,7 @@ import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useRef } from "react";
 import { commands } from "@/bindings";
 import ConfirmModal from "@/components/common/ConfirmModal";
-import { fontSizeAtom } from "@/state/atoms";
+import { fontSizeAtom } from "@/state/atoms/preferences/notation";
 import { parsePGN } from "@/utils/chess";
 import { formatNumber } from "@/utils/format";
 import { getGameName } from "@/utils/treeReducer";

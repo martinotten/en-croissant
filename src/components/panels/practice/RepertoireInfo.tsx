@@ -27,7 +27,9 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "r
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
-import { coverageMinGamesAtom, currentTabAtom, referenceDbAtom } from "@/state/atoms";
+import { referenceDbAtom } from "@/state/atoms/databases";
+import { coverageMinGamesAtom } from "@/state/atoms/practice";
+import { currentTabAtom } from "@/state/atoms/tabs";
 import { searchPosition, type Opening } from "@/utils/db";
 import { roundKeepSum } from "@/utils/format";
 import { isPrefix } from "@/utils/misc";

@@ -20,7 +20,7 @@ import { useAtom } from "jotai";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { commands } from "@/bindings";
-import { enginesAtom } from "@/state/atoms";
+import { enginesAtom } from "@/state/atoms/engines";
 import { getEnginesDir } from "@/utils/directories";
 import { type LocalEngine, type RemoteEngine, requiredEngineSettings } from "@/utils/engines";
 import { usePlatform } from "@/hooks/usePlatform";

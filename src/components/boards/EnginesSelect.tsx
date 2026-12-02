@@ -1,7 +1,7 @@
 import { Select } from "@mantine/core";
 import { useAtomValue } from "jotai";
 import { useEffect } from "react";
-import { enginesAtom } from "@/state/atoms";
+import { enginesAtom } from "@/state/atoms/engines";
 import type { LocalEngine } from "@/utils/engines";
 
 export function EnginesSelect({

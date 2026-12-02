@@ -33,13 +33,12 @@ import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 import Comment from "@/components/common/Comment";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
+import { moveNotationTypeAtom, tableViewAtom } from "@/state/atoms/preferences/notation";
 import {
   currentInvisibleAtom,
   currentShowCommentsAtom,
   currentShowVariationsAtom,
-  moveNotationTypeAtom,
-  tableViewAtom,
-} from "@/state/atoms";
+} from "@/state/atoms/notationView";
 import { keyMapAtom } from "@/state/keybinds";
 import { formatScore } from "@/utils/score";
 import { getNodeAtPath, type TreeNode } from "@/utils/treeReducer";

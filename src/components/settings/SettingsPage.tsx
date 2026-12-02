@@ -34,9 +34,13 @@ import posthog from "posthog-js";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  autoPromoteAtom,
   autoSaveAtom,
   defaultPanelTabAtom,
+  nativeBarAtom,
+  telemetryEnabledAtom,
+} from "@/state/atoms/preferences/app";
+import {
+  autoPromoteAtom,
   enableBoardScrollAtom,
   eraseDrawablesOnClickAtom,
   forcedEnPassantAtom,
@@ -44,10 +48,7 @@ import {
   moveHighlightAtom,
   moveInputAtom,
   moveMethodAtom,
-  moveNotationTypeAtom,
-  nativeBarAtom,
   pieceAnimationAtom,
-  practiceAutoDifficultyAtom,
   previewBoardOnHoverAtom,
   flipBoardAfterMoveAtom,
   showArrowsAtom,
@@ -56,13 +57,15 @@ import {
   showDestsAtom,
   showVariationArrowsAtom,
   snapArrowsAtom,
-  spellCheckAtom,
+} from "@/state/atoms/preferences/board";
+import { moveNotationTypeAtom, spellCheckAtom } from "@/state/atoms/preferences/notation";
+import {
   storedDatabasesDirAtom,
   storedDocumentDirAtom,
   storedEnginesDirAtom,
   storedPuzzlesDirAtom,
-  telemetryEnabledAtom,
-} from "@/state/atoms";
+} from "@/state/atoms/directories";
+import { practiceAutoDifficultyAtom } from "@/state/atoms/practice";
 import { keyMapAtom } from "@/state/keybinds";
 import FileInput from "../common/FileInput";
 import BoardSelect from "./BoardSelect";

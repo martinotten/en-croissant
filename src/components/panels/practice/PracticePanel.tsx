@@ -16,18 +16,17 @@ import {
   updateCardPerformance,
 } from "@/components/files/opening";
 import {
-  currentEvalOpenAtom,
-  currentInvisibleAtom,
   currentPracticeTabAtom,
-  currentShowCommentsAtom,
-  currentTabAtom,
   deckAtomFamily,
   type PracticeSessionStats,
   practiceAutoDifficultyAtom,
   practiceCardStartTimeAtom,
   practiceSessionStatsAtom,
   practiceStateAtom,
-} from "@/state/atoms";
+} from "@/state/atoms/practice";
+import { currentEvalOpenAtom } from "@/state/atoms/boardView";
+import { currentInvisibleAtom, currentShowCommentsAtom } from "@/state/atoms/notationView";
+import { currentTabAtom } from "@/state/atoms/tabs";
 import { getTabFile, getTabGameNumber } from "@/utils/tabs";
 import { findFen } from "@/utils/treeReducer";
 import { LogsModal, PositionsModal } from "./PracticeModals";

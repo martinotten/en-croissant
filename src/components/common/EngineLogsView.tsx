@@ -18,7 +18,7 @@ import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { EngineLog } from "@/bindings";
-import { fontSizeAtom } from "@/state/atoms";
+import { fontSizeAtom } from "@/state/atoms/preferences/notation";
 
 export type LogsFilter = "all" | "gui" | "engine";
 

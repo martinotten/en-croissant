@@ -1,7 +1,7 @@
 import { Slider } from "@mantine/core";
 import { useAtom } from "jotai";
 import { useEffect, useState } from "react";
-import { fontSizeAtom } from "@/state/atoms";
+import { fontSizeAtom } from "@/state/atoms/preferences/notation";
 
 export default function FontSizeSlider() {
   const [fontSize, setFontSize] = useAtom(fontSizeAtom);

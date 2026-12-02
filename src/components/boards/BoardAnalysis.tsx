@@ -15,20 +15,16 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
+import { autoSaveAtom, isCompactLayoutAtom } from "@/state/atoms/preferences/app";
+import { currentPracticeTabAtom, practiceStateAtom } from "@/state/atoms/practice";
 import {
-  allEnabledAtom,
-  autoSaveAtom,
   currentAnalysisTabAtom,
   currentBoardEditingAtom,
-  currentPracticeTabAtom,
   currentReportModalOpenAtom,
-  currentTabAtom,
   currentTabSelectedAtom,
-  enableAllAtom,
-  isCompactLayoutAtom,
-  practiceStateAtom,
-  tabsAtom,
-} from "@/state/atoms";
+} from "@/state/atoms/boardView";
+import { allEnabledAtom, enableAllAtom } from "@/state/atoms/engineAnalysis";
+import { currentTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { keyMapAtom } from "@/state/keybinds";
 import { defaultPGN } from "@/utils/chess";
 import { getTabFile, saveToFile } from "@/utils/tabs";

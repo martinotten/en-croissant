@@ -16,7 +16,7 @@ import { useStore } from "zustand";
 import { useStoreWithEqualityFn } from "zustand/traditional";
 import Comment from "@/components/common/Comment";
 import { useDeleteMove } from "@/hooks/useDeleteMove";
-import { currentTabAtom } from "@/state/atoms";
+import { currentTabAtom } from "@/state/atoms/tabs";
 import type { Annotation } from "@/utils/annotation";
 import { hasMorePriority, stripClock } from "@/utils/chess";
 import { getTabFile } from "@/utils/tabs";

@@ -1,6 +1,6 @@
 import { Button, Group } from "@mantine/core";
 import { useAtom } from "jotai";
-import { is3dAtom } from "@/state/atoms";
+import { is3dAtom } from "@/state/atoms/preferences/board";
 
 export default function DimensionToggle() {
   const [is3d, setIs3d] = useAtom(is3dAtom);

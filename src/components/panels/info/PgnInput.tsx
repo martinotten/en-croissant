@@ -18,7 +18,7 @@ import { useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
-import { currentPgnOptionsAtom } from "@/state/atoms";
+import { currentPgnOptionsAtom } from "@/state/atoms/notationView";
 import { getPGN, parsePGN } from "@/utils/chess";
 
 function PgnInput() {

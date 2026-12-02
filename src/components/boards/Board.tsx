@@ -25,11 +25,6 @@ import { toChessgroundShapes } from "@/adapters/chessground/shapes";
 import { Chessground, type ChessgroundRef } from "@/chessground/Chessground";
 import {
   autoPromoteAtom,
-  bestMovesFamily,
-  currentEvalOpenAtom,
-  currentShowCommentsAtom,
-  currentTabAtom,
-  deckAtomFamily,
   enableBoardScrollAtom,
   eraseDrawablesOnClickAtom,
   forcedEnPassantAtom,
@@ -37,16 +32,23 @@ import {
   materialDisplayAtom,
   moveHighlightAtom,
   moveInputAtom,
-  practiceCardStartTimeAtom,
-  practiceSessionStatsAtom,
-  practiceStateAtom,
   showArrowsAtom,
   showConsecutiveArrowsAtom,
   showCoordinatesAtom,
   showDestsAtom,
   showVariationArrowsAtom,
   snapArrowsAtom,
-} from "@/state/atoms";
+} from "@/state/atoms/preferences/board";
+import {
+  deckAtomFamily,
+  practiceCardStartTimeAtom,
+  practiceSessionStatsAtom,
+  practiceStateAtom,
+} from "@/state/atoms/practice";
+import { currentEvalOpenAtom } from "@/state/atoms/boardView";
+import { bestMovesFamily } from "@/state/atoms/engineAnalysis";
+import { currentShowCommentsAtom } from "@/state/atoms/notationView";
+import { currentTabAtom } from "@/state/atoms/tabs";
 import { keyMapAtom } from "@/state/keybinds";
 import classes from "@/styles/Chessboard.module.css";
 import { ANNOTATION_INFO, isBasicAnnotation } from "@/utils/annotation";

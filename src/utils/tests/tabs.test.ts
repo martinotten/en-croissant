@@ -7,7 +7,7 @@ import legacyFileOpenSession from "./fixtures/legacy-file-open-session.json";
 import type { commands } from "@/bindings";
 import type { FileMetadata } from "@/components/files/file";
 import { createStore } from "jotai/vanilla";
-import { activeTabAtom, tabsAtom } from "@/state/atoms";
+import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { createTreeStore } from "@/state/store/tree";
 import {
     createTab,

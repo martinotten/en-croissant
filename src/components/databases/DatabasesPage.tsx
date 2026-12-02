@@ -8,11 +8,8 @@ import useSWR from "swr";
 import type { DatabaseInfo } from "@/application/databases/types";
 import { commands } from "@/bindings";
 import type { SuccessDatabaseInfo } from "@/utils/db";
-import {
-  databaseConversionStateAtom,
-  storedDatabasesDirAtom,
-  storedReferenceDbAtom,
-} from "@/state/atoms";
+import { storedDatabasesDirAtom } from "@/state/atoms/directories";
+import { databaseConversionStateAtom, storedReferenceDbAtom } from "@/state/atoms/databases";
 import { useActiveDatabaseViewStore } from "@/state/store/database";
 import { getDatabases } from "@/utils/db";
 import ConfirmModal from "../common/ConfirmModal";

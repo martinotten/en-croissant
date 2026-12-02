@@ -4,7 +4,7 @@ import { startLiveGame } from "@/application/game/liveGame";
 import { tauriLiveGameEvents } from "@/adapters/tauri/liveGameEvents";
 import { browserTimerPort } from "@/adapters/browser/timers";
 import type { ChessgroundRef } from "@/chessground/Chessground";
-import { currentGameIdAtom, currentGameStateAtom } from "@/state/atoms";
+import { currentGameIdAtom, currentGameStateAtom } from "@/state/atoms/game";
 import type { TreeStore } from "@/state/store/tree";
 import { syncGameMoves } from "./gameMoves";
 

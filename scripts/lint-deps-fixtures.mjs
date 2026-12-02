@@ -101,6 +101,26 @@ test("dependency rules catch direct, type-only, re-export, and transitive edges"
       "chessops is allowed in domain",
     );
     assert.ok(
+      has("no-state-atoms-barrel", "src/state/barrel-user.ts", "src/state/atoms/index.ts"),
+      "import through the atoms barrel",
+    );
+    assert.ok(
+      has(
+        "state-atoms-shared-siblings-only",
+        "src/state/atoms/game.ts",
+        "src/state/atoms/practice.ts",
+      ),
+      "feature atom module imports another feature module",
+    );
+    assert.ok(
+      !violations.some(
+        (entry) =>
+          entry.rule.name === "state-atoms-shared-siblings-only" &&
+          entry.to === "src/state/atoms/tabs.ts",
+      ),
+      "shared tabs module is allowed",
+    );
+    assert.ok(
       has("unresolved-source-import", "src/domain/unresolved.ts", "@missing/not-found"),
       "unresolved alias",
     );
