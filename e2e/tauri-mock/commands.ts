@@ -1,6 +1,13 @@
 // En Croissant's own Tauri commands (src/bindings/generated.ts), answered from the mock fs.
 // Only what the E2E specs exercise; anything else is reported as unhandled.
 import type { MockFs } from "./fs";
+import { DB_INFO, GAMES, PLAYERS, TOURNAMENTS } from "./database-fixture";
+
+function paged<T>(items: T[], options?: { page?: number | null; pageSize?: number | null } | null) {
+    const page = options?.page ?? 1;
+    const pageSize = options?.pageSize ?? 25;
+    return items.slice((page - 1) * pageSize, page * pageSize);
+}
 
 function splitGames(pgn: string): string[] {
     return pgn
@@ -42,6 +49,20 @@ export function handleAppCommand(name: string, a: Record<string, any>, fs: MockF
             return "";
         case "search_opening_name":
             return [];
+        case "get_db_info":
+            return DB_INFO;
+        case "edit_db_info":
+            // The settings panel saves title/description on mount; the fixture stays fixed.
+            return null;
+        case "get_games": {
+            // Fixed 3-game fixture; honor page/pageSize only (sort is display-only here).
+            const games = [...GAMES].sort((a, b) => b.date.localeCompare(a.date));
+            return { data: paged(games, a.query?.options), count: games.length };
+        }
+        case "get_players":
+            return { data: paged(PLAYERS, a.query?.options), count: PLAYERS.length };
+        case "get_tournaments":
+            return { data: paged(TOURNAMENTS, a.query?.options), count: TOURNAMENTS.length };
     }
     return undefined;
 }
