@@ -1,4 +1,3 @@
-import type { MantineColor } from "@mantine/core";
 import { parseUci } from "chessops";
 import { INITIAL_FEN, makeFen } from "chessops/fen";
 import equal from "fast-deep-equal";
@@ -33,89 +32,19 @@ import { createZodStorage } from "./utils";
 import { activeTabAtom } from "./atoms/tabs";
 import { tabValue } from "./atoms/tabScoped";
 import { enginesAtom } from "./atoms/engines";
+import { defaultPanelTabAtom } from "./atoms/preferences/app";
 
 export * from "./atoms/tabs";
 export * from "./atoms/engines";
 export * from "./atoms/directories";
+export * from "./atoms/preferences/board";
+export * from "./atoms/preferences/notation";
+export * from "./atoms/preferences/app";
+export * from "./atoms/preferences/sound";
 
 // Settings
 
-export const tableViewAtom = atomWithStorage<boolean>("table-view", false);
-
-export const fontSizeAtom = atomWithStorage(
-    "font-size",
-    Number.parseInt(document.documentElement.style.fontSize) || 100,
-);
-
-export const moveNotationTypeAtom = atomWithStorage<"letters" | "symbols" | "lan">(
-    "letters",
-    "symbols",
-);
-export const moveMethodAtom = atomWithStorage<"drag" | "select" | "both">("move-method", "both");
-export const pieceAnimationAtom = atomWithStorage<"none" | "fast" | "normal" | "slow">(
-    "piece-animation",
-    "normal",
-);
-export const spellCheckAtom = atomWithStorage<boolean>("spell-check", false);
-export const moveInputAtom = atomWithStorage<boolean>("move-input", false);
-export const showDestsAtom = atomWithStorage<boolean>("show-dests", true);
-export const moveHighlightAtom = atomWithStorage<boolean>("move-highlight", true);
-export const snapArrowsAtom = atomWithStorage<boolean>("snap-dests", true);
-export const showArrowsAtom = atomWithStorage<boolean>("show-arrows", true);
-export const showConsecutiveArrowsAtom = atomWithStorage<boolean>("show-consecutive-arrows", false);
-export const showVariationArrowsAtom = atomWithStorage<boolean>("show-variation-arrows", false);
-export const eraseDrawablesOnClickAtom = atomWithStorage<boolean>(
-    "erase-drawables-on-click",
-    false,
-);
-export const autoPromoteAtom = atomWithStorage<boolean>("auto-promote", true);
-export const autoSaveAtom = atomWithStorage<boolean>("auto-save", true);
-export const previewBoardOnHoverAtom = atomWithStorage<boolean>("preview-board-on-hover", true);
-export const flipBoardAfterMoveAtom = atomWithStorage<boolean>("flip-board-after-move", true);
-export const enableBoardScrollAtom = atomWithStorage<boolean>("board-scroll", true);
-export const materialDisplayAtom = atomWithStorage<"diff" | "all" | "none">(
-    "material-display",
-    "diff",
-);
-export const defaultPanelTabAtom = atomWithStorage<"analysis" | "database" | "annotate" | "info">(
-    "default-panel-tab",
-    "info",
-    undefined,
-    { getOnInit: true },
-);
-export const forcedEnPassantAtom = atomWithStorage<boolean>("forced-ep", false);
-export const showCoordinatesAtom = atomWithStorage<"no" | "edge" | "all">(
-    "show-coordinates-v2",
-    "no",
-    undefined,
-    { getOnInit: true },
-);
-export const soundCollectionAtom = atomWithStorage<string>(
-    "sound-collection",
-    "standard",
-    undefined,
-    {
-        getOnInit: true,
-    },
-);
-
-export const soundVolumeAtom = atomWithStorage<number>("sound-volume", 0.8, undefined, {
-    getOnInit: true,
-});
-
-export const pieceSetAtom = atomWithStorage<string>("piece-set", "staunty");
-export const boardImageAtom = atomWithStorage<string>("board-image", "gray.svg");
-export const is3dAtom = atomWithStorage<boolean>("is-3d", false);
-export const primaryColorAtom = atomWithStorage<MantineColor>("mantine-primary-color", "blue");
 export const sessionsAtom = atomWithStorage<Session[]>("sessions", []);
-export const nativeBarAtom = atomWithStorage<boolean>("native-bar", false);
-export const isCompactLayoutAtom = atom<boolean>(false);
-export const showSidebarAtom = atomWithStorage<boolean>("show-sidebar", true);
-export const showTabBarAtom = atomWithStorage<boolean>("show-tabbar", true);
-export const telemetryEnabledAtom = atomWithStorage<boolean>("telemetry-enabled", true, undefined, {
-    getOnInit: true,
-});
-
 export { addRecentFileAtom, recentFilesAtom } from "@/adapters/session/recentFiles";
 export type { RecentFileRecord as RecentFile } from "@/application/recent-files/RecentFilesPort";
 
