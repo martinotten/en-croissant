@@ -1,0 +1,140 @@
+import { createStore } from "jotai";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    activeTabAtom,
+    databaseConversionStateAtom,
+    expandedDirectoriesAtom,
+    selectedDatabaseAtom,
+    tabsAtom,
+} from "@/state/atoms";
+
+// the zod-storage catch path calls warn() without awaiting it; the Tauri runtime is absent in jsdom
+vi.mock("@tauri-apps/plugin-log", () => ({ warn: vi.fn<(message: string) => void>() }));
+
+const validTab = {
+    name: "X",
+    value: "x1",
+    type: "analysis",
+    gameOrigin: { kind: "none" },
+} as const;
+
+const defaultConversionState = {
+    inProgress: false,
+    totalGames: 0,
+    elapsedSeconds: 0,
+    targetDatabasePath: null,
+    targetDatabaseTitle: null,
+    sourceFileName: null,
+};
+
+beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+});
+
+describe("tabsAtom", () => {
+    it("defaults to a one-element array whose tab has name Tab.NewTab, type new and a string value", () => {
+        const store = createStore();
+        const tabs = store.get(tabsAtom);
+        expect(tabs).toHaveLength(1);
+        expect(tabs[0].name).toBe("Tab.NewTab");
+        expect(tabs[0].type).toBe("new");
+        expect(tabs[0].gameOrigin).toEqual({ kind: "none" });
+        expect(typeof tabs[0].value).toBe("string");
+    });
+
+    it("plain store.get does not read sessionStorage (no getOnInit), mounted store does", () => {
+        sessionStorage.setItem("tabs", JSON.stringify([validTab]));
+        const store = createStore();
+        // characterizes current behaviour: plain get returns the default without reading storage
+        expect(store.get(tabsAtom)[0].value).not.toBe("x1");
+        store.sub(tabsAtom, () => {});
+        expect(store.get(tabsAtom)).toEqual([validTab]);
+    });
+
+    it("returns the default when stored content is invalid", () => {
+        sessionStorage.setItem("tabs", `[{"foo":1}]`);
+        const store = createStore();
+        store.sub(tabsAtom, () => {});
+        const tabs = store.get(tabsAtom);
+        expect(tabs).toHaveLength(1);
+        expect(tabs[0].name).toBe("Tab.NewTab");
+        expect(tabs[0].type).toBe("new");
+        expect(tabs[0].gameOrigin).toEqual({ kind: "none" });
+        expect(typeof tabs[0].value).toBe("string");
+        // characterizes current behaviour: invalid content is overwritten with the default
+        expect(JSON.parse(sessionStorage.getItem("tabs")!)).toEqual(tabs);
+    });
+
+    it("returns a value previously written to sessionStorage", () => {
+        sessionStorage.setItem("tabs", JSON.stringify([validTab]));
+        const store = createStore();
+        store.sub(tabsAtom, () => {});
+        expect(store.get(tabsAtom)).toEqual([validTab]);
+    });
+
+    it("writes JSON to sessionStorage on set and leaves localStorage empty", () => {
+        const store = createStore();
+        store.set(tabsAtom, [validTab]);
+        expect(sessionStorage.getItem("tabs")).toBe(JSON.stringify([validTab]));
+        expect(localStorage.getItem("tabs")).toBeNull();
+    });
+});
+
+describe("activeTabAtom", () => {
+    it("defaults to the value of the default tab in tabsAtom", () => {
+        const store = createStore();
+        expect(store.get(activeTabAtom)).toBe(store.get(tabsAtom)[0].value);
+    });
+
+    it("writes JSON to sessionStorage on set and leaves localStorage empty", () => {
+        const store = createStore();
+        store.set(activeTabAtom, "x1");
+        expect(sessionStorage.getItem("activeTab")).toBe(JSON.stringify("x1"));
+        expect(localStorage.getItem("activeTab")).toBeNull();
+    });
+});
+
+describe("expandedDirectoriesAtom", () => {
+    it("defaults to an empty array", () => {
+        const store = createStore();
+        expect(store.get(expandedDirectoriesAtom)).toEqual([]);
+    });
+
+    it("writes JSON to sessionStorage on set and leaves localStorage empty", () => {
+        const store = createStore();
+        store.set(expandedDirectoriesAtom, ["a", "b"]);
+        expect(sessionStorage.getItem("expanded-directories")).toBe(JSON.stringify(["a", "b"]));
+        expect(localStorage.getItem("expanded-directories")).toBeNull();
+    });
+});
+
+describe("databaseConversionStateAtom", () => {
+    it("defaults to the empty conversion state", () => {
+        const store = createStore();
+        expect(store.get(databaseConversionStateAtom)).toEqual(defaultConversionState);
+    });
+
+    it("writes JSON to sessionStorage on set and leaves localStorage empty", () => {
+        const store = createStore();
+        const value = { ...defaultConversionState, inProgress: true, totalGames: 42 };
+        store.set(databaseConversionStateAtom, value);
+        expect(sessionStorage.getItem("database-conversion-state")).toBe(JSON.stringify(value));
+        expect(localStorage.getItem("database-conversion-state")).toBeNull();
+    });
+});
+
+describe("selectedDatabaseAtom (dead, to be removed)", () => {
+    it("defaults to null", () => {
+        const store = createStore();
+        expect(store.get(selectedDatabaseAtom)).toBeNull();
+    });
+
+    it("set(null) leaves localStorage empty", () => {
+        const store = createStore();
+        store.set(selectedDatabaseAtom, null);
+        expect(localStorage.getItem("database-view")).toBeNull();
+        // characterizes current behaviour: setting null still writes JSON null to sessionStorage
+        expect(sessionStorage.getItem("database-view")).toBe("null");
+    });
+});
