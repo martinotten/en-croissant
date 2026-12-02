@@ -30,8 +30,16 @@ export function handleAppCommand(name: string, a: Record<string, any>, fs: MockF
                     { type: "spin", value: { name: "Hash", default: 128, min: 1, max: 1024 } },
                 ],
             };
+        case "get_sound_server_port":
+            return 0;
         case "is_bmi2_compatible":
             return false;
+        case "get_opening_from_fen":
+        case "get_opening_from_fens":
+        case "get_opening_from_name":
+            return "";
+        case "search_opening_name":
+            return [];
     }
     return undefined;
 }
