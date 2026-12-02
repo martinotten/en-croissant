@@ -50,3 +50,22 @@ test("encodes the FEN in master query params", () => {
 test("includes fen when master options are undefined", () => {
     expect(getMasterGamesQueryParams("startpos", undefined)).toBe("fen=startpos");
 });
+
+test("builds master games query params", () => {
+    const params = getMasterGamesQueryParams("startpos", {
+        since: new Date(2020, 5),
+        until: new Date(2021, 7),
+        moves: 10,
+        topGames: 4,
+    });
+
+    expect(params).toBe("fen=startpos&since=2020&until=2021&moves=10&topGames=4");
+});
+
+test("includes only fen when master options are undefined", () => {
+    expect(getMasterGamesQueryParams("startpos", undefined)).toBe("fen=startpos");
+});
+
+test("omits out-of-range master game counts", () => {
+    expect(getMasterGamesQueryParams("startpos", { moves: -1, topGames: 16 })).toBe("fen=startpos");
+});

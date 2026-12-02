@@ -5,7 +5,15 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { commands } from "@/bindings";
-import { currentGameStateAtom } from "@/state/atoms/game";
+import { INITIAL_FEN } from "chessops/fen";
+import {
+  currentGameStateAtom,
+  DEFAULT_TIME_CONTROL,
+  gameInputColorAtom,
+  gamePlayer1SettingsAtom,
+  gamePlayer2SettingsAtom,
+} from "@/state/atoms/game";
+import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { createTreeStore } from "@/state/store/tree";
 import { useStartGame } from "./useStartGame";
 
@@ -56,6 +64,103 @@ it("logs the backend error and shows a red notification when a game fails to sta
     );
     expect(state.get(currentGameStateAtom)).toBe("settingUp");
     expect(setClocks).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
+
+it("applies the started game to the tree, clocks, tabs and players", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const startCommand = vi.spyOn(commands, "startGame").mockResolvedValue({
+    status: "ok",
+    data: {
+      initialFen: INITIAL_FEN,
+      moves: [
+        {
+          uci: "e2e4",
+          san: "e4",
+          fenAfter: INITIAL_FEN,
+          clock: null,
+          whiteTime: BigInt(180000),
+          blackTime: BigInt(180000),
+        },
+      ],
+      currentFen: INITIAL_FEN,
+      ply: 1,
+      turn: "black",
+      status: "playing",
+      gameId: "tab-1-game",
+      whiteTime: BigInt(180000),
+      blackTime: BigInt(180000),
+      whitePlayer: "Alice",
+      blackPlayer: "Engine",
+    },
+  });
+
+  const state = createStore();
+  state.set(tabsAtom, [
+    { value: "tab-1", name: "Tab 1", type: "analysis", gameOrigin: { kind: "none" } },
+  ]);
+  state.set(activeTabAtom, "tab-1");
+  state.set(gameInputColorAtom, "white");
+  state.set(gamePlayer1SettingsAtom, { type: "human", name: "Alice" });
+  state.set(gamePlayer2SettingsAtom, {
+    type: "engine",
+    engine: { type: "local", id: "e1", name: "Engine", version: "1", path: "/bin/engine", loaded: false },
+    go: { t: "Infinite" },
+    timeControl: DEFAULT_TIME_CONTROL,
+  });
+  const tree = createTreeStore();
+  const setClocks = vi.fn<Parameters<typeof useStartGame>[1]>();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  function Harness() {
+    const startGame = useStartGame(tree, setClocks);
+    return (
+      <button type="button" onClick={() => void startGame()}>
+        Start game
+      </button>
+    );
+  }
+
+  try {
+    await act(async () => {
+      root.render(
+        <Provider store={state}>
+          <Harness />
+        </Provider>,
+      );
+    });
+    await act(async () => {
+      container.querySelector("button")?.click();
+    });
+
+    const config = startCommand.mock.calls[0][1];
+    expect(config.white).toEqual({ type: "human", name: "Alice" });
+    expect(config.black).toMatchObject({
+      type: "engine",
+      name: "Engine",
+      path: "/bin/engine",
+      go: null,
+      options: [],
+    });
+    expect(config.blackTimeControl).toEqual({ initialTime: 180_000, increment: 2_000 });
+    expect(state.get(currentGameStateAtom)).toBe("playing");
+    expect(setClocks).toHaveBeenCalledExactlyOnceWith({ whiteTime: 180000, blackTime: 180000 });
+    expect(tree.getState().root.fen).toBe(INITIAL_FEN);
+    expect(tree.getState().headers.white).toBe("Alice");
+    expect(tree.getState().headers.black).toBe("Engine");
+    expect(state.get(tabsAtom)).toEqual([
+      {
+        value: "tab-1",
+        name: "Alice vs. Engine",
+        type: "analysis",
+        gameOrigin: { kind: "none" },
+      },
+    ]);
   } finally {
     await act(async () => root.unmount());
     vi.unstubAllGlobals();
