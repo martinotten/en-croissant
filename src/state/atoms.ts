@@ -3,17 +3,10 @@ import { INITIAL_FEN, makeFen } from "chessops/fen";
 import equal from "fast-deep-equal";
 import { atom } from "jotai";
 import { atomFamily, atomWithDefault, atomWithStorage } from "jotai/utils";
-import type { SyncStorage } from "jotai/vanilla/utils/atomWithStorage";
-import type { ReviewLog } from "ts-fsrs";
-import { z } from "zod";
 import type { BestMoves, GoMode } from "@/bindings";
-import type { TimeType } from "@/components/common/TimeInput";
-import type { TimeControlField } from "@/utils/clock";
-import { type Position, positionSchema } from "@/components/files/opening";
 import { positionFromFen, swapMove } from "@/utils/chessops";
-import { type EngineSettings, type LocalEngine } from "@/utils/engines";
+import { type EngineSettings } from "@/utils/engines";
 import { getWinChance, normalizeScore } from "@/utils/score";
-import { createZodStorage } from "./utils";
 import { activeTabAtom } from "./atoms/tabs";
 import { tabValue } from "./atoms/tabScoped";
 import { enginesAtom } from "./atoms/engines";
@@ -30,75 +23,13 @@ export * from "./atoms/accounts";
 export * from "./atoms/puzzles";
 export * from "./atoms/databases";
 export * from "./atoms/databasePanel";
+export * from "./atoms/game";
+export * from "./atoms/practice";
 
 // Settings
 
 export { addRecentFileAtom, recentFilesAtom } from "@/adapters/session/recentFiles";
 export type { RecentFileRecord as RecentFile } from "@/application/recent-files/RecentFilesPort";
-
-// Game Settings
-
-export type GameInputColor = "white" | "random" | "black";
-
-export const gameInputColorAtom = atomWithStorage<GameInputColor>("game-input-color", "white");
-
-export type OpponentSettings =
-    | {
-          type: "human";
-          timeControl?: TimeControlField;
-          name?: string;
-          timeUnit?: TimeType;
-          incrementUnit?: TimeType;
-      }
-    | {
-          type: "engine";
-          timeControl?: TimeControlField;
-          engine: LocalEngine | null;
-          go: GoMode;
-          engineSettings?: EngineSettings;
-          timeUnit?: TimeType;
-          incrementUnit?: TimeType;
-      };
-
-export const DEFAULT_TIME_CONTROL: TimeControlField = {
-    seconds: 180_000,
-    increment: 2_000,
-};
-
-const defaultPlayerSettings: OpponentSettings = {
-    type: "human",
-    name: "Player",
-    timeControl: DEFAULT_TIME_CONTROL,
-    timeUnit: "m",
-    incrementUnit: "s",
-};
-export const gamePlayer1SettingsAtom = atomWithStorage<OpponentSettings>(
-    "game-player1-settings",
-    defaultPlayerSettings,
-);
-
-export const gamePlayer2SettingsAtom = atomWithStorage<OpponentSettings>(
-    "game-player2-settings",
-    defaultPlayerSettings,
-);
-
-export const gameSameTimeControlAtom = atomWithStorage<boolean>("game-same-time-control", true);
-
-export const gameOpeningBookPathAtom = atomWithStorage<string | null>(
-    "game-opening-book-path",
-    null,
-);
-
-export const gameOpeningBookEnabledAtom = atomWithStorage<boolean>(
-    "game-opening-book-enabled",
-    false,
-);
-
-export const gameOpeningBookMaxPlyAtom = atomWithStorage<number>("game-opening-book-max-ply", 40);
-
-// Puzzles
-
-export const coverageMinGamesAtom = atomWithStorage<number>("coverage-min-games", 50);
 
 // CP / WDL
 
@@ -142,9 +73,6 @@ export const currentReportModalOpenAtom = tabValue(reportModalOpenFamily);
 const analysisTabFamily = atomFamily((_tab: string) => atom("engines"));
 export const currentAnalysisTabAtom = tabValue(analysisTabFamily);
 
-const practiceTabFamily = atomFamily((_tab: string) => atom("train"));
-export const currentPracticeTabAtom = tabValue(practiceTabFamily);
-
 const expandedEnginesFamily = atomFamily((_tab: string) => atom<string[] | undefined>(undefined));
 export const currentExpandedEnginesAtom = tabValue(expandedEnginesFamily);
 
@@ -159,108 +87,6 @@ const pgnOptionsFamily = atomFamily((_tab: string) =>
     }),
 );
 export const currentPgnOptionsAtom = tabValue(pgnOptionsFamily);
-
-// Game
-
-type GameState = "settingUp" | "playing" | "gameOver";
-const gameStateFamily = atomFamily((_tab: string) => atom<GameState>("settingUp"));
-export const currentGameStateAtom = tabValue(gameStateFamily);
-
-const playersFamily = atomFamily((_tab: string) =>
-    atom<{
-        white: OpponentSettings;
-        black: OpponentSettings;
-    }>({ white: {} as OpponentSettings, black: {} as OpponentSettings }),
-);
-export const currentPlayersAtom = tabValue(playersFamily);
-
-const gameIdFamily = atomFamily((_tab: string) => atom<string | null>(null));
-export const currentGameIdAtom = tabValue(gameIdFamily);
-
-// Practice
-
-const reviewLogSchema = z
-    .object({
-        fen: z.string(),
-    })
-    .passthrough();
-
-const practiceDataSchema = z.object({
-    positions: positionSchema.array(),
-    logs: reviewLogSchema.array(),
-});
-
-export type PracticeData = {
-    positions: Position[];
-    logs: (ReviewLog & { fen: string })[];
-};
-
-export const deckAtomFamily = atomFamily(
-    ({ file, game }: { file: string; game: number }) =>
-        atomWithStorage<PracticeData>(
-            `deck-${file}-${game}`,
-            {
-                positions: [],
-                logs: [],
-            },
-            // SAFETY: schema validates outer shape only; Card/ReviewLog internals are not zod-modeled
-            createZodStorage(
-                practiceDataSchema,
-                localStorage,
-            ) as unknown as SyncStorage<PracticeData>, // TODO: fix types
-        ),
-
-    (a, b) => a.file === b.file && a.game === b.game,
-);
-
-export type PracticePhase =
-    | "idle" // Not practicing
-    | "waiting" // Waiting for user to make a move
-    | "correct" // Move was correct, waiting for quality rating
-    | "incorrect"; // Move was incorrect, showing feedback
-
-export type PracticeState = {
-    phase: PracticePhase;
-    currentFen?: string;
-    answer?: string;
-    playedMove?: string;
-    timeTaken?: number;
-    positionIndex?: number;
-};
-
-export const practiceStateFamily = atomFamily((_tab: string) =>
-    atom<PracticeState>({ phase: "idle" }),
-);
-export const practiceStateAtom = tabValue(practiceStateFamily);
-
-export type PracticeSessionStats = {
-    mode: "anki" | "full";
-    remainingPositions: number[];
-    correct: number;
-    incorrect: number;
-    streak: number;
-    bestStreak: number;
-};
-
-const practiceSessionStatsFamily = atomFamily((_tab: string) =>
-    atom<PracticeSessionStats>({
-        mode: "anki",
-        remainingPositions: [],
-        correct: 0,
-        incorrect: 0,
-        streak: 0,
-        bestStreak: 0,
-    }),
-);
-export const practiceSessionStatsAtom = tabValue(practiceSessionStatsFamily);
-
-export const practiceAutoDifficultyAtom = atomWithStorage<"none" | "1" | "2" | "3" | "4">(
-    "practice-auto-difficulty",
-    "none",
-);
-
-const practiceCardStartTimeFamily = atomFamily((_tab: string) => atom<number>(0));
-export const practiceCardStartTimeAtom = tabValue(practiceCardStartTimeFamily);
 
 export const engineMovesFamily = atomFamily(
     ({ tab: _tab, engine: _engine }: { tab: string; engine: string }) =>
