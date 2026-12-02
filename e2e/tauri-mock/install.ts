@@ -72,6 +72,20 @@ function handle(cmd: string, args: Payload): unknown {
         case "updater":
             if (name === "check") return null;
             break;
+        case "http":
+            // Empty engine list; the Download tab only lists default engines.
+            if (name === "fetch") return 1;
+            if (name === "fetch_send")
+                return {
+                    status: 200,
+                    statusText: "OK",
+                    url: "https://www.encroissant.org/engines",
+                    headers: {},
+                    rid: "1",
+                };
+            if (name === "fetch_read_body") return [...new TextEncoder().encode("[]"), 1];
+            if (name === "fetch_cancel" || name === "fetch_cancel_body") return null;
+            break;
         case "cli":
             if (name === "cli_matches") return { args: {}, subcommand: null };
             break;

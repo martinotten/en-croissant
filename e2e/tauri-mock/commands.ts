@@ -20,6 +20,18 @@ export function handleAppCommand(name: string, a: Record<string, any>, fs: MockF
             return splitGames(fs.readText(a.file)).length;
         case "read_games":
             return splitGames(fs.readText(a.file)).slice(a.start, a.end + 1);
+        case "get_engine_config":
+            // Small UCI option list shaped like the Rust EngineConfig; numbers stand in for bigints.
+            return {
+                name: "Stockfish 17",
+                options: [
+                    { type: "spin", value: { name: "MultiPV", default: 1, min: 1, max: 4 } },
+                    { type: "spin", value: { name: "Threads", default: 1, min: 1, max: 16 } },
+                    { type: "spin", value: { name: "Hash", default: 128, min: 1, max: 1024 } },
+                ],
+            };
+        case "is_bmi2_compatible":
+            return false;
     }
     return undefined;
 }
