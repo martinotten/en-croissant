@@ -55,6 +55,10 @@ export const lichessGamesOptionsSchema = z.object({
 
 export type LichessGamesOptions = z.infer<typeof lichessGamesOptionsSchema>;
 
+function formatLichessDate(date: Date): string {
+    return `${date.getFullYear()}-${(date.getMonth() + 1).toString().padStart(2, "0")}`;
+}
+
 export const masterOptionsSchema = z.object({
     //https://lichess.org/api#tag/Opening-Explorer/operation/openingExplorerMaster
     since: z.coerce.date().optional(),
@@ -69,35 +73,33 @@ export function getLichessGamesQueryParams(
     fen: string,
     options: LichessGamesOptions | undefined,
 ): string {
-    const getDateQueryString = (date: Date) => `${date.getFullYear()}-${date.getMonth() + 1}`;
-
     const params = new URLSearchParams();
+    params.append("fen", fen);
 
     if (options) {
-        params.append("fen", fen);
         if (options.player && options.color) {
             params.append("player", options.player);
             params.append("color", options.color);
         }
-        if (options.variant) params.append("variant", options.variant);
-        if (options.speeds && options.speeds.length > 0)
-            params.append("speeds", options.speeds.join(","));
-        if (options.ratings && options.ratings.length > 0)
-            params.append("ratings", options.ratings.join(","));
-        if (options.since) params.append("since", getDateQueryString(options.since));
-        if (options.until) params.append("until", getDateQueryString(options.until));
-        if (options.moves !== undefined && 0 <= options.moves)
-            params.append("moves", options.moves.toString());
-        if (options.topGames !== undefined && 0 <= options.topGames && options.topGames <= 4)
-            params.append("topGames", options.topGames.toString());
-        if (
-            options.recentGames !== undefined &&
-            0 <= options.recentGames &&
-            options.recentGames <= 4
-        )
-            params.append("recentGames", options.recentGames.toString());
+        appendLichessGamesOptions(options, params);
     }
     return params.toString();
+}
+
+function appendLichessGamesOptions(options: LichessGamesOptions, params: URLSearchParams): void {
+    if (options.variant) params.append("variant", options.variant);
+    if (options.speeds && options.speeds.length > 0)
+        params.append("speeds", options.speeds.join(","));
+    if (options.ratings && options.ratings.length > 0)
+        params.append("ratings", options.ratings.join(","));
+    if (options.since) params.append("since", formatLichessDate(options.since));
+    if (options.until) params.append("until", formatLichessDate(options.until));
+    if (options.moves !== undefined && 0 <= options.moves)
+        params.append("moves", options.moves.toString());
+    if (options.topGames !== undefined && 0 <= options.topGames && options.topGames <= 4)
+        params.append("topGames", options.topGames.toString());
+    if (options.recentGames !== undefined && 0 <= options.recentGames && options.recentGames <= 4)
+        params.append("recentGames", options.recentGames.toString());
 }
 
 export function getMasterGamesQueryParams(
@@ -106,15 +108,15 @@ export function getMasterGamesQueryParams(
 ): string {
     const getDateQueryString = (date: Date) => date.getFullYear().toString();
 
-    const queryParams: string[] = [];
+    const queryParams = new URLSearchParams();
+    queryParams.append("fen", fen);
     if (options) {
-        queryParams.push(`fen=${fen}`);
-        if (options.since) queryParams.push(`since=${getDateQueryString(options.since)}`);
-        if (options.until) queryParams.push(`until=${getDateQueryString(options.until)}`);
+        if (options.since) queryParams.append("since", getDateQueryString(options.since));
+        if (options.until) queryParams.append("until", getDateQueryString(options.until));
         if (options.moves !== undefined && 0 <= options.moves)
-            queryParams.push(`moves=${options.moves}`);
+            queryParams.append("moves", options.moves.toString());
         if (options.topGames !== undefined && 0 <= options.topGames && options.topGames <= 15)
-            queryParams.push(`topGames=${options.topGames}`);
+            queryParams.append("topGames", options.topGames.toString());
     }
-    return queryParams.join("&");
+    return queryParams.toString();
 }
