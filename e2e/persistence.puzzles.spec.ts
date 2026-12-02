@@ -23,10 +23,12 @@ test("puzzle settings survive an app restart", async ({ page, restartApp }) => {
     const progressive = page.getByRole("switch", { name: "Progressive" });
     const hideRating = page.getByRole("switch", { name: "Hide Rating" });
 
-    await progressive.click();
-    await hideRating.click();
-    await expect(progressive).toBeChecked();
-    await expect(hideRating).toBeChecked();
+    // The settings accordion animates open; a click during the transition can be lost, so retry
+    // until the switch reports the new state.
+    await expect(async () => {
+        await progressive.check({ timeout: 1000 });
+        await hideRating.check({ timeout: 1000 });
+    }).toPass();
 
     await restartApp();
 

@@ -1,6 +1,7 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
-async function squarePoint(page: any, square: string) {
+async function squarePoint(page: Page, square: string) {
     const box = await page.locator("cg-board").boundingBox();
     if (!box) throw new Error("cg-board has no bounding box");
     const file = "abcdefgh".indexOf(square[0]);
@@ -9,14 +10,17 @@ async function squarePoint(page: any, square: string) {
     return { x: box.x + (file + 0.5) * cell, y: box.y + (8 - rank + 0.5) * cell };
 }
 
-async function playMove(page: any, from: string, to: string) {
+async function playMove(page: Page, from: string, to: string) {
     const a = await squarePoint(page, from);
     const b = await squarePoint(page, to);
     await page.mouse.click(a.x, a.y);
     await page.mouse.click(b.x, b.y);
+    // Wait until the board shows the move before the next click; under load a click sent while
+    // the previous move is still animating can be lost.
+    await expect.poll(() => lastMoveSquares(page)).toEqual([from, to].sort());
 }
 
-async function lastMoveSquares(page: any): Promise<string[]> {
+async function lastMoveSquares(page: Page): Promise<string[]> {
     const box = await page.locator("cg-board").boundingBox();
     if (!box) throw new Error("cg-board has no bounding box");
     const cell = box.width / 8;
@@ -32,7 +36,7 @@ async function lastMoveSquares(page: any): Promise<string[]> {
     return out.sort();
 }
 
-async function openAnalysisBoard(page: any) {
+async function openAnalysisBoard(page: Page) {
     await page.goto("/");
     const card = page.getByText("Analysis Board", { exact: true }).first();
     await card.scrollIntoViewIfNeeded();
