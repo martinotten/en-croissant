@@ -23,6 +23,13 @@ if (typeof window.matchMedia !== "function") {
     }) as MediaQueryList;
 }
 
+// jsdom has no layout engine, so scrolling helpers are missing entirely.
+for (const method of ["scrollTo", "scrollIntoView"] as const) {
+  if (typeof Element.prototype[method] !== "function") {
+    Element.prototype[method] = function noop() {} as Element["scrollTo"];
+  }
+}
+
 // Mantine's segmented control and sliders measure themselves with a ResizeObserver.
 if (typeof globalThis.ResizeObserver !== "function") {
   class StubResizeObserver {
@@ -136,9 +143,9 @@ export function selectOption(element: HTMLSelectElement, value: string) {
  * rendered markup, so `container.textContent` picks up CSS unless they go.
  */
 export function text(container: HTMLElement) {
-    const clone = container.cloneNode(true) as HTMLElement;
-    for (const style of clone.querySelectorAll("style")) style.remove();
-    return clone.textContent ?? "";
+  const clone = container.cloneNode(true) as HTMLElement;
+  for (const style of clone.querySelectorAll("style")) style.remove();
+  return clone.textContent ?? "";
 }
 
 /** Poll until `predicate` stops throwing; fails the test on timeout. */
