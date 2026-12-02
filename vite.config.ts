@@ -49,7 +49,7 @@ export default defineConfig({
         coverage: {
             provider: "v8",
             reporter: ["json-summary", "lcov", "text-summary"],
-            reportsDirectory: "coverage",
+            reportsDirectory: "coverage/unit",
             include: ["src/**/*.{ts,tsx}"],
             exclude: [
                 "src/**/*.test.{ts,tsx}",

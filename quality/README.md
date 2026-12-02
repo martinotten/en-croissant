@@ -10,15 +10,15 @@ Every change passes automated gates in CI before anyone reviews it. They follow 
 
 ## What runs where
 
-| Gate           | What it checks                                                                                                                                             | CI job                               | Locally                                                                                               |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| Ratchet (TS)   | per file and rule: strict oxlint (`quality/oxlintrc.json`), strict `tsc` flags, unjustified suppressions, duplicated code; total unit coverage             | `test`                               | `pnpm test:coverage && pnpm quality:check:ts`                                                         |
-| Ratchet (Rust) | per file and lint: clippy with the extra lints in `quality/config.json` and limits in `src-tauri/clippy.toml`, unjustified `#[allow]`; total Rust coverage | `rust`                               | `pnpm coverage:rust && pnpm quality:check:rust`                                                       |
-| Guard          | baselines, `quality/config.json`, `quality/oxlintrc.json` and `src-tauri/clippy.toml` are not looser than on the base commit                               | `test`                               | `pnpm quality:guard <base-sha>`                                                                       |
-| Diff coverage  | changed executable lines and branches covered by unit, E2E (Chromium) or Rust tests: ≥ `thresholds.diffCoverage`                                           | `diff-coverage` (PRs)                | `pnpm quality:diff-coverage master coverage/lcov.info coverage/e2e-lcov.info coverage/rust-lcov.info` |
-| Mutation       | Stryker on the changed TS lines, cargo-mutants on the changed Rust functions: score ≥ `thresholds.mutation`                                                | `mutation-ts`, `mutation-rust` (PRs) | `pnpm quality:mutation ts master` / `rust master`                                                     |
-| Rust basics    | `cargo fmt --check`, clippy builds, tests pass                                                                                                             | `rust`                               | `cd src-tauri && cargo fmt --check && cargo test`                                                     |
-| Existing       | `tsc`, oxlint, oxfmt, dependency-cruiser ratchet, i18n, unit and E2E tests                                                                                 | `test`, `e2e`                        | `pnpm lint:ci`, `pnpm test`, `pnpm test:e2e`                                                          |
+| Gate           | What it checks                                                                                                                                             | CI job                               | Locally                                                                                                    |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| Ratchet (TS)   | per file and rule: strict oxlint (`quality/oxlintrc.json`), strict `tsc` flags, unjustified suppressions, duplicated code; total unit coverage             | `test`                               | `pnpm test:coverage && pnpm quality:check:ts`                                                              |
+| Ratchet (Rust) | per file and lint: clippy with the extra lints in `quality/config.json` and limits in `src-tauri/clippy.toml`, unjustified `#[allow]`; total Rust coverage | `rust`                               | `pnpm coverage:rust && pnpm quality:check:rust`                                                            |
+| Guard          | baselines, `quality/config.json`, `quality/oxlintrc.json` and `src-tauri/clippy.toml` are not looser than on the base commit                               | `test`                               | `pnpm quality:guard <base-sha>`                                                                            |
+| Diff coverage  | changed executable lines and branches covered by unit, E2E (Chromium) or Rust tests: ≥ `thresholds.diffCoverage`                                           | `diff-coverage` (PRs)                | `pnpm quality:diff-coverage master coverage/unit/lcov.info coverage/e2e-lcov.info coverage/rust-lcov.info` |
+| Mutation       | Stryker on the changed TS lines, cargo-mutants on the changed Rust functions: score ≥ `thresholds.mutation`                                                | `mutation-ts`, `mutation-rust` (PRs) | `pnpm quality:mutation ts master` / `rust master`                                                          |
+| Rust basics    | `cargo fmt --check`, clippy builds, tests pass                                                                                                             | `rust`                               | `cd src-tauri && cargo fmt --check && cargo test`                                                          |
+| Existing       | `tsc`, oxlint, oxfmt, dependency-cruiser ratchet, i18n, unit and E2E tests                                                                                 | `test`, `e2e`                        | `pnpm lint:ci`, `pnpm test`, `pnpm test:e2e`                                                               |
 
 Collect E2E coverage with `pnpm test:e2e:coverage`. Rust coverage needs `cargo-llvm-cov` and the
 `llvm-tools-preview` component (or `LLVM_COV`/`LLVM_PROFDATA` pointing at an LLVM install).
@@ -67,6 +67,15 @@ Suppressions with a reason are listed in the CI summary for the reviewer.
 
 `update` refuses to write a baseline while there is any regression, so it can't be used to
 accept worse code.
+
+## Rust baselines per platform
+
+Rust compiles OS-specific code (`#[cfg(target_os = ...)]`) and coverage differs by OS, so the Rust
+baseline is kept per platform: `quality/baseline/rust.linux.json` is the one CI checks,
+`rust.darwin.json` serves local runs on macOS. To tighten the linux baseline from a Mac, download
+the `quality-measured-rust` artifact of the CI run and run
+`node scripts/quality/quality.mjs update rust --from rust.linux.json` on Linux, or copy the file
+over `quality/baseline/rust.linux.json` when it is only lower (the guard rejects anything looser).
 
 ## Review
 

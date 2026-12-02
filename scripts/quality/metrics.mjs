@@ -187,7 +187,10 @@ export function listFiles(roots, ext, exclude) {
   return r.stdout.split("\n").filter((f) => f && ext.test(f) && !exclude.test(f) && existsSync(f));
 }
 
-export function collectTs(config, { coverageSummary = "coverage/coverage-summary.json" } = {}) {
+export function collectTs(
+  config,
+  { coverageSummary = "coverage/unit/coverage-summary.json" } = {},
+) {
   const values = {};
   const lint = run("pnpm", [
     "exec",
