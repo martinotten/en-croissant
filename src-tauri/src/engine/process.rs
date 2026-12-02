@@ -17,6 +17,7 @@ use super::{normalize_uci_moves_for_fen, types::GoMode};
 pub const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 #[derive(Debug, Clone, Serialize, Type)]
+#[cfg_attr(test, derive(serde::Deserialize, PartialEq))]
 #[serde(tag = "type", content = "value", rename_all = "camelCase")]
 pub enum EngineLog {
     Gui(String),
