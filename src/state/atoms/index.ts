@@ -15,7 +15,5 @@ export * from "./game";
 export * from "./practice";
 export * from "./engineAnalysis";
 
-// Settings
-
 export { addRecentFileAtom, recentFilesAtom } from "@/adapters/session/recentFiles";
 export type { RecentFileRecord as RecentFile } from "@/application/recent-files/RecentFilesPort";

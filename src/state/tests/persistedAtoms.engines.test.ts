@@ -14,6 +14,7 @@ vi.mock("@tauri-apps/plugin-fs", () => ({
     readTextFile: mocks.readTextFile,
     writeTextFile: mocks.writeTextFile,
     exists: mocks.exists,
+    readDir: vi.fn<() => Promise<never[]>>(async () => []),
     mkdir: mocks.mkdir,
 }));
 vi.mock("@/utils/directories", () => ({

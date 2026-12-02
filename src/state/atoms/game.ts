@@ -2,10 +2,9 @@ import { atom } from "jotai";
 import { atomFamily, atomWithStorage } from "jotai/utils";
 import type { TimeControlField } from "@/utils/clock";
 import type { TimeType } from "@/components/common/TimeInput";
+import type { GoMode } from "@/adapters/tauri/engineTypes";
 import type { EngineSettings, LocalEngine } from "@/utils/engines";
 import { tabValue } from "./tabScoped";
-
-type GoMode = NonNullable<LocalEngine["go"]>;
 
 export type GameInputColor = "white" | "random" | "black";
 

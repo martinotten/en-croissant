@@ -1,5 +1,5 @@
 import { resolve } from "@tauri-apps/api/path";
-import * as fs from "@tauri-apps/plugin-fs";
+import { readDir } from "@tauri-apps/plugin-fs";
 import { commands } from "@/bindings";
 import type {
     DatabaseInfo as TauriDatabaseInfo,
@@ -48,7 +48,7 @@ export interface DatabaseTauriApi {
 }
 
 const tauri: DatabaseTauriApi = {
-    readDir: (path) => fs.readDir(path),
+    readDir,
     resolve,
     getDbInfo: commands.getDbInfo,
     getGames: commands.getGames,
