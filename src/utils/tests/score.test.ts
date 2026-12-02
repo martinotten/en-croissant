@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import type { AnalysisMove } from "@/domain/tree";
 import { formatScore, getAccuracy, getAnnotation, getCPLoss, getWinChance } from "../score";
 
 test("should format a positive cp score correctly", () => {
@@ -50,4 +51,79 @@ test("should annotate as ?!", () => {
 test("should not annotate", () => {
     expect(getAnnotation(null, null, { type: "cp", value: -50 }, "white", [])).toBe("");
     expect(getAnnotation(null, null, { type: "cp", value: 50 }, "black", [])).toBe("");
+});
+
+test("should format a dtz score without a sign", () => {
+    expect(formatScore({ type: "dtz", value: 12 })).toBe("DTZ12");
+    expect(formatScore({ type: "dtz", value: -12 })).toBe("DTZ12");
+});
+
+test("should format a cp score with a custom precision", () => {
+    expect(formatScore({ type: "cp", value: 123 }, 0)).toBe("+1");
+});
+
+const analysisMove = (cp: number, san: string): AnalysisMove => ({
+    nodes: 1,
+    depth: 1,
+    multipv: 1,
+    score: { value: { type: "cp", value: cp }, wdl: null },
+    nps: 1,
+    uciMoves: [],
+    sanMoves: [san],
+});
+
+test("should annotate a sacrifice among the best moves as !!", () => {
+    const prevMoves = [analysisMove(500, "Rxh7"), analysisMove(0, "Nf3")];
+
+    expect(
+        getAnnotation(
+            { type: "cp", value: 100 },
+            { type: "cp", value: 100 },
+            { type: "cp", value: 500 },
+            "white",
+            prevMoves,
+            true,
+            "Rxh7",
+        ),
+    ).toBe("!!");
+});
+
+test("should annotate a best move that swings the game as !", () => {
+    const prevMoves = [analysisMove(500, "Rxh7"), analysisMove(0, "Nf3")];
+
+    expect(
+        getAnnotation(
+            { type: "cp", value: 100 },
+            { type: "cp", value: 100 },
+            { type: "cp", value: 500 },
+            "white",
+            prevMoves,
+            false,
+            "Rxh7",
+        ),
+    ).toBe("!");
+});
+
+test("should annotate a sacrifice that is not the best move as !?", () => {
+    const prevMoves = [analysisMove(500, "Rxh7"), analysisMove(0, "Nf3")];
+
+    expect(
+        getAnnotation(
+            { type: "cp", value: 100 },
+            { type: "cp", value: 100 },
+            { type: "cp", value: 100 },
+            "white",
+            prevMoves,
+            true,
+            "Qh5",
+        ),
+    ).toBe("!?");
+});
+
+test("should not annotate without best moves", () => {
+    const prevMoves = [analysisMove(500, "Rxh7")];
+
+    expect(
+        getAnnotation(null, null, { type: "cp", value: 500 }, "white", prevMoves, true, "Rxh7"),
+    ).toBe("");
 });

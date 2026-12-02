@@ -1,9 +1,8 @@
 import type { tempDir } from "@tauri-apps/api/path";
+import type { importDeepLink } from "@/application/feedback/importDeepLink";
 import type { commands } from "@/bindings";
 import type { Token } from "@/bindings";
-import { notifications } from "@mantine/notifications";
 import { createStore } from "jotai/vanilla";
-import { error } from "@tauri-apps/plugin-log";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { recentFilesAtom } from "@/adapters/session/recentFiles";
 import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
@@ -16,6 +15,7 @@ const mocks = vi.hoisted(() => ({
     lexPgn: vi.fn<typeof commands.lexPgn>(),
     show: vi.fn(),
     logError: vi.fn(),
+    importDeepLink: vi.fn<(url: string, ports: Parameters<typeof importDeepLink>[1]) => Promise<void>>(),
 }));
 
 vi.mock(import("@tauri-apps/api/path"), async (importOriginal) => ({
@@ -31,6 +31,7 @@ vi.mock("@/bindings", () => ({
 }));
 vi.mock("@mantine/notifications", () => ({ notifications: { show: mocks.show } }));
 vi.mock("@tauri-apps/plugin-log", () => ({ error: mocks.logError }));
+vi.mock("@/application/feedback/importDeepLink", () => ({ importDeepLink: mocks.importDeepLink }));
 
 const store = createStore();
 const tokens: Token[] = [
@@ -113,4 +114,37 @@ test("navigation failure after CLI publication retains the tab and shows the CLI
     expect(mocks.logError).toHaveBeenCalledExactlyOnceWith(
         "Failed to open command-line file: /tmp/game.pgn - Error: route failed",
     );
+});
+
+test("ignores the application protocol", async () => {
+    const navigateToBoard = vi.fn<() => Promise<unknown>>(async () => undefined);
+
+    await openCommandLineFile("encroissant://open?url=x", store, navigateToBoard);
+
+    expect(mocks.countPgnGames).not.toHaveBeenCalled();
+    expect(navigateToBoard).not.toHaveBeenCalled();
+});
+
+test("delegates deep links to the import flow", async () => {
+    const { handleDeepLink } = await import("@/utils/launch");
+    const navigateToBoard = vi.fn<() => Promise<unknown>>(async () => undefined);
+    const setTabs = vi.fn<Parameters<typeof handleDeepLink>[1]>();
+    const setActiveTab = vi.fn<Parameters<typeof handleDeepLink>[2]>();
+
+    await handleDeepLink("https://lichess.org/abc", setTabs, setActiveTab, navigateToBoard);
+
+    expect(mocks.importDeepLink).toHaveBeenCalledOnce();
+    const [url, ports] = mocks.importDeepLink.mock.calls[0];
+    expect(url).toBe("https://lichess.org/abc");
+    expect(Object.keys(ports).sort()).toEqual([
+        "feedback",
+        "getGameFromUrl",
+        "getGameName",
+        "logError",
+        "navigateToBoard",
+        "parsePGN",
+        "publishTab",
+    ]);
+    expect(ports.navigateToBoard).toBe(navigateToBoard);
+    expect(ports.getGameName({ white: "Alice", black: "?" })).toBe("Alice - ?");
 });
