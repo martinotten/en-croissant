@@ -15,9 +15,9 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
+import { autoSaveAtom, isCompactLayoutAtom } from "@/state/atoms/preferences/app";
 import {
   allEnabledAtom,
-  autoSaveAtom,
   currentAnalysisTabAtom,
   currentBoardEditingAtom,
   currentPracticeTabAtom,
@@ -25,7 +25,6 @@ import {
   currentTabAtom,
   currentTabSelectedAtom,
   enableAllAtom,
-  isCompactLayoutAtom,
   practiceStateAtom,
   tabsAtom,
 } from "@/state/atoms";

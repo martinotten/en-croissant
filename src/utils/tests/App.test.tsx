@@ -5,16 +5,15 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import App, { type Dirs } from "@/App";
 import { commands } from "@/bindings";
+import { telemetryEnabledAtom } from "@/state/atoms/preferences/app";
+import { is3dAtom, pieceSetAtom } from "@/state/atoms/preferences/board";
+import { fontSizeAtom } from "@/state/atoms/preferences/notation";
 import {
   databaseConversionStateAtom,
-  fontSizeAtom,
-  is3dAtom,
-  pieceSetAtom,
   storedDatabasesDirAtom,
   storedDocumentDirAtom,
   storedEnginesDirAtom,
   storedPuzzlesDirAtom,
-  telemetryEnabledAtom,
 } from "@/state/atoms";
 import { getDatabasesDir, getDocumentDir, getEnginesDir, getPuzzlesDir } from "@/utils/directories";
 import { initUserAgent } from "@/utils/http";

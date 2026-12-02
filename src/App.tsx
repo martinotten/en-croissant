@@ -22,21 +22,18 @@ import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 
 import { DndProvider } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
+import { primaryColorAtom, telemetryEnabledAtom } from "@/state/atoms/preferences/app";
+import { is3dAtom, pieceSetAtom } from "@/state/atoms/preferences/board";
+import { fontSizeAtom, spellCheckAtom } from "@/state/atoms/preferences/notation";
 import {
   activeTabAtom,
   databaseConversionStateAtom,
-  fontSizeAtom,
-  is3dAtom,
-  pieceSetAtom,
-  primaryColorAtom,
-  spellCheckAtom,
   storedDatabasesDirAtom,
   storedDocumentDirAtom,
   storedEnginesDirAtom,
   storedPuzzlesDirAtom,
   tabsAtom,
-  telemetryEnabledAtom,
-} from "./state/atoms";
+} from "@/state/atoms";
 
 import "@/styles/chessgroundBaseOverride.css";
 import "@/styles/chessgroundColorsOverride.css";

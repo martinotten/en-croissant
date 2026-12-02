@@ -16,12 +16,9 @@ import { TreeStateContext } from "@/components/common/TreeStateContext";
 import { positionFromFen } from "@/utils/chessops";
 import { formatScore } from "@/utils/score";
 import ScoreBubble from "./ScoreBubble";
-import {
-  moveHighlightAtom,
-  moveNotationTypeAtom,
-  previewBoardOnHoverAtom,
-  scoreTypeFamily,
-} from "@/state/atoms";
+import { moveHighlightAtom, previewBoardOnHoverAtom } from "@/state/atoms/preferences/board";
+import { moveNotationTypeAtom } from "@/state/atoms/preferences/notation";
+import { scoreTypeFamily } from "@/state/atoms";
 import { makeLan } from "@/utils/chess";
 import type { Move } from "chessops";
 

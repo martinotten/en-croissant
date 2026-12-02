@@ -10,7 +10,7 @@ import { useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
-import { spellCheckAtom } from "@/state/atoms";
+import { spellCheckAtom } from "@/state/atoms/preferences/notation";
 import { getNodeAtPath } from "@/utils/treeReducer";
 
 type EditorMode = "rich" | "source";

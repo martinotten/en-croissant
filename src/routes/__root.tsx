@@ -21,13 +21,8 @@ import type { Dirs } from "@/App";
 import AboutModal from "@/components/About";
 import { SideBar } from "@/components/Sidebar";
 import TopBar from "@/components/TopBar";
-import {
-  activeTabAtom,
-  nativeBarAtom,
-  showSidebarAtom,
-  showTabBarAtom,
-  tabsAtom,
-} from "@/state/atoms";
+import { nativeBarAtom, showSidebarAtom, showTabBarAtom } from "@/state/atoms/preferences/app";
+import { activeTabAtom, tabsAtom } from "@/state/atoms";
 import { keyMapAtom } from "@/state/keybinds";
 import { openFile } from "@/utils/files";
 import { createTab } from "@/utils/tabs";

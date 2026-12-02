@@ -2,7 +2,8 @@ import { Box, rgba, useMantineTheme } from "@mantine/core";
 import { IconFlag } from "@tabler/icons-react";
 import { useAtom } from "jotai";
 import type { ReactNode, RefObject } from "react";
-import { currentShowCommentsAtom, moveNotationTypeAtom } from "@/state/atoms";
+import { moveNotationTypeAtom } from "@/state/atoms/preferences/notation";
+import { currentShowCommentsAtom } from "@/state/atoms";
 import { ANNOTATION_INFO, type Annotation, addPieceSymbol } from "@/utils/annotation";
 import classes from "./MoveCell.module.css";
 

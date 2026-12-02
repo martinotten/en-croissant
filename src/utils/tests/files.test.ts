@@ -4,13 +4,8 @@ import { getDefaultStore } from "jotai";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { FileMetadata } from "@/application/files/types";
 import type { Tab } from "@/application/tabs/types";
-import {
-    activeTabAtom,
-    defaultPanelTabAtom,
-    recentFilesAtom,
-    tabFamily,
-    tabsAtom,
-} from "@/state/atoms";
+import { defaultPanelTabAtom } from "@/state/atoms/preferences/app";
+import { activeTabAtom, recentFilesAtom, tabFamily, tabsAtom } from "@/state/atoms";
 import { openFile } from "@/utils/files";
 
 const mocks = vi.hoisted(() => ({

@@ -6,12 +6,8 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "r
 import { useStore } from "zustand";
 import { tauriGameCommands } from "@/adapters/tauri/gameCommands";
 import type { ChessgroundRef } from "@/chessground/Chessground";
-import {
-  currentGameIdAtom,
-  currentGameStateAtom,
-  currentPlayersAtom,
-  flipBoardAfterMoveAtom,
-} from "@/state/atoms";
+import { flipBoardAfterMoveAtom } from "@/state/atoms/preferences/board";
+import { currentGameIdAtom, currentGameStateAtom, currentPlayersAtom } from "@/state/atoms";
 import { positionFromFen } from "@/utils/chessops";
 import { TreeStateContext } from "../common/TreeStateContext";
 import Board from "./Board";

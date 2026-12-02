@@ -21,13 +21,9 @@ import { memo, useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
-import {
-  activeTabAtom,
-  autoSaveAtom,
-  currentTabAtom,
-  eraseDrawablesOnClickAtom,
-  tabsAtom,
-} from "@/state/atoms";
+import { autoSaveAtom } from "@/state/atoms/preferences/app";
+import { eraseDrawablesOnClickAtom } from "@/state/atoms/preferences/board";
+import { activeTabAtom, currentTabAtom, tabsAtom } from "@/state/atoms";
 import { keyMapAtom } from "@/state/keybinds";
 import { getPGN } from "@/utils/chess";
 import { createTab } from "@/utils/tabs";

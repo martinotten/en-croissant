@@ -10,11 +10,11 @@ import { useStore } from "zustand";
 import { Chessground } from "@/chessground/Chessground";
 import {
   eraseDrawablesOnClickAtom,
-  jumpToNextPuzzleAtom,
   moveHighlightAtom,
   showCoordinatesAtom,
   showDestsAtom,
-} from "@/state/atoms";
+} from "@/state/atoms/preferences/board";
+import { jumpToNextPuzzleAtom } from "@/state/atoms";
 import classes from "@/styles/Chessboard.module.css";
 import { positionFromFen } from "@/utils/chessops";
 import type { Completion, Puzzle } from "@/utils/puzzles";
