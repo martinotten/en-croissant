@@ -20,7 +20,7 @@ describe("createTauriPgnLexer", () => {
         }));
         const lexer = createTauriPgnLexer(lexPgn as never);
 
-        await expect(lexer.lex("[Event \"Test\"] 1. e4 $1 (1. d4) 1-0")).resolves.toEqual([
+        await expect(lexer.lex('[Event "Test"] 1. e4 $1 (1. d4) 1-0')).resolves.toEqual([
             { type: "ParenOpen" },
             { type: "ParenClose" },
             { type: "Comment", value: "note" },
@@ -29,7 +29,7 @@ describe("createTauriPgnLexer", () => {
             { type: "Outcome", value: "1-0" },
             { type: "Header", value: { tag: "Event", value: "Test" } },
         ]);
-        expect(lexPgn).toHaveBeenCalledWith("[Event \"Test\"] 1. e4 $1 (1. d4) 1-0");
+        expect(lexPgn).toHaveBeenCalledWith('[Event "Test"] 1. e4 $1 (1. d4) 1-0');
     });
 
     it("throws the command error on a failed lex", async () => {
