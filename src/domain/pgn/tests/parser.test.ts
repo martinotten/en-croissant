@@ -1,0 +1,277 @@
+import { INITIAL_FEN } from "chessops/fen";
+import { describe, expect, it } from "vitest";
+import { innerParsePgn, parsePgnTokens } from "../parser";
+import type { PgnToken } from "../types";
+
+const header = (tag: string, value: string): PgnToken => ({
+    type: "Header",
+    value: { tag, value },
+});
+const san = (value: string): PgnToken => ({ type: "San", value });
+const comment = (value: string): PgnToken => ({ type: "Comment", value });
+const nag = (value: string): PgnToken => ({ type: "Nag", value });
+const outcome = (value: string): PgnToken => ({ type: "Outcome", value });
+const open = (): PgnToken => ({ type: "ParenOpen" });
+const close = (): PgnToken => ({ type: "ParenClose" });
+
+const STANDARD_HEADERS = [
+    header("White", "Alice"),
+    header("Black", "Bob"),
+    header("Result", "1-0"),
+    header("WhiteElo", "1800"),
+    header("BlackElo", "+1501"),
+    header("Date", "2024.01.02"),
+    header("UTCTime", "12:00:00"),
+    header("Site", "Somewhere"),
+    header("Event", "Test event"),
+    header("Round", "3"),
+    header("Orientation", "black"),
+    header("Start", "[0,1]"),
+    header("TimeControl", "600+5"),
+    header("Variant", "Standard"),
+    header("CustomTag", "custom value"),
+];
+
+describe("parsePgnTokens headers", () => {
+    it("falls back to defaults without headers", () => {
+        const tree = parsePgnTokens([]);
+
+        expect(tree.headers).toMatchObject({
+            id: 0,
+            fen: INITIAL_FEN,
+            result: "*",
+            black: "?",
+            white: "?",
+            round: "?",
+            date: "",
+            site: "",
+            event: "",
+            start: [],
+            orientation: "white",
+        });
+        expect(tree.headers.black_elo).toBeUndefined();
+        expect(tree.headers.white_elo).toBeUndefined();
+        expect(tree.position).toEqual([]);
+    });
+
+    it("reads the known headers and keeps unknown tags", () => {
+        const tree = parsePgnTokens(STANDARD_HEADERS);
+
+        expect(tree.headers).toMatchObject({
+            result: "1-0",
+            white: "Alice",
+            black: "Bob",
+            white_elo: 1800,
+            black_elo: 1501,
+            date: "2024.01.02",
+            time: "12:00:00",
+            site: "Somewhere",
+            event: "Test event",
+            round: "3",
+            orientation: "black",
+            start: [0, 1],
+            time_control: "600+5",
+            variant: "Standard",
+            other: { CustomTag: "custom value" },
+        });
+        expect(tree.position).toEqual([0, 1]);
+    });
+
+    it("normalizes invalid results and orientations", () => {
+        const tree = parsePgnTokens([
+            header("Result", "draw"),
+            header("Orientation", "sideways"),
+        ]);
+
+        expect(tree.headers.result).toBe("*");
+        expect(tree.headers.orientation).toBe("white");
+    });
+
+    it.each([
+        ["", 0],
+        ["abc", 0],
+        ["0", 0],
+        ["-5", 0],
+        ["32768", 0],
+        ["  2000 ", 2000],
+        ["1800.5", 0],
+    ])("parses the rating %o as %i", (raw, expected) => {
+        expect(parsePgnTokens([header("WhiteElo", raw)]).headers.white_elo).toBe(expected);
+    });
+});
+
+describe("parsePgnTokens moves", () => {
+    it("builds the main line from san tokens", () => {
+        const tree = parsePgnTokens([san("e4"), san("e5"), san("Nf3")]);
+
+        const line = tree.root.children;
+        expect(line).toHaveLength(1);
+        expect(line[0].san).toBe("e4");
+        expect(line[0].halfMoves).toBe(1);
+        expect(line[0].children[0].san).toBe("e5");
+        expect(line[0].children[0].children[0].san).toBe("Nf3");
+        expect(line[0].children[0].children[0].children).toEqual([]);
+    });
+
+    it("uses the full move number and side to move for the half move count", () => {
+        const tree = parsePgnTokens(
+            [header("FEN", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1"), san("e5")],
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 4 1",
+        );
+
+        expect(tree.root.halfMoves).toBe(1);
+        expect(tree.root.children[0].halfMoves).toBe(2);
+        expect(tree.root.children[0].san).toBe("e5");
+    });
+
+    it("accepts uci notation and normalizes it to san", () => {
+        const tree = parsePgnTokens([san("e2e4")]);
+
+        expect(tree.root.children[0].san).toBe("e4");
+    });
+
+    it("skips tokens that are neither san nor uci", () => {
+        const tree = parsePgnTokens([san("Zz9"), san("e4")]);
+
+        expect(tree.root.children).toHaveLength(1);
+        expect(tree.root.children[0].san).toBe("e4");
+    });
+
+    it("stops at the outcome token", () => {
+        const tree = parsePgnTokens([san("e4"), outcome("*"), san("e5")]);
+
+        expect(tree.root.children).toHaveLength(1);
+        expect(tree.root.children[0].children).toEqual([]);
+    });
+
+    it("lets an explicit initial fen override the header fen", () => {
+        const tree = parsePgnTokens(
+            [header("FEN", "8/8/8/4k3/8/8/8/4K3 w - - 0 1"), san("Kd2")],
+            "8/8/8/4k3/8/8/8/4K3 w - - 0 1",
+        );
+
+        expect(tree.root.fen).toBe("8/8/8/4k3/8/8/8/4K3 w - - 0 1");
+        expect(tree.root.children[0].san).toBe("Kd2");
+    });
+});
+
+describe("innerParsePgn comments", () => {
+    it("collects plain comments and joins them", () => {
+        const tree = innerParsePgn([comment("first"), comment("second")]);
+
+        expect(tree.root.comment).toBe("first\nsecond");
+    });
+
+    it("parses a pawn evaluation", () => {
+        const tree = innerParsePgn([comment("[%eval 0.5]")]);
+
+        expect(tree.root.score).toEqual({ value: { type: "cp", value: 50 }, wdl: null });
+        expect(tree.root.depth).toBeNull();
+    });
+
+    it("parses an evaluation with depth", () => {
+        const tree = innerParsePgn([comment("[%eval -1.25,18]")]);
+
+        expect(tree.root.score).toEqual({ value: { type: "cp", value: -125 }, wdl: null });
+        expect(tree.root.depth).toBe(18);
+    });
+
+    it("parses a mate evaluation", () => {
+        const tree = innerParsePgn([comment("[%eval #3]")]);
+
+        expect(tree.root.score).toEqual({ value: { type: "mate", value: 3 }, wdl: null });
+    });
+
+    it("parses circles and arrows as shapes", () => {
+        const tree = innerParsePgn([comment("[%csl Ra1,Gb2] [%cal Rh1h8]")]);
+
+        expect(tree.root.shapes).toContainEqual({ orig: "a1", dest: undefined, brush: "red" });
+        expect(tree.root.shapes).toContainEqual({ orig: "b2", dest: undefined, brush: "green" });
+        expect(tree.root.shapes).toContainEqual({ orig: "h1", dest: "h8", brush: "red" });
+    });
+
+    it("parses clock and elapsed time annotations", () => {
+        const tree = innerParsePgn([comment("[%clk 0:03:00] [%emt 0:00:05]")]);
+
+        expect(tree.root.clock).toBe(180);
+        expect(tree.root.elapsedTime).toBe(5);
+    });
+});
+
+describe("innerParsePgn variations", () => {
+    it("attaches a variation as a sibling of the previous move", () => {
+        const tree = innerParsePgn([san("e4"), open(), san("d4"), close()]);
+
+        const children = tree.root.children;
+        expect(children.map((child) => child.san)).toEqual(["e4", "d4"]);
+        expect(children[1].children).toEqual([]);
+    });
+
+    it("keeps a nested variation attached to the last move of the outer one", () => {
+        const tree = innerParsePgn([
+            san("e4"),
+            open(),
+            san("d4"),
+            san("c5"),
+            open(),
+            san("e5"),
+            close(),
+            close(),
+        ]);
+
+        const [main, variation] = tree.root.children;
+        expect(variation.san).toBe("d4");
+        expect(variation.children.map((child) => child.san)).toEqual(["c5", "e5"]);
+        expect(main.children).toEqual([]);
+    });
+
+    it("records comments that precede the first move of a variation", () => {
+        const tree = innerParsePgn([san("e4"), open(), comment("nice try"), san("d4"), close()]);
+
+        expect(tree.root.children[1].startingComments).toEqual(["nice try"]);
+    });
+
+    it("ignores an empty variation", () => {
+        const tree = innerParsePgn([san("e4"), open(), close()]);
+
+        expect(tree.root.children).toHaveLength(1);
+    });
+});
+
+describe("innerParsePgn annotations", () => {
+    it("collects the annotation of a known nag", () => {
+        const tree = innerParsePgn([san("e4"), nag("$3")]);
+
+        expect(tree.root.children[0].annotations).toEqual(["!!"]);
+    });
+
+    it("keeps unknown nags as numbers", () => {
+        const tree = innerParsePgn([san("e4"), nag("$99")]);
+
+        expect(tree.root.children[0].unknownNags).toEqual([99]);
+        expect(tree.root.children[0].annotations).toEqual([]);
+    });
+
+    it("sorts annotations by their nag value", () => {
+        const tree = innerParsePgn([san("e4"), nag("$18"), nag("$1")]);
+
+        expect(tree.root.children[0].annotations).toEqual(["!", "+-"]);
+    });
+});
+
+describe("innerParsePgn", () => {
+    it("uses the provided half move offset", () => {
+        const tree = innerParsePgn([san("e4"), san("e5")], INITIAL_FEN, 10);
+
+        expect(tree.root.halfMoves).toBe(10);
+        expect(tree.root.children[0].halfMoves).toBe(11);
+    });
+
+    it("returns a fresh tree even without tokens", () => {
+        const tree = innerParsePgn([]);
+
+        expect(tree.root.children).toEqual([]);
+        expect(tree.root.fen).toBe(INITIAL_FEN);
+        expect(tree.headers.white).toBe("");
+    });
+});
