@@ -658,15 +658,15 @@ function is50MoveRule(fen: string) {
 }
 
 function deleteMove(state: TreeState, path: number[]) {
-    // Deleting at the root has no move to remove: `getNodeAtPath` would return
-    // the root as its own parent and `splice(-1, 1)` would drop the last
-    // mainline child of the current node.
-    if (path.length === 0) return;
     const node = getNodeAtPath(state.root, path);
     if (!node) return;
     const parent = getNodeAtPath(state.root, path.slice(0, -1));
     if (!parent) return;
     const index = parent.children.findIndex((n) => n === node);
+    // `getNodeAtPath` returns the closest node it can reach, so an empty path or a
+    // path past the last move resolves the parent to the node itself. `splice(-1, 1)`
+    // would then drop the last mainline child.
+    if (index === -1) return;
     parent.children.splice(index, 1);
     if (isPrefix(path, state.position)) {
         state.position = path.slice(0, -1);

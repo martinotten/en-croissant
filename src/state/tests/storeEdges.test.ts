@@ -208,11 +208,14 @@ test("deleteMove removes a variation by its explicit path", () => {
     expect(store.getState().root.children.map((child) => child.san)).toEqual(["e4"]);
 });
 
-test("deleteMove on the root keeps the tree intact", () => {
+test("deleteMove keeps the tree intact for a path that does not resolve to a child", () => {
     store.getState().makeMove({ payload: parseUci("e2e4")! });
     const before = structuredClone(store.getState().root);
 
+    // The empty path and a path past the last move both resolve the parent to the
+    // node itself, which used to splice(-1, 1) the last mainline child away.
     store.getState().deleteMove([]);
+    store.getState().deleteMove([5]);
 
     expect(store.getState().root).toEqual(before);
     expect(store.getState().position).toEqual([0]);

@@ -29,11 +29,13 @@ Fixtures use a cast helper (`storageSize(n)`) instead of `BigInt(n)`; a real
 bindings with `BigIntExportBehavior::BigInt`. `activeDatabaseViewStore` persists
 the whole state (including the active database) so a webview reload restores it.
 
-Bug found while strengthening a test: `deleteMove([])` in
-`src/state/store/tree.ts` resolved the root as its own parent and `splice(-1, 1)`
-dropped the last mainline child. Reachable from the Delete hotkey at the root
-position; now guarded by an early return and covered by
-`src/state/tests/storeEdges.test.ts`.
+Bug found while strengthening a test: in `deleteMove` (`src/state/store/tree.ts`)
+`getNodeAtPath` returns the closest reachable node, so an empty path — and any path
+past the last move — resolves the parent to the node itself, `findIndex` returned
+`-1` and `splice(-1, 1)` deleted the last mainline child. Reachable from the Delete
+hotkey whenever `state.position` is stale. Guarded with `if (index === -1) return;`
+after the `findIndex`, covered by `src/state/tests/storeEdges.test.ts` for both `[]`
+and `[5]`.
 
 Mutation testing: `stryker.config.logic.json` mutates the whole logic layer,
 `pnpm test:mutation:logic`. First full run: **82.49 % score** (5142 killed, 55 timeout,
