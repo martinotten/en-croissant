@@ -3,11 +3,11 @@ import { type Chess, SquareSet } from "chessops";
 // Logic copied from Lichess
 // https://github.com/lichess-org/scalachess/blob/master/core/src/main/scala/Divider.scala
 
-function majorsAndMinors(pos: Chess): number {
+export function majorsAndMinors(pos: Chess): number {
     return pos.board.occupied.diff(pos.board.king).diff(pos.board.pawn).size();
 }
 
-function backrankSparse(pos: Chess): boolean {
+export function backrankSparse(pos: Chess): boolean {
     const firstRank = new SquareSet(0xff, 0);
     const lastRank = new SquareSet(0, 0xff000000);
 
@@ -17,7 +17,7 @@ function backrankSparse(pos: Chess): boolean {
     return whiteBackrank < 4 || blackBackrank < 4;
 }
 
-function score(y: number, white: number, black: number): number {
+export function mixednessRegionScore(y: number, white: number, black: number): number {
     if (white === 0 && black === 0) return 0;
     if (white === 1 && black === 0) return 1 + (8 - y);
     if (white === 2 && black === 0) return y > 2 ? 2 + (y - 2) : 0;
@@ -61,11 +61,11 @@ const getMixednessRegions = () => {
 
 const mixednessRegions = getMixednessRegions();
 
-function mixedness(pos: Chess): number {
+export function mixedness(pos: Chess): number {
     return mixednessRegions.reduce((acc, { region, y }) => {
         const whitePieces = pos.board.white.intersect(region).size();
         const blackPieces = pos.board.black.intersect(region).size();
-        return acc + score(y, whitePieces, blackPieces);
+        return acc + mixednessRegionScore(y, whitePieces, blackPieces);
     }, 0);
 }
 
