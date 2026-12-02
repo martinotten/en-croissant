@@ -2,16 +2,16 @@ import { parseUci } from "chessops";
 import { INITIAL_FEN, makeFen } from "chessops/fen";
 import equal from "fast-deep-equal";
 import { atom } from "jotai";
-import { atomFamily, atomWithDefault, atomWithStorage } from "jotai/utils";
+import { atomFamily } from "jotai/utils";
 import type { BestMoves, GoMode } from "@/bindings";
 import { positionFromFen, swapMove } from "@/utils/chessops";
 import { type EngineSettings } from "@/utils/engines";
 import { getWinChance, normalizeScore } from "@/utils/score";
 import { activeTabAtom } from "./atoms/tabs";
-import { tabValue } from "./atoms/tabScoped";
 import { enginesAtom } from "./atoms/engines";
-import { defaultPanelTabAtom } from "./atoms/preferences/app";
 
+export * from "./atoms/boardView";
+export * from "./atoms/notationView";
 export * from "./atoms/tabs";
 export * from "./atoms/engines";
 export * from "./atoms/directories";
@@ -30,63 +30,6 @@ export * from "./atoms/practice";
 
 export { addRecentFileAtom, recentFilesAtom } from "@/adapters/session/recentFiles";
 export type { RecentFileRecord as RecentFile } from "@/application/recent-files/RecentFilesPort";
-
-// CP / WDL
-
-export const reportTypeAtom = atom<"CP" | "WDL">("CP");
-
-export const scoreTypeFamily = atomFamily((_engine: string) => atom<"cp" | "wdl">("cp"));
-
-// Per tab settings
-
-export const boardEditingFamily = atomFamily((_tab: string) => atom(false));
-export const currentBoardEditingAtom = tabValue(boardEditingFamily);
-
-const threatFamily = atomFamily((_tab: string) => atom(false));
-export const currentThreatAtom = tabValue(threatFamily);
-
-const evalOpenFamily = atomFamily((_tab: string) => atom(true));
-export const currentEvalOpenAtom = tabValue(evalOpenFamily);
-
-const evalBarDisplayFamily = atomFamily((_tab: string) => atom<"cp" | "wdl">("cp"));
-export const currentEvalBarDisplayAtom = tabValue(evalBarDisplayFamily);
-
-const invisibleFamily = atomFamily((_tab: string) => atom(false));
-export const currentInvisibleAtom = tabValue(invisibleFamily);
-
-const showCommentsFamily = atomFamily((_tab: string) => atom(true));
-export const currentShowCommentsAtom = tabValue(showCommentsFamily);
-
-const showVariationsFamily = atomFamily((_tab: string) => atom(true));
-export const currentShowVariationsAtom = tabValue(showVariationsFamily);
-
-// A board shows the tab chosen in Settings until another one is picked (repertoires open
-// on "practice")
-export const tabFamily = atomFamily((_tab: string) =>
-    atomWithDefault<string>((get) => get(defaultPanelTabAtom)),
-);
-export const currentTabSelectedAtom = tabValue(tabFamily);
-
-const reportModalOpenFamily = atomFamily((_tab: string) => atom(false));
-export const currentReportModalOpenAtom = tabValue(reportModalOpenFamily);
-
-const analysisTabFamily = atomFamily((_tab: string) => atom("engines"));
-export const currentAnalysisTabAtom = tabValue(analysisTabFamily);
-
-const expandedEnginesFamily = atomFamily((_tab: string) => atom<string[] | undefined>(undefined));
-export const currentExpandedEnginesAtom = tabValue(expandedEnginesFamily);
-
-export const currentDetachedEngineAtom = atomWithStorage<string | null>("detached-engine", null);
-
-const pgnOptionsFamily = atomFamily((_tab: string) =>
-    atom({
-        comments: true,
-        glyphs: true,
-        variations: true,
-        extraMarkups: true,
-    }),
-);
-export const currentPgnOptionsAtom = tabValue(pgnOptionsFamily);
 
 export const engineMovesFamily = atomFamily(
     ({ tab: _tab, engine: _engine }: { tab: string; engine: string }) =>
