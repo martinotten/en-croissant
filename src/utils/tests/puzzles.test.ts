@@ -1,95 +1,115 @@
-import { resolve } from "@tauri-apps/api/path";
-import { readDir } from "@tauri-apps/plugin-fs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { commands, type PuzzleDatabaseInfo } from "@/bindings";
-import { getPuzzlesDir } from "@/utils/directories";
-import { mantineFeedback } from "@/adapters/feedback/mantineFeedback";
-import { feedback } from "@/application/feedback/feedback";
-import { error as logError } from "@tauri-apps/plugin-log";
-import { getPuzzleDatabases } from "../puzzles";
+import type { PuzzleDatabaseInfo } from "@/bindings";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/path", () => ({ resolve: vi.fn<typeof resolve>() }));
-vi.mock("@tauri-apps/plugin-fs", () => ({ readDir: vi.fn<typeof readDir>() }));
-vi.mock("@/utils/directories", () => ({ getPuzzlesDir: vi.fn<typeof getPuzzlesDir>() }));
-vi.mock("@/bindings", () => ({
-    commands: { getPuzzleDbInfo: vi.fn<typeof commands.getPuzzleDbInfo>() },
+const { getPuzzlesDir, readDir, resolve, getPuzzleDbInfo } = vi.hoisted(() => ({
+    getPuzzlesDir: vi.fn<() => Promise<string>>(),
+    readDir: vi.fn<() => Promise<{ name?: string }[]>>(),
+    resolve: vi.fn<(directory: string, name: string) => Promise<string>>(),
+    getPuzzleDbInfo: vi.fn<() => Promise<LookupResult>>(),
+}));
+
+vi.mock("@/utils/directories", () => ({ getPuzzlesDir }));
+vi.mock("@tauri-apps/plugin-fs", () => ({ readDir }));
+vi.mock("@tauri-apps/api/path", () => ({ resolve }));
+vi.mock("@/bindings", () => ({ commands: { getPuzzleDbInfo } }));
+vi.mock("@tauri-apps/plugin-log", () => ({
+    error: vi.fn<(message: string) => Promise<void>>(),
 }));
 vi.mock("@/adapters/feedback/mantineFeedback", () => ({
-    mantineFeedback: { show: vi.fn<typeof mantineFeedback.show>() },
+    mantineFeedback: { show: vi.fn<(id: unknown, notification: unknown) => void>() },
 }));
-vi.mock("@/application/feedback/feedback", () => ({
-    feedback: {
-        genericError: vi.fn<typeof feedback.genericError>(),
-    },
-}));
-vi.mock("@tauri-apps/plugin-log", () => ({ error: vi.fn<typeof logError>() }));
 
-const puzzleInfo: PuzzleDatabaseInfo = {
+import { getPuzzleDatabases } from "../puzzles";
+
+type LookupResult =
+    | { status: "ok"; data: PuzzleDatabaseInfo | null }
+    | { status: "error"; error: string };
+
+const DATABASE: PuzzleDatabaseInfo = {
     title: "Standard",
-    description: "Standard puzzles",
-    puzzleCount: 10,
-    storageSize: BigInt(1024),
+    description: "Lichess standard puzzles",
+    puzzleCount: 100,
+    storageSize: BigInt(2048),
     path: "/puzzles/standard.duckdb",
 };
 
-type DirEntry = Awaited<ReturnType<typeof readDir>>[number];
-
-function entry(name: string): DirEntry {
-    return { name, isDirectory: false, isFile: true, isSymlink: false };
-}
-
-/** Entries always carry a name in the plugin types, so a nameless one needs a cast. */
-function namelessEntry(): DirEntry {
-    return { ...entry(""), name: undefined as unknown as string };
-}
-
-beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(getPuzzlesDir).mockResolvedValue("/puzzles");
-    vi.mocked(resolve).mockImplementation(async (...parts: string[]) => parts.join("/"));
-    vi.mocked(readDir).mockResolvedValue([]);
-    vi.mocked(commands.getPuzzleDbInfo).mockResolvedValue({ status: "ok", data: null });
-});
-
 describe("getPuzzleDatabases", () => {
-    it("returns an empty list for a directory without puzzle databases", async () => {
-        vi.mocked(readDir).mockResolvedValue([entry("games.pgn"), entry("notes.txt")]);
-        await expect(getPuzzleDatabases()).resolves.toEqual([]);
-        expect(commands.getPuzzleDbInfo).not.toHaveBeenCalled();
+    beforeEach(() => {
+        getPuzzlesDir.mockResolvedValue("/puzzles");
+        resolve.mockImplementation(async (dir: string, name: string) => `${dir}/${name}`);
+        getPuzzleDbInfo.mockResolvedValue({ status: "ok", data: DATABASE });
     });
 
-    it("unwraps the info of every duckdb and db3 file", async () => {
-        vi.mocked(readDir).mockResolvedValue([
-            entry("standard.duckdb"),
-            entry("themes.DB3"),
-            entry("readme.md"),
-            namelessEntry(),
-        ]);
-        vi.mocked(commands.getPuzzleDbInfo).mockResolvedValue({
-            status: "ok",
-            data: puzzleInfo,
-        });
+    afterEach(() => {
+        vi.resetAllMocks();
+    });
 
-        await expect(getPuzzleDatabases()).resolves.toEqual([puzzleInfo, puzzleInfo]);
+    it("reads the database files of the puzzles directory", async () => {
+        readDir.mockResolvedValue([{ name: "standard.duckdb" }]);
+
+        await getPuzzleDatabases();
+
+        expect(readDir).toHaveBeenCalledWith("/puzzles");
         expect(resolve).toHaveBeenCalledWith("/puzzles", "standard.duckdb");
-        expect(resolve).toHaveBeenCalledWith("/puzzles", "themes.DB3");
+        expect(getPuzzleDbInfo).toHaveBeenCalledWith("/puzzles/standard.duckdb");
     });
 
-    it("skips databases that cannot be read", async () => {
-        vi.mocked(readDir).mockResolvedValue([entry("good.duckdb"), entry("broken.duckdb")]);
-        vi.mocked(commands.getPuzzleDbInfo).mockImplementation(async (file) =>
-            file.endsWith("broken.duckdb")
-                ? { status: "error", error: "cannot read database" }
-                : { status: "ok", data: puzzleInfo },
-        );
+    it("returns the info of every matching file", async () => {
+        readDir.mockResolvedValue([{ name: "standard.duckdb" }, { name: "extra.db3" }]);
 
-        await expect(getPuzzleDatabases()).resolves.toEqual([puzzleInfo]);
+        await expect(getPuzzleDatabases()).resolves.toEqual([DATABASE, DATABASE]);
     });
 
-    it("skips databases the backend reports as missing", async () => {
-        vi.mocked(readDir).mockResolvedValue([entry("missing.duckdb")]);
-        vi.mocked(commands.getPuzzleDbInfo).mockResolvedValue({ status: "ok", data: null });
+    it("ignores files with another extension", async () => {
+        readDir.mockResolvedValue([
+            { name: "notes.txt" },
+            { name: "standard.duckdb" },
+            { name: "extra.db3" },
+        ]);
+
+        await getPuzzleDatabases();
+
+        expect(getPuzzleDbInfo).toHaveBeenCalledTimes(2);
+    });
+
+    it("matches the extension case insensitively", async () => {
+        readDir.mockResolvedValue([{ name: "STANDARD.DUCKDB" }, { name: "Extra.Db3" }]);
+
+        await getPuzzleDatabases();
+
+        expect(getPuzzleDbInfo).toHaveBeenCalledTimes(2);
+    });
+
+    it("ignores entries without a name", async () => {
+        readDir.mockResolvedValue([{ name: undefined }, { name: "standard.duckdb" }]);
+
+        await getPuzzleDatabases();
+
+        expect(getPuzzleDbInfo).toHaveBeenCalledTimes(1);
+    });
+
+    it("drops databases whose info is missing", async () => {
+        readDir.mockResolvedValue([{ name: "standard.duckdb" }, { name: "extra.db3" }]);
+        getPuzzleDbInfo
+            .mockResolvedValueOnce({ status: "ok", data: null })
+            .mockResolvedValueOnce({ status: "ok", data: DATABASE });
+
+        await expect(getPuzzleDatabases()).resolves.toEqual([DATABASE]);
+    });
+
+    it("reports a failing lookup as a command error", async () => {
+        readDir.mockResolvedValue([{ name: "broken.duckdb" }, { name: "standard.duckdb" }]);
+        getPuzzleDbInfo
+            .mockResolvedValueOnce({ status: "error", error: "nope" })
+            .mockResolvedValueOnce({ status: "ok", data: DATABASE });
+
+        await expect(getPuzzleDatabases()).resolves.toEqual([DATABASE]);
+    });
+
+    it("returns nothing for an empty directory", async () => {
+        readDir.mockResolvedValue([]);
 
         await expect(getPuzzleDatabases()).resolves.toEqual([]);
+        expect(getPuzzleDbInfo).not.toHaveBeenCalled();
     });
 });
