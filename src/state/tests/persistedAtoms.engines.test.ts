@@ -1,3 +1,4 @@
+import { resolve } from "@tauri-apps/api/path";
 import { createStore } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { enginesAtom } from "@/state/atoms/engines";
@@ -135,5 +136,39 @@ describe("enginesAtom", () => {
         store.set(enginesAtom, [makeLocalEngine()]);
         await vi.waitFor(() => expect(mocks.writeTextFile).toHaveBeenCalled());
         expect(localStorage.getItem("engines/engines.json")).toBeNull();
+    });
+});
+
+describe("engines storage paths", () => {
+    it("creates the parent directory for a windows style path", async () => {
+        vi.mocked(resolve).mockResolvedValueOnce("C:\\app\\engines\\engines.json");
+        mocks.exists.mockResolvedValueOnce(false);
+        const store = createStore();
+
+        store.set(enginesAtom, [makeLocalEngine()]);
+        await vi.waitFor(() => expect(mocks.mkdir).toHaveBeenCalled());
+
+        expect(mocks.mkdir).toHaveBeenCalledWith("C:\\app\\engines", { recursive: true });
+    });
+
+    it("skips the parent directory when the path has no separator", async () => {
+        vi.mocked(resolve).mockResolvedValueOnce("engines.json");
+        const store = createStore();
+
+        store.set(enginesAtom, [makeLocalEngine()]);
+        await vi.waitFor(() => expect(mocks.writeTextFile).toHaveBeenCalled());
+
+        expect(mocks.exists).not.toHaveBeenCalled();
+        expect(mocks.mkdir).not.toHaveBeenCalled();
+    });
+
+    it("skips the parent directory when the parent is the root", async () => {
+        vi.mocked(resolve).mockResolvedValueOnce("/engines.json");
+        const store = createStore();
+
+        store.set(enginesAtom, [makeLocalEngine()]);
+        await vi.waitFor(() => expect(mocks.writeTextFile).toHaveBeenCalled());
+
+        expect(mocks.mkdir).not.toHaveBeenCalled();
     });
 });

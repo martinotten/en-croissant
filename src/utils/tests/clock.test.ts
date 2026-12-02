@@ -19,6 +19,7 @@ test("live zero clocks override historical annotations for both players", () => 
     const clocks = getClockInfo({ ...clockFixture(), whiteTime: 0, blackTime: 0 });
     expect(clocks.white).toEqual({ value: 0, progress: 0 });
     expect(clocks.black).toEqual({ value: 0, progress: 0 });
+    expect(clocks.black).toEqual({ value: 0, progress: 0 });
 });
 
 test("a zero first-move annotation is not replaced by the initial time", () => {
@@ -146,4 +147,31 @@ test("a game without a known turn falls back to the initial time of the shared c
 
     expect(clocks.white).toEqual({ value: 600, progress: 1 });
     expect(clocks.black).toEqual({ value: 600, progress: 1 });
+});
+
+test("derives both clocks from the time control when no clock is stored", () => {
+    const root = defaultTree().root;
+    const clocks = getClockInfo({
+        headers: { ...defaultTree().headers, time_control: "600+0" },
+        root,
+        currentClock: undefined,
+        pos: positionFromFen(defaultTree().headers.fen)[0],
+        position: [],
+    });
+
+    expect(clocks.white).toEqual({ value: 600, progress: 1 });
+    expect(clocks.black).toEqual({ value: 600, progress: 1 });
+});
+
+test("reports no progress for a zero time control", () => {
+    const root = defaultTree().root;
+    const clocks = getClockInfo({
+        headers: { ...defaultTree().headers, time_control: "0+0" },
+        root,
+        currentClock: undefined,
+        pos: positionFromFen(defaultTree().headers.fen)[0],
+        position: [],
+    });
+
+    expect(clocks.white).toEqual({ value: 0, progress: 0 });
 });

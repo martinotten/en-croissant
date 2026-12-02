@@ -66,8 +66,8 @@ jobs:
           pnpm lint:deps:history "$comparison_sha" \
             --allow-additions-json "$authorized_file"
 
-      - name: Run tests
-        run: pnpm test
+      - name: Run tests with coverage gates
+        run: pnpm test:coverage
 
   e2e:
     runs-on: ubuntu-latest

@@ -468,3 +468,72 @@ test("makeLan expands a move into long algebraic notation", () => {
     expect(makeLan({ move: null, san: null })).toBe("");
     expect(makeLan({ move: { role: "knight" } as never, san: "N@f3" })).toBe("N@f3");
 });
+
+test("getMoveText skips empty annotations and depth-less scores", () => {
+    const node = tree("e4").root.children[0];
+    node.annotations = ["", "!"];
+    node.score = { value: { type: "cp", value: 20 }, wdl: null };
+    node.depth = null;
+
+    const text = getMoveText(node, { glyphs: true, comments: true, extraMarkups: true });
+
+    expect(text).toContain("$1 ");
+    expect(text).toContain("[%eval +0.20] ");
+});
+
+test("getMoveText renders a depth-less mate evaluation", () => {
+    const node = tree("e4").root.children[0];
+    node.score = { value: { type: "mate", value: -2 }, wdl: null };
+    node.depth = null;
+
+    expect(getMoveText(node, { glyphs: false, comments: true, extraMarkups: true })).toContain(
+        "[%eval #-2]",
+    );
+});
+
+test("getMoveText renders squares without arrows", () => {
+    const node = tree("e4").root.children[0];
+    node.shapes = [{ orig: "d5", dest: undefined, brush: "green" }];
+
+    const text = getMoveText(node, { glyphs: false, comments: true, extraMarkups: true });
+
+    expect(text).toContain("[%csl Gd5]");
+    expect(text).not.toContain("[%cal");
+});
+
+test("getMoveText keeps a comment without extra markups", () => {
+    const node = tree("e4").root.children[0];
+    node.comment = "plain";
+
+    const text = getMoveText(node, { glyphs: false, comments: true, extraMarkups: false });
+
+    expect(text).toBe("1. e4 {plain} ");
+});
+
+test("getVariationLine stops when a child is missing", () => {
+    const state = tree("e4");
+
+    expect(getVariationLine(state.root, [5])).toEqual([]);
+});
+
+test("parsePGN rethrows errors that are not command failures", async () => {
+    lexPgn.mockRejectedValueOnce(new TypeError("boom"));
+
+    await expect(parsePGN("1. e4")).rejects.toThrow("boom");
+});
+
+test("makeLan drops the promotion marker when there is none", () => {
+    expect(makeLan({ move: { from: 27, to: 36, promotion: undefined }, san: "e5" })).toBe("d4-e5");
+});
+
+test("maps castling to the king destination for both colors", () => {
+    expect(getMoveDestination({ san: "O-O", halfMoves: 1, move: { from: 4, to: 7 } })).toBe(6);
+    expect(getMoveDestination({ san: "O-O", halfMoves: 2, move: { from: 60, to: 63 } })).toBe(62);
+    expect(getMoveDestination({ san: "O-O-O+", halfMoves: 1, move: { from: 4, to: 0 } })).toBe(2);
+    expect(getMoveDestination({ san: "O-O-O#", halfMoves: 2, move: { from: 60, to: 56 } })).toBe(
+        58,
+    );
+    expect(getMoveDestination({ san: "e4", halfMoves: 1, move: null })).toBeUndefined();
+    expect(getMoveDestination({ san: "O-O", halfMoves: 2, move: null })).toBe(parseSquare("g8"));
+    expect(getMoveDestination({ san: "O-O-O", halfMoves: 3, move: null })).toBe(parseSquare("c1"));
+});

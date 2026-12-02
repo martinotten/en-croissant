@@ -328,3 +328,84 @@ describe("engineProgressFamily", () => {
         expect(store.get(engineProgressFamily({ tab: "t2", engine: "e1" }))).toBe(0);
     });
 });
+
+describe("bestMovesFamily edge cases", () => {
+    it("returns an empty Map when the engine list is not ready", async () => {
+        const store = await setup();
+        store.set(enginesAtom, null as never);
+
+        expect(store.get(bestMovesFamily({ fen: INITIAL_FEN, gameMoves: [] })).size).toBe(0);
+    });
+
+    it("assumes white to move when the fen is unreadable", async () => {
+        const store = await setup();
+        const engineMoves = engineMovesFamily({ tab: "t1", engine: "e1" });
+        store.set(engineMoves, new Map([[`garbage:`, [bestMoves(20, ["e2e4"])]]]));
+
+        const result = store.get(bestMovesFamily({ fen: "garbage", gameMoves: [] }));
+
+        expect(result.get(0)?.[0].winChance).toBe(
+            getWinChance(normalizeScore({ type: "cp", value: 20 }, "white")),
+        );
+    });
+});
+
+describe("firstEngineWithLinesFamily edge cases", () => {
+    it("returns null when there is no active tab", async () => {
+        const store = await setup({ activeTab: null });
+
+        expect(
+            store.get(firstEngineWithLinesFamily({ fen: INITIAL_FEN, gameMoves: [] })),
+        ).toBeNull();
+    });
+
+    it("skips an unreadable fen and unparsable game moves", async () => {
+        const store = await setup();
+        const engineMoves = engineMovesFamily({ tab: "t1", engine: "e1" });
+        store.set(engineMoves, new Map([[`${INITIAL_FEN}:`, [bestMoves(20, ["e2e4"])]]]));
+
+        // garbage fen: the loop is skipped and the initial fen is used as key
+        expect(store.get(firstEngineWithLinesFamily({ fen: "garbage", gameMoves: [] }))).toBeNull();
+        expect(
+            store.get(firstEngineWithLinesFamily({ fen: "garbage", gameMoves: ["e2e4"] })),
+        ).toBeNull();
+    });
+});
+
+describe("allEnabledAtom / enableAllAtom edge cases", () => {
+    it("reports false when the engine list is not ready", async () => {
+        const store = await setup();
+        store.set(enginesAtom, null as never);
+
+        expect(store.get(allEnabledAtom)).toBe(false);
+    });
+
+    it("does nothing when the engine list is not ready", async () => {
+        const store = await setup();
+        store.set(enginesAtom, null as never);
+
+        store.set(enableAllAtom, true);
+
+        expect(store.get(enginesAtom)).toBeNull();
+    });
+
+    it("treats a local engine without settings as having no defaults", async () => {
+        const store = await setup();
+        store.set(enginesAtom, [
+            { type: "local", id: "e9", name: "Bare", version: "", path: "/x", loaded: true },
+        ] as Engine[]);
+
+        store.set(enableAllAtom, true);
+
+        expect(
+            store.get(
+                tabEngineSettingsFamily({
+                    tab: "t1",
+                    engineId: "e9",
+                    defaultSettings: [],
+                    defaultGo: undefined,
+                }),
+            ).enabled,
+        ).toBe(true);
+    });
+});

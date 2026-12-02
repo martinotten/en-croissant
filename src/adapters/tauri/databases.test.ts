@@ -12,6 +12,9 @@ import type { DatabaseInfo } from "@/application/databases/types";
 import { createTauriDatabaseAdapter, type DatabaseTauriApi } from "./databases";
 
 const emptyResponse = { data: [], count: 0 };
+// Tauri IPC returns JSON, so `storage_size` arrives as a number even though the
+// generated binding types it as `bigint` (main.rs: BigIntExportBehavior::BigInt).
+const storageSize = (bytes: number) => bytes as unknown as bigint;
 
 function makeApi(overrides: Partial<DatabaseTauriApi> = {}): DatabaseTauriApi {
     return {
@@ -26,7 +29,7 @@ function makeApi(overrides: Partial<DatabaseTauriApi> = {}): DatabaseTauriApi {
                 player_count: 2,
                 event_count: 1,
                 game_count: 10,
-                storage_size: BigInt(100),
+                storage_size: storageSize(100),
                 filename: "local.duckdb",
             },
         })),
@@ -60,7 +63,7 @@ function databaseInfo(path: string): DatabaseInfo {
         player_count: 0,
         event_count: 0,
         game_count: 0,
-        storage_size: BigInt(0),
+        storage_size: storageSize(0),
         filename: path.split("/").at(-1) ?? path,
     };
 }
@@ -77,7 +80,7 @@ describe("Tauri database adapter", () => {
                     player_count: 0,
                     event_count: 0,
                     game_count: 1,
-                    storage_size: BigInt(7),
+                    storage_size: storageSize(7),
                     filename: "old.db3",
                 },
             })),
@@ -233,5 +236,71 @@ describe("Tauri database adapter", () => {
             "/db/first.duckdb",
             "/db/second.DB3",
         ]);
+    });
+});
+
+describe("query defaults", () => {
+    it("fills in the defaults for partial and missing query options", async () => {
+        const api = makeApi();
+        const adapter = createTauriDatabaseAdapter(api);
+
+        await queryGames(adapter, "/db.sqlite", {
+            options: { page: 1, pageSize: 10 },
+        } as never);
+        await queryPlayers(adapter, "/db.sqlite", { options: {} } as never);
+        await queryTournaments(adapter, "/db.sqlite", {} as never);
+
+        expect(api.getGames).toHaveBeenCalledWith("/db.sqlite", {
+            player1: undefined,
+            range1: undefined,
+            player2: undefined,
+            range2: undefined,
+            tournament: undefined,
+            sides: undefined,
+            outcome: undefined,
+            start_date: undefined,
+            end_date: undefined,
+            position: null,
+            options: {
+                skipCount: false,
+                page: 1,
+                pageSize: 10,
+                sort: "id",
+                direction: "desc",
+            },
+        });
+        expect(api.getPlayers).toHaveBeenCalledWith("/db.sqlite", {
+            options: {
+                skipCount: false,
+                page: undefined,
+                pageSize: undefined,
+                sort: undefined,
+                direction: undefined,
+            },
+            name: undefined,
+            range: undefined,
+        });
+        expect(api.getTournaments).toHaveBeenCalledWith("/db.sqlite", {
+            options: {
+                skipCount: false,
+                page: undefined,
+                pageSize: undefined,
+                sort: "games_count",
+                direction: "desc",
+            },
+            name: null,
+        });
+    });
+
+    it("keeps the option block empty when the port is queried without options", async () => {
+        const api = makeApi();
+        const adapter = createTauriDatabaseAdapter(api);
+
+        await adapter.queryGames("/db.sqlite", {} as never);
+
+        expect(api.getGames).toHaveBeenCalledWith(
+            "/db.sqlite",
+            expect.objectContaining({ options: null }),
+        );
     });
 });
