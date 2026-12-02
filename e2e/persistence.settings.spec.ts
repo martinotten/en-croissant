@@ -50,12 +50,7 @@ test("settings survive an app restart", async ({ page, restartApp }) => {
     await page.getByText("Light", { exact: true }).click();
     await expect(page.getByRole("radio", { name: "Light" })).toBeChecked();
 
-    // Reload at the home route (direct /settings reloads bypass the mock injection), then go back.
-    await page.locator('a[href="/"]').click();
-    await expect(page).toHaveURL(/\/$/);
     await restartApp();
-
-    await page.locator('a[href="/settings"]').click();
     await expect(page).toHaveURL(/\/settings/);
 
     await search(page, "Coordinates");

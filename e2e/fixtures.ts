@@ -1,4 +1,4 @@
-import { test as base, expect } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
 import type { E2EConfig } from "./tauri-mock/types";
 
 type Fixtures = {
@@ -28,5 +28,10 @@ export const test = base.extend<Fixtures>({
         });
     },
 });
+
+/** Whether the mock file system holds a file whose path ends with `suffix`. */
+export async function mockFileExists(page: Page, suffix: string): Promise<boolean> {
+    return page.evaluate((s) => window.__E2E_FS_PATHS__().some((path) => path.endsWith(s)), suffix);
+}
 
 export { expect };

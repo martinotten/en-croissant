@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, mockFileExists, test } from "./fixtures";
 
 test.use({
     e2eConfig: {
@@ -24,18 +24,8 @@ test("a local engine survives an app restart", async ({ page, restartApp }) => {
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByText("Stockfish 17")).toBeVisible();
 
-    // The atom write is fire-and-forget: wait until the mock fs actually holds engines.json.
-    await expect
-        .poll(() =>
-            page.evaluate(() => {
-                const saved = JSON.parse(localStorage.getItem("__e2e_fs__") ?? "[]") as [
-                    string,
-                    unknown,
-                ][];
-                return saved.some(([path]) => path.endsWith("engines.json"));
-            }),
-        )
-        .toBe(true);
+    // The atom write is fire-and-forget: wait until the mock fs holds engines.json before restarting.
+    await expect.poll(() => mockFileExists(page, "engines.json")).toBe(true);
 
     await page.locator('a[href="/"]').click();
     await expect(page).toHaveURL(/\/$/);

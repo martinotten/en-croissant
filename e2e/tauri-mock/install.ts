@@ -16,6 +16,7 @@ declare global {
         __E2E_CONFIG__?: E2EConfig;
         __E2E_UNHANDLED__: string[];
         __E2E_CALLS__: string[];
+        __E2E_FS_PATHS__: () => string[];
     }
 }
 
@@ -36,6 +37,7 @@ Object.assign(window, {
 });
 
 const fs = createFs(config.files ?? {});
+window.__E2E_FS_PATHS__ = fs.paths;
 const dialogAnswers = [...(config.dialogOpen ?? [])];
 
 // BaseDirectory numbers from @tauri-apps/api/path.

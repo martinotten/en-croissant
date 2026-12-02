@@ -68,6 +68,7 @@ export function createFs(seed: Record<string, string>) {
         readText,
         writeText,
         exists: (path: string) => nodes.has(norm(path)),
+        paths: () => [...nodes.keys()],
         writeBytes(path: string, bytes: Uint8Array, append: boolean) {
             const text = new TextDecoder().decode(bytes);
             writeText(path, append && nodes.has(norm(path)) ? readText(path) + text : text);

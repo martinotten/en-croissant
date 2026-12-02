@@ -39,7 +39,11 @@ It replaces Tauri's `invoke` (via `@tauri-apps/api/mocks`) with an in-browser ba
 - Tests seed data with `test.use({ e2eConfig: { files: {...}, dialogOpen: [...] } })`:
   `files` maps absolute paths to contents, `dialogOpen` queues answers for the next `open`/`save`
   dialogs (`null` = cancelled). Fixture data lives in `e2e/tauri-mock/`.
-- `restartApp()` reloads the page and waits for the app to be ready.
+- `restartApp()` reloads the page and waits for the app to be ready. Before restarting after a
+  change the app writes to a file asynchronously, wait for it with
+  `expect.poll(() => mockFileExists(page, "engines.json")).toBe(true)`.
+- `commands.ts` reimplements a few Rust parsers in miniature (e.g. `lex_pgn` mirrors
+  `src-tauri/src/lexer.rs`). Keep them in step when the Rust side changes shape.
 
 An IPC call with no handler is recorded in `window.__E2E_UNHANDLED__` and fails the test, as does
 an uncaught page error. Add a small handler to fix it: app commands go in the `commands.ts`
@@ -49,7 +53,9 @@ unwrap `Result<T, E>`, so return the plain `T`; throw an `Error` to simulate a f
 ## Conventions
 
 - Import `test`/`expect` from `./fixtures`, never from `@playwright/test`.
-- Locate elements by role, label or text rather than CSS/DOM structure.
+- Locate elements by role, label or text rather than CSS/DOM structure. Some icon-only buttons
+  (new tab "+", tab close, add engine) have no accessible name yet and are matched by their
+  Tabler icon class; give them an `aria-label` when touching those components.
 - No fixed sleeps: use web-first assertions (`await expect(locator).toBeVisible()`) or
   `expect.poll`.
 - Keep per-test files and dialog answers in `test.use`; put shared fixture data under

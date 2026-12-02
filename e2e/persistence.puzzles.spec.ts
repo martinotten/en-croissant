@@ -1,18 +1,16 @@
 import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
-const SETTINGS_BUTTON = "button:has(svg.tabler-icon-settings)";
-
 async function openPuzzlesTab(page: Page) {
     await page.goto("/");
     await page.getByRole("button", { name: "Train", exact: true }).click();
-    await expect(page.locator(SETTINGS_BUTTON)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
     // Clicking the tab itself persists the active tab to sessionStorage, so a restart keeps the tab.
     await page.getByRole("button", { name: "Puzzle Training" }).click();
 }
 
 async function openSettings(page: Page) {
-    await page.locator(SETTINGS_BUTTON).click();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
     await expect(page.getByText("Rating Range")).toBeVisible();
 }
 
