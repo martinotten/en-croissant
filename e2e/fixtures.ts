@@ -7,8 +7,13 @@ const UNHANDLED_PREFIX = "[e2e] unhandled IPC: ";
 type Fixtures = {
     /** Mock backend setup for the test: seeded files and queued dialog answers. */
     e2eConfig: E2EConfig;
-    /** Reloads the page, which for the app is a restart: localStorage and the mock fs persist. */
+    /**
+     * Simulates closing and reopening the app: sessionStorage is cleared (a new webview session),
+     * localStorage and the mock fs persist. Use it for durable state.
+     */
     restartApp: () => Promise<void>;
+    /** Reloads the window (the app's Reload menu item): sessionStorage persists too. */
+    reloadApp: () => Promise<void>;
 };
 
 export const test = base.extend<Fixtures>({
@@ -32,6 +37,13 @@ export const test = base.extend<Fixtures>({
         expect(pageErrors, "uncaught page errors").toEqual([]);
     },
     restartApp: async ({ page }, use) => {
+        await use(async () => {
+            await page.evaluate(() => sessionStorage.clear());
+            await page.reload();
+            await expect(page.getByRole("tabpanel").first()).toBeVisible();
+        });
+    },
+    reloadApp: async ({ page }, use) => {
         await use(async () => {
             await page.reload();
             await expect(page.getByRole("tabpanel").first()).toBeVisible();

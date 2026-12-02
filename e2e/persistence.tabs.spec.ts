@@ -21,9 +21,11 @@ async function expectHomeTabActive(page: Page) {
     await expect(page.getByRole("tab", { name: "Info" })).toHaveCount(0);
 }
 
-test("open tabs survive an app restart in the same order with the same active tab", async ({
+// Tabs live in sessionStorage: they survive reloading the window, not closing the app.
+
+test("open tabs survive a reload in the same order with the same active tab", async ({
     page,
-    restartApp,
+    reloadApp,
 }) => {
     await openAnalysisBoard(page);
     await expect(page.getByRole("tab", { name: "Info" })).toBeVisible();
@@ -37,7 +39,7 @@ test("open tabs survive an app restart in the same order with the same active ta
     const newTabBox = await newTab(page).boundingBox();
     expect(analysisBox!.x).toBeLessThan(newTabBox!.x);
 
-    await restartApp();
+    await reloadApp();
 
     await expect(analysisTab(page)).toBeVisible();
     await expect(newTab(page)).toBeVisible();
@@ -48,7 +50,7 @@ test("open tabs survive an app restart in the same order with the same active ta
     expect(restartedAnalysisBox!.x).toBeLessThan(restartedNewTabBox!.x);
 });
 
-test("a closed tab stays closed after an app restart", async ({ page, restartApp }) => {
+test("a closed tab stays closed after a reload", async ({ page, reloadApp }) => {
     await openAnalysisBoard(page);
     await addTabButton(page).click();
     await expect(newTab(page)).toBeVisible();
@@ -58,9 +60,21 @@ test("a closed tab stays closed after an app restart", async ({ page, restartApp
     await expect(analysisTab(page)).toHaveCount(0);
     await expectHomeTabActive(page);
 
-    await restartApp();
+    await reloadApp();
 
     await expect(newTab(page)).toBeVisible();
+    await expect(analysisTab(page)).toHaveCount(0);
+    await expectHomeTabActive(page);
+});
+
+test("an app restart starts with a single new tab", async ({ page, restartApp }) => {
+    await openAnalysisBoard(page);
+    await addTabButton(page).click();
+    await expect(analysisTab(page)).toBeVisible();
+
+    await restartApp();
+
+    await expect(newTab(page)).toHaveCount(1);
     await expect(analysisTab(page)).toHaveCount(0);
     await expectHomeTabActive(page);
 });

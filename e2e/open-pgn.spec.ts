@@ -32,6 +32,8 @@ test.beforeEach(async ({ page }) => {
 
 async function openPgnViaHotkey(page: Page) {
     await page.goto("/");
+    // goto() resolves before React has mounted RootLayout and registered its hotkeys.
+    await expect(page.getByRole("button", { name: "Import", exact: true })).toBeVisible();
     await page.keyboard.press("Control+o");
     await expect(page.getByText("Alice - Bob").first()).toBeVisible();
 }
@@ -62,9 +64,8 @@ test("records the opened file under Recent Files after restart", async ({ page, 
 
     await restartApp();
 
-    // New tab -> home -> Recent Files lists the file.
-    await page.keyboard.press("Control+t");
-    // Scope to the home panel: the restored "Alice - Bob" tab is still in the tab bar, outside it.
+    // Tabs are session state, so the restarted app shows a new tab with Recent Files.
+    // Scope to the home panel, so a tab with the same label can never satisfy the check.
     const home = page.getByRole("tabpanel");
     await expect(home.getByText("Recent Files")).toBeVisible();
     await expect(home.getByRole("button", { name: /^Alice - Bob/ })).toBeVisible();

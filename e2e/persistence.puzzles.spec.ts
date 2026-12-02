@@ -5,8 +5,6 @@ async function openPuzzlesTab(page: Page) {
     await page.goto("/");
     await page.getByRole("button", { name: "Train", exact: true }).click();
     await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
-    // Clicking the tab itself persists the active tab to sessionStorage, so a restart keeps the tab.
-    await page.getByRole("button", { name: "Puzzle Training" }).click();
 }
 
 async function openSettings(page: Page) {
@@ -30,7 +28,9 @@ test("puzzle settings survive an app restart", async ({ page, restartApp }) => {
 
     await restartApp();
 
-    // Settings panel is local state and starts collapsed after a restart.
+    // Tabs are session state, so the app restarts on a new tab: open the puzzles again. The
+    // settings panel is local state and starts collapsed.
+    await openPuzzlesTab(page);
     await openSettings(page);
     await expect(page.getByRole("switch", { name: "Progressive" })).toBeChecked();
     await expect(page.getByRole("switch", { name: "Hide Rating" })).toBeChecked();

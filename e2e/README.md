@@ -39,7 +39,9 @@ It replaces Tauri's `invoke` (via `@tauri-apps/api/mocks`) with an in-browser ba
 - Tests seed data with `test.use({ e2eConfig: { files: {...}, dialogOpen: [...] } })`:
   `files` maps absolute paths to contents, `dialogOpen` queues answers for the next `open`/`save`
   dialogs (`null` = cancelled). Fixture data lives in `e2e/tauri-mock/`.
-- `restartApp()` reloads the page and waits for the app to be ready. Before restarting after a
+- `restartApp()` simulates closing and reopening the app: it clears sessionStorage (tabs, active
+  tab and other session state live there), reloads, and waits for the app. `reloadApp()` keeps
+  sessionStorage, like the app's Reload menu item. Test durable state with `restartApp()`. Before restarting after a
   change the app writes to a file asynchronously, wait for it with
   `expect.poll(() => mockFileExists(page, "engines.json")).toBe(true)`.
 - `commands.ts` reimplements a few Rust parsers in miniature (e.g. `lex_pgn` mirrors
