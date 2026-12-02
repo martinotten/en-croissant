@@ -38,3 +38,4 @@ src-tauri/gen/
 # Playwright E2E output
 /test-results/
 /playwright-report/
+/reports/quality/
