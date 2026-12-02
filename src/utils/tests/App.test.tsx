@@ -9,12 +9,12 @@ import { telemetryEnabledAtom } from "@/state/atoms/preferences/app";
 import { is3dAtom, pieceSetAtom } from "@/state/atoms/preferences/board";
 import { fontSizeAtom } from "@/state/atoms/preferences/notation";
 import {
-  databaseConversionStateAtom,
   storedDatabasesDirAtom,
   storedDocumentDirAtom,
   storedEnginesDirAtom,
   storedPuzzlesDirAtom,
-} from "@/state/atoms";
+} from "@/state/atoms/directories";
+import { databaseConversionStateAtom } from "@/state/atoms";
 import { getDatabasesDir, getDocumentDir, getEnginesDir, getPuzzlesDir } from "@/utils/directories";
 import { initUserAgent } from "@/utils/http";
 import { handleDeepLink, openCommandLineFile } from "@/utils/launch";

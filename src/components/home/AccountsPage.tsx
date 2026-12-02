@@ -1,6 +1,6 @@
 import { Box, Group, Stack } from "@mantine/core";
 import { useAtomValue } from "jotai";
-import { sessionsAtom } from "@/state/atoms";
+import { sessionsAtom } from "@/state/atoms/accounts";
 import Accounts from "./Accounts";
 import Databases from "./Databases";
 

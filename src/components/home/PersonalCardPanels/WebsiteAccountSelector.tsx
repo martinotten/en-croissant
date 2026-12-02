@@ -2,7 +2,7 @@ import { Group, Select } from "@mantine/core";
 import { useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { sessionsAtom } from "@/state/atoms";
+import { sessionsAtom } from "@/state/atoms/accounts";
 
 interface WebsiteAccountSelectorProps {
   playerName: string;

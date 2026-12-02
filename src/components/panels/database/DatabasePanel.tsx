@@ -17,6 +17,7 @@ import useSWR from "swr/immutable";
 import { match } from "ts-pattern";
 import { useStore } from "zustand";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
+import { sessionsAtom } from "@/state/atoms/accounts";
 import {
   currentDbTabAtom,
   currentDbTypeAtom,
@@ -25,7 +26,6 @@ import {
   lichessOptionsAtom,
   masterOptionsAtom,
   referenceDbAtom,
-  sessionsAtom,
   storedReferenceDbAtom,
 } from "@/state/atoms";
 import { getDatabases, type Opening, query_games, searchPosition } from "@/utils/db";

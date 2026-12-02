@@ -14,7 +14,7 @@ import {
   showCoordinatesAtom,
   showDestsAtom,
 } from "@/state/atoms/preferences/board";
-import { jumpToNextPuzzleAtom } from "@/state/atoms";
+import { jumpToNextPuzzleAtom } from "@/state/atoms/puzzles";
 import classes from "@/styles/Chessboard.module.css";
 import { positionFromFen } from "@/utils/chessops";
 import type { Completion, Puzzle } from "@/utils/puzzles";

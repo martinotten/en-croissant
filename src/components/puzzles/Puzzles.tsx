@@ -27,14 +27,13 @@ import { useAtom, useSetAtom } from "jotai";
 import { useTranslation } from "react-i18next";
 import type { PuzzleDatabaseInfo } from "@/bindings";
 import {
-  activeTabAtom,
   hidePuzzleRatingAtom,
   jumpToNextPuzzleAtom,
   progressivePuzzlesAtom,
   puzzleRatingRangeAtom,
-  tabsAtom,
   trackPuzzleTimeAtom,
-} from "@/state/atoms";
+} from "@/state/atoms/puzzles";
+import { activeTabAtom, tabsAtom } from "@/state/atoms";
 import { formatThemeLabel } from "@/utils/format";
 import type { Puzzle } from "@/utils/puzzles";
 import { createTab } from "@/utils/tabs";

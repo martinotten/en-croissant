@@ -60,12 +60,12 @@ import {
 } from "@/state/atoms/preferences/board";
 import { moveNotationTypeAtom, spellCheckAtom } from "@/state/atoms/preferences/notation";
 import {
-  practiceAutoDifficultyAtom,
   storedDatabasesDirAtom,
   storedDocumentDirAtom,
   storedEnginesDirAtom,
   storedPuzzlesDirAtom,
-} from "@/state/atoms";
+} from "@/state/atoms/directories";
+import { practiceAutoDifficultyAtom } from "@/state/atoms";
 import { keyMapAtom } from "@/state/keybinds";
 import FileInput from "../common/FileInput";
 import BoardSelect from "./BoardSelect";

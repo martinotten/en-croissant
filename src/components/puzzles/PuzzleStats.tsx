@@ -2,7 +2,7 @@ import { Badge, Divider, Group, Paper, Text } from "@mantine/core";
 import { IconFlame } from "@tabler/icons-react";
 import { useAtom } from "jotai";
 import { useTranslation } from "react-i18next";
-import { hidePuzzleRatingAtom, trackPuzzleTimeAtom } from "@/state/atoms";
+import { hidePuzzleRatingAtom, trackPuzzleTimeAtom } from "@/state/atoms/puzzles";
 import { formatThemeLabel, formatTime } from "@/utils/format";
 import type { Puzzle } from "@/utils/puzzles";
 

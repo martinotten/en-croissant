@@ -26,14 +26,12 @@ import { primaryColorAtom, telemetryEnabledAtom } from "@/state/atoms/preference
 import { is3dAtom, pieceSetAtom } from "@/state/atoms/preferences/board";
 import { fontSizeAtom, spellCheckAtom } from "@/state/atoms/preferences/notation";
 import {
-  activeTabAtom,
-  databaseConversionStateAtom,
   storedDatabasesDirAtom,
   storedDocumentDirAtom,
   storedEnginesDirAtom,
   storedPuzzlesDirAtom,
-  tabsAtom,
-} from "@/state/atoms";
+} from "@/state/atoms/directories";
+import { activeTabAtom, databaseConversionStateAtom, tabsAtom } from "@/state/atoms";
 
 import "@/styles/chessgroundBaseOverride.css";
 import "@/styles/chessgroundColorsOverride.css";
