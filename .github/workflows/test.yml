@@ -74,7 +74,12 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           set -euo pipefail
-          comparison_sha="$(jq -r '.comparisonSha // empty' "$RUNNER_TEMP/deps-history.json")"
+          comparison_sha="$(jq -r '.comparisonSha // empty' "$RUNNER_TEMP/deps-history.json" 2>/dev/null || true)"
+          # No comparison from the event (e.g. a manual run): compare with where master is.
+          if [ -z "$comparison_sha" ]; then
+            git fetch --quiet origin master
+            comparison_sha="$(git merge-base HEAD origin/master)"
+          fi
           pnpm quality:guard "$comparison_sha"
 
       - name: Run tests with coverage

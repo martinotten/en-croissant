@@ -10,6 +10,9 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { changedLines, isSource } from "./diff-coverage.mjs";
 
+// Fixed prefixes so diff.noprefix / diff.mnemonicPrefix in the user's git config don't change paths.
+export const DIFF_PREFIX = ["--src-prefix=a/", "--dst-prefix=b/"];
+
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 });
 
 // Set of line numbers -> contiguous "a-b" ranges.
@@ -40,7 +43,7 @@ function threshold(area) {
 }
 
 function tsTargets(base) {
-  const diff = git("diff", "-U0", "--no-color", `${base}...HEAD`, "--", "src");
+  const diff = git("diff", "-U0", "--no-color", ...DIFF_PREFIX, `${base}...HEAD`, "--", "src");
   const mutate = [];
   for (const [file, lines] of changedLines(diff))
     if (isSource(file) && /\.tsx?$/.test(file))
@@ -94,10 +97,30 @@ function mutateTs(base) {
   return verdict("ts", counts, survivors);
 }
 
+// cargo-mutants exit codes that still mean "the mutants were tested": 0 all caught, 2 some
+// missed, 3 some timed out. Anything else (4: the unmutated baseline failed, 1/70: errors) means
+// nothing was measured, which is not a pass.
+export const CARGO_MUTANTS_TESTED = new Set([0, 2, 3]);
+
+function readMissed(dir) {
+  const file = join(dir, "missed.txt");
+  if (!existsSync(file)) return [];
+  return readFileSync(file, "utf8")
+    .trim()
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => `  ${l}`);
+}
+
+export function rustCounts(result) {
+  return { killed: result.caught + (result.timeout ?? 0), survived: result.missed, noCoverage: 0 };
+}
+
 function mutateRust(base) {
   const diff = git(
     "diff",
     "--no-color",
+    ...DIFF_PREFIX,
     "--relative=src-tauri",
     `${base}...HEAD`,
     "--",
@@ -120,28 +143,20 @@ function mutateRust(base) {
     },
   );
   const outcomes = join(out, "mutants.out", "outcomes.json");
-  if (!existsSync(outcomes)) {
-    report(["### Mutation (rust)", `cargo mutants produced no results (exit ${r.status})`]);
+  if (!CARGO_MUTANTS_TESTED.has(r.status) || !existsSync(outcomes)) {
+    report([
+      "### Mutation (rust)",
+      `cargo mutants did not test the mutants (exit ${r.status}); see its log above.`,
+    ]);
     return 1;
   }
   const result = JSON.parse(readFileSync(outcomes, "utf8"));
-  const counts = {
-    killed: result.caught + (result.timeout ?? 0),
-    survived: result.missed,
-    noCoverage: 0,
-  };
-  const missed = existsSync(join(out, "mutants.out", "missed.txt"))
-    ? readFileSync(join(out, "mutants.out", "missed.txt"), "utf8")
-        .trim()
-        .split("\n")
-        .filter(Boolean)
-        .map((l) => `  ${l}`)
-    : [];
-  if (result.total_mutants === 0 || counts.killed + counts.survived === 0) {
+  const counts = rustCounts(result);
+  if (counts.killed + counts.survived === 0) {
     report(["### Mutation (rust)", "No viable mutants in the changed lines."]);
     return 0;
   }
-  return verdict("rust", counts, missed);
+  return verdict("rust", counts, readMissed(join(out, "mutants.out")));
 }
 
 function verdict(area, counts, survivors) {

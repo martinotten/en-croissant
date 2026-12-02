@@ -21,14 +21,18 @@ const normalize = (file, root) => {
 
 const max = (map, key, hits) => map.set(key, Math.max(map.get(key) ?? 0, hits));
 
-// Applies one lcov record line to the file entry `cur`.
-function lcovLine(cur, line) {
+// Applies one lcov record line to the record `rec` ({ cov, ordinals }).
+// Branches are keyed by line and their order on that line, not by the report's block id: the unit
+// (vitest SSR) and E2E (Vite client) transforms number the same source branch differently.
+function lcovLine(rec, line) {
   if (line.startsWith("DA:")) {
     const [n, hits] = line.slice(3).split(",");
-    max(cur.lines, Number(n), Number(hits));
+    max(rec.cov.lines, Number(n), Number(hits));
   } else if (line.startsWith("BRDA:")) {
-    const [n, block, branch, hits] = line.slice(5).split(",");
-    max(cur.branches, `${n},${block},${branch}`, hits === "-" ? 0 : Number(hits));
+    const [n, , , hits] = line.slice(5).split(",");
+    const i = rec.ordinals.get(n) ?? 0;
+    rec.ordinals.set(n, i + 1);
+    max(rec.cov.branches, `${n},#${i}`, hits === "-" ? 0 : Number(hits));
   }
 }
 
@@ -39,11 +43,12 @@ export function parseLcov(texts, root = process.cwd()) {
     return files.get(f);
   };
   for (const text of texts) {
-    let cur = null;
+    let rec = null;
     for (const line of text.split("\n")) {
-      if (line.startsWith("SF:")) cur = entry(normalize(line.slice(3).trim(), root));
-      else if (line.startsWith("end_of_record")) cur = null;
-      else if (cur) lcovLine(cur, line);
+      if (line.startsWith("SF:"))
+        rec = { cov: entry(normalize(line.slice(3).trim(), root)), ordinals: new Map() };
+      else if (line.startsWith("end_of_record")) rec = null;
+      else if (rec) lcovLine(rec, line);
     }
   }
   return files;
@@ -136,7 +141,19 @@ function main([base, ...reports]) {
   const coverage = parseLcov(present.map((r) => readFileSync(r, "utf8")));
   const diff = execFileSync(
     "git",
-    ["diff", "-U0", "--no-color", `${base}...HEAD`, "--", "src", "src-tauri/src"],
+    [
+      "-c",
+      "core.quotePath=false",
+      "diff",
+      "-U0",
+      "--no-color",
+      "--src-prefix=a/",
+      "--dst-prefix=b/",
+      `${base}...HEAD`,
+      "--",
+      "src",
+      "src-tauri/src",
+    ],
     {
       encoding: "utf8",
       maxBuffer: 1 << 28,

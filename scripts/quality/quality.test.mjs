@@ -12,6 +12,7 @@ import {
   scanSuppressions,
 } from "./metrics.mjs";
 import {
+  applyRenames,
   compare,
   loosenedBaseline,
   loosenedClippyToml,
@@ -94,7 +95,7 @@ test("suppressions without a reason are counted, with a reason they are listed",
     "rust",
   );
   assert.equal(rs.unjustified, 1);
-  assert.equal(rs.justified.length, 1);
+  assert.equal(rs.justified.length, 2); // one-line and wrapped #[allow(..., reason)]
 });
 
 test("duplicated blocks are found in both files", () => {
@@ -218,6 +219,17 @@ test("a looser baseline is detected, a renamed file keeps its allowance", () => 
   );
 });
 
+test("check reads the baseline under renamed paths, merged files add up", () => {
+  const base = { oxlint: { "a.ts": { r: 2 }, "b.ts": { r: 1 }, "c.ts": { r: 4 } } };
+  const renames = new Map([
+    ["a.ts", "ab.ts"],
+    ["b.ts", "ab.ts"],
+  ]);
+  assert.deepEqual(applyRenames(base, renames), {
+    oxlint: { "ab.ts": { r: 3 }, "c.ts": { r: 4 } },
+  });
+});
+
 test("gate configuration may only get stricter", () => {
   assert.deepEqual(loosenedConfig(config, structuredClone(config)), []);
   const lower = structuredClone(config);
@@ -230,6 +242,12 @@ test("gate configuration may only get stricter", () => {
   higher.thresholds.mutation.ts = 100;
   higher.clippy.warn.push("clippy::pedantic");
   assert.deepEqual(loosenedConfig(config, higher), []);
+  const ignored = structuredClone(config);
+  ignored.oxlintIgnore.push("src/**");
+  assert.equal(loosenedConfig(config, ignored).length, 1);
+  const fewer = structuredClone(config);
+  fewer.oxlintIgnore.pop();
+  assert.deepEqual(loosenedConfig(config, fewer), []);
 });
 
 test("oxlint rules may not be switched off or relaxed", () => {
@@ -249,18 +267,40 @@ test("oxlint rules may not be switched off or relaxed", () => {
   assert.ok(loosenedOxlint(ox, wider).length > 0);
 });
 
+test("oxlint structure and override options may not loosen the top-level rules", () => {
+  const ox = JSON.parse(readFileSync("quality/oxlintrc.json", "utf8"));
+  const ext = structuredClone(ox);
+  ext.extends = ["../.oxlintrc.json"];
+  ext.ignorePatterns = ["src/**"];
+  assert.equal(loosenedOxlint(ox, ext).length, 2);
+  const noPlugin = structuredClone(ox);
+  noPlugin.plugins = ox.plugins.slice(1);
+  assert.equal(loosenedOxlint(ox, noPlugin).length, 1);
+  const lax = structuredClone(ox);
+  lax.overrides.push({ files: ["src/**"], rules: { "eslint/complexity": ["warn", { max: 99 }] } });
+  assert.equal(loosenedOxlint(ox, lax).length, 1);
+  const tight = structuredClone(ox);
+  tight.overrides.push({ files: ["src/**"], rules: { "eslint/complexity": ["warn", { max: 5 }] } });
+  assert.deepEqual(loosenedOxlint(ox, tight), []);
+});
+
 test("clippy.toml thresholds may only go down", () => {
   const before = parseSimpleToml(readFileSync("src-tauri/clippy.toml", "utf8"));
   assert.deepEqual(loosenedClippyToml(before, { ...before, "too-many-lines-threshold": 40 }), []);
   assert.equal(loosenedClippyToml(before, { ...before, "too-many-lines-threshold": 80 }).length, 1);
   assert.equal(loosenedClippyToml(before, { ...before, "allow-unwrap-in-tests": false }).length, 1);
+  // A newly added key must be stricter than clippy's default; unknown keys and switches count.
+  assert.deepEqual(loosenedClippyToml(before, { ...before, "max-struct-bools": 2 }), []);
+  assert.equal(loosenedClippyToml(before, { ...before, "max-struct-bools": 9 }).length, 1);
+  assert.equal(loosenedClippyToml(before, { ...before, "allow-print-in-tests": true }).length, 1);
 });
 
 // --- diff coverage -------------------------------------------------------------------------------
 
 test("diff coverage counts only changed executable lines and merges lcov reports", () => {
   const unit = "SF:src/a.ts\nDA:1,1\nDA:2,0\nDA:3,0\nBRDA:2,0,0,1\nBRDA:2,0,1,0\nend_of_record\n";
-  const e2e = "SF:src/a.ts\nDA:2,4\nBRDA:2,0,1,2\nend_of_record\n";
+  // The E2E transform numbers the same branches differently (block 7): matched by position.
+  const e2e = "SF:src/a.ts\nDA:2,4\nBRDA:2,7,0,0\nBRDA:2,7,1,2\nend_of_record\n";
   const cov = parseLcov([unit, e2e]);
   const changed = changedLines(
     "diff --git a/src/a.ts b/src/a.ts\n+++ b/src/a.ts\n@@ -1,0 +2,3 @@\n",
@@ -286,4 +326,21 @@ test("changed lines become Stryker line ranges and the score ignores nothing but
   assert.equal(score({ killed: 19, survived: 1, noCoverage: 0 }), 95);
   assert.equal(score({ killed: 0, survived: 0, noCoverage: 0 }), 100);
   assert.equal(score({ killed: 9, survived: 0, noCoverage: 1 }), 90);
+});
+
+test("cargo-mutants only counts as measured on its tested exit codes", async () => {
+  const { CARGO_MUTANTS_TESTED, rustCounts } = await import("./mutation.mjs");
+  assert.deepEqual(
+    [0, 2, 3].map((c) => CARGO_MUTANTS_TESTED.has(c)),
+    [true, true, true],
+  );
+  assert.deepEqual(
+    [1, 4, 70].map((c) => CARGO_MUTANTS_TESTED.has(c)),
+    [false, false, false],
+  );
+  assert.deepEqual(rustCounts({ caught: 8, missed: 1, timeout: 1 }), {
+    killed: 9,
+    survived: 1,
+    noCoverage: 0,
+  });
 });

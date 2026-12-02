@@ -20,9 +20,6 @@ export const METRICS = {
 export const AREAS = ["ts", "rust"];
 
 const TS_ROOTS = ["src", "e2e", "scripts"];
-// Generated code and fixtures that must fail. (oxlint's ignorePatterns resolve against the config
-// directory, so they are passed on the command line.)
-const OXLINT_IGNORE = ["src/bindings/generated.ts", "src/routeTree.gen.ts", "**/fixtures/**"];
 const TS_EXT = /\.(ts|tsx|mjs|js)$/;
 const TS_EXCLUDE =
   /(^|\/)(node_modules|fixtures)\/|^src\/bindings\/generated\.ts$|^src\/routeTree\.gen\.ts$/;
@@ -61,22 +58,31 @@ export function tsSuppressionJustified(line) {
   return /\s--\s+\S.{8,}/.test(rest);
 }
 
-export function scanSuppressions(file, text, kind) {
+// The whole attribute starting at line i: rustfmt wraps long ones over several lines.
+function rustAttribute(lines, i) {
+  const end = lines.findIndex((l, j) => j >= i && l.includes(")]"));
+  return lines.slice(i, end < 0 ? i + 1 : Math.min(end, i + 20) + 1).join(" ");
+}
+
+function rustSuppressionJustified(lines, i) {
+  if (/#\[mutants::skip\]/.test(lines[i])) return /\/\/\s*\S.{8,}/.test(lines[i - 1] ?? "");
+  return /reason\s*=\s*"[^"]{8,}"/.test(rustAttribute(lines, i));
+}
+
+// Only comments suppress in TS; the same words in code or a string literal (this scanner) do not.
+function isSuppression(line, kind) {
   const pattern = kind === "rust" ? RUST_SUPPRESSION : TS_SUPPRESSION;
+  if (!pattern.test(line)) return false;
+  const before = line.slice(0, line.search(pattern));
+  return kind === "rust" ? !/\/\//.test(before) : /\/\/|\/\*|^\s*\*/.test(before);
+}
+
+export function scanSuppressions(file, text, kind) {
   const found = { unjustified: 0, justified: [] };
   const lines = text.split("\n");
   lines.forEach((line, i) => {
-    if (!pattern.test(line)) return;
-    // Only comments suppress; the same words in code or a string literal (this scanner) do not.
-    const before = line.slice(0, line.search(pattern));
-    if (kind === "ts" && !/\/\/|\/\*|^\s*\*/.test(before)) return;
-    if (kind === "rust" && /\/\//.test(before)) return;
-    const ok =
-      kind === "rust"
-        ? /#\[mutants::skip\]/.test(line)
-          ? /\/\/\s*\S.{8,}/.test(lines[i - 1] ?? "")
-          : /reason\s*=\s*"[^"]{8,}"/.test(line)
-        : tsSuppressionJustified(line);
+    if (!isSuppression(line, kind)) return;
+    const ok = kind === "rust" ? rustSuppressionJustified(lines, i) : tsSuppressionJustified(line);
     if (ok) found.justified.push(`${file}:${i + 1}`);
     else found.unjustified++;
   });
@@ -200,7 +206,9 @@ export function collectTs(
     "--type-aware",
     "-f",
     "json",
-    ...OXLINT_IGNORE.flatMap((p) => ["--ignore-pattern", p]),
+    // Generated code and fixtures that must fail; the list lives in quality/config.json so the guard
+    // sees it (oxlint's own ignorePatterns resolve against the config directory).
+    ...config.oxlintIgnore.flatMap((p) => ["--ignore-pattern", p]),
     ...TS_ROOTS,
   ]);
   if (!lint.stdout.trim().startsWith("{")) throw new Error(`oxlint failed:\n${lint.stderr}`);

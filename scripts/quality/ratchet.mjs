@@ -85,6 +85,13 @@ function renamed(before, renames) {
   return out;
 }
 
+// Baseline values with renamed files moved to their new path (see `renamed`).
+export function applyRenames(values, renames) {
+  const out = {};
+  for (const [key, n] of renamed(values, renames)) setDeep(out, split(key), n);
+  return out;
+}
+
 const looser = (metric, after, before) =>
   isMax(metric) ? after > (before ?? 0) : before !== undefined && after < before;
 
@@ -117,12 +124,14 @@ const STRICTER = {
   "duplication.minChars": "lower",
   "clippy.warn": "superset",
   tsStrictFlags: "superset",
+  oxlintIgnore: "subset",
 };
 
 const get = (obj, path) => path.split(".").reduce((o, k) => o?.[k], obj);
 
 function weaker(how, before, after) {
   if (how === "superset") return !Array.isArray(after) || before.some((x) => !after.includes(x));
+  if (how === "subset") return !Array.isArray(after) || after.some((x) => !before.includes(x));
   if (typeof after !== "number") return true;
   return how === "higher" ? after < before : after > before;
 }
@@ -189,11 +198,47 @@ function loosenedOverrides(before, after) {
     .map((k) => ({ setting: `overrides ${k}`, before: "on", after: "off" }));
 }
 
+// An override may switch a rule on or tighten it, but never set looser numbers than the
+// top-level rule of the same config (whose own numbers are guarded against the base commit).
+function laxOverrideOptions(after) {
+  return (after.overrides ?? []).flatMap((o) =>
+    Object.entries(o.rules ?? {})
+      .filter(([rule, v]) => !isOff(v) && Array.isArray(after.rules?.[rule]))
+      .flatMap(([rule, v]) => loosenedOptions(rule, after.rules[rule], v))
+      .map((l) => ({ ...l, setting: `overrides ${String(o.files)}: ${l.setting}` })),
+  );
+}
+
+// Items of list `key` in `a` that are missing from `b`.
+const missing = (a, b, key) => (a[key] ?? []).filter((x) => !(b[key] ?? []).includes(x));
+
+// No `extends` (its file is not guarded), no plugin dropped, no ignore pattern added.
+function loosenedStructure(before, after) {
+  const ext = missing(after, before, "extends").map((e) => ({
+    setting: `extends ${e}`,
+    before: "none",
+    after: "added",
+  }));
+  const plugins = missing(before, after, "plugins").map((p) => ({
+    setting: `plugins ${p}`,
+    before: "on",
+    after: "removed",
+  }));
+  const ignores = missing(after, before, "ignorePatterns").map((p) => ({
+    setting: `ignorePatterns ${p}`,
+    before: "-",
+    after: "added",
+  }));
+  return [...ext, ...plugins, ...ignores];
+}
+
 export function loosenedOxlint(before, after) {
   return [
+    ...loosenedStructure(before, after),
     ...loosenedCategories(before, after),
     ...loosenedRules(before, after),
     ...loosenedOverrides(before, after),
+    ...laxOverrideOptions(after),
   ];
 }
 
@@ -212,10 +257,28 @@ function parseTomlValue(v) {
   return Number.isNaN(Number(v)) ? v : Number(v);
 }
 
+// Clippy's defaults for the thresholds a new key may set (lower is stricter). Any other new key,
+// including every allow-* switch, counts as loosening until it is added here deliberately.
+const CLIPPY_DEFAULTS = {
+  "cognitive-complexity-threshold": 25,
+  "too-many-lines-threshold": 100,
+  "too-many-arguments-threshold": 7,
+  "type-complexity-threshold": 250,
+  "excessive-nesting-threshold": Infinity,
+  "max-fn-params-bools": 3,
+  "max-struct-bools": 3,
+  "large-error-threshold": 128,
+};
+
+const clippyLooser = (b, a) =>
+  typeof b === "number" ? !(typeof a === "number" && a <= b) : a !== b;
+
 export function loosenedClippyToml(before, after) {
-  return Object.entries(before)
-    .filter(([k, b]) =>
-      typeof b === "number" ? !(typeof after[k] === "number" && after[k] <= b) : after[k] !== b,
-    )
+  const changed = Object.entries(before)
+    .filter(([k, b]) => clippyLooser(b, after[k]))
     .map(([k, b]) => ({ setting: `clippy.toml ${k}`, before: b, after: after[k] ?? "removed" }));
+  const added = Object.entries(after)
+    .filter(([k, a]) => !(k in before) && clippyLooser(CLIPPY_DEFAULTS[k], a))
+    .map(([k, a]) => ({ setting: `clippy.toml ${k}`, before: "not set", after: a }));
+  return [...changed, ...added];
 }

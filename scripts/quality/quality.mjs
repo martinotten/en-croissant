@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { AREAS, collectRust, collectTs } from "./metrics.mjs";
 import {
+  applyRenames,
   compare,
   loosenedBaseline,
   loosenedClippyToml,
@@ -62,13 +63,21 @@ function saveMeasured(area, values) {
   writeFileSync(file, `${JSON.stringify(measured, null, 2)}\n`);
 }
 
+// The committed baseline, with files renamed since it was last written moved to their new path,
+// so a moved file keeps its allowance. (A rename git can see: tracked or `git add`ed.)
+function loadBaseline(path) {
+  const values = readJson(path).values;
+  const since = git("log", "-1", "--format=%H", "--", path).trim();
+  return since ? applyRenames(values, renamesSince(since, null)) : values;
+}
+
 function check(area) {
   const { values, justified } = measure(area);
   saveMeasured(area, values);
   const path = baselinePath(area);
   if (!existsSync(path))
     throw new Error(`${path} missing; create it with: quality.mjs update ${area}`);
-  const { regressions, stale } = compare(values, readJson(path).values);
+  const { regressions, stale } = compare(values, loadBaseline(path));
   const out = [`### Quality ratchet (${area})`];
   if (regressions.length)
     out.push("", `${regressions.length} regression(s), fix the code:`, ...regressions.map(fmt));
@@ -91,7 +100,7 @@ function update(area, from) {
     throw new Error(`${from} holds "${measured.area}" metrics`);
   const { values } = measured;
   const path = baselinePath(area, measured.platform);
-  const old = existsSync(path) ? readJson(path).values : null;
+  const old = existsSync(path) ? loadBaseline(path) : null;
   if (old) {
     const { regressions } = compare(values, old);
     if (regressions.length) {
@@ -117,11 +126,13 @@ function atBase(sha, path) {
   }
 }
 
-function renamesSince(sha) {
+// Renames between `sha` and HEAD, or the working tree when `to` is null.
+function renamesSince(sha, to = "HEAD") {
   const map = new Map();
-  for (const line of git("diff", "--name-status", "-M", sha, "HEAD").split("\n")) {
-    const [status, from, to] = line.split("\t");
-    if (status?.startsWith("R")) map.set(from, to);
+  const args = ["diff", "--name-status", "-M", sha, ...(to ? [to] : [])];
+  for (const line of git(...args).split("\n")) {
+    const [status, oldPath, newPath] = line.split("\t");
+    if (status?.startsWith("R")) map.set(oldPath, newPath);
   }
   return map;
 }
