@@ -1,0 +1,150 @@
+#!/usr/bin/env node
+// Quality ratchet. Usage:
+//   node scripts/quality/quality.mjs check  <ts|rust>   measure and compare with quality/baseline/<area>.json
+//   node scripts/quality/quality.mjs update <ts|rust>   tighten the baseline (refuses on any regression)
+//   node scripts/quality/quality.mjs guard  <base-sha>  fail if baseline or gate config got looser than at <base-sha>
+// See quality/README.md.
+import { execFileSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { AREAS, collectRust, collectTs } from "./metrics.mjs";
+import {
+  compare,
+  loosenedBaseline,
+  loosenedClippyToml,
+  loosenedConfig,
+  loosenedOxlint,
+  parseSimpleToml,
+  sortDeep,
+  tighten,
+} from "./ratchet.mjs";
+
+const CONFIG = "quality/config.json";
+const OXLINT = "quality/oxlintrc.json";
+const CLIPPY = "src-tauri/clippy.toml";
+const baselinePath = (area) => `quality/baseline/${area}.json`;
+
+const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
+const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 });
+
+function report(lines) {
+  const text = lines.join("\n");
+  console.log(text);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
+}
+
+const fmt = (i) => `  ${i.metric}  ${i.file}  ${i.rule}: baseline ${i.baseline}, now ${i.measured}`;
+
+function measure(area) {
+  const config = readJson(CONFIG);
+  if (area === "ts") return collectTs(config);
+  if (area === "rust") return collectRust(config);
+  throw new Error(`unknown area "${area}", expected one of ${AREAS.join(", ")}`);
+}
+
+function check(area) {
+  const { values, justified } = measure(area);
+  const path = baselinePath(area);
+  if (!existsSync(path))
+    throw new Error(`${path} missing; create it with: quality.mjs update ${area}`);
+  const { regressions, stale } = compare(values, readJson(path).values);
+  const out = [`### Quality ratchet (${area})`];
+  if (regressions.length)
+    out.push("", `${regressions.length} regression(s), fix the code:`, ...regressions.map(fmt));
+  if (stale.length)
+    out.push(
+      "",
+      `${stale.length} improvement(s) not yet locked in. Run \`pnpm quality:update:${area}\` and commit ${path}:`,
+      ...stale.map(fmt),
+    );
+  if (justified.length)
+    out.push("", `Suppressions with a reason (review them):`, ...justified.map((j) => `  ${j}`));
+  if (!regressions.length && !stale.length) out.push("", "No regressions; baseline is up to date.");
+  report(out);
+  return regressions.length || stale.length ? 1 : 0;
+}
+
+function update(area) {
+  const { values } = measure(area);
+  const path = baselinePath(area);
+  const old = existsSync(path) ? readJson(path).values : null;
+  if (old) {
+    const { regressions } = compare(values, old);
+    if (regressions.length) {
+      report([`Refusing to loosen ${path}; fix these first:`, ...regressions.map(fmt)]);
+      return 1;
+    }
+  }
+  mkdirSync("quality/baseline", { recursive: true });
+  const next = old ? tighten(values, old) : sortDeep(values);
+  writeFileSync(path, `${JSON.stringify({ area, values: next }, null, 2)}\n`);
+  console.log(`wrote ${path}`);
+  return 0;
+}
+
+function atBase(sha, path) {
+  try {
+    return execFileSync("git", ["show", `${sha}:${path}`], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  } catch {
+    return null; // not present at the base commit
+  }
+}
+
+function renamesSince(sha) {
+  const map = new Map();
+  for (const line of git("diff", "--name-status", "-M", sha, "HEAD").split("\n")) {
+    const [status, from, to] = line.split("\t");
+    if (status?.startsWith("R")) map.set(from, to);
+  }
+  return map;
+}
+
+const describe = (l) => `${l.setting}: ${JSON.stringify(l.before)} -> ${JSON.stringify(l.after)}`;
+
+// [path, (before, after) => descriptions of what got looser]
+function guardedFiles(renames) {
+  const baseline = (b, a) =>
+    loosenedBaseline(JSON.parse(b).values, JSON.parse(a).values, renames).map(
+      (l) => `${l.metric}  ${l.file}  ${l.rule}: ${String(l.before)} -> ${String(l.after)}`,
+    );
+  return [
+    ...AREAS.map((area) => [baselinePath(area), baseline]),
+    [CONFIG, (b, a) => loosenedConfig(JSON.parse(b), JSON.parse(a)).map(describe)],
+    [OXLINT, (b, a) => loosenedOxlint(JSON.parse(b), JSON.parse(a)).map(describe)],
+    [CLIPPY, (b, a) => loosenedClippyToml(parseSimpleToml(b), parseSimpleToml(a)).map(describe)],
+  ];
+}
+
+function guardFile(sha, path, loosened) {
+  const before = atBase(sha, path);
+  if (!before) return []; // the gate did not exist at the base commit
+  if (!existsSync(path)) return [`${path} was deleted`];
+  return loosened(before, readFileSync(path, "utf8")).map((p) => `${path}  ${p}`);
+}
+
+function guard(sha) {
+  if (!sha) throw new Error("guard needs the base commit SHA");
+  const renames = renamesSince(sha);
+  const problems = guardedFiles(renames).flatMap(([path, fn]) => guardFile(sha, path, fn));
+  report([
+    `### Quality gates vs ${sha.slice(0, 8)}`,
+    problems.length ? "Gates may only get stricter. Loosened:" : "No gate was loosened.",
+    ...problems.map((p) => `  ${p}`),
+  ]);
+  return problems.length ? 1 : 0;
+}
+
+const [cmd, arg] = process.argv.slice(2);
+const commands = { check, update, guard };
+if (!commands[cmd]) {
+  console.error("usage: quality.mjs check|update <ts|rust> | guard <base-sha>");
+  process.exit(2);
+}
+try {
+  process.exitCode = commands[cmd](arg);
+} catch (e) {
+  console.error(e.message);
+  process.exitCode = 1;
+}

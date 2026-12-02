@@ -1,0 +1,283 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import {
+  findDuplication,
+  parseClippyJson,
+  parseLlvmCovSummary,
+  parseOxlintJson,
+  parseTscOutput,
+  parseVitestSummary,
+  scanSuppressions,
+} from "./metrics.mjs";
+import {
+  compare,
+  loosenedBaseline,
+  loosenedClippyToml,
+  loosenedConfig,
+  loosenedOxlint,
+  parseSimpleToml,
+  tighten,
+} from "./ratchet.mjs";
+import { changedLines, diffCoverage, parseLcov } from "./diff-coverage.mjs";
+
+const FIXTURE = "scripts/quality/fixtures/violations.ts";
+const config = JSON.parse(readFileSync("quality/config.json", "utf8"));
+
+// --- every rule fires on its fixture -------------------------------------------------------------
+
+test("structural oxlint rules fire on the fixture", () => {
+  const r = spawnSync(
+    "pnpm",
+    ["exec", "oxlint", "-c", "quality/oxlintrc.json", "--no-ignore", "-f", "json", FIXTURE],
+    { encoding: "utf8" },
+  );
+  const found = parseOxlintJson(r.stdout)[FIXTURE];
+  assert.ok(found, `no oxlint findings for ${FIXTURE}`);
+  const codes = new Set(Object.keys(found));
+  for (const rule of [
+    "eslint(complexity)",
+    "eslint(max-depth)",
+    "eslint(max-params)",
+    "eslint(max-lines-per-function)",
+    "typescript(no-explicit-any)",
+    "typescript(ban-ts-comment)",
+  ])
+    assert.ok(codes.has(rule), `${rule} did not fire; got ${[...codes].join(", ")}`);
+});
+
+test("strict tsc flags fire on the fixture", () => {
+  const flags = config.tsStrictFlags.map((f) => `--${f}`);
+  const r = spawnSync(
+    "pnpm",
+    [
+      "exec",
+      "tsc",
+      "--ignoreConfig",
+      "--noEmit",
+      "--strict",
+      "--skipLibCheck",
+      "--target",
+      "es2022",
+      ...flags,
+      FIXTURE,
+    ],
+    { encoding: "utf8" },
+  );
+  const found = parseTscOutput(r.stdout)[FIXTURE];
+  assert.ok(found, `no tsc errors for ${FIXTURE}`);
+  const codes = new Set(Object.keys(found));
+  // TS2532 noUncheckedIndexedAccess, TS6133 noUnused*, TS7030 noImplicitReturns
+  for (const code of ["TS2532", "TS6133", "TS7030"])
+    assert.ok(codes.has(code), `${code} missing; got ${[...codes].join(", ")}`);
+});
+
+test("suppressions without a reason are counted, with a reason they are listed", () => {
+  assert.equal(scanSuppressions(FIXTURE, readFileSync(FIXTURE, "utf8"), "ts").unjustified, 1);
+  const ts = [
+    "// oxlint-disable-next-line no-console",
+    "// oxlint-disable-next-line no-console -- startup banner is intentional",
+    "// @ts-expect-error",
+    "// @ts-expect-error the generated type lacks this optional field",
+    "// Stryker disable next-line all",
+    "// Stryker disable next-line all: equivalent mutant, both branches log",
+    'const s = "eslint-disable is only text here";',
+  ].join("\n");
+  const r = scanSuppressions("a.ts", ts, "ts");
+  assert.equal(r.unjustified, 3);
+  assert.deepEqual(r.justified, ["a.ts:2", "a.ts:4", "a.ts:6"]);
+
+  const rs = scanSuppressions(
+    "x.rs",
+    readFileSync("scripts/quality/fixtures/violations.rs", "utf8"),
+    "rust",
+  );
+  assert.equal(rs.unjustified, 1);
+  assert.equal(rs.justified.length, 1);
+});
+
+test("duplicated blocks are found in both files", () => {
+  const block = Array.from(
+    { length: 12 },
+    (_, i) => `    const value${i} = computeSomethingLong(${i}, "argument");`,
+  ).join("\n");
+  const out = findDuplication([
+    { file: "a.ts", text: `function a() {\n${block}\n}` },
+    { file: "b.ts", text: `function b() {\n${block}\n}` },
+    { file: "c.ts", text: "function c() { return 1; }" },
+  ]);
+  assert.ok(out["a.ts"]["duplicated-lines"] >= 10);
+  assert.ok(out["b.ts"]["duplicated-lines"] >= 10);
+  assert.equal(out["c.ts"], undefined);
+});
+
+// --- parsers -----------------------------------------------------------------------------------
+
+test("clippy JSON is deduplicated across targets and limited to the crate", () => {
+  const msg = (file, line) =>
+    JSON.stringify({
+      reason: "compiler-message",
+      message: {
+        level: "warning",
+        code: { code: "clippy::unwrap_used" },
+        spans: [{ is_primary: true, file_name: file, line_start: line, column_start: 1 }],
+      },
+    });
+  const text = [
+    msg("src/a.rs", 1),
+    msg("src/a.rs", 1),
+    msg("src/a.rs", 2),
+    msg("/home/x/.cargo/dep.rs", 1),
+  ].join("\n");
+  assert.deepEqual(parseClippyJson(text), { "src-tauri/src/a.rs": { "clippy::unwrap_used": 2 } });
+});
+
+test("coverage summaries become percentages under file '*'", () => {
+  const vitest = {
+    total: Object.fromEntries(
+      ["lines", "branches", "functions", "statements"].map((k) => [k, { pct: 12.345 }]),
+    ),
+  };
+  assert.deepEqual(parseVitestSummary(JSON.stringify(vitest))["*"].lines, 12.35);
+  const llvm = {
+    data: [
+      {
+        totals: { lines: { percent: 50.011 }, functions: { percent: 1 }, regions: { percent: 2 } },
+      },
+    ],
+  };
+  assert.equal(parseLlvmCovSummary(JSON.stringify(llvm))["*"].lines, 50.01);
+});
+
+// --- ratchet -----------------------------------------------------------------------------------
+
+test("a new violation, or one in a new file, is a regression", () => {
+  const base = { oxlint: { "a.ts": { r: 2 } } };
+  assert.equal(compare({ oxlint: { "a.ts": { r: 3 } } }, base).regressions.length, 1);
+  assert.equal(
+    compare({ oxlint: { "a.ts": { r: 2 }, "new.ts": { r: 1 } } }, base).regressions.length,
+    1,
+  );
+  assert.equal(compare({ oxlint: { "a.ts": { r: 2 } } }, base).regressions.length, 0);
+});
+
+test("an improvement is stale until the baseline is tightened", () => {
+  const base = { oxlint: { "a.ts": { r: 2 } }, "coverage-ts": { "*": { lines: 40 } } };
+  const now = { oxlint: { "a.ts": { r: 1 } }, "coverage-ts": { "*": { lines: 45 } } };
+  assert.equal(compare(now, base).stale.length, 2);
+  const next = tighten(now, base);
+  assert.deepEqual(compare(now, next), { regressions: [], stale: [] });
+});
+
+test("coverage may not drop beyond the tolerance and tighten never lowers it", () => {
+  const base = { "coverage-ts": { "*": { lines: 40 } } };
+  assert.equal(compare({ "coverage-ts": { "*": { lines: 39.95 } } }, base).regressions.length, 0);
+  assert.equal(compare({ "coverage-ts": { "*": { lines: 39.8 } } }, base).regressions.length, 1);
+  assert.equal(
+    tighten({ "coverage-ts": { "*": { lines: 39.95 } } }, base)["coverage-ts"]["*"].lines,
+    40,
+  );
+});
+
+test("a looser baseline is detected, a renamed file keeps its allowance", () => {
+  const before = { oxlint: { "old.ts": { r: 2 } }, "coverage-ts": { "*": { lines: 40 } } };
+  assert.deepEqual(
+    loosenedBaseline(before, {
+      oxlint: { "old.ts": { r: 2 } },
+      "coverage-ts": { "*": { lines: 40 } },
+    }),
+    [],
+  );
+  assert.equal(
+    loosenedBaseline(before, {
+      oxlint: { "old.ts": { r: 3 } },
+      "coverage-ts": { "*": { lines: 40 } },
+    }).length,
+    1,
+  );
+  assert.equal(
+    loosenedBaseline(before, { oxlint: {}, "coverage-ts": { "*": { lines: 39 } } }).length,
+    1,
+  );
+  assert.equal(
+    loosenedBaseline(before, {
+      oxlint: { "new.ts": { r: 2 } },
+      "coverage-ts": { "*": { lines: 40 } },
+    }).length,
+    1,
+  );
+  const renames = new Map([["old.ts", "new.ts"]]);
+  assert.deepEqual(
+    loosenedBaseline(
+      before,
+      { oxlint: { "new.ts": { r: 2 } }, "coverage-ts": { "*": { lines: 40 } } },
+      renames,
+    ),
+    [],
+  );
+});
+
+test("gate configuration may only get stricter", () => {
+  assert.deepEqual(loosenedConfig(config, structuredClone(config)), []);
+  const lower = structuredClone(config);
+  lower.thresholds.diffCoverage.lines -= 1;
+  lower.tsStrictFlags.pop();
+  lower.clippy.warn = lower.clippy.warn.slice(1);
+  lower.duplication.window += 1;
+  assert.equal(loosenedConfig(config, lower).length, 4);
+  const higher = structuredClone(config);
+  higher.thresholds.mutation.ts = 100;
+  higher.clippy.warn.push("clippy::pedantic");
+  assert.deepEqual(loosenedConfig(config, higher), []);
+});
+
+test("oxlint rules may not be switched off or relaxed", () => {
+  const ox = JSON.parse(readFileSync("quality/oxlintrc.json", "utf8"));
+  assert.deepEqual(loosenedOxlint(ox, structuredClone(ox)), []);
+  const off = structuredClone(ox);
+  off.rules["eslint/eqeqeq"] = "off";
+  off.rules["eslint/complexity"] = ["warn", { max: 20 }];
+  off.categories.suspicious = "off";
+  off.overrides.push({ files: ["src/**"], rules: { "eslint/radix": "off" } });
+  assert.equal(loosenedOxlint(ox, off).length, 4);
+});
+
+test("clippy.toml thresholds may only go down", () => {
+  const before = parseSimpleToml(readFileSync("src-tauri/clippy.toml", "utf8"));
+  assert.deepEqual(loosenedClippyToml(before, { ...before, "too-many-lines-threshold": 40 }), []);
+  assert.equal(loosenedClippyToml(before, { ...before, "too-many-lines-threshold": 80 }).length, 1);
+  assert.equal(loosenedClippyToml(before, { ...before, "allow-unwrap-in-tests": false }).length, 1);
+});
+
+// --- diff coverage -------------------------------------------------------------------------------
+
+test("diff coverage counts only changed executable lines and merges lcov reports", () => {
+  const unit = "SF:src/a.ts\nDA:1,1\nDA:2,0\nDA:3,0\nBRDA:2,0,0,1\nBRDA:2,0,1,0\nend_of_record\n";
+  const e2e = "SF:src/a.ts\nDA:2,4\nBRDA:2,0,1,2\nend_of_record\n";
+  const cov = parseLcov([unit, e2e]);
+  const changed = changedLines(
+    "diff --git a/src/a.ts b/src/a.ts\n+++ b/src/a.ts\n@@ -1,0 +2,3 @@\n",
+  );
+  assert.deepEqual([...changed.get("src/a.ts")], [2, 3, 4]);
+  const r = diffCoverage(cov, changed);
+  assert.deepEqual(r.lines, { covered: 1, total: 2 }); // line 4 is not executable
+  assert.deepEqual(r.branches, { covered: 2, total: 2 });
+  assert.deepEqual(r.uncovered, ["src/a.ts:3"]);
+});
+
+test("a changed file missing from every coverage report counts as uncovered", () => {
+  const changed = changedLines("+++ b/src/new.ts\n@@ -0,0 +1,2 @@\n");
+  const r = diffCoverage(parseLcov([]), changed, { isSource: () => true });
+  assert.equal(r.missingFiles[0], "src/new.ts");
+});
+
+// --- mutation ------------------------------------------------------------------------------------
+
+test("changed lines become Stryker line ranges and the score ignores nothing but equivalents", async () => {
+  const { ranges, score } = await import("./mutation.mjs");
+  assert.deepEqual(ranges(new Set([3, 1, 2, 7, 9, 8])), ["1-3", "7-9"]);
+  assert.equal(score({ killed: 19, survived: 1, noCoverage: 0 }), 95);
+  assert.equal(score({ killed: 0, survived: 0, noCoverage: 0 }), 100);
+  assert.equal(score({ killed: 9, survived: 0, noCoverage: 1 }), 90);
+});
