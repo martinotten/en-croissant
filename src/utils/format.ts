@@ -8,9 +8,12 @@ export function formatBytes(bytes: bigint | number, decimals = 2) {
     const dm = decimals < 0 ? 0 : decimals;
     const sizes = ["Bytes", "KB", "MB", "GB", "TB"];
 
-    const i = Math.floor(Math.log(Number(bytes)) / Math.log(k));
+    const value = Number(bytes);
+    if (!Number.isFinite(value) || value <= 0) return `0 ${sizes[0]}`;
 
-    return `${Number.parseFloat((Number(bytes) / k ** i).toFixed(dm))} ${sizes[i]}`;
+    const i = Math.min(Math.floor(Math.log(value) / Math.log(k)), sizes.length - 1);
+
+    return `${Number.parseFloat((value / k ** i).toFixed(dm))} ${sizes[i]}`;
 }
 
 export function capitalize(str: string) {
