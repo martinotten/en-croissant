@@ -18,6 +18,10 @@ dist-ssr
 *.local
 .next
 tsconfig.tsbuildinfo
+.repowise/*
+.claude/*
+.agent/*
+graphify-out/
 
 # Editor directories and files
 .vscode/*
