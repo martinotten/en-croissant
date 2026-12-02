@@ -1,18 +1,16 @@
 import { createStore } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sessionsAtom } from "@/state/atoms/accounts";
+import { currentDetachedEngineAtom } from "@/state/atoms/boardView";
+import { lichessOptionsAtom, masterOptionsAtom } from "@/state/atoms/databasePanel";
+import { storedReferenceDbAtom } from "@/state/atoms/databases";
 import {
-    autoPromoteAtom,
-    autoSaveAtom,
-    boardImageAtom,
-    coverageMinGamesAtom,
-    currentDetachedEngineAtom,
-    defaultPanelTabAtom,
-    deckAtomFamily,
-    enableBoardScrollAtom,
-    eraseDrawablesOnClickAtom,
-    fontSizeAtom,
-    flipBoardAfterMoveAtom,
-    forcedEnPassantAtom,
+    storedDatabasesDirAtom,
+    storedDocumentDirAtom,
+    storedEnginesDirAtom,
+    storedPuzzlesDirAtom,
+} from "@/state/atoms/directories";
+import {
     gameInputColorAtom,
     gameOpeningBookEnabledAtom,
     gameOpeningBookMaxPlyAtom,
@@ -20,49 +18,61 @@ import {
     gamePlayer1SettingsAtom,
     gamePlayer2SettingsAtom,
     gameSameTimeControlAtom,
-    hidePuzzleRatingAtom,
+} from "@/state/atoms/game";
+import {
+    coverageMinGamesAtom,
+    deckAtomFamily,
+    practiceAutoDifficultyAtom,
+} from "@/state/atoms/practice";
+import {
+    autoSaveAtom,
+    defaultPanelTabAtom,
+    nativeBarAtom,
+    primaryColorAtom,
+    showSidebarAtom,
+    showTabBarAtom,
+    telemetryEnabledAtom,
+} from "@/state/atoms/preferences/app";
+import {
+    autoPromoteAtom,
+    boardImageAtom,
+    enableBoardScrollAtom,
+    eraseDrawablesOnClickAtom,
+    flipBoardAfterMoveAtom,
+    forcedEnPassantAtom,
     is3dAtom,
-    jumpToNextPuzzleAtom,
-    lichessOptionsAtom,
-    masterOptionsAtom,
     materialDisplayAtom,
     moveHighlightAtom,
     moveInputAtom,
     moveMethodAtom,
-    moveNotationTypeAtom,
-    nativeBarAtom,
     pieceAnimationAtom,
     pieceSetAtom,
-    primaryColorAtom,
     previewBoardOnHoverAtom,
-    practiceAutoDifficultyAtom,
-    progressivePuzzlesAtom,
-    puzzleRatingRangeAtom,
-    puzzleThemeAtom,
-    selectedPuzzleDbAtom,
-    sessionsAtom,
     showArrowsAtom,
     showCoordinatesAtom,
     showConsecutiveArrowsAtom,
     showDestsAtom,
-    showSidebarAtom,
-    showTabBarAtom,
     showVariationArrowsAtom,
-    soundCollectionAtom,
-    soundVolumeAtom,
     snapArrowsAtom,
+} from "@/state/atoms/preferences/board";
+import {
+    fontSizeAtom,
+    moveNotationTypeAtom,
     spellCheckAtom,
-    storedDatabasesDirAtom,
-    storedDocumentDirAtom,
-    storedEnginesDirAtom,
-    storedPuzzlesDirAtom,
-    storedReferenceDbAtom,
     tableViewAtom,
-    telemetryEnabledAtom,
+} from "@/state/atoms/preferences/notation";
+import { soundCollectionAtom, soundVolumeAtom } from "@/state/atoms/preferences/sound";
+import {
+    hidePuzzleRatingAtom,
+    jumpToNextPuzzleAtom,
+    progressivePuzzlesAtom,
+    puzzleRatingRangeAtom,
+    puzzleThemeAtom,
+    selectedPuzzleDbAtom,
     trackPuzzleTimeAtom,
-} from "@/state/atoms";
+} from "@/state/atoms/puzzles";
 
-// Mirrors `defaultPlayerSettings` in src/state/atoms.ts (shared by both player
+// Mirrors `defaultPlayerSettings` in src/state/atoms/game.ts (shared by both player
 // settings atoms). Only the default is asserted for those atoms.
 const defaultPlayerSettings = {
     type: "human",
@@ -593,7 +603,16 @@ describe("reading values stored before first use", () => {
         async (row) => {
             localStorage.setItem(row.key, JSON.stringify(row.setValue));
             vi.resetModules();
-            const atoms: Record<string, unknown> = await import("@/state/atoms");
+            const atoms: Record<string, unknown> = Object.assign(
+                {},
+                ...(await Promise.all([
+                    import("@/state/atoms/databasePanel"),
+                    import("@/state/atoms/directories"),
+                    import("@/state/atoms/preferences/app"),
+                    import("@/state/atoms/preferences/board"),
+                    import("@/state/atoms/preferences/sound"),
+                ])),
+            );
             const store = createStore();
             expect(store.get(atoms[row.name] as typeof row.atom)).toEqual(row.setValue);
         },

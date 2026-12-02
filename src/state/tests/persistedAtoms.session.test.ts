@@ -1,11 +1,8 @@
 import { createStore } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-    activeTabAtom,
-    databaseConversionStateAtom,
-    expandedDirectoriesAtom,
-    tabsAtom,
-} from "@/state/atoms";
+import { databaseConversionStateAtom } from "@/state/atoms/databases";
+import { expandedDirectoriesAtom } from "@/state/atoms/directories";
+import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 
 // the zod-storage catch path calls warn() without awaiting it; the Tauri runtime is absent in jsdom
 vi.mock("@tauri-apps/plugin-log", () => ({ warn: vi.fn<(message: string) => void>() }));

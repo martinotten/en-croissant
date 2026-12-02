@@ -8,17 +8,16 @@ import { getWinChance, normalizeScore } from "@/utils/score";
 import { positionFromFen, swapMove } from "@/utils/chessops";
 import type { Engine, EngineSettings } from "@/utils/engines";
 import {
-    activeTabAtom,
     allEnabledAtom,
     bestMovesFamily,
     enableAllAtom,
     engineMovesFamily,
     engineProgressFamily,
-    enginesAtom,
     firstEngineWithLinesFamily,
     tabEngineSettingsFamily,
-    tabsAtom,
-} from "@/state/atoms";
+} from "@/state/atoms/engineAnalysis";
+import { enginesAtom } from "@/state/atoms/engines";
+import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 
 vi.mock("@tauri-apps/plugin-fs", () => ({
     readTextFile: vi.fn<() => Promise<string>>(async () => {

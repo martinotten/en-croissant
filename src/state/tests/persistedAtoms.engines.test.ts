@@ -1,6 +1,6 @@
 import { createStore } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { enginesAtom } from "@/state/atoms";
+import { enginesAtom } from "@/state/atoms/engines";
 import type { LocalEngine } from "@/utils/engines";
 
 const mocks = vi.hoisted(() => ({

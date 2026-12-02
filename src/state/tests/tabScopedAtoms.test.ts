@@ -2,34 +2,36 @@ import { createStore } from "jotai";
 import type { PrimitiveAtom } from "jotai";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-    activeTabAtom,
     currentAnalysisTabAtom,
     currentBoardEditingAtom,
-    currentDbTabAtom,
-    currentDbTypeAtom,
     currentEvalBarDisplayAtom,
     currentEvalOpenAtom,
     currentExpandedEnginesAtom,
-    currentGameIdAtom,
-    currentGameStateAtom,
-    currentInvisibleAtom,
-    currentLocalOptionsAtom,
-    currentPgnOptionsAtom,
-    currentPlayersAtom,
-    currentPracticeTabAtom,
-    currentPuzzleAtom,
-    currentPuzzleTimerAtom,
     currentReportModalOpenAtom,
-    currentShowCommentsAtom,
-    currentShowVariationsAtom,
     currentTabSelectedAtom,
     currentThreatAtom,
+    scoreTypeFamily,
+} from "@/state/atoms/boardView";
+import {
+    currentDbTabAtom,
+    currentDbTypeAtom,
+    currentLocalOptionsAtom,
+} from "@/state/atoms/databasePanel";
+import { currentGameIdAtom, currentGameStateAtom, currentPlayersAtom } from "@/state/atoms/game";
+import {
+    currentInvisibleAtom,
+    currentPgnOptionsAtom,
+    currentShowCommentsAtom,
+    currentShowVariationsAtom,
+} from "@/state/atoms/notationView";
+import {
+    currentPracticeTabAtom,
     practiceCardStartTimeAtom,
     practiceSessionStatsAtom,
     practiceStateAtom,
-    scoreTypeFamily,
-    tabsAtom,
-} from "@/state/atoms";
+} from "@/state/atoms/practice";
+import { currentPuzzleAtom, currentPuzzleTimerAtom } from "@/state/atoms/puzzles";
+import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 
 const tab = (value: string) => ({
     name: value,

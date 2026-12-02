@@ -1,6 +1,6 @@
 import { createStore } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { referenceDbAtom } from "@/state/atoms";
+import { referenceDbAtom } from "@/state/atoms/databases";
 
 const getDbInfo = vi.hoisted(() => vi.fn<(path: string) => Promise<unknown>>());
 vi.mock("@/bindings", async (importOriginal) => ({
