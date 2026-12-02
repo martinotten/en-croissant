@@ -87,7 +87,7 @@
       }
     },
     {
-      "files": ["**/*.test.mjs", "**/scripts/lint-deps-fixtures.mjs"],
+      "files": ["**/scripts/lint-deps-fixtures.mjs"],
       "rules": {
         "typescript/no-floating-promises": "off"
       }

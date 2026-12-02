@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { test } from "node:test";
+import { test } from "vitest";
 import {
   findDuplication,
   parseClippyJson,
@@ -45,7 +45,7 @@ test("structural oxlint rules fire on the fixture", () => {
     "typescript(ban-ts-comment)",
   ])
     assert.ok(codes.has(rule), `${rule} did not fire; got ${[...codes].join(", ")}`);
-});
+}, 60_000);
 
 test("strict tsc flags fire on the fixture", () => {
   const flags = config.tsStrictFlags.map((f) => `--${f}`);
@@ -71,7 +71,7 @@ test("strict tsc flags fire on the fixture", () => {
   // TS2532 noUncheckedIndexedAccess, TS6133 noUnused*, TS7030 noImplicitReturns
   for (const code of ["TS2532", "TS6133", "TS7030"])
     assert.ok(codes.has(code), `${code} missing; got ${[...codes].join(", ")}`);
-});
+}, 60_000);
 
 test("suppressions without a reason are counted, with a reason they are listed", () => {
   assert.equal(scanSuppressions(FIXTURE, readFileSync(FIXTURE, "utf8"), "ts").unjustified, 1);
@@ -241,6 +241,12 @@ test("oxlint rules may not be switched off or relaxed", () => {
   off.categories.suspicious = "off";
   off.overrides.push({ files: ["src/**"], rules: { "eslint/radix": "off" } });
   assert.equal(loosenedOxlint(ox, off).length, 4);
+  const narrower = structuredClone(ox);
+  narrower.overrides[0].files = narrower.overrides[0].files.slice(1);
+  assert.deepEqual(loosenedOxlint(ox, narrower), []);
+  const wider = structuredClone(ox);
+  wider.overrides[0].files.push("src/**");
+  assert.ok(loosenedOxlint(ox, wider).length > 0);
 });
 
 test("clippy.toml thresholds may only go down", () => {

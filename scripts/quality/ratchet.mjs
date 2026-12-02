@@ -173,11 +173,13 @@ function loosenedRules(before, after) {
   return out;
 }
 
+// "glob:rule" for every rule an override switches off, one entry per glob, so narrowing an
+// override's file list is not mistaken for loosening it.
 const overridesOff = (config) =>
   (config.overrides ?? []).flatMap((o) =>
     Object.entries(o.rules ?? {})
       .filter(([, v]) => isOff(v))
-      .map(([r]) => `${o.files}:${r}`),
+      .flatMap(([r]) => [o.files].flat().map((glob) => `${glob}:${r}`)),
   );
 
 function loosenedOverrides(before, after) {
