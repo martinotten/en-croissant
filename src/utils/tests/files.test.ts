@@ -1,17 +1,20 @@
 import type { tempDir } from "@tauri-apps/api/path";
 import type { commands } from "@/bindings";
 import { getDefaultStore } from "jotai";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { FileMetadata } from "@/application/files/types";
 import type { Tab } from "@/application/tabs/types";
 import { defaultPanelTabAtom } from "@/state/atoms/preferences/app";
 import { recentFilesAtom } from "@/adapters/session/recentFiles";
 import { tabFamily } from "@/state/atoms/boardView";
 import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
-import { openFile } from "@/utils/files";
+import { createFile, openFile } from "@/utils/files";
 
 const mocks = vi.hoisted(() => ({
     tempDir: vi.fn<typeof tempDir>(),
+    resolve: vi.fn<(dir: string, file: string) => Promise<string>>(),
+    exists: vi.fn<(path: string) => Promise<boolean>>(),
+    writeTextFile: vi.fn<(path: string, contents: string) => Promise<void>>(),
     countPgnGames: vi.fn<typeof commands.countPgnGames>(),
     readGames: vi.fn<typeof commands.readGames>(),
     lexPgn: vi.fn<typeof commands.lexPgn>(),
@@ -20,6 +23,16 @@ const mocks = vi.hoisted(() => ({
 vi.mock(import("@tauri-apps/api/path"), async (importOriginal) => ({
     ...(await importOriginal()),
     tempDir: mocks.tempDir,
+    resolve: mocks.resolve,
+}));
+
+vi.mock("@tauri-apps/plugin-fs", () => ({
+    exists: mocks.exists,
+    writeTextFile: mocks.writeTextFile,
+}));
+
+vi.mock("@tauri-apps/plugin-log", () => ({
+    error: vi.fn<(message: string) => Promise<void>>(() => Promise.resolve()),
 }));
 
 vi.mock("@/bindings", () => ({
@@ -67,6 +80,9 @@ beforeEach(() => {
     store.set(defaultPanelTabAtom, "info");
     store.set(tabFamily("00000000"), "info");
     mocks.tempDir.mockResolvedValue("/tmp");
+    mocks.resolve.mockImplementation(async (dir, file) => `${dir}/${file}`);
+    mocks.exists.mockResolvedValue(false);
+    mocks.writeTextFile.mockResolvedValue(undefined);
     mocks.countPgnGames.mockResolvedValue({ status: "ok", data: 5 });
     mocks.readGames.mockResolvedValue({ status: "ok", data: ["from disk"] });
     mocks.lexPgn.mockResolvedValue({ status: "ok", data: [...tokenFixture] });
@@ -124,6 +140,9 @@ test.each([
             metadata: { type: "repertoire", tags: ["opening"] },
         });
         mocks.tempDir.mockResolvedValue("/tmp");
+    mocks.resolve.mockImplementation(async (dir, file) => `${dir}/${file}`);
+    mocks.exists.mockResolvedValue(false);
+    mocks.writeTextFile.mockResolvedValue(undefined);
 
         await openFile(file, setTabs, setActiveTab, { pgn: "provided repertoire", gameNumber: 4 });
 
@@ -156,4 +175,69 @@ test("metadata file reads the requested game when PGN is omitted and records its
         { name: file.name, path: file.path, type: "game", lastOpened: expect.any(Number) },
     ]);
     expect(store.get(tabFamily("00000000"))).toBe("info");
+});
+
+test("openFile reports a command error raised while opening", async () => {
+    mocks.countPgnGames.mockResolvedValue({ status: "error", error: "cannot count" });
+
+    await expect(openFile("/docs/broken.pgn", setTabs, setActiveTab, { pgn: "1. e4 *" })).rejects.toThrow(
+        "cannot count",
+    );
+    expect(store.get(tabsAtom)).toEqual([]);
+});
+
+describe("createFile", () => {
+    test("writes the pgn, its info file and reports the game count", async () => {
+        mocks.countPgnGames.mockResolvedValue({ status: "ok", data: 7 });
+
+        const result = await createFile({
+            filename: "new",
+            filetype: "repertoire",
+            pgn: "1. e4 e5 *",
+            dir: "/docs",
+        });
+
+        expect(mocks.resolve).toHaveBeenCalledWith("/docs", "new.pgn");
+        expect(mocks.writeTextFile).toHaveBeenNthCalledWith(1, "/docs/new.pgn", "1. e4 e5 *");
+        expect(mocks.writeTextFile).toHaveBeenNthCalledWith(
+            2,
+            "/docs/new.info",
+            JSON.stringify({ type: "repertoire", tags: [] }),
+        );
+        expect(result.unwrap()).toEqual({
+            type: "file",
+            name: "new",
+            path: "/docs/new.pgn",
+            numGames: 7,
+            metadata: { type: "repertoire", tags: [] },
+            lastModified: expect.any(Number),
+        });
+    });
+
+    test("writes a default game when no pgn is given", async () => {
+        await createFile({ filename: "empty", filetype: "game", dir: "/docs" });
+
+        const written = mocks.writeTextFile.mock.calls[0][1];
+        expect(written).toContain('[Event "?"]');
+        expect(written).toContain('[Result "*"]');
+    });
+
+    test("refuses to overwrite an existing file", async () => {
+        mocks.exists.mockResolvedValue(true);
+
+        const result = await createFile({ filename: "new", filetype: "game", dir: "/docs" });
+
+        expect(mocks.exists).toHaveBeenCalledWith("/docs/new.pgn");
+        expect(result.isErr).toBe(true);
+        expect(mocks.writeTextFile).not.toHaveBeenCalled();
+    });
+
+    test("surfaces a command error raised while counting games", async () => {
+        mocks.countPgnGames.mockResolvedValue({ status: "error", error: "unreadable" });
+
+        await expect(
+            createFile({ filename: "new", filetype: "game", pgn: "1. e4 *", dir: "/docs" }),
+        ).rejects.toThrow("unreadable");
+        expect(mocks.writeTextFile).toHaveBeenCalledTimes(2);
+    });
 });
