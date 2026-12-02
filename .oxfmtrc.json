@@ -5,6 +5,8 @@
     "src-tauri/**/*",
     ".github/**/*",
     ".claude/**",
+    ".agent/**",
+    ".pi/**",
     ".repowise/**/*",
     "graphify-out/**/*",
     "gitfault-report.html",
