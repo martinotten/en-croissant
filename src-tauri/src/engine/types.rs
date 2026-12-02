@@ -102,11 +102,13 @@ mod tests {
             GoMode::Depth(20)
         );
         assert_eq!(
-            serde_json::from_value::<GoMode>(serde_json::json!({ "t": "Time", "c": 5000 })).unwrap(),
+            serde_json::from_value::<GoMode>(serde_json::json!({ "t": "Time", "c": 5000 }))
+                .unwrap(),
             GoMode::Time(5000)
         );
         assert_eq!(
-            serde_json::from_value::<GoMode>(serde_json::json!({ "t": "Nodes", "c": 100000 })).unwrap(),
+            serde_json::from_value::<GoMode>(serde_json::json!({ "t": "Nodes", "c": 100000 }))
+                .unwrap(),
             GoMode::Nodes(100000)
         );
         assert_eq!(
@@ -181,7 +183,19 @@ mod tests {
         let json = serde_json::to_string(&option).unwrap();
         let back: EngineOption = serde_json::from_str(&json).unwrap();
         assert_eq!(back, option);
-        assert_eq!(back, EngineOption { name: "Threads".to_string(), value: "8".to_string() });
-        assert_ne!(back, EngineOption { name: "Threads".to_string(), value: "4".to_string() });
+        assert_eq!(
+            back,
+            EngineOption {
+                name: "Threads".to_string(),
+                value: "8".to_string()
+            }
+        );
+        assert_ne!(
+            back,
+            EngineOption {
+                name: "Threads".to_string(),
+                value: "4".to_string()
+            }
+        );
     }
 }

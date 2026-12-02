@@ -87,18 +87,39 @@ mod tests {
 
     #[test]
     fn outcome_serializes_with_chess_notation_rename() {
-        assert_eq!(serde_json::to_string(&Outcome::WhiteWin).unwrap(), "\"1-0\"");
-        assert_eq!(serde_json::to_string(&Outcome::BlackWin).unwrap(), "\"0-1\"");
-        assert_eq!(serde_json::to_string(&Outcome::Draw).unwrap(), "\"1/2-1/2\"");
+        assert_eq!(
+            serde_json::to_string(&Outcome::WhiteWin).unwrap(),
+            "\"1-0\""
+        );
+        assert_eq!(
+            serde_json::to_string(&Outcome::BlackWin).unwrap(),
+            "\"0-1\""
+        );
+        assert_eq!(
+            serde_json::to_string(&Outcome::Draw).unwrap(),
+            "\"1/2-1/2\""
+        );
         assert_eq!(serde_json::to_string(&Outcome::Unknown).unwrap(), "\"*\"");
     }
 
     #[test]
     fn outcome_deserializes_from_chess_notation() {
-        assert_eq!(serde_json::from_str::<Outcome>("\"1-0\"").unwrap(), Outcome::WhiteWin);
-        assert_eq!(serde_json::from_str::<Outcome>("\"0-1\"").unwrap(), Outcome::BlackWin);
-        assert_eq!(serde_json::from_str::<Outcome>("\"1/2-1/2\"").unwrap(), Outcome::Draw);
-        assert_eq!(serde_json::from_str::<Outcome>("\"*\"").unwrap(), Outcome::Unknown);
+        assert_eq!(
+            serde_json::from_str::<Outcome>("\"1-0\"").unwrap(),
+            Outcome::WhiteWin
+        );
+        assert_eq!(
+            serde_json::from_str::<Outcome>("\"0-1\"").unwrap(),
+            Outcome::BlackWin
+        );
+        assert_eq!(
+            serde_json::from_str::<Outcome>("\"1/2-1/2\"").unwrap(),
+            Outcome::Draw
+        );
+        assert_eq!(
+            serde_json::from_str::<Outcome>("\"*\"").unwrap(),
+            Outcome::Unknown
+        );
     }
 
     #[test]
@@ -141,7 +162,10 @@ mod tests {
 
     #[test]
     fn player_round_trips_with_optional_fields_absent() {
-        let player = Player { name: None, elo: None };
+        let player = Player {
+            name: None,
+            elo: None,
+        };
         let json = serde_json::to_string(&player).unwrap();
         let back: Player = serde_json::from_str(&json).unwrap();
         assert_eq!(back.name, None);
@@ -150,7 +174,10 @@ mod tests {
 
     #[test]
     fn event_round_trips_through_json() {
-        let event = Event { name: Some("Tata Steel 2024".to_string()), games_count: 42 };
+        let event = Event {
+            name: Some("Tata Steel 2024".to_string()),
+            games_count: 42,
+        };
         let json = serde_json::to_string(&event).unwrap();
         let back: Event = serde_json::from_str(&json).unwrap();
         assert_eq!(back.name, Some("Tata Steel 2024".to_string()));
@@ -211,6 +238,9 @@ mod tests {
         let back: NormalizedGame = serde_json::from_str(&json).unwrap();
         assert_eq!(back.white_elo, Some(2600));
         assert_eq!(back.ply_count, Some(40));
-        assert_eq!(back.other.unwrap().get("opening"), Some(&"Ruy Lopez".to_string()));
+        assert_eq!(
+            back.other.unwrap().get("opening"),
+            Some(&"Ruy Lopez".to_string())
+        );
     }
 }

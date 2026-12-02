@@ -100,7 +100,11 @@ mod tests {
         let state = app.state::<crate::AppState>();
         state.progress_state.insert(
             "task-1".to_string(),
-            ProgressItem { id: "task-1".to_string(), progress: 42.0, finished: false },
+            ProgressItem {
+                id: "task-1".to_string(),
+                progress: 42.0,
+                finished: false,
+            },
         );
         let item = get_progress("task-1".to_string(), state).unwrap();
         assert_eq!(item.progress, 42.0);
@@ -121,7 +125,11 @@ mod tests {
         let state = app.state::<crate::AppState>();
         state.progress_state.insert(
             "task-1".to_string(),
-            ProgressItem { id: "task-1".to_string(), progress: 1.0, finished: false },
+            ProgressItem {
+                id: "task-1".to_string(),
+                progress: 1.0,
+                finished: false,
+            },
         );
         clear_progress("task-1".to_string(), state.clone());
         assert!(state.progress_state.get("task-1").is_none());
@@ -129,8 +137,15 @@ mod tests {
 
     #[test]
     fn progress_event_serializes_to_expected_shape() {
-        let event = ProgressEvent { id: "t".to_string(), progress: 1.5, finished: true };
+        let event = ProgressEvent {
+            id: "t".to_string(),
+            progress: 1.5,
+            finished: true,
+        };
         let json = serde_json::to_value(&event).unwrap();
-        assert_eq!(json, serde_json::json!({ "id": "t", "progress": 1.5, "finished": true }));
+        assert_eq!(
+            json,
+            serde_json::json!({ "id": "t", "progress": 1.5, "finished": true })
+        );
     }
 }

@@ -22,7 +22,10 @@ fn parse_range(range_header: &str, total_len: usize) -> Option<(usize, usize)> {
         let end = if end_str.is_empty() {
             total_len.saturating_sub(1)
         } else {
-            end_str.parse::<usize>().ok()?.min(total_len.saturating_sub(1))
+            end_str
+                .parse::<usize>()
+                .ok()?
+                .min(total_len.saturating_sub(1))
         };
         if start <= end && start < total_len {
             Some((start, end))
@@ -142,9 +145,7 @@ pub use server::start_sound_server;
 
 #[tauri::command]
 #[specta::specta]
-pub fn get_sound_server_port(
-    state: tauri::State<'_, SoundServerPort>,
-) -> Result<u16, Error> {
+pub fn get_sound_server_port(state: tauri::State<'_, SoundServerPort>) -> Result<u16, Error> {
     Ok(state.0)
 }
 
@@ -186,16 +187,28 @@ mod tests {
 
     #[test]
     fn content_type_for_maps_known_extensions() {
-        assert_eq!(content_type_for(std::path::Path::new("a.mp3")), "audio/mpeg");
+        assert_eq!(
+            content_type_for(std::path::Path::new("a.mp3")),
+            "audio/mpeg"
+        );
         assert_eq!(content_type_for(std::path::Path::new("a.ogg")), "audio/ogg");
         assert_eq!(content_type_for(std::path::Path::new("a.wav")), "audio/wav");
-        assert_eq!(content_type_for(std::path::Path::new("a.flac")), "audio/flac");
+        assert_eq!(
+            content_type_for(std::path::Path::new("a.flac")),
+            "audio/flac"
+        );
     }
 
     #[test]
     fn content_type_for_falls_back_to_octet_stream() {
-        assert_eq!(content_type_for(std::path::Path::new("a.txt")), "application/octet-stream");
-        assert_eq!(content_type_for(std::path::Path::new("noext")), "application/octet-stream");
+        assert_eq!(
+            content_type_for(std::path::Path::new("a.txt")),
+            "application/octet-stream"
+        );
+        assert_eq!(
+            content_type_for(std::path::Path::new("noext")),
+            "application/octet-stream"
+        );
     }
 
     #[test]
