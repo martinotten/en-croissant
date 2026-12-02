@@ -22,11 +22,12 @@ Earlier (Rust) work, unchanged: `db/search.rs` 95 % regions with 30/38 mutants k
 ## Next steps
 
 1. Optional: close the remaining edge branches listed above (each 1–6 statements; `tree.ts` and `mantineFeedback.tsx` are the only ones with more than a handful).
-2. Run `npx tsc --noEmit && npx oxlint` before every commit (both are green now); the full `lint:ci` script needs `pnpm`, which the sandbox blocks.
-3. Merge/rebase the branch onto `main` when the coverage work is accepted.
+2. Before every commit run all three gates the branch is judged on: `npx tsc --noEmit`, `npx oxfmt --check` (or just `npx oxfmt`), `npx oxlint`. `npx vitest run` must exit 0 — an unmocked Tauri `plugin-log` call passes all assertions but still exits 1.
+3. `pnpm lint:ci` itself cannot run in the sandbox (`pnpm` and the e2e `@playwright/test` types are missing from the symlinked `node_modules`), so reproduce its steps individually.
+4. Merge/rebase the branch onto `master` when the coverage work is accepted.
 
 ## Relevant files
 
 - Tests: `src/utils/tests/*.test.ts`, `src/state/tests/*`, `src/application/game/tests/*`, `src/domain/*/tests/*`, `src/components/**/tests/*`, plus co-located `*.test.ts(x)` next to small adapters.
-- Config: `vitest.config.ts` (jsdom + node projects), `package.json` scripts `test`, `lint`.
+- Config: test setup in `vite.config.ts` (`test.environment: "jsdom"`), scripts in `package.json` (`test`, `lint`, `lint:ci`). There is no `vitest.config.ts`.
 - Worktree notes: `.agent/findings.md`.

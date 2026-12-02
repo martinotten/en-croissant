@@ -42,6 +42,11 @@ describe("formatBytes", () => {
         expect(formatBytes(BigInt(2048))).toBe("2 KB");
     });
 
+    it("keeps fractional bytes below one unit on the byte scale", () => {
+        expect(formatBytes(0.5)).toBe("0.5 Bytes");
+        expect(formatBytes(0.25, 1)).toBe("0.3 Bytes");
+    });
+
     it("treats negative decimals as none", () => {
         expect(formatBytes(1536, -1)).toBe("2 KB");
     });

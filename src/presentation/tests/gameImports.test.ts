@@ -1,31 +1,56 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const { getGame } = vi.hoisted(() => ({
+    getGame: vi.fn<(gameId: string) => Promise<string>>().mockResolvedValue("pgn"),
+}));
+
 vi.mock("@/application/network-imports/getGameFromUrl", () => ({
-    getGameFromUrl: vi.fn(async () => "game"),
-    getChessComGameFromUrl: vi.fn(async () => null),
+    getGameFromUrl: vi
+        .fn<(url: string, ports: unknown) => Promise<string>>()
+        .mockResolvedValue("game"),
+    getChessComGameFromUrl: vi
+        .fn<(url: string, ports: unknown) => Promise<string | null>>()
+        .mockResolvedValue(null),
 }));
 vi.mock("@/application/accounts/lookupAccount", () => ({
-    lookupChessComAccount: vi.fn(async () => ({ username: "a" })),
-    lookupLichessAccount: vi.fn(async () => ({ username: "b" })),
+    lookupChessComAccount: vi
+        .fn<(username: string, ports: unknown) => Promise<unknown>>()
+        .mockResolvedValue({ username: "a" }),
+    lookupLichessAccount: vi
+        .fn<(input: unknown, ports: unknown) => Promise<unknown>>()
+        .mockResolvedValue({ username: "b" }),
 }));
 vi.mock("@/application/accounts/downloadGames", () => ({
-    downloadChessComGames: vi.fn(async () => undefined),
-    downloadLichessGames: vi.fn(async () => undefined),
+    downloadChessComGames: vi
+        .fn<(...args: unknown[]) => Promise<void>>()
+        .mockResolvedValue(undefined),
+    downloadLichessGames: vi
+        .fn<(...args: unknown[]) => Promise<void>>()
+        .mockResolvedValue(undefined),
 }));
 vi.mock("@/adapters/network-imports/chessComGame", () => ({
-    createChessComGameAdapter: vi.fn(() => ({ kind: "chessCom" })),
+    createChessComGameAdapter: vi.fn<(ports: unknown) => unknown>(() => ({ kind: "chessCom" })),
 }));
 vi.mock("@/adapters/network-imports/lichessGame", () => ({
-    createLichessGameAdapter: vi.fn(() => ({ kind: "lichess", getGame: vi.fn(async () => "pgn") })),
+    createLichessGameAdapter: vi.fn<(http: unknown) => unknown>(() => ({
+        kind: "lichess",
+        getGame,
+    })),
 }));
 vi.mock("@/adapters/network-accounts/chessComAccount", () => ({
-    createChessComAccountAdapter: vi.fn(() => ({ kind: "chessComAccount" })),
+    createChessComAccountAdapter: vi.fn<(ports: unknown) => unknown>(() => ({
+        kind: "chessComAccount",
+    })),
 }));
 vi.mock("@/adapters/network-accounts/lichessAccount", () => ({
-    createLichessAccountAdapter: vi.fn(() => ({ kind: "lichessAccount" })),
+    createLichessAccountAdapter: vi.fn<(ports: unknown) => unknown>(() => ({
+        kind: "lichessAccount",
+    })),
 }));
 vi.mock("@/adapters/network-accounts/chessComDownload", () => ({
-    createChessComDownloadAdapter: vi.fn(() => ({ kind: "chessComDownload" })),
+    createChessComDownloadAdapter: vi.fn<(ports: unknown) => unknown>(() => ({
+        kind: "chessComDownload",
+    })),
 }));
 vi.mock("@/adapters/tauri/accountDownloads", () => ({
     tauriAccountFiles: { kind: "files" },
@@ -48,16 +73,42 @@ import {
     getChessComGameFromUrl,
     getGameFromUrl,
 } from "@/application/network-imports/getGameFromUrl";
+import { createChessComAccountAdapter } from "@/adapters/network-accounts/chessComAccount";
+import { createLichessAccountAdapter } from "@/adapters/network-accounts/lichessAccount";
+import { createChessComDownloadAdapter } from "@/adapters/network-accounts/chessComDownload";
+import { createChessComGameAdapter } from "@/adapters/network-imports/chessComGame";
+import { createLichessGameAdapter } from "@/adapters/network-imports/lichessGame";
 import { gameImports } from "@/presentation/gameImports";
 
 const feedback = { kind: "feedback" };
 const networkLog = { kind: "networkLog" };
+const http = { kind: "http" };
+const headers = { kind: "headers" };
+
+// The adapters are built once while the module is evaluated, before any test runs,
+// so the construction arguments have to be captured here — `clearAllMocks` in
+// `afterEach` would erase them after the first test.
+const construction = {
+    chessComGame: vi.mocked(createChessComGameAdapter).mock.calls,
+    lichessGame: vi.mocked(createLichessGameAdapter).mock.calls,
+    chessComAccount: vi.mocked(createChessComAccountAdapter).mock.calls,
+    lichessAccount: vi.mocked(createLichessAccountAdapter).mock.calls,
+    chessComDownload: vi.mocked(createChessComDownloadAdapter).mock.calls,
+};
 
 afterEach(() => {
     vi.clearAllMocks();
 });
 
 describe("gameImports wiring", () => {
+    it("builds the adapters from the tauri ports", () => {
+        expect(construction.chessComGame).toEqual([[{ http, headers }]]);
+        expect(construction.lichessGame).toEqual([[http]]);
+        expect(construction.chessComAccount).toEqual([[{ http, headers }]]);
+        expect(construction.lichessAccount).toEqual([[{ http, headers }]]);
+        expect(construction.chessComDownload).toEqual([[{ http, headers }]]);
+    });
+
     it("imports a game from an url", async () => {
         await expect(gameImports.getGameFromUrl("https://lichess.org/abc")).resolves.toBe("game");
 
@@ -70,7 +121,9 @@ describe("gameImports wiring", () => {
     });
 
     it("imports a chess.com game from an url", async () => {
-        await expect(gameImports.getChessComGameFromUrl("https://chess.com/abc")).resolves.toBeNull();
+        await expect(
+            gameImports.getChessComGameFromUrl("https://chess.com/abc"),
+        ).resolves.toBeNull();
 
         expect(getChessComGameFromUrl).toHaveBeenCalledWith("https://chess.com/abc", {
             chessCom: { kind: "chessCom" },
@@ -80,12 +133,16 @@ describe("gameImports wiring", () => {
         });
     });
 
-    it("fetches a lichess game by id", async () => {
+    it("passes the game id to the lichess adapter", async () => {
         await expect(gameImports.getLichessGame("abcd1234")).resolves.toBe("pgn");
+
+        expect(getGame).toHaveBeenCalledExactlyOnceWith("abcd1234");
     });
 
     it("looks up chess.com accounts", async () => {
-        await expect(gameImports.lookupChessComAccount("alice")).resolves.toEqual({ username: "a" });
+        await expect(gameImports.lookupChessComAccount("alice")).resolves.toEqual({
+            username: "a",
+        });
 
         expect(lookupChessComAccount).toHaveBeenCalledWith("alice", {
             account: { kind: "chessComAccount" },

@@ -108,7 +108,14 @@ it("applies the started game to the tree, clocks, tabs and players", async () =>
   state.set(gamePlayer1SettingsAtom, { type: "human", name: "Alice" });
   state.set(gamePlayer2SettingsAtom, {
     type: "engine",
-    engine: { type: "local", id: "e1", name: "Engine", version: "1", path: "/bin/engine", loaded: false },
+    engine: {
+      type: "local",
+      id: "e1",
+      name: "Engine",
+      version: "1",
+      path: "/bin/engine",
+      loaded: false,
+    },
     go: { t: "Infinite" },
     timeControl: DEFAULT_TIME_CONTROL,
   });

@@ -18,6 +18,18 @@ vi.mock("@/bindings", () => ({
     },
 }));
 
+vi.mock("@tauri-apps/plugin-log", () => ({
+    error: vi.fn<(message: string) => Promise<void>>(() => Promise.resolve()),
+}));
+
+vi.mock("@/adapters/feedback/mantineFeedback", () => ({
+    mantineFeedback: {
+        show: vi.fn<() => void>(),
+        update: vi.fn<() => void>(),
+        fail: vi.fn<() => void>(),
+    },
+}));
+
 const local = {
     type: "local",
     id: "engine-1",
@@ -117,9 +129,9 @@ describe("engine commands", () => {
         const result = [1, []] as [number, never[]];
         vi.mocked(commands.getBestMoves).mockResolvedValue({ status: "ok", data: result });
 
-        await expect(
-            getBestMoves(engine, "tab-1", { t: "Infinite" }, options),
-        ).resolves.toBe(result);
+        await expect(getBestMoves(engine, "tab-1", { t: "Infinite" }, options)).resolves.toBe(
+            result,
+        );
         expect(commands.getBestMoves).toHaveBeenCalledWith(
             "engine-1",
             "/usr/bin/stockfish",
@@ -132,8 +144,6 @@ describe("engine commands", () => {
     it("returns null when the engine has no moves", async () => {
         vi.mocked(commands.getBestMoves).mockResolvedValue({ status: "ok", data: null });
 
-        await expect(
-            getBestMoves(engine, "tab-1", { t: "Infinite" }, options),
-        ).resolves.toBeNull();
+        await expect(getBestMoves(engine, "tab-1", { t: "Infinite" }, options)).resolves.toBeNull();
     });
 });

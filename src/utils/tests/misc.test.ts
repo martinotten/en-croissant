@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-    harmonicMean,
-    isPrefix,
-    mean,
-    skipWhile,
-    takeWhile,
-} from "../misc";
+import { harmonicMean, isPrefix, mean, skipWhile, takeWhile } from "../misc";
 
 describe("isPrefix", () => {
     it("should return true if the first array is a prefix of the second array", () => {

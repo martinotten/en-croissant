@@ -39,6 +39,10 @@ function node(overrides: Partial<TreeNode> = {}): TreeNode {
     };
 }
 
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
 function position(fen: string, answer: string, card: Partial<Card> = {}): Position {
     return { fen, answer, card: { ...createEmptyCard(new Date("2024-01-01")), ...card } };
 }

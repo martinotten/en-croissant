@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+    type StartGameDependencies,
     type StartGameInput,
     type StartGamePort,
     type StartedGameState,
@@ -47,7 +48,9 @@ function input(overrides: Partial<StartGameInput> = {}): StartGameInput {
 
 describe("startGame", () => {
     it("builds a typed request, starts the backend game, and returns presentation updates", async () => {
-        const port: StartGamePort = { start: vi.fn().mockResolvedValue(state) };
+        const port: StartGamePort = {
+            start: vi.fn<StartGamePort["start"]>().mockResolvedValue(state),
+        };
         const result = await startGame(input(), port, {
             now: () => new Date("2024-05-06T07:08:09.000Z"),
         });
@@ -93,7 +96,9 @@ describe("startGame", () => {
     });
 
     it("assigns colors deterministically and disables an incomplete opening-book setting", async () => {
-        const port: StartGamePort = { start: vi.fn().mockResolvedValue(state) };
+        const port: StartGamePort = {
+            start: vi.fn<StartGamePort["start"]>().mockResolvedValue(state),
+        };
         const result = await startGame(
             input({ color: "random", openingBook: { enabled: true, path: null, maxPly: 4 } }),
             port,
@@ -109,8 +114,10 @@ describe("startGame", () => {
 
     it("rejects when the start-game port fails without fabricating a started state", async () => {
         const failure = new Error("backend unavailable");
-        const port: StartGamePort = { start: vi.fn().mockRejectedValue(failure) };
-        const onStarting = vi.fn();
+        const port: StartGamePort = {
+            start: vi.fn<StartGamePort["start"]>().mockRejectedValue(failure),
+        };
+        const onStarting = vi.fn<NonNullable<StartGameDependencies["onStarting"]>>();
 
         await expect(startGame(input(), port, { onStarting })).rejects.toBe(failure);
         expect(onStarting).toHaveBeenCalledExactlyOnceWith("tab-1-game", {
@@ -122,7 +129,7 @@ describe("startGame", () => {
     it("publishes assigned players before invoking the backend and reads header time afterward", async () => {
         const order: string[] = [];
         const port: StartGamePort = {
-            start: vi.fn(async () => {
+            start: vi.fn<StartGamePort["start"]>(async () => {
                 order.push("backend");
                 return state;
             }),
@@ -141,10 +148,13 @@ describe("startGame", () => {
 });
 
 describe("startGame headers", () => {
-    const port = () => ({ start: vi.fn(async () => state) }) as StartGamePort;
+    const port = () => ({ start: vi.fn<StartGamePort["start"]>(async () => state) });
     const run = async (overrides: Partial<StartGameInput> = {}) =>
-        (await startGame(input(overrides), port(), { now: () => new Date("2024-05-06T07:08:09.000Z") }))
-            .headers;
+        (
+            await startGame(input(overrides), port(), {
+                now: () => new Date("2024-05-06T07:08:09.000Z"),
+            })
+        ).headers;
 
     it("labels two humans as a player match without engine ratings", async () => {
         const headers = await run({ first: human, second: { ...human, name: "Bob" } });

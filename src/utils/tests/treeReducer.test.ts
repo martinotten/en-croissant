@@ -93,9 +93,9 @@ describe("countMainPly", () => {
     it("counts the plies of the first line", () => {
         expect(countMainPly(root)).toBe(2);
         expect(countMainPly(leaveC)).toBe(0);
-        expect(countMainPly(node("fen-root", [node("fen-a", [node("fen-b", [node("fen-c")])])]))).toBe(
-            3,
-        );
+        expect(
+            countMainPly(node("fen-root", [node("fen-a", [node("fen-b", [node("fen-c")])])])),
+        ).toBe(3);
     });
 });
 

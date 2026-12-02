@@ -11,7 +11,7 @@ export function formatBytes(bytes: bigint | number, decimals = 2) {
     const value = Number(bytes);
     if (!Number.isFinite(value) || value <= 0) return `0 ${sizes[0]}`;
 
-    const i = Math.min(Math.floor(Math.log(value) / Math.log(k)), sizes.length - 1);
+    const i = Math.min(Math.max(Math.floor(Math.log(value) / Math.log(k)), 0), sizes.length - 1);
 
     return `${Number.parseFloat((value / k ** i).toFixed(dm))} ${sizes[i]}`;
 }

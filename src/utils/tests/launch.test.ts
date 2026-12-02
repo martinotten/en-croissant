@@ -13,9 +13,10 @@ const mocks = vi.hoisted(() => ({
     countPgnGames: vi.fn<typeof commands.countPgnGames>(),
     readGames: vi.fn<typeof commands.readGames>(),
     lexPgn: vi.fn<typeof commands.lexPgn>(),
-    show: vi.fn(),
-    logError: vi.fn(),
-    importDeepLink: vi.fn<(url: string, ports: Parameters<typeof importDeepLink>[1]) => Promise<void>>(),
+    show: vi.fn<(id: string | null, message: unknown) => void>(),
+    logError: vi.fn<(message: string) => void>(),
+    importDeepLink:
+        vi.fn<(url: string, ports: Parameters<typeof importDeepLink>[1]) => Promise<void>>(),
 }));
 
 vi.mock(import("@tauri-apps/api/path"), async (importOriginal) => ({
@@ -60,7 +61,7 @@ afterEach(() => {
 
 test("CLI command failure shows raw Error then CLI failure, with both logs in order", async () => {
     mocks.countPgnGames.mockResolvedValue({ status: "error", error: "backend exploded" });
-    const navigateToBoard = vi.fn(async () => undefined);
+    const navigateToBoard = vi.fn<() => Promise<void>>(async () => undefined);
 
     await openCommandLineFile("/tmp/game.pgn", store, navigateToBoard);
 
@@ -92,7 +93,7 @@ test("CLI command failure shows raw Error then CLI failure, with both logs in or
 });
 
 test("navigation failure after CLI publication retains the tab and shows the CLI failure", async () => {
-    const navigateToBoard = vi.fn(async () => {
+    const navigateToBoard = vi.fn<() => Promise<void>>(async () => {
         throw new Error("route failed");
     });
 

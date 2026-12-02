@@ -25,7 +25,7 @@ describe("decodeTCN", () => {
     });
 
     it("reports the destination square of a promotion", () => {
-                const move = decodeTCN("0~");
+        const move = decodeTCN("0~");
 
         expect(move.promotion).toBe("queen");
         expect(move.to).toBe(square("e8"));

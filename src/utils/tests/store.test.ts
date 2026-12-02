@@ -636,7 +636,15 @@ test("goToAnnotation finds the next node with a matching annotation and colour",
 });
 
 test("nextBranch and previousBranch cycle through the siblings", () => {
-    const tree = treeFrom([sanToken("e4"), openToken(), sanToken("d4"), closeToken(), openToken(), sanToken("c4"), closeToken()]);
+    const tree = treeFrom([
+        sanToken("e4"),
+        openToken(),
+        sanToken("d4"),
+        closeToken(),
+        openToken(),
+        sanToken("c4"),
+        closeToken(),
+    ]);
     store.setState({ ...tree, position: [0] });
 
     store.getState().nextBranch();
@@ -680,12 +688,7 @@ test("nextBranch steps into the children of the selected move when it branches",
 });
 
 test("nextBranching jumps to the next branching node", () => {
-    const tree = treeFrom([
-        sanToken("e4"),
-        sanToken("e5"),
-        sanToken("Nf3"),
-        sanToken("Nc6"),
-    ]);
+    const tree = treeFrom([sanToken("e4"), sanToken("e5"), sanToken("Nf3"), sanToken("Nc6")]);
     store.setState({ ...tree, position: [] });
 
     store.getState().nextBranching();
@@ -693,12 +696,7 @@ test("nextBranching jumps to the next branching node", () => {
 });
 
 test("nextBranching stays put when the current node branches or ends", () => {
-    const tree = treeFrom([
-        sanToken("e4"),
-        openToken(),
-        sanToken("d4"),
-        closeToken(),
-    ]);
+    const tree = treeFrom([sanToken("e4"), openToken(), sanToken("d4"), closeToken()]);
     store.setState({ ...tree, position: [] });
     store.getState().nextBranching();
     expect(store.getState().position).toEqual([0]);
@@ -709,12 +707,7 @@ test("nextBranching stays put when the current node branches or ends", () => {
 });
 
 test("previousBranching jumps back to the parent branching point", () => {
-    const tree = treeFrom([
-        sanToken("e4"),
-        sanToken("e5"),
-        sanToken("Nf3"),
-        sanToken("Nc6"),
-    ]);
+    const tree = treeFrom([sanToken("e4"), sanToken("e5"), sanToken("Nf3"), sanToken("Nc6")]);
     store.setState({ ...tree, position: [0, 0, 0] });
 
     store.getState().previousBranching();

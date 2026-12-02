@@ -140,9 +140,9 @@ test.each([
             metadata: { type: "repertoire", tags: ["opening"] },
         });
         mocks.tempDir.mockResolvedValue("/tmp");
-    mocks.resolve.mockImplementation(async (dir, file) => `${dir}/${file}`);
-    mocks.exists.mockResolvedValue(false);
-    mocks.writeTextFile.mockResolvedValue(undefined);
+        mocks.resolve.mockImplementation(async (dir, file) => `${dir}/${file}`);
+        mocks.exists.mockResolvedValue(false);
+        mocks.writeTextFile.mockResolvedValue(undefined);
 
         await openFile(file, setTabs, setActiveTab, { pgn: "provided repertoire", gameNumber: 4 });
 
@@ -180,13 +180,30 @@ test("metadata file reads the requested game when PGN is omitted and records its
 test("openFile reports a command error raised while opening", async () => {
     mocks.countPgnGames.mockResolvedValue({ status: "error", error: "cannot count" });
 
-    await expect(openFile("/docs/broken.pgn", setTabs, setActiveTab, { pgn: "1. e4 *" })).rejects.toThrow(
-        "cannot count",
-    );
+    await expect(
+        openFile("/docs/broken.pgn", setTabs, setActiveTab, { pgn: "1. e4 *" }),
+    ).rejects.toThrow("cannot count");
     expect(store.get(tabsAtom)).toEqual([]);
 });
 
 describe("createFile", () => {
+    test("only replaces the .pgn extension when writing the info file", async () => {
+        mocks.resolve.mockImplementation(async (dir, file) => `${dir}/${file}`);
+
+        await createFile({
+            filename: "new",
+            filetype: "repertoire",
+            pgn: "1. e4 e5 *",
+            dir: "/docs/archive.pgn.backup",
+        });
+
+        expect(mocks.writeTextFile).toHaveBeenNthCalledWith(
+            2,
+            "/docs/archive.pgn.backup/new.info",
+            JSON.stringify({ type: "repertoire", tags: [] }),
+        );
+    });
+
     test("writes the pgn, its info file and reports the game count", async () => {
         mocks.countPgnGames.mockResolvedValue({ status: "ok", data: 7 });
 

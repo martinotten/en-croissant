@@ -86,7 +86,7 @@ export async function createFile({
         tags: [],
     };
     await writeTextFile(file, pgn || makePgn(defaultGame()));
-    await writeTextFile(file.replace(".pgn", ".info"), JSON.stringify(metadata));
+    await writeTextFile(file.replace(/\.pgn$/, ".info"), JSON.stringify(metadata));
     let numGames: number;
     try {
         numGames = await tauriFileReader.countGames(file);

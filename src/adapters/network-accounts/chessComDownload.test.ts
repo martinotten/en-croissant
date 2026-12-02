@@ -26,7 +26,7 @@ function adapterFor(...responses: NetworkResponse[]) {
 
 const game = {
     url: "https://www.chess.com/game/live/1",
-    pgn: "[Event \"Live\"]\n1. e4 e5",
+    pgn: '[Event "Live"]\n1. e4 e5',
     time_control: "600",
     end_time: 1700000000,
     rated: true,

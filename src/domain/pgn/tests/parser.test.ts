@@ -78,10 +78,7 @@ describe("parsePgnTokens headers", () => {
     });
 
     it("normalizes invalid results and orientations", () => {
-        const tree = parsePgnTokens([
-            header("Result", "draw"),
-            header("Orientation", "sideways"),
-        ]);
+        const tree = parsePgnTokens([header("Result", "draw"), header("Orientation", "sideways")]);
 
         expect(tree.headers.result).toBe("*");
         expect(tree.headers.orientation).toBe("white");

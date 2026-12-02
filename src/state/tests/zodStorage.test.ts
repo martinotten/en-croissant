@@ -15,7 +15,9 @@ function syncStorage(initial: string | null = null) {
     if (initial !== null) values.set("key", initial);
     const storage: SyncStringStorage = {
         getItem: vi.fn<(key: string) => string | null>((key) => values.get(key) ?? null),
-        setItem: vi.fn<(key: string, value: string) => void>((key, value) => void values.set(key, value)),
+        setItem: vi.fn<(key: string, value: string) => void>(
+            (key, value) => void values.set(key, value),
+        ),
         removeItem: vi.fn<(key: string) => void>((key) => void values.delete(key)),
     };
     return { storage, values };
@@ -25,7 +27,9 @@ function asyncStorage(initial: string | null = null) {
     const values = new Map<string, string>();
     if (initial !== null) values.set("key", initial);
     const storage: AsyncStringStorage = {
-        getItem: vi.fn<(key: string) => Promise<string | null>>(async (key) => values.get(key) ?? null),
+        getItem: vi.fn<(key: string) => Promise<string | null>>(
+            async (key) => values.get(key) ?? null,
+        ),
         setItem: vi.fn<(key: string, value: string) => Promise<void>>(
             async (key, value) => void values.set(key, value),
         ),
@@ -94,17 +98,17 @@ describe("createAsyncZodStorage", () => {
     it("returns the initial value when nothing is stored", async () => {
         const { storage } = asyncStorage();
 
-        await expect(createAsyncZodStorage(schema, storage).getItem("key", fallback)).resolves.toEqual(
-            fallback,
-        );
+        await expect(
+            createAsyncZodStorage(schema, storage).getItem("key", fallback),
+        ).resolves.toEqual(fallback);
     });
 
     it("parses a stored value", async () => {
         const { storage } = asyncStorage(JSON.stringify({ name: "a", size: 1 }));
 
-        await expect(createAsyncZodStorage(schema, storage).getItem("key", fallback)).resolves.toEqual(
-            { name: "a", size: 1 },
-        );
+        await expect(
+            createAsyncZodStorage(schema, storage).getItem("key", fallback),
+        ).resolves.toEqual({ name: "a", size: 1 });
     });
 
     it("writes back values that the schema normalized", async () => {
@@ -119,9 +123,9 @@ describe("createAsyncZodStorage", () => {
     it("resets invalid values to the initial value", async () => {
         const { storage, values } = asyncStorage(JSON.stringify({ name: 5 }));
 
-        await expect(createAsyncZodStorage(schema, storage).getItem("key", fallback)).resolves.toEqual(
-            fallback,
-        );
+        await expect(
+            createAsyncZodStorage(schema, storage).getItem("key", fallback),
+        ).resolves.toEqual(fallback);
         expect(JSON.parse(values.get("key") ?? "{}")).toEqual(fallback);
     });
 
@@ -129,9 +133,9 @@ describe("createAsyncZodStorage", () => {
         const { storage } = asyncStorage();
         vi.mocked(storage.getItem).mockRejectedValueOnce(new Error("boom"));
 
-        await expect(createAsyncZodStorage(schema, storage).getItem("key", fallback)).resolves.toEqual(
-            fallback,
-        );
+        await expect(
+            createAsyncZodStorage(schema, storage).getItem("key", fallback),
+        ).resolves.toEqual(fallback);
     });
 
     it("stores and removes values", async () => {

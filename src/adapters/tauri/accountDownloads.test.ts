@@ -10,21 +10,29 @@ import {
 } from "./accountDownloads";
 
 vi.mock("@tauri-apps/api/path", () => ({
-    resolve: vi.fn(async (...parts: string[]) => parts.join("/")),
+    resolve: vi.fn<(path: string, name: string) => Promise<string>>(async (...parts) =>
+        parts.join("/"),
+    ),
 }));
 vi.mock("@tauri-apps/plugin-fs", () => ({
-    writeTextFile: vi.fn(async () => undefined),
+    writeTextFile: vi.fn<(path: string, contents: string) => Promise<void>>(async () => undefined),
 }));
 vi.mock("@tauri-apps/plugin-log", () => ({
-    error: vi.fn(async () => undefined),
-    info: vi.fn(async () => undefined),
+    error: vi.fn<(message: string) => Promise<void>>(async () => undefined),
+    info: vi.fn<(message: string) => Promise<void>>(async () => undefined),
 }));
 vi.mock("@/bindings", () => ({
-    commands: { downloadFile: vi.fn(async () => undefined) },
-    events: { progressEvent: { emit: vi.fn(async () => undefined) } },
+    commands: {
+        downloadFile: vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined),
+    },
+    events: {
+        progressEvent: {
+            emit: vi.fn<(payload: unknown) => Promise<void>>(async () => undefined),
+        },
+    },
 }));
 vi.mock("@/utils/directories", () => ({
-    getDatabasesDir: vi.fn(async () => "/databases"),
+    getDatabasesDir: vi.fn<() => Promise<string>>(async () => "/databases"),
 }));
 
 beforeEach(() => {
@@ -33,7 +41,9 @@ beforeEach(() => {
 
 describe("tauriAccountFiles", () => {
     it("resolves a path inside the databases directory", async () => {
-        await expect(tauriAccountFiles.pathFor("lichess.pgn")).resolves.toBe("/databases/lichess.pgn");
+        await expect(tauriAccountFiles.pathFor("lichess.pgn")).resolves.toBe(
+            "/databases/lichess.pgn",
+        );
     });
 
     it("clears a file", async () => {
@@ -44,10 +54,10 @@ describe("tauriAccountFiles", () => {
     });
 
     it("appends to a file", async () => {
-        tauriAccountFiles.append("/databases/lichess.pgn", "[Event \"x\"]\n");
+        tauriAccountFiles.append("/databases/lichess.pgn", '[Event "x"]\n');
         await vi.waitFor(() => expect(writeTextFile).toHaveBeenCalledOnce());
 
-        expect(writeTextFile).toHaveBeenCalledWith("/databases/lichess.pgn", "[Event \"x\"]\n", {
+        expect(writeTextFile).toHaveBeenCalledWith("/databases/lichess.pgn", '[Event "x"]\n', {
             append: true,
         });
     });
