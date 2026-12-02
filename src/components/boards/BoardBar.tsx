@@ -24,11 +24,11 @@ export function BoardBar({ name, rating, onNameClick, height, children }: BoardB
         <Text fw="bold" size="md" truncate style={{ cursor: "pointer" }} onClick={onNameClick}>
           {name !== "?" && name}
         </Text>
-        {rating && (
+        {rating ? (
           <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
             ({rating})
           </Text>
-        )}
+        ) : null}
       </Group>
 
       <Group align="flex-end" wrap="nowrap" style={{ flexShrink: 0 }}>
