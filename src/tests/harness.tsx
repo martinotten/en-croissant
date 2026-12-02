@@ -131,6 +131,16 @@ export function selectOption(element: HTMLSelectElement, value: string) {
   });
 }
 
+/**
+ * Visible text of a container. Mantine injects runtime <style> rules into the
+ * rendered markup, so `container.textContent` picks up CSS unless they go.
+ */
+export function text(container: HTMLElement) {
+    const clone = container.cloneNode(true) as HTMLElement;
+    for (const style of clone.querySelectorAll("style")) style.remove();
+    return clone.textContent ?? "";
+}
+
 /** Poll until `predicate` stops throwing; fails the test on timeout. */
 export async function waitFor(predicate: () => void, { timeout = 1000 } = {}) {
   const start = Date.now();
