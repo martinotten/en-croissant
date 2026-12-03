@@ -42,3 +42,5 @@ src-tauri/gen/
 # Playwright E2E output
 /test-results/
 /playwright-report/
+.pi/sandbox.json
+.claude/CLAUDE.md

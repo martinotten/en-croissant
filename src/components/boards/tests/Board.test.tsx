@@ -1,6 +1,7 @@
 import { MantineProvider } from "@mantine/core";
 import { createStore, Provider } from "jotai";
 import { beforeEach, expect, test, vi } from "vitest";
+import type { NormalMove } from "chessops";
 import Board from "@/components/boards/Board";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
 import { defaultTree } from "@/domain/tree";
@@ -166,6 +167,38 @@ test("wheel down steps forward a move when the preference is on", () => {
 
   box.dispatchEvent(new WheelEvent("wheel", { deltaY: 10, bubbles: true }));
   expect(tree.getState().position).toEqual([0, 0]);
+});
+
+test("annotation hint renders for a move landing on a1", () => {
+  const jotai = createStore();
+  const base = defaultTree();
+  const tree = createTreeStore(undefined, {
+    ...base,
+    root: {
+      ...base.root,
+      move: { from: 8, to: 0 } as NormalMove,
+      annotations: ["!"],
+    },
+  });
+  const boardRef = { current: null } as React.MutableRefObject<HTMLDivElement | null>;
+  const { container } = render(
+    <MantineProvider>
+      <Provider store={jotai}>
+        <TreeStateContext.Provider value={tree}>
+          <Board editingMode={false} boardRef={boardRef} />
+        </TreeStateContext.Provider>
+      </Provider>
+    </MantineProvider>,
+  );
+
+  const group = container.querySelector("[class*=chessboard]")?.parentElement;
+  expect(group?.querySelector("svg title")?.textContent).toBe("!");
+
+  // a1 is square 0; a falsy `hintSquare` would render a bare "0" inside the board group
+  const strayZeros = [...(group?.childNodes ?? [])].filter(
+    (n) => n.nodeType === 3 && n.textContent === "0",
+  );
+  expect(strayZeros).toHaveLength(0);
 });
 
 test("wheel scroll does nothing when the preference is off", () => {
