@@ -49,6 +49,15 @@ function icon(container: HTMLElement, title: string): Element {
   return center;
 }
 
+function iconPath(container: HTMLElement, title: string): string {
+  const svg = Array.from(container.querySelectorAll("svg")).find(
+    (el) => el.querySelector("title")?.textContent === title,
+  );
+  const path = svg?.querySelector("path");
+  if (!path) throw new Error(`icon "${title}" not found`);
+  return path.getAttribute("d") ?? "";
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -122,6 +131,16 @@ test("shows the restore icon when the window is maximized", async () => {
   await flush();
 
   expect(icon(container, "Restore")).toBeTruthy();
+  // restore draws two overlapping squares, maximize draws one
+  expect(iconPath(container, "Restore")).toMatch(/^M5\.08496/);
+});
+
+test("shows the maximize icon when the window is not maximized", async () => {
+  const { container } = mount(false);
+  await flush();
+
+  expect(icon(container, "Maximize")).toBeTruthy();
+  expect(iconPath(container, "Maximize")).toMatch(/^M2 4\.5/);
 });
 
 test("re-checks maximized state on window resize", async () => {
