@@ -55,7 +55,13 @@ function RatingsPanel({
   const ratingData = useMemo(
     () =>
       buildRatingSeries(
-        filterGamesInRange(info.site_stats_data, { website, account, timeControl, rangeStart, rangeEnd }),
+        filterGamesInRange(info.site_stats_data, {
+          website,
+          account,
+          timeControl,
+          rangeStart,
+          rangeEnd,
+        }),
       ),
     [info.site_stats_data, website, account, timeControl, rangeStart, rangeEnd],
   );

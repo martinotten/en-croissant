@@ -57,7 +57,10 @@ export function collectRatingDates(siteStats: SiteStatsData[], filters: RatingFi
     ).sort((a, b) => a - b);
 }
 
-export function filterGamesInRange(siteStats: SiteStatsData[], filters: RatingRangeFilters): StatsData[] {
+export function filterGamesInRange(
+    siteStats: SiteStatsData[],
+    filters: RatingRangeFilters,
+): StatsData[] {
     return siteStats
         .filter((entry) => matchesSiteAndAccount(entry.site, entry.player, filters))
         .flatMap((entry) => entry.data)
