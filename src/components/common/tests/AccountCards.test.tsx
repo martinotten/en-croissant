@@ -169,8 +169,8 @@ test("renames the player of all their sessions", () => {
 test("removes every session of a deleted player", () => {
   const { store, container } = mount([lichessSession("Alice"), chessComSession("Bob")]);
 
-  const aliceBlock = [...container.querySelectorAll("[aria-label='Remove player']")].find((button) =>
-    button.closest("[class*='mantine-Stack-root']")?.textContent?.includes("Alice"),
+  const aliceBlock = [...container.querySelectorAll("[aria-label='Remove player']")].find(
+    (button) => button.closest("[class*='mantine-Stack-root']")?.textContent?.includes("Alice"),
   ) as HTMLElement;
   click(aliceBlock);
 
