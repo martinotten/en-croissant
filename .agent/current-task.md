@@ -6,7 +6,9 @@ Close the five Fix-first findings in this session. Work in `.worktrees/fix-first
 
 ## Current state
 
-Done and verified (full vitest 156 files / 1547 tests green; tsc clean; oxfmt/oxlint clean;
+Done and verified (full vitest 156 files / 1547 tests green; tsc clean; oxfmt clean;
+oxlint has no warnings in the changed files (only the inherent set-state-in-effect
+warnings in useRepertoireData, the same pattern the old file had);
 repowise health re-ingested and re-indexed; `repowise next` no longer lists any of the five):
 
 - **MovesView** (RepertoireInfo.tsx) — split into `MovesView/{MovesView,MoveRows,MovesHeader,MoveRow,GapPanel,GapButton,TreeStatsBar,movesHelpers}.tsx`; CCN 41→7, 255→119 lines; 10 pure + 6 component tests.
