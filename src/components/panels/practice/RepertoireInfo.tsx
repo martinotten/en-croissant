@@ -1,4 +1,4 @@
-import { Alert, Divider, Loader, Stack, Text } from "@mantine/core";
+import { Alert, Stack } from "@mantine/core";
 import { IconInfoCircle } from "@tabler/icons-react";
 import { useAtomValue } from "jotai";
 import { useCallback, useContext, useMemo } from "react";
@@ -9,13 +9,13 @@ import { referenceDbAtom } from "@/state/atoms/databases";
 import { coverageMinGamesAtom } from "@/state/atoms/practice";
 import { currentTabAtom } from "@/state/atoms/tabs";
 import { isPrefix } from "@/utils/misc";
-import { findBiggestGap, findNextGap, getStats, type PositionMove } from "@/utils/repertoire";
+import { getStats, type PositionMove } from "@/utils/repertoire";
 import { getTreeStructureHash } from "@/utils/treeReducer";
-import { MovesView } from "./MovesView/MovesView";
 import { TreeStatsBar } from "./MovesView/TreeStatsBar";
 import { buildPositionMoves } from "./MovesView/movesHelpers";
-import { BeforeStartPaper, MarkStartPaper, PresetsPaper } from "./papers";
+import { RepertoireBody } from "./RepertoireBody";
 import { useCoverage, useOpenings } from "./useRepertoireData";
+import { useRepertoireGaps } from "./useRepertoireGaps";
 
 function RepertoireInfo() {
   const { t } = useTranslation();
@@ -81,24 +81,16 @@ function RepertoireInfo() {
     [position, goToMove, makeMove],
   );
 
-  const nextGap = useMemo(
-    () => findNextGap(root, position, orientation, coverageMap, gamesMap, minGames),
-    [root, position, orientation, coverageMap, gamesMap, minGames],
-  );
-
-  const biggestGap = useMemo(
-    () =>
-      findBiggestGap(
-        root,
-        orientation,
-        coverageMap,
-        gamesMap,
-        missingGamesMap,
-        minGames,
-        startPath,
-      ),
-    [root, orientation, coverageMap, gamesMap, missingGamesMap, startPath, minGames],
-  );
+  const { nextGap, biggestGap } = useRepertoireGaps({
+    root,
+    position,
+    orientation,
+    coverageMap,
+    gamesMap,
+    missingGamesMap,
+    minGames,
+    startPath,
+  });
 
   if (!currentTab) return null;
 
@@ -112,44 +104,30 @@ function RepertoireInfo() {
   }
 
   return (
-    <Stack h="100%" p="sm" gap={0} style={{ overflow: "hidden" }}>
-      {isBeforeStart && <BeforeStartPaper t={t} startPath={startPath} goToMove={goToMove} />}
-
-      {!hasStart && !isEmptyTree && (
-        <MarkStartPaper t={t} setStart={setStart} position={position} />
-      )}
-
-      {isEmptyTree && position.length === 0 && (
-        <PresetsPaper t={t} orientation={orientation} makeMoves={makeMoves} setStart={setStart} />
-      )}
-
-      {loading ? (
-        <Stack align="center" justify="center" style={{ flex: 1 }} py="xl">
-          <Loader size="sm" />
-          <Text fz="sm" c="dimmed">
-            {t("Board.Practice.Build.Loading")}
-          </Text>
-        </Stack>
-      ) : (
-        <MovesView
-          isUserTurn={isUserTurn}
-          currentNode={currentNode}
-          position={position}
-          positionMoves={positionMoves}
-          coverageMap={coverageMap}
-          coverageLoading={coverageLoading}
-          root={root}
-          nextGap={nextGap}
-          biggestGap={biggestGap}
-          goToMove={goToMove}
-          onMoveClick={handleMoveClick}
-          t={t}
-          minGames={minGames}
-        />
-      )}
-      <Divider pb="sm" />
-      <TreeStatsBar stats={stats} t={t} />
-    </Stack>
+    <RepertoireBody
+      t={t}
+      stats={stats}
+      isBeforeStart={isBeforeStart}
+      hasStart={hasStart}
+      isEmptyTree={isEmptyTree}
+      position={position}
+      startPath={startPath}
+      orientation={orientation}
+      goToMove={goToMove}
+      setStart={setStart}
+      makeMoves={makeMoves}
+      loading={loading}
+      isUserTurn={isUserTurn}
+      currentNode={currentNode}
+      positionMoves={positionMoves}
+      coverageMap={coverageMap}
+      coverageLoading={coverageLoading}
+      root={root}
+      nextGap={nextGap}
+      biggestGap={biggestGap}
+      handleMoveClick={handleMoveClick}
+      minGames={minGames}
+    />
   );
 }
 
