@@ -32,7 +32,7 @@ import {
   IconPlus,
   IconSearch,
 } from "@tabler/icons-react";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { platform } from "@tauri-apps/plugin-os";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useAtom } from "jotai";
@@ -41,7 +41,6 @@ import { useTranslation } from "react-i18next";
 import useSWRImmutable from "swr/immutable";
 import { match, P } from "ts-pattern";
 import { commands } from "@/bindings";
-import { Route } from "@/routes/engines";
 import { enginesAtom } from "@/state/atoms/engines";
 import {
   type Engine,
@@ -65,7 +64,7 @@ export default function EnginesPage() {
   const enginesList = useMemo(() => engines ?? [], [engines]);
   const [opened, setOpened] = useState(false);
   const [search, setSearch] = useState("");
-  const { selected } = Route.useSearch();
+  const { selected } = useSearch({ from: "/engines" });
   const navigate = useNavigate();
   const setSelected = (v: number | null) => {
     navigate({ to: "/engines", search: { selected: v ?? undefined } });

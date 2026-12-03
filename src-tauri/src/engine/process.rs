@@ -11,7 +11,8 @@ use vampirc_uci::UciMessage;
 
 use crate::error::Error;
 
-use super::{normalize_uci_moves_for_fen, types::GoMode};
+use super::uci::normalize_uci_moves_for_fen;
+use super::types::GoMode;
 
 #[cfg(target_os = "windows")]
 pub const CREATE_NO_WINDOW: u32 = 0x08000000;
