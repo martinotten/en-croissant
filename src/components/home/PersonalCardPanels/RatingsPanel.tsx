@@ -42,7 +42,7 @@ function RatingsPanel({
   const [customTimeRange, setTimeRange] = useState<RatingDateBounds | null>(null);
 
   const dates = useMemo(
-    () => collectRatingDates(info, { website, account, timeControl }),
+    () => collectRatingDates(info.site_stats_data, { website, account, timeControl }),
     [info.site_stats_data, website, account, timeControl],
   );
 
@@ -55,7 +55,7 @@ function RatingsPanel({
   const ratingData = useMemo(
     () =>
       buildRatingSeries(
-        filterGamesInRange(info, { website, account, timeControl, rangeStart, rangeEnd }),
+        filterGamesInRange(info.site_stats_data, { website, account, timeControl, rangeStart, rangeEnd }),
       ),
     [info.site_stats_data, website, account, timeControl, rangeStart, rangeEnd],
   );

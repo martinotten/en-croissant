@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import dayjs from "dayjs";
-import type { PlayerGameInfo, StatsData } from "@/bindings";
+import type { SiteStatsData, StatsData } from "@/bindings";
 import {
     buildRatingSeries,
     chartDataWithGaps,
@@ -22,8 +22,8 @@ function game(isoDate: string, playerElo: number, timeControl = "100+10"): Stats
     };
 }
 
-function info(siteStats: { site: string; player: string; data: StatsData[] }[]): PlayerGameInfo {
-    return { site_stats_data: siteStats };
+function info(siteStats: { site: string; player: string; data: StatsData[] }[]): SiteStatsData[] {
+    return siteStats;
 }
 
 // 100+10: lichess total 100 + 10*40 = 500 -> rapid (<1500, >=480).

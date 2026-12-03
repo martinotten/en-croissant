@@ -1,4 +1,5 @@
 import { ScrollArea, Stack, Text } from "@mantine/core";
+import { useMemo } from "react";
 import type { useTranslation } from "react-i18next";
 import type { PositionMove } from "@/utils/repertoire";
 import type { TreeNode } from "@/utils/treeReducer";
@@ -38,23 +39,26 @@ export function MovesView({
 }) {
   const hasResponses = currentNode.children.length > 0;
 
-  const responsesWithStats = buildResponses({
-    currentNodeChildren: currentNode.children,
-    positionMoves,
-    position,
-    coverageMap,
-    isUserTurn,
-    hasResponses,
-  });
-
-  const { relevant: relevantMoves, rare: rareMoves } = splitRelevantRare(
-    positionMoves,
-    minGames,
-    isUserTurn,
+  const responsesWithStats = useMemo(
+    () =>
+      buildResponses({
+        currentNodeChildren: currentNode.children,
+        positionMoves,
+        position,
+        coverageMap,
+        isUserTurn,
+        hasResponses,
+      }),
+    [currentNode.children, positionMoves, position, coverageMap, isUserTurn, hasResponses],
   );
 
-  const nextGapLabel = gapLabel(root, nextGap);
-  const biggestGapLabel = gapLabel(root, biggestGap);
+  const { relevant: relevantMoves, rare: rareMoves } = useMemo(
+    () => splitRelevantRare(positionMoves, minGames, isUserTurn),
+    [positionMoves, minGames, isUserTurn],
+  );
+
+  const nextGapLabel = useMemo(() => gapLabel(root, nextGap), [root, nextGap]);
+  const biggestGapLabel = useMemo(() => gapLabel(root, biggestGap), [root, biggestGap]);
 
   const title = isUserTurn
     ? t("Board.Practice.Build.YourResponse")

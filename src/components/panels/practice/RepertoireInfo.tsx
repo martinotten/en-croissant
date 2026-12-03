@@ -10,7 +10,6 @@ import { coverageMinGamesAtom } from "@/state/atoms/practice";
 import { currentTabAtom } from "@/state/atoms/tabs";
 import { isPrefix } from "@/utils/misc";
 import { getStats, type PositionMove } from "@/utils/repertoire";
-import { getTreeStructureHash } from "@/utils/treeReducer";
 import { TreeStatsBar } from "./MovesView/TreeStatsBar";
 import { buildPositionMoves } from "./MovesView/movesHelpers";
 import { RepertoireBody } from "./RepertoireBody";
@@ -37,10 +36,8 @@ function RepertoireInfo() {
 
   const stats = useStore(store, getStats);
 
-  const rootStructureHash = useMemo(() => getTreeStructureHash(root), [root]);
-
   const { rawOpenings, loading } = useOpenings(currentNode.fen, referenceDb);
-  const startPath = headers.start || [];
+  const startPath = useMemo(() => headers.start || [], [headers.start]);
 
   const { coverageMap, gamesMap, missingGamesMap, coverageLoading } = useCoverage({
     root,
@@ -48,7 +45,6 @@ function RepertoireInfo() {
     referenceDb,
     minGames,
     startPath,
-    rootStructureHash,
   });
 
   const hasStart = headers.start != null && headers.start.length > 0;

@@ -8,7 +8,9 @@ export function useOpenings(fen: string, referenceDb: string | null) {
     const [loading, setLoading] = useState(false);
 
     const currentFenRef = useRef(fen);
-    currentFenRef.current = fen;
+    useEffect(() => {
+        currentFenRef.current = fen;
+    });
 
     useEffect(() => {
         if (!referenceDb) {
@@ -47,21 +49,17 @@ export function useCoverage({
     referenceDb,
     minGames,
     startPath,
-    rootStructureHash,
 }: {
     root: TreeNode;
     orientation: "white" | "black";
     referenceDb: string | null;
     minGames: number;
     startPath: number[];
-    rootStructureHash: string;
 }) {
     const [coverageMap, setCoverageMap] = useState<Map<string, number>>(new Map());
     const [gamesMap, setGamesMap] = useState<Map<string, number>>(new Map());
     const [missingGamesMap, setMissingGamesMap] = useState<Map<string, number>>(new Map());
     const [coverageLoading, setCoverageLoading] = useState(false);
-
-    const startPathKey = startPath.join(",");
 
     useEffect(() => {
         if (!referenceDb) {
@@ -87,8 +85,7 @@ export function useCoverage({
                 if (!controller.signal.aborted) setCoverageLoading(false);
             });
         return () => controller.abort();
-        // startPath is deliberately keyed on the joined value, not the array
-    }, [rootStructureHash, orientation, referenceDb, startPathKey, minGames]);
+    }, [root, orientation, referenceDb, minGames, startPath]);
 
     return { coverageMap, gamesMap, missingGamesMap, coverageLoading };
 }

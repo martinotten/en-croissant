@@ -1,4 +1,4 @@
-import { Divider, Group, Stack, Text, UnstyledButton } from "@mantine/core";
+import { Divider, Group, Text, UnstyledButton } from "@mantine/core";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { useState } from "react";
 import type { useTranslation } from "react-i18next";

@@ -1,5 +1,5 @@
 import dayjs from "dayjs";
-import type { PlayerGameInfo, StatsData } from "@/bindings";
+import type { SiteStatsData, StatsData } from "@/bindings";
 import { getTimeControl } from "@/utils/timeControl";
 
 export type RatingPoint = { date: number; player_elo: number };
@@ -44,14 +44,12 @@ function matchesSiteAndAccount(site: string, player: string, filters: RatingFilt
     );
 }
 
-export function collectRatingDates(info: PlayerGameInfo, filters: RatingFilters): number[] {
+export function collectRatingDates(siteStats: SiteStatsData[], filters: RatingFilters): number[] {
     return Array.from(
         new Set(
-            info.site_stats_data
-                .filter((siteStats) =>
-                    matchesSiteAndAccount(siteStats.site, siteStats.player, filters),
-                )
-                .flatMap((siteStats) => siteStats.data)
+            siteStats
+                .filter((entry) => matchesSiteAndAccount(entry.site, entry.player, filters))
+                .flatMap((entry) => entry.data)
                 .filter((game) => matchesGame(game, filters))
                 .map(parseGameDate)
                 .filter(Number.isFinite),
@@ -59,10 +57,10 @@ export function collectRatingDates(info: PlayerGameInfo, filters: RatingFilters)
     ).sort((a, b) => a - b);
 }
 
-export function filterGamesInRange(info: PlayerGameInfo, filters: RatingRangeFilters): StatsData[] {
-    return info.site_stats_data
-        .filter((siteStats) => matchesSiteAndAccount(siteStats.site, siteStats.player, filters))
-        .flatMap((siteStats) => siteStats.data)
+export function filterGamesInRange(siteStats: SiteStatsData[], filters: RatingRangeFilters): StatsData[] {
+    return siteStats
+        .filter((entry) => matchesSiteAndAccount(entry.site, entry.player, filters))
+        .flatMap((entry) => entry.data)
         .filter((game) => matchesGame(game, filters))
         .filter((game) => {
             const gameDate = parseGameDate(game);

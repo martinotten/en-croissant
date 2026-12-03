@@ -108,9 +108,9 @@ export function applySetting(
     def: OptionValue,
 ): LocalEngine {
     const newSettings = [...(engine.settings ?? [])];
-    const setting = newSettings.find((s) => s.name === name);
-    if (setting) {
-        setting.value = value;
+    const existingIndex = newSettings.findIndex((s) => s.name === name);
+    if (existingIndex >= 0) {
+        newSettings[existingIndex] = { ...newSettings[existingIndex], value };
     } else {
         newSettings.push({ name, value });
     }

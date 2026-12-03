@@ -58,13 +58,17 @@ function EngineSettings({
   }
 
   useEffect(() => {
-    if (options) {
-      const settings = mergeMissingSettings(engine, options);
-      if (settings !== (engine.settings ?? [])) {
-        setEngine({ ...engine, settings });
-      }
-    }
-  }, [options]);
+    if (!options) return;
+    setEngines(async (prev) => {
+      const engines = await prev;
+      const current = engines[selected] as LocalEngine;
+      const settings = mergeMissingSettings(current, options);
+      if (settings === (current.settings ?? [])) return engines;
+      const copy = [...engines];
+      copy[selected] = { ...current, settings };
+      return copy;
+    });
+  }, [options, selected, setEngines]);
 
   const complete = completeOptions(engine, options);
 
