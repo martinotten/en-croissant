@@ -163,7 +163,7 @@ test("playing with human players shows resign and calls resign with the white co
   const { container } = mount({
     white: humanOpponent("Alice"),
     black: engineOpponent(),
-    turn: "white",
+    turn: "black",
   });
 
   click(buttonByText(container, "Resign"));

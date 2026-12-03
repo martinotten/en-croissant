@@ -5,7 +5,7 @@ import SettingsPage from "@/components/settings/SettingsPage";
 import { keyMapAtom } from "@/state/keybinds";
 import { telemetryEnabledAtom } from "@/state/atoms/preferences/app";
 import { storedDocumentDirAtom } from "@/state/atoms/directories";
-import { click, keydown, render, setInputValue, text, waitFor } from "@/tests/harness";
+import { click, flush, keydown, render, setInputValue, text, waitFor } from "@/tests/harness";
 
 const open = vi.hoisted(() => vi.fn<(options: unknown) => Promise<string | null>>());
 const posthog = vi.hoisted(() => ({
@@ -135,6 +135,7 @@ test("ignores a cancelled directory picker", async () => {
   click(directoryButton(container, "/docs"));
 
   await waitFor(() => expect(open).toHaveBeenCalled());
+  await flush();
   expect(store.get(storedDocumentDirAtom)).toBe("");
 });
 

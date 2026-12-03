@@ -71,7 +71,11 @@ describe("buildFromTree", () => {
     it("skips leaf nodes", () => {
         const cards = buildFromTree(tree, "white", []);
 
-        expect(cards.map((c) => c.answer)).not.toContain("Nc6");
+        // the last node (Nc6) is a leaf with white to move; it must not become a card
+        const leafFen = tree.children[0].children[0].children[0].children[0].fen;
+        expect(cards.some((c) => c.fen === leafFen)).toBe(false);
+        // and no card answers the leaf's move, which is a black move
+        expect(cards.map((c) => c.answer)).toEqual(["Nf3"]);
     });
 
     it("skips children without san", () => {

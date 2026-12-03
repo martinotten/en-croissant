@@ -44,6 +44,7 @@ export default defineConfig({
     },
     test: {
         environment: "jsdom",
+        restoreMocks: true,
         exclude: [...configDefaults.exclude, ".worktrees/**", "e2e/**"],
         coverage: {
             provider: "v8",
@@ -58,7 +59,7 @@ export default defineConfig({
                 "src/vite-env.d.ts",
             ],
             // Two gates: the logic layer is held to a high bar, the React UI layer is
-            // tracked but not yet gated at that level.
+            // tracked against a floor just under its current coverage.
             thresholds: {
                 "src/{utils,domain,application,state,adapters,presentation}/**": {
                     statements: 95,
@@ -67,10 +68,10 @@ export default defineConfig({
                     lines: 95,
                 },
                 "src/{components,routes,hooks,chessground,styles,translation}/**": {
-                    statements: 23,
+                    statements: 25,
                     branches: 23,
-                    functions: 23,
-                    lines: 23,
+                    functions: 24,
+                    lines: 27,
                 },
                 // Thresholds of 0 only keep these two entry files out of the
                 // other two groups; they carry no assertions of their own yet.

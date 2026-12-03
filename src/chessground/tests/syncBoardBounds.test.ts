@@ -18,9 +18,10 @@ test("clears the cached bounds on pointer down inside the board", () => {
     const { api, clear } = makeApi();
     const element = document.createElement("div");
 
-    syncBoardBounds(element, api);
+    const stop = syncBoardBounds(element, api);
     element.dispatchEvent(new MouseEvent("mousedown"));
     element.dispatchEvent(new Event("touchstart"));
+    stop();
 
     expect(clear).toHaveBeenCalledTimes(2);
 });
@@ -28,7 +29,7 @@ test("clears the cached bounds on pointer down inside the board", () => {
 test("only refreshes during a drag or a drawing gesture", () => {
     const idle = makeApi();
     const element = document.createElement("div");
-    syncBoardBounds(element, idle.api);
+    const stopIdle = syncBoardBounds(element, idle.api);
     document.dispatchEvent(new MouseEvent("mousemove"));
     document.dispatchEvent(new Event("touchmove"));
     document.dispatchEvent(new MouseEvent("mouseup"));
@@ -36,14 +37,18 @@ test("only refreshes during a drag or a drawing gesture", () => {
     expect(idle.clear).not.toHaveBeenCalled();
 
     const dragging = makeApi({ draggable: true });
-    syncBoardBounds(element, dragging.api);
+    const stopDragging = syncBoardBounds(element, dragging.api);
     document.dispatchEvent(new MouseEvent("mousemove"));
     expect(dragging.clear).toHaveBeenCalledTimes(1);
 
     const drawing = makeApi({ drawable: true });
-    syncBoardBounds(element, drawing.api);
+    const stopDrawing = syncBoardBounds(element, drawing.api);
     document.dispatchEvent(new Event("touchmove"));
     expect(drawing.clear).toHaveBeenCalledTimes(1);
+
+    stopIdle();
+    stopDragging();
+    stopDrawing();
 });
 
 test("removes every listener on cleanup", () => {

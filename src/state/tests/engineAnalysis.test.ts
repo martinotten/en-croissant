@@ -362,13 +362,15 @@ describe("firstEngineWithLinesFamily edge cases", () => {
     it("skips an unreadable fen and unparsable game moves", async () => {
         const store = await setup();
         const engineMoves = engineMovesFamily({ tab: "t1", engine: "e1" });
-        store.set(engineMoves, new Map([[`${INITIAL_FEN}:`, [bestMoves(20, ["e2e4"])]]]));
+        // the fallback key used when the fen cannot be read is the initial fen
+        store.set(engineMoves, new Map([[`${swapMove(INITIAL_FEN)}:`, [bestMoves(20, ["e2e4"])]]]));
 
         // garbage fen: the loop is skipped and the initial fen is used as key
-        expect(store.get(firstEngineWithLinesFamily({ fen: "garbage", gameMoves: [] }))).toBeNull();
+        expect(store.get(firstEngineWithLinesFamily({ fen: "garbage", gameMoves: [] }))).toBe("e1");
+        // a valid fen with an unparsable move is skipped too
         expect(
-            store.get(firstEngineWithLinesFamily({ fen: "garbage", gameMoves: ["e2e4"] })),
-        ).toBeNull();
+            store.get(firstEngineWithLinesFamily({ fen: INITIAL_FEN, gameMoves: ["zzzz"] })),
+        ).toBe("e1");
     });
 });
 

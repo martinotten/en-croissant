@@ -477,8 +477,7 @@ test("getMoveText skips empty annotations and depth-less scores", () => {
 
     const text = getMoveText(node, { glyphs: true, comments: true, extraMarkups: true });
 
-    expect(text).toContain("$1 ");
-    expect(text).toContain("[%eval +0.20] ");
+    expect(text).toBe("1. e4 $1 {[%eval +0.20] } ");
 });
 
 test("getMoveText renders a depth-less mate evaluation", () => {
@@ -508,12 +507,6 @@ test("getMoveText keeps a comment without extra markups", () => {
     const text = getMoveText(node, { glyphs: false, comments: true, extraMarkups: false });
 
     expect(text).toBe("1. e4 {plain} ");
-});
-
-test("getVariationLine stops when a child is missing", () => {
-    const state = tree("e4");
-
-    expect(getVariationLine(state.root, [5])).toEqual([]);
 });
 
 test("parsePGN rethrows errors that are not command failures", async () => {

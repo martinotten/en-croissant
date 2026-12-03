@@ -17,7 +17,6 @@ use super::{normalize_uci_moves_for_fen, types::GoMode};
 pub const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 #[derive(Debug, Clone, Serialize, Type)]
-#[cfg_attr(test, derive(serde::Deserialize, PartialEq))]
 #[serde(tag = "type", content = "value", rename_all = "camelCase")]
 pub enum EngineLog {
     Gui(String),
@@ -192,13 +191,15 @@ mod tests {
     }
 
     #[test]
-    fn engine_log_round_trips() {
+    fn engine_log_serializes_to_the_webview_wire_format() {
         let logs = vec![
             EngineLog::Gui("uci\n".to_string()),
             EngineLog::Engine("uciok\n".to_string()),
         ];
         let json = serde_json::to_string(&logs).unwrap();
-        let back: Vec<EngineLog> = serde_json::from_str(&json).unwrap();
-        assert_eq!(back, logs);
+        assert_eq!(
+            json,
+            r#"[{"type":"gui","value":"uci\n"},{"type":"engine","value":"uciok\n"}]"#
+        );
     }
 }

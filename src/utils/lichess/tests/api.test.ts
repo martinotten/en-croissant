@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
     downloadLichessGames: vi.fn<(...args: unknown[]) => Promise<void>>(),
     getLichessGame: vi.fn<(id: string) => Promise<string>>(),
     parsePGN: vi.fn<(pgn: string) => Promise<unknown>>(),
-    uciNormalize: vi.fn<(position: unknown, move: unknown) => string>(() => "e2e4"),
+    uciNormalize: vi.fn<(position: unknown, move: unknown) => string>(),
 }));
 
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: mocks.fetch }));
@@ -21,8 +21,12 @@ vi.mock("@/presentation/gameImports", () => ({
         getLichessGame: mocks.getLichessGame,
     },
 }));
-vi.mock("@/utils/chess", () => ({ parsePGN: mocks.parsePGN, uciNormalize: mocks.uciNormalize }));
+vi.mock("@/utils/chess", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/utils/chess")>();
+    return { ...actual, parsePGN: mocks.parsePGN, uciNormalize: mocks.uciNormalize };
+});
 
+import { makeUci } from "chessops";
 import {
     convertToNormalized,
     downloadLichess,
@@ -124,6 +128,7 @@ describe("getBestMoves", () => {
 
     it("maps cloud evaluation lines to best moves", async () => {
         const getBestMoves = await coldGetBestMoves();
+        mocks.uciNormalize.mockImplementation((_position, move) => makeUci(move as never));
         mocks.fetch.mockResolvedValue(
             jsonResponse({
                 fen: INITIAL_FEN,
@@ -150,6 +155,8 @@ describe("getBestMoves", () => {
             sanMoves: ["e4", "e5"],
         });
         expect(moves[1].score.value).toEqual({ type: "mate", value: 3 });
+        expect(moves[0].uciMoves).toEqual(["e2e4", "e7e5"]);
+        expect(moves[1].uciMoves).toEqual(["e2e4"]);
         expect(mocks.fetch).toHaveBeenCalledWith(
             expect.stringContaining("multiPv=1"),
             expect.objectContaining({ headers: expect.any(Object) }),

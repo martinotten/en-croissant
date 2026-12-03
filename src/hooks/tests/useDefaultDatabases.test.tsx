@@ -52,5 +52,5 @@ test("reports an error for a failed response", async () => {
   const { result } = renderHook(() => useDefaultDatabases(true), { wrapper });
 
   await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
-  expect((result.current.error as Error).message).toBe("Failed to fetch engines");
+  expect((result.current.error as Error).message).toBe("Failed to fetch databases");
 });

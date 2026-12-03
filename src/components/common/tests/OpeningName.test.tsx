@@ -5,7 +5,7 @@ import OpeningName from "@/components/common/OpeningName";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
 import { defaultTree } from "@/domain/tree";
 import { createTreeStore } from "@/state/store/tree";
-import { render, waitFor } from "@/tests/harness";
+import { flush, render, waitFor } from "@/tests/harness";
 
 const getOpeningFromFens = vi.hoisted(() =>
   vi.fn<(fens: string[]) => Promise<{ status: string; data: string }>>(() =>
@@ -48,5 +48,6 @@ test("stays empty when the backend cannot name the line", async () => {
   const { container } = mount();
 
   await waitFor(() => expect(getOpeningFromFens).toHaveBeenCalled());
+  await flush();
   expect(visibleText(container)).toBe("");
 });

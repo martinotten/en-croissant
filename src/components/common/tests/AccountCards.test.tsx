@@ -126,6 +126,9 @@ test("groups the sessions of one player together", () => {
 
   expect(text(container).match(/card:Alice/g)).toHaveLength(2);
   expect(text(container)).toContain("stat:blitz=1500");
+  // one header (and one remove button) for the player, not one per session
+  expect(container.querySelectorAll("[aria-label='Remove player']")).toHaveLength(1);
+  expect(container.querySelectorAll("[aria-label='Rename player']")).toHaveLength(1);
 });
 
 test("counts every lichess speed as one game total", () => {

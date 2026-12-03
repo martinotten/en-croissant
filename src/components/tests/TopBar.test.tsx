@@ -91,13 +91,16 @@ test("shortcut text renders next to its menu item", async () => {
   const { container } = mount();
   await flush();
 
-  const helpButton = Array.from(container.querySelectorAll("button")).find(
-    (b) => b.textContent?.trim() === "Help",
+  const fileButton = Array.from(container.querySelectorAll("button")).find(
+    (b) => b.textContent?.trim() === "File",
   ) as HTMLButtonElement;
-  click(helpButton);
+  click(fileButton);
   await flush();
 
-  expect(document.body.textContent).toContain("About");
+  const newItem = Array.from(document.body.querySelectorAll("[role=menuitem]")).find((b) =>
+    b.textContent?.includes("New"),
+  ) as HTMLElement;
+  expect(newItem.textContent).toContain("Ctrl+N");
 });
 
 test("minimize, toggle-maximize and close call the window methods", async () => {
@@ -107,18 +110,18 @@ test("minimize, toggle-maximize and close call the window methods", async () => 
   click(icon(container, "Minimize"));
   expect(appWindow.minimize).toHaveBeenCalledTimes(1);
 
-  click(icon(container, "Restore"));
+  click(icon(container, "Maximize"));
   expect(appWindow.toggleMaximize).toHaveBeenCalledTimes(1);
 
   click(icon(container, "Close"));
   expect(appWindow.close).toHaveBeenCalledTimes(1);
 });
 
-test("shows the maximize icon when the window is maximized", async () => {
+test("shows the restore icon when the window is maximized", async () => {
   const { container } = mount(true);
   await flush();
 
-  expect(icon(container, "Maximize")).toBeTruthy();
+  expect(icon(container, "Restore")).toBeTruthy();
 });
 
 test("re-checks maximized state on window resize", async () => {
@@ -133,7 +136,7 @@ test("re-checks maximized state on window resize", async () => {
   await flush();
 
   expect(appWindow.isMaximized).toHaveBeenCalledTimes(2);
-  expect(icon(container, "Maximize")).toBeTruthy();
+  expect(icon(container, "Restore")).toBeTruthy();
 });
 
 test("unlistens from resize on unmount", async () => {

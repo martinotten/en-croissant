@@ -31,7 +31,7 @@ vi.mock("@/components/panels/analysis/EngineSettingsForm", () => ({
 }));
 vi.mock("@/components/common/GoModeInput", () => ({
   default: ({ setGoMode }: { setGoMode: (go: { t: "Depth"; c: number }) => void }) => (
-    <button data-testid="go-mode-input" onClick={() => setGoMode({ t: "Depth", c: 24 })}>
+    <button data-testid="go-mode-input" onClick={() => setGoMode({ t: "Depth", c: 30 })}>
       go-mode
     </button>
   ),
@@ -270,5 +270,5 @@ test("go-mode changes wire back into the engine opponent", () => {
 
   click(container.querySelector('[data-testid="go-mode-input"]') as HTMLElement);
 
-  expect(state(container, "opponent").go).toEqual({ t: "Depth", c: 24 });
+  expect(state(container, "opponent").go).toEqual({ t: "Depth", c: 30 });
 });

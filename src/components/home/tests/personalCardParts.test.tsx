@@ -125,6 +125,29 @@ test("survives a single date point", () => {
   expect(thumbs[0].getAttribute("aria-valuemax")).toBe("0");
 });
 
+test("wires the game filters' player changes back to the options atom", () => {
+  const store = createStore();
+  store.set(currentLocalOptionsAtom, {
+    player: "Alice",
+    tournament: null,
+    white: null,
+    black: null,
+    result: null,
+    date: null,
+    position: null,
+  } as never);
+  const { container } = mount(<LocalOptionsPanel file="db.duckdb" />, store);
+
+  click(
+    [...container.querySelectorAll("button")].find(
+      (b) => b.textContent === "set-player",
+    ) as HTMLElement,
+  );
+
+  expect((store.get(currentLocalOptionsAtom) as { player?: string }).player).toBe("Bob");
+  expect(text(container)).toContain("player:Bob");
+});
+
 test("hands the local filter options to the game filters", () => {
   const store = createStore();
   store.set(currentLocalOptionsAtom, {

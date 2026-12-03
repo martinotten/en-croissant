@@ -167,6 +167,8 @@ test("addAnalysis reuses an existing variation for the same best move", () => {
         { showVariations: true },
     );
 
+    // no duplicate d4 child: reuse returns the existing variation untouched
+    expect(store.getState().root.children.map((c) => c.san)).toEqual(["e4", "d4"]);
     const variation = store.getState().root.children[1];
     expect(variation.san).toBe("d4");
     expect(variation.children).toEqual([]);

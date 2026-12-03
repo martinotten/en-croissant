@@ -8,7 +8,7 @@ import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { currentGameIdAtom, currentGameStateAtom } from "@/state/atoms/game";
 import type { Tab } from "@/application/tabs/types";
 import { createTreeStore } from "@/state/store/tree";
-import { flush, renderHook } from "@/tests/harness";
+import { act, flush, renderHook } from "@/tests/harness";
 
 vi.mock("@/adapters/tauri/gameCommands", () => ({
   tauriGameCommands: {
@@ -143,6 +143,10 @@ test("ignores an empty path", async () => {
 
 test("flushes without unhandled rejections", async () => {
   takeBack.mockResolvedValue({ status: "ok" });
+  const { result } = setup({});
 
+  await act(async () => {
+    await result.current();
+  });
   await expect(flush()).resolves.toBeUndefined();
 });

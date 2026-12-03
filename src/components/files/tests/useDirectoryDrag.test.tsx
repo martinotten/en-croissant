@@ -71,12 +71,15 @@ test("forgets a folder that unregisters", () => {
 });
 
 test("keeps the context value stable until its inputs change", () => {
-  const { result } = renderHook(() => useDirectoryDrag("/doc"));
+  const { result, rerender } = renderHook(() => useDirectoryDrag("/doc"));
   const first = result.current.dragContextValue;
+
+  rerender();
+
+  expect(result.current.dragContextValue).toBe(first);
 
   act(() => result.current.dragContextValue.setHoverPath("/doc/a"));
 
   expect(result.current.dragContextValue).not.toBe(first);
   expect(result.current.dragContextValue.hoverPath).toBe("/doc/a");
-  expect(result.current.dragContextValue.setDraggingPath).toBe(first.setDraggingPath);
 });

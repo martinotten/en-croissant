@@ -125,10 +125,9 @@ describe("database query wrappers", () => {
         expect(mocks.listDatabases).toHaveBeenCalledWith(mocks.adapter, "/databases");
     });
 
-    it("re-exports the catalog helpers", async () => {
-        mocks.isDefaultDatabaseInstalled.mockResolvedValue(true);
-        await expect(isDefaultDatabaseInstalled(mocks.adapter as never, "/d")).resolves.toBe(true);
-        expect(normalizeGameQuery({})).toEqual({});
+    it("re-exports the catalog helpers", () => {
+        expect(isDefaultDatabaseInstalled).toBe(mocks.isDefaultDatabaseInstalled);
+        expect(normalizeGameQuery).toBe(mocks.normalizeGameQuery);
     });
 });
 

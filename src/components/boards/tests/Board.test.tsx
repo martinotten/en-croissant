@@ -141,9 +141,12 @@ test("advances the variation on wheel scroll when the preference is on", () => {
   jotai.set(enableBoardScrollAtom, true);
   const { tree, container } = mount({ jotai });
 
-  const box = container.querySelector("[class*=chessboard]") ?? container.firstElementChild!;
-  box.dispatchEvent(new WheelEvent("wheel", { deltaY: 10, bubbles: true }));
+  playAfter("e2", "e4");
+  playAfter("e7", "e5");
+  expect(tree.getState().position).toEqual([0, 0]);
 
-  // already at the start of the variation; position unchanged
-  expect(tree.getState().position).toEqual([]);
+  const box = container.querySelector("[class*=chessboard]") ?? container.firstElementChild!;
+  box.dispatchEvent(new WheelEvent("wheel", { deltaY: -10, bubbles: true }));
+
+  expect(tree.getState().position).toEqual([0]);
 });

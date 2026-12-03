@@ -1,3 +1,4 @@
+import { parseUci } from "chessops";
 import { MantineProvider } from "@mantine/core";
 import { expect, test, vi } from "vitest";
 import MoveInput from "@/components/boards/MoveInput";
@@ -40,7 +41,7 @@ test("submits a legal move and clears the field", () => {
   keydown(input, "Enter");
 
   expect(makeMove).toHaveBeenCalledTimes(1);
-  expect(makeMove.mock.calls[0][0]).toHaveProperty("payload");
+  expect(makeMove.mock.calls[0][0]).toEqual({ payload: parseUci("e2e4") });
   expect(input.value).toBe("");
 });
 

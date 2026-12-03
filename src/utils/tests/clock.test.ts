@@ -19,7 +19,6 @@ test("live zero clocks override historical annotations for both players", () => 
     const clocks = getClockInfo({ ...clockFixture(), whiteTime: 0, blackTime: 0 });
     expect(clocks.white).toEqual({ value: 0, progress: 0 });
     expect(clocks.black).toEqual({ value: 0, progress: 0 });
-    expect(clocks.black).toEqual({ value: 0, progress: 0 });
 });
 
 test("a zero first-move annotation is not replaced by the initial time", () => {

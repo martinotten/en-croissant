@@ -171,7 +171,7 @@ function TopBar({ menuActions }: { menuActions: MenuGroup[] }) {
             onClick={() => appWindow.toggleMaximize()}
             className={classes.icon}
           >
-            {isMaximized ? <IconMaximize /> : <IconSquare />}
+            {isMaximized ? <IconSquare /> : <IconMaximize />}
           </Center>
           <Center h="2.25rem" w={45} onClick={() => appWindow.close()} className={classes.close}>
             <IconX />

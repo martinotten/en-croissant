@@ -39,6 +39,7 @@ test("exposes the same store instance to every consumer", () => {
 
 test("seeds the store with the given tree", () => {
   const tree = defaultTree();
+  tree.headers.orientation = "black";
 
   const { container } = render(
     <TreeStateProvider initial={tree}>
@@ -46,7 +47,7 @@ test("seeds the store with the given tree", () => {
     </TreeStateProvider>,
   );
 
-  expect(container.textContent).toBe(`0:${tree.headers.orientation ?? "none"}`);
+  expect(container.textContent).toBe("0:black");
 });
 
 test("is null outside a provider", () => {

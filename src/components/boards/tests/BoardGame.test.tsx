@@ -73,6 +73,9 @@ let portalTargets: HTMLElement[] = [];
 afterEach(() => {
   for (const target of portalTargets) target.remove();
   portalTargets = [];
+  boardProps.current = null;
+  sidePanelProps.current = null;
+  controlsProps.current = null;
 });
 
 function mount(
@@ -86,12 +89,14 @@ function mount(
     gameId?: string | null;
   } = {},
 ) {
-  portalTargets = ["left", "topRight", "bottomRight"].map((id) => {
-    const target = document.createElement("div");
-    target.id = id;
-    document.body.append(target);
-    return target;
-  });
+  portalTargets.push(
+    ...["left", "topRight", "bottomRight"].map((id) => {
+      const target = document.createElement("div");
+      target.id = id;
+      document.body.append(target);
+      return target;
+    }),
+  );
   const jotai = createStore();
   jotai.set(currentPlayersAtom, { white: options.white ?? human, black: options.black ?? human });
   jotai.set(currentGameStateAtom, (options.state ?? "settingUp") as any);
@@ -184,11 +189,14 @@ test("clocks are hidden outside of play", () => {
   expect(boardProps.current?.blackTime).toBe(90_000);
 });
 
-test("auto-flips the board to the side to move for human-vs-human games", () => {
+test("leaves the orientation alone when it already matches the turn", () => {
   const { tree } = mount({ orientation: "white", flip: true, state: "playing" });
 
-  // turn is white (initial FEN) and orientation is already white -> no flip
-  expect(tree.getState().headers.orientation).toBe("white");
+  // turn is white (initial FEN) and orientation is already white: the effect
+  // must bail out without touching the headers object
+  const headers = tree.getState().headers;
+  expect(headers.orientation).toBe("white");
+  expect(tree.getState().headers).toBe(headers);
 });
 
 test("flips orientation when the side to move differs and both players are human", () => {

@@ -134,7 +134,10 @@ test("lists recent files without their pgn suffix", () => {
     { name: "game.pgn", path: "/game.pgn", type: "game", lastOpened: Date.now() },
   ]);
 
-  expect(text(container)).toContain("game");
+  const row = container.querySelector("[class*=recentFileRow]");
+  expect(row).toBeTruthy();
+  expect(row?.textContent).toContain("game");
+  expect(row?.textContent).not.toContain("game.pgn");
   expect(text(container)).not.toContain("NoRecentFiles");
 });
 

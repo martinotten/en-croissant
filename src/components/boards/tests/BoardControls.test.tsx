@@ -112,6 +112,14 @@ function allActionIcons(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll("button"));
 }
 
+function iconButton(container: HTMLElement, icon: string): HTMLElement {
+  const button = Array.from(container.querySelectorAll("button")).find((b) =>
+    b.querySelector(`svg.tabler-icon-${icon}`),
+  );
+  if (!button) throw new Error(`button for ${icon} not found`);
+  return button;
+}
+
 beforeEach(() => {
   notificationsShow.mockClear();
   errorLog.mockClear();
@@ -124,9 +132,7 @@ beforeEach(() => {
 test("flip orientation button swaps the stored orientation", () => {
   const { container, tree } = mount({ orientation: "white" });
 
-  // flip is the icon-switch-vertical button; find via tooltip-less sibling order — use last button
-  const flip = allActionIcons(container)[allActionIcons(container).length - 1];
-  click(flip);
+  click(iconButton(container, "switch-vertical"));
 
   expect(tree.getState().headers.orientation).toBe("black");
 });
@@ -136,9 +142,7 @@ test("eraser clears the node's shapes", () => {
   tree.getState().setShapes([{ orig: "e2", dest: "e4" } as never]);
   expect(tree.getState().root.shapes).toHaveLength(1);
 
-  const icons = allActionIcons(container);
-  // eraser is the icon just before the edit-position one
-  click(icons[icons.length - 3]); // snapshot, mode, eraser, edit, flip -> -3 is eraser? see note
+  click(iconButton(container, "eraser"));
 
   expect(tree.getState().root.shapes).toHaveLength(0);
 });
@@ -155,7 +159,8 @@ test("edit-position button respects disableVariations and allowEditing", () => {
   expect(allActionIcons(hidden)).toHaveLength(4);
 
   const { container: shown } = mount({ disableVariations: true, allowEditing: true });
-  expect(allActionIcons(shown).length).toBeGreaterThan(3);
+  // snapshot + mode + eraser + edit + flip = 5
+  expect(allActionIcons(shown)).toHaveLength(5);
 });
 
 test("take-back button renders only with both canTakeBack and onTakeBack", () => {
@@ -179,9 +184,7 @@ test("save button click invokes saveFile", () => {
   const saveFile = vi.fn();
   const { container } = mount({ saveFile });
 
-  // save is the icon just before flip (second-to-last)
-  const icons = allActionIcons(container);
-  click(icons[icons.length - 2]);
+  click(iconButton(container, "device-floppy"));
 
   expect(saveFile).toHaveBeenCalledTimes(1);
 });
@@ -190,9 +193,7 @@ test("non-analysis tab converts to analysis without creating a play tab", async 
   const playTab = { name: "P", value: "t9", type: "play", gameOrigin: { kind: "none" } } as Tab;
   const { container, jotai } = mount({ tab: playTab });
 
-  // mode button is 2nd icon (after snapshot, takeBack hidden)
-  const mode = allActionIcons(container)[1];
-  click(mode);
+  click(iconButton(container, "zoom-check"));
 
   await waitFor(() => {
     const tab = jotai.get(currentTabAtom);
@@ -204,8 +205,7 @@ test("non-analysis tab converts to analysis without creating a play tab", async 
 test("analysis tab creates a play tab through createTab with serialized headers", async () => {
   const { container } = mount();
 
-  const mode = allActionIcons(container)[1];
-  click(mode);
+  click(iconButton(container, "target"));
 
   await waitFor(() => expect(createTabMock).toHaveBeenCalledTimes(1));
   const call = createTabMock.mock.calls[0][0];
@@ -218,7 +218,7 @@ test("createTab failure surfaces a red notification and the error is logged", as
   createTabMock.mockRejectedValueOnce(new Error("disk full"));
   const { container } = mount();
 
-  click(allActionIcons(container)[1]);
+  click(iconButton(container, "target"));
 
   await waitFor(() => expect(notificationsShow).toHaveBeenCalled());
   expect(notificationsShow.mock.calls[0][0]).toMatchObject({ color: "red", message: "disk full" });
@@ -233,21 +233,23 @@ test("snapshot captures the board through dom-to-image and writes the file", asy
   wrap.append(board);
   document.body.append(wrap);
 
-  domtoimageMock.toBlob.mockResolvedValue(new Blob(["png"], { type: "image/png" }));
+  try {
+    domtoimageMock.toBlob.mockResolvedValue(new Blob(["png"], { type: "image/png" }));
 
-  const { container } = mount();
-  const snapshot = allActionIcons(container)[0];
-  click(snapshot);
+    const { container } = mount();
+    click(iconButton(container, "camera"));
 
-  await waitFor(() => expect(fsWrite).toHaveBeenCalledTimes(1));
-  expect(dialogSave).toHaveBeenCalled();
-  wrap.remove();
+    await waitFor(() => expect(fsWrite).toHaveBeenCalledTimes(1));
+    expect(dialogSave).toHaveBeenCalled();
+  } finally {
+    wrap.remove();
+  }
 });
 
 test("snapshot is a no-op when the board is missing", () => {
   const { container } = mount();
 
-  click(allActionIcons(container)[0]);
+  click(iconButton(container, "camera"));
 
   expect(domtoimageMock.toBlob).not.toHaveBeenCalled();
 });
@@ -258,12 +260,16 @@ test("snapshot aborts when the save dialog is cancelled", async () => {
   wrap.className = "cg-wrap";
   wrap.append(document.createElement("cg-board"));
   document.body.append(wrap);
-  domtoimageMock.toBlob.mockResolvedValue(new Blob(["png"], { type: "image/png" }));
 
-  const { container } = mount();
-  click(allActionIcons(container)[0]);
+  try {
+    domtoimageMock.toBlob.mockResolvedValue(new Blob(["png"], { type: "image/png" }));
 
-  await waitFor(() => expect(dialogSave).toHaveBeenCalled());
-  expect(fsWrite).not.toHaveBeenCalled();
-  wrap.remove();
+    const { container } = mount();
+    click(iconButton(container, "camera"));
+
+    await waitFor(() => expect(dialogSave).toHaveBeenCalled());
+    expect(fsWrite).not.toHaveBeenCalled();
+  } finally {
+    wrap.remove();
+  }
 });

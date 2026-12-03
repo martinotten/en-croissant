@@ -46,9 +46,14 @@ test("should get the correct castling square in FRC 608", () => {
 test("parses a uci move when the text is not san", () => {
     const pos = positionFromFen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")[0]!;
 
-    expect(parseSanOrUci(pos, "e2e4")).toEqual(parseUci("e2e4"));
     expect(parseSanOrUci(pos, "Nf3")).toEqual(parseUci("g1f3"));
     expect(parseSanOrUci(pos, "zzz")).toBeNull();
+
+    // e4 is occupied, so e2e4 is not a legal SAN move; the UCI fallback must kick in
+    const blocked = positionFromFen(
+        "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 1",
+    )[0]!;
+    expect(parseSanOrUci(blocked, "e2e4")).toEqual(parseUci("e2e4"));
 });
 
 test("rejects a position with a lone pawn as non-OP1", () => {
