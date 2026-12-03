@@ -136,7 +136,7 @@ test("erases shapes on board click when the preference is on", () => {
   expect(tree.getState().root.shapes).toEqual([]);
 });
 
-test("advances the variation on wheel scroll when the preference is on", () => {
+test("wheel up steps back a move when the preference is on", () => {
   const jotai = createStore();
   jotai.set(enableBoardScrollAtom, true);
   const { tree, container } = mount({ jotai });
@@ -149,4 +149,36 @@ test("advances the variation on wheel scroll when the preference is on", () => {
   box.dispatchEvent(new WheelEvent("wheel", { deltaY: -10, bubbles: true }));
 
   expect(tree.getState().position).toEqual([0]);
+});
+
+test("wheel down steps forward a move when the preference is on", () => {
+  const jotai = createStore();
+  jotai.set(enableBoardScrollAtom, true);
+  const { tree, container } = mount({ jotai });
+
+  playAfter("e2", "e4");
+  playAfter("e7", "e5");
+  expect(tree.getState().position).toEqual([0, 0]);
+
+  const box = container.querySelector("[class*=chessboard]") ?? container.firstElementChild!;
+  box.dispatchEvent(new WheelEvent("wheel", { deltaY: -10, bubbles: true }));
+  expect(tree.getState().position).toEqual([0]);
+
+  box.dispatchEvent(new WheelEvent("wheel", { deltaY: 10, bubbles: true }));
+  expect(tree.getState().position).toEqual([0, 0]);
+});
+
+test("wheel scroll does nothing when the preference is off", () => {
+  const jotai = createStore();
+  jotai.set(enableBoardScrollAtom, false);
+  const { tree, container } = mount({ jotai });
+
+  playAfter("e2", "e4");
+  playAfter("e7", "e5");
+  expect(tree.getState().position).toEqual([0, 0]);
+
+  const box = container.querySelector("[class*=chessboard]") ?? container.firstElementChild!;
+  box.dispatchEvent(new WheelEvent("wheel", { deltaY: -10, bubbles: true }));
+
+  expect(tree.getState().position).toEqual([0, 0]);
 });

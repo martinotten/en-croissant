@@ -68,7 +68,7 @@ describe("listDatabases", () => {
 });
 
 describe("isDefaultDatabaseInstalled", () => {
-    it("matches an indexed database by title", () => {
+    it("matches a database by title", () => {
         expect(
             isDefaultDatabaseInstalled([database({ title: "Lichess Elite" })], "Lichess Elite"),
         ).toBe(true);
@@ -88,7 +88,9 @@ describe("isDefaultDatabaseInstalled", () => {
             isDefaultDatabaseInstalled(
                 [
                     database({ type: "legacy", title: "Elite", filename: "Elite.duckdb" }),
-                    database({ title: "Other", filename: "Other.duckdb" }),
+                    database({ title: "Elite2", filename: "Elite2.duckdb" }),
+                    database({ title: "Elite.db3", filename: "Elite.db3" }),
+                    database({ title: "Elite ", filename: "Elite .duckdb" }),
                 ],
                 "Elite",
             ),

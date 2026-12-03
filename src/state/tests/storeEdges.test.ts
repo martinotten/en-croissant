@@ -122,6 +122,10 @@ test("addAnalysis keeps variations hidden when asked to", () => {
     });
 
     expect(store.getState().root.children.map((c) => c.san)).toEqual(["e4"]);
+    // the step is written onto the nodes it analyses, not just the variation
+    expect(store.getState().root.score!.value).toEqual({ type: "cp", value: 500 });
+    expect(store.getState().root.annotations).toContain("??");
+    expect(store.getState().root.children[0].score!.value).toEqual({ type: "cp", value: -500 });
 });
 
 test("addAnalysis skips the variation for a node that is not a mistake", () => {
@@ -131,6 +135,8 @@ test("addAnalysis skips the variation for a node that is not a mistake", () => {
     store.getState().addAnalysis([step("e2e4", 10), step("e2e4", 20)], { showVariations: true });
 
     expect(store.getState().root.children.map((c) => c.san)).toEqual(["e4"]);
+    expect(store.getState().root.score!.value).toEqual({ type: "cp", value: 10 });
+    expect(store.getState().root.children[0].score!.value).toEqual({ type: "cp", value: 20 });
 });
 
 test("addAnalysis stops the variation at an unparsable engine move", () => {
@@ -147,6 +153,9 @@ test("addAnalysis stops the variation at an unparsable engine move", () => {
 
     expect(store.getState().root.children.map((c) => c.san)).toEqual(["e4", "d4"]);
     expect(store.getState().root.children[1].children).toEqual([]);
+    expect(store.getState().root.score!.value).toEqual({ type: "cp", value: 500 });
+    expect(store.getState().root.children[0].score!.value).toEqual({ type: "cp", value: -500 });
+    expect(store.getState().root.annotations).toContain("??");
 });
 
 test("addAnalysis reuses an existing variation for the same best move", () => {

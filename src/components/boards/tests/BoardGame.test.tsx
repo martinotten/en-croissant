@@ -78,6 +78,19 @@ afterEach(() => {
   controlsProps.current = null;
 });
 
+function buildTree(options: { fen?: string; orientation?: "white" | "black" } = {}) {
+  const base = defaultTree();
+  return createTreeStore(undefined, {
+    ...base,
+    root: { ...base.root, fen: options.fen ?? INITIAL_FEN },
+    headers: {
+      ...base.headers,
+      fen: options.fen ?? INITIAL_FEN,
+      orientation: options.orientation ?? "white",
+    },
+  });
+}
+
 function mount(
   options: {
     fen?: string;
@@ -87,6 +100,7 @@ function mount(
     orientation?: "white" | "black";
     flip?: boolean;
     gameId?: string | null;
+    tree?: ReturnType<typeof buildTree>;
   } = {},
 ) {
   portalTargets.push(
@@ -103,16 +117,7 @@ function mount(
   jotai.set(currentGameIdAtom, options.gameId === undefined ? "g1" : options.gameId);
   jotai.set(flipBoardAfterMoveAtom, options.flip ?? true);
 
-  const base = defaultTree();
-  const tree = createTreeStore(undefined, {
-    ...base,
-    root: { ...base.root, fen: options.fen ?? INITIAL_FEN },
-    headers: {
-      ...base.headers,
-      fen: options.fen ?? INITIAL_FEN,
-      orientation: options.orientation ?? "white",
-    },
-  });
+  const tree = options.tree ?? buildTree(options);
 
   render(
     <MantineProvider>
@@ -190,13 +195,15 @@ test("clocks are hidden outside of play", () => {
 });
 
 test("leaves the orientation alone when it already matches the turn", () => {
-  const { tree } = mount({ orientation: "white", flip: true, state: "playing" });
-
   // turn is white (initial FEN) and orientation is already white: the effect
-  // must bail out without touching the headers object
-  const headers = tree.getState().headers;
-  expect(headers.orientation).toBe("white");
-  expect(tree.getState().headers).toBe(headers);
+  // must bail out without touching the headers object. Hold a reference to
+  // the pre-mount headers so an identity check can see if it was replaced.
+  const tree = buildTree({ orientation: "white" });
+  const before = tree.getState().headers;
+  mount({ orientation: "white", flip: true, state: "playing", tree });
+
+  expect(tree.getState().headers.orientation).toBe("white");
+  expect(tree.getState().headers).toBe(before);
 });
 
 test("flips orientation when the side to move differs and both players are human", () => {

@@ -181,11 +181,13 @@ test("removes every session of a deleted player", () => {
 });
 
 test("logs out a single lichess account", () => {
-  const { store, container } = mount([lichessSession("Alice")]);
+  const { store, container } = mount([lichessSession("Alice"), lichessSession("Bob")]);
 
   click(button(container, "logout:Alice"));
 
-  expect(store.get(sessionsAtom)).toHaveLength(0);
+  expect(store.get(sessionsAtom).map((session) => session.player)).toEqual(["Bob"]);
+  expect(text(container)).not.toContain("card:Alice");
+  expect(text(container)).toContain("card:Bob");
 });
 
 test("refreshes a lichess account from the api", async () => {
@@ -225,4 +227,7 @@ test("refreshes a chess.com account from the api", async () => {
 
   await waitFor(() => expect(store.get(sessionsAtom)[0]?.updatedAt).not.toBe(2));
   expect(getChessComAccount).toHaveBeenCalledWith("Bob");
+  expect(store.get(sessionsAtom)[0]?.chessCom?.stats).toEqual({
+    chess_blitz: { last: { rating: 1700 } },
+  });
 });

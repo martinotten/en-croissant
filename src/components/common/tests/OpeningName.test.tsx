@@ -44,7 +44,7 @@ test("shows the opening the backend reports for the current line", async () => {
 });
 
 test("stays empty when the backend cannot name the line", async () => {
-  getOpeningFromFens.mockResolvedValueOnce({ status: "error", data: "" });
+  getOpeningFromFens.mockResolvedValueOnce({ status: "error", data: "Bogus" });
   const { container } = mount();
 
   await waitFor(() => expect(getOpeningFromFens).toHaveBeenCalled());

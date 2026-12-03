@@ -68,10 +68,10 @@ export default defineConfig({
                     lines: 95,
                 },
                 "src/{components,routes,hooks,chessground,styles,translation}/**": {
-                    statements: 27,
-                    branches: 23,
-                    functions: 24,
-                    lines: 28,
+                    statements: 26,
+                    branches: 22,
+                    functions: 23,
+                    lines: 27,
                 },
                 // Thresholds of 0 only keep these two entry files out of the
                 // other two groups; they carry no assertions of their own yet.

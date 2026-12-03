@@ -238,7 +238,9 @@ describe("computeTreeCoverage", () => {
                 [],
                 controller.signal,
             ),
-        ).rejects.toThrow();
+        ).rejects.toMatchObject({ name: "AbortError" });
+        // the abort happens before any database query is issued
+        expect(mocks.searchPosition).not.toHaveBeenCalled();
     });
 
     it("returns empty stats when the database query fails", async () => {
@@ -373,7 +375,8 @@ describe("getStats", () => {
         const store = { root } as never;
 
         expect(getStats(store)).toEqual({ total: 4, leafs: 2, depth: 3 });
-        // memoized per store object
-        expect(getStats(store)).toEqual({ total: 4, leafs: 2, depth: 3 });
+        // memoized per store object: the same object is returned
+        const first = getStats(store);
+        expect(getStats(store)).toBe(first);
     });
 });

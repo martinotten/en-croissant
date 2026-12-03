@@ -30,16 +30,26 @@ test("ticks the active colour", () => {
   const checkmarks = swatches.filter((swatch) => swatch.querySelector("svg") !== null);
 
   expect(checkmarks).toHaveLength(1);
+  // the active colour is blue, so the only checkmark belongs to it:
+  // clicking a different swatch moves the checkmark to that swatch
+  const blue = checkmarks[0];
+  const other = swatches.find((swatch) => swatch !== blue)!;
+  click(other);
+  expect(blue.querySelector("svg")).toBeNull();
+  expect(other.querySelector("svg")).not.toBeNull();
+  // and clicking back restores it
+  click(blue);
+  expect(blue.querySelector("svg")).not.toBeNull();
+  expect(other.querySelector("svg")).toBeNull();
 });
 
-test("stores the clicked colour", () => {
+test("stores the clicked colour and moves the checkmark with it", () => {
   const { store, swatches } = mount("blue");
   const target = swatches[0];
 
   click(target);
 
-  expect(store.get(primaryColorAtom)).not.toBe("blue");
-  expect(swatches.some((swatch) => swatch.getAttribute("style")?.includes("cursor: pointer"))).toBe(
-    true,
-  );
+  expect(store.get(primaryColorAtom)).toBe("dark");
+  expect(target.querySelector("svg")).not.toBeNull();
+  expect(swatches.filter((swatch) => swatch.querySelector("svg") !== null)).toEqual([target]);
 });

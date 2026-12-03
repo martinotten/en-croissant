@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
     downloadLichessGames: vi.fn<(...args: unknown[]) => Promise<void>>(),
     getLichessGame: vi.fn<(id: string) => Promise<string>>(),
     parsePGN: vi.fn<(pgn: string) => Promise<unknown>>(),
-    uciNormalize: vi.fn<(position: unknown, move: unknown) => string>(),
 }));
 
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: mocks.fetch }));
@@ -23,10 +22,9 @@ vi.mock("@/presentation/gameImports", () => ({
 }));
 vi.mock("@/utils/chess", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/utils/chess")>();
-    return { ...actual, parsePGN: mocks.parsePGN, uciNormalize: mocks.uciNormalize };
+    return { ...actual, parsePGN: mocks.parsePGN };
 });
 
-import { makeUci } from "chessops";
 import {
     convertToNormalized,
     downloadLichess,
@@ -128,7 +126,6 @@ describe("getBestMoves", () => {
 
     it("maps cloud evaluation lines to best moves", async () => {
         const getBestMoves = await coldGetBestMoves();
-        mocks.uciNormalize.mockImplementation((_position, move) => makeUci(move as never));
         mocks.fetch.mockResolvedValue(
             jsonResponse({
                 fen: INITIAL_FEN,
@@ -161,6 +158,25 @@ describe("getBestMoves", () => {
             expect.stringContaining("multiPv=1"),
             expect.objectContaining({ headers: expect.any(Object) }),
         );
+    });
+
+    it("normalizes castling moves in cloud-eval lines", async () => {
+        const getBestMoves = await coldGetBestMoves();
+        const castlingFen = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1";
+        mocks.fetch.mockResolvedValue(
+            jsonResponse({
+                fen: castlingFen,
+                knodes: 42,
+                depth: 30,
+                pvs: [{ cp: 10, moves: "e1g1" }],
+            }),
+        );
+
+        const result = await getBestMoves("tab", DEPTH, engineOptions({ fen: castlingFen }));
+
+        expect(result).not.toBeNull();
+        // the real uciNormalize maps the king's destination (g1) onto the rook's (h1)
+        expect(result![1][0].uciMoves).toEqual(["e1h1"]);
     });
 
     it("honours the MultiPV option and caches the response", async () => {

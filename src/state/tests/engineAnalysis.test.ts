@@ -386,9 +386,19 @@ describe("allEnabledAtom / enableAllAtom edge cases", () => {
         const store = await setup();
         store.set(enginesAtom, null as never);
 
+        const e1 = tabEngineSettingsFamily({
+            tab: "t1",
+            engineId: "e1",
+            defaultSettings: [],
+            defaultGo: undefined,
+        });
+        store.set(e1, { ...store.get(e1), enabled: false });
+
         store.set(enableAllAtom, true);
 
         expect(store.get(enginesAtom)).toBeNull();
+        // engine e1 keeps its own disabled settings
+        expect(store.get(e1).enabled).toBe(false);
     });
 
     it("treats a local engine without settings as having no defaults", async () => {
