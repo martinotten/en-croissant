@@ -657,37 +657,65 @@ function is50MoveRule(fen: string) {
     return halfmoveClock >= 100;
 }
 
-function deleteMove(state: TreeState, path: number[]) {
+interface DeleteTarget {
+    parent: TreeNode;
+    index: number;
+}
+
+// `getNodeAtPath` resolves the closest node it can reach, so an empty path or a
+// path past the last move resolves `parent` to the node itself. `splice(-1, 1)`
+// would then drop the last mainline child, so refuse to delete unless the node
+// is really a child of the resolved parent.
+function resolveDeleteTarget(state: TreeState, path: number[]): DeleteTarget | null {
     const node = getNodeAtPath(state.root, path);
-    if (!node) return;
+    if (!node) return null;
     const parent = getNodeAtPath(state.root, path.slice(0, -1));
-    if (!parent) return;
-    const index = parent.children.findIndex((n) => n === node);
-    // `getNodeAtPath` returns the closest node it can reach, so an empty path or a
-    // path past the last move resolves the parent to the node itself. `splice(-1, 1)`
-    // would then drop the last mainline child.
-    if (index === -1) return;
-    parent.children.splice(index, 1);
-    if (isPrefix(path, state.position)) {
-        state.position = path.slice(0, -1);
-    } else if (isPrefix(path.slice(0, -1), state.position)) {
-        if (state.position[path.length - 1] > index) {
-            state.position[path.length - 1] -= 1;
-        }
+    if (!parent) return null;
+    const index = parent.children.findIndex((child) => child === node);
+    if (index === -1) return null;
+    return { parent, index };
+}
+
+function shiftPositionAfterDeletion(position: number[], path: number[], index: number): number[] {
+    if (isPrefix(path, position)) {
+        return path.slice(0, -1);
     }
-    if (state.headers.start && isPrefix(path, state.headers.start)) {
-        state.headers.start = undefined;
-    } else if (state.headers.start && isPrefix(path.slice(0, -1), state.headers.start)) {
-        const start = state.headers.start;
-        const startIndex = path.length - 1;
-        const startValue = startIndex >= 0 ? start.at(startIndex) : undefined;
-        if (startValue !== undefined && startValue > index) {
-            state.headers.start = [
-                ...start.slice(0, startIndex),
-                startValue - 1,
-                ...start.slice(startIndex + 1),
+    if (isPrefix(path.slice(0, -1), position)) {
+        const childIndex = position[path.length - 1];
+        if (childIndex > index) {
+            return [
+                ...position.slice(0, path.length - 1),
+                childIndex - 1,
+                ...position.slice(path.length),
             ];
         }
+    }
+    return position;
+}
+
+function shiftStartAfterDeletion(
+    start: number[] | undefined,
+    path: number[],
+    index: number,
+): number[] | undefined {
+    if (!start) return undefined;
+    if (isPrefix(path, start)) return undefined;
+    if (!isPrefix(path.slice(0, -1), start)) return start;
+    const startIndex = path.length - 1;
+    const startValue = start.at(startIndex);
+    if (startValue === undefined || startValue <= index) return start;
+    return [...start.slice(0, startIndex), startValue - 1, ...start.slice(startIndex + 1)];
+}
+
+function deleteMove(state: TreeState, path: number[]) {
+    const target = resolveDeleteTarget(state, path);
+    if (!target) return;
+    const { parent, index } = target;
+    parent.children.splice(index, 1);
+    state.position = shiftPositionAfterDeletion(state.position, path, index);
+    const newStart = shiftStartAfterDeletion(state.headers.start, path, index);
+    if (newStart !== state.headers.start) {
+        state.headers.start = newStart;
     }
 }
 

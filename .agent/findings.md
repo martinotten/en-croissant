@@ -32,3 +32,16 @@ Expensive-to-rediscover facts collected while adding TypeScript coverage.
 ## Constraints
 
 - **Never use real network calls in tests** (user constraint). Modules that talk to lichess/chess.com take their ports as parameters (`createXAdapter({ http, headers })`) or are mocked at the module boundary; that seam is what makes `getGameFromUrl`, `downloadGames` and `chessComDownload` testable.
+
+## Tree store (2026-12-03)
+
+Bug-fix cluster in `src/state/store/tree.ts` (4 fixes in ~6 months, 3 in `deleteMove`).
+Root cause: `getNodeAtPath` resolves the closest reachable node, so an empty path or a
+path past the last move resolves `parent` to the node itself. `deleteMove` then ran
+`splice(-1, 1)` (deleting the last mainline child) or mis-shifted the selection and
+`headers.start`. The fix is an index guard, not a path-length check.
+
+Since the split, `deleteMove` delegates to `resolveDeleteTarget` (strict node/parent/index
+resolution), `shiftPositionAfterDeletion` and `shiftStartAfterDeletion` (pure, no mutation),
+covered by `src/state/tests/deleteMove.test.ts`. Do not regress the strict resolution by
+re-adding a `path.length === 0` early return — it missed out-of-range paths.

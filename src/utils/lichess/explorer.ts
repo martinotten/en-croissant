@@ -59,6 +59,33 @@ function formatLichessDate(date: Date): string {
     return `${date.getFullYear()}-${(date.getMonth() + 1).toString().padStart(2, "0")}`;
 }
 
+function formatMasterDate(date: Date): string {
+    return date.getFullYear().toString();
+}
+
+function appendValue(params: URLSearchParams, name: string, value: string | undefined): void {
+    if (value) params.append(name, value);
+}
+
+function appendList(
+    params: URLSearchParams,
+    name: string,
+    values: readonly string[] | undefined,
+): void {
+    if (values && values.length > 0) params.append(name, values.join(","));
+}
+
+function appendCount(
+    params: URLSearchParams,
+    name: string,
+    value: number | undefined,
+    max: number,
+): void {
+    if (value !== undefined && 0 <= value && value <= max) {
+        params.append(name, value.toString());
+    }
+}
+
 export const masterOptionsSchema = z.object({
     //https://lichess.org/api#tag/Opening-Explorer/operation/openingExplorerMaster
     since: z.coerce.date().optional(),
@@ -87,36 +114,27 @@ export function getLichessGamesQueryParams(
 }
 
 function appendLichessGamesOptions(options: LichessGamesOptions, params: URLSearchParams): void {
-    if (options.variant) params.append("variant", options.variant);
-    if (options.speeds && options.speeds.length > 0)
-        params.append("speeds", options.speeds.join(","));
-    if (options.ratings && options.ratings.length > 0)
-        params.append("ratings", options.ratings.join(","));
+    appendValue(params, "variant", options.variant);
+    appendList(params, "speeds", options.speeds);
+    appendList(params, "ratings", options.ratings?.map(String));
     if (options.since) params.append("since", formatLichessDate(options.since));
     if (options.until) params.append("until", formatLichessDate(options.until));
-    if (options.moves !== undefined && 0 <= options.moves)
-        params.append("moves", options.moves.toString());
-    if (options.topGames !== undefined && 0 <= options.topGames && options.topGames <= 4)
-        params.append("topGames", options.topGames.toString());
-    if (options.recentGames !== undefined && 0 <= options.recentGames && options.recentGames <= 4)
-        params.append("recentGames", options.recentGames.toString());
+    appendCount(params, "moves", options.moves, Number.MAX_SAFE_INTEGER);
+    appendCount(params, "topGames", options.topGames, 4);
+    appendCount(params, "recentGames", options.recentGames, 4);
 }
 
 export function getMasterGamesQueryParams(
     fen: string,
     options: MasterGamesOptions | undefined,
 ): string {
-    const getDateQueryString = (date: Date) => date.getFullYear().toString();
-
     const queryParams = new URLSearchParams();
     queryParams.append("fen", fen);
     if (options) {
-        if (options.since) queryParams.append("since", getDateQueryString(options.since));
-        if (options.until) queryParams.append("until", getDateQueryString(options.until));
-        if (options.moves !== undefined && 0 <= options.moves)
-            queryParams.append("moves", options.moves.toString());
-        if (options.topGames !== undefined && 0 <= options.topGames && options.topGames <= 15)
-            queryParams.append("topGames", options.topGames.toString());
+        if (options.since) queryParams.append("since", formatMasterDate(options.since));
+        if (options.until) queryParams.append("until", formatMasterDate(options.until));
+        appendCount(queryParams, "moves", options.moves, Number.MAX_SAFE_INTEGER);
+        appendCount(queryParams, "topGames", options.topGames, 15);
     }
     return queryParams.toString();
 }
