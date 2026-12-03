@@ -66,13 +66,11 @@ export default defineConfig({
                     functions: 95,
                     lines: 95,
                 },
-                // Placeholder floor: the React UI has no tests yet, so this only guards
-                // against a regression that wipes out the little coverage it has.
                 "src/{components,routes,hooks,chessground,styles,translation}/**": {
-                    statements: 1,
-                    branches: 1,
-                    functions: 1,
-                    lines: 1,
+                    statements: 23,
+                    branches: 23,
+                    functions: 23,
+                    lines: 23,
                 },
                 // Thresholds of 0 only keep these two entry files out of the
                 // other two groups; they carry no assertions of their own yet.

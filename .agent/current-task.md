@@ -10,17 +10,18 @@ Coverage gates live in `vite.config.ts` (`coverage.include` covers all of `src/`
 `src/bindings/**` and generated/typed files excluded) with two glob thresholds:
 logic layer (`src/{utils,domain,application,state,adapters,presentation}/**`) at
 95 % statements/branches/functions/lines, UI layer
-(`src/{components,routes,hooks,chessground,styles,translation}/**`) at a 1 % floor.
+(`src/{components,routes,hooks,chessground,styles,translation}/**`) at a 23 % floor
+(set 2026-12: layer sits at ~27.7 % statements / 23.8 % branches / 24.7 % functions /
+28.7 % lines; 28 % would fail, so the floor is set just under the current level).
 `src/{App.tsx,index.tsx}` thresholds of 0 only keep those entry files out of the
 other groups.
 
 CI enforces the gates: `.github/workflows/test.yml` runs `pnpm test:coverage`
 (not the bare `pnpm test`).
 
-Updated numbers (`npx vitest run --coverage`, 93 files, 1105 tests, exit 0):
-- logic layer 97.9 % statements / 95.3 % branches
-- UI layer ~1.3 % statements (no UI tests yet)
-- whole `src/` 15.1 % statements / 13.1 % branches
+Updated numbers (`npx vitest run --coverage`, 147 files, 1471 tests, exit 0):
+- whole `src/` 37.75 % statements / 32.87 % branches / 42.14 % functions / 43.25 % lines
+- logic layer still above the 95 % gate; UI layer well above the 23 % floor (board components and shared chrome now covered)
 
 Test fixtures must match runtime shapes: Tauri IPC returns JSON, so a
 `bigint`-typed field such as `DatabaseInfo.storage_size` arrives as a `number`.
@@ -49,9 +50,10 @@ conditional/boolean), `src/utils/chess.ts` (80), `src/utils/repertoire.ts` (77),
 
 ## Next steps
 
-1. Optional: close the remaining edge branches listed above (each 1–6 statements; `tree.ts` and `mantineFeedback.tsx` are the only ones with more than a handful).
-2. Before every commit run all three gates the branch is judged on: `npx tsc --noEmit`, `npx oxfmt --check` (or just `npx oxfmt`), `npx oxlint`. `npx vitest run` must exit 0 — an unmocked Tauri `plugin-log` call passes all assertions but still exits 1.
-3. `pnpm lint:ci` itself cannot run in the sandbox (`pnpm` is unavailable), so reproduce its steps individually. The e2e half cannot be reproduced locally either: `npx tsc --noEmit -p e2e` fails with `Cannot find module '@playwright/test'` in both worktrees because the e2e dev deps are not installed — CI installs them, so trust CI for that step.
+1. Keep going file-by-file on the UI layer: biggest gaps from the last coverage run are `src/components/tabs/*` (BoardTab 0 %, BoardsPage 0 %, NewTabsModal 0 %, RepertoireModal 0 %, ImportModal 0 %), `src/routes/__root.tsx` (0 %), `src/styles/theme.ts` (0 %), `src/components/tests/` is in place for shared chrome.
+2. Optional: close the remaining logic-layer edge branches listed above (`tree.ts` and `mantineFeedback.tsx` are the only ones with more than a handful).
+3. Before every commit run all three gates: `npx tsc --noEmit`, `npx oxfmt --check` (or just `npx oxfmt`), `npx oxlint`. `npx vitest run` must exit 0 — an unmocked Tauri `plugin-log` call passes all assertions but still exits 1. `pnpm lint:ci` itself cannot run in the sandbox (`pnpm` is unavailable); the e2e half cannot be reproduced locally (missing `@playwright/test` dev dep) — CI installs them.
+4. Flaky once: a single EvalListener assertion failed in one full-coverage run; it passed standalone 5/5 and in 3 subsequent full runs. Watch for it, not a blocker.
 
 Done: merged into `master` at `cdfd689c`.
 
