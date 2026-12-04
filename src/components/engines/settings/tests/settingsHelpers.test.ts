@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { EngineConfig, UciOptionConfig } from "@/bindings";
+import type { EngineConfig, UciOptionConfig } from "@/adapters/tauri/engineTypes";
 import type { LocalEngine } from "@/utils/engines";
 import {
     applySetting,

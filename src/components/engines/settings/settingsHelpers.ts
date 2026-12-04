@@ -1,4 +1,4 @@
-import type { EngineConfig } from "@/bindings";
+import type { EngineConfig } from "@/adapters/tauri/engineTypes";
 import { requiredEngineSettings, type EngineSettings, type LocalEngine } from "@/utils/engines";
 
 export type OptionValue = string | number | boolean | null;

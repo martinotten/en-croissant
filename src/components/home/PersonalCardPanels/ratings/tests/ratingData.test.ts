@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import dayjs from "dayjs";
-import type { SiteStatsData, StatsData } from "@/bindings";
+import type { SiteStatsData, StatsData } from "@/adapters/tauri/statsTypes";
 import {
     buildRatingSeries,
     chartDataWithGaps,

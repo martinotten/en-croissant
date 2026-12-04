@@ -1,7 +1,7 @@
 import { Group, Stack, Text } from "@mantine/core";
 import { IconCloud, IconCpu } from "@tabler/icons-react";
 import useSWRImmutable from "swr/immutable";
-import { commands } from "@/bindings";
+import { fileExists as engineFileExists } from "@/adapters/tauri/engineCompatibility";
 import type { Engine } from "@/utils/engines";
 import LocalImage from "../../common/LocalImage";
 
@@ -11,7 +11,7 @@ function EngineName({ engine }: { engine: Engine }) {
     async ([, path]) => {
       if (path === null) return false;
       if (engine.type !== "local") return true;
-      const res = await commands.fileExists(path);
+      const res = await engineFileExists(path);
       return res.status === "ok";
     },
   );

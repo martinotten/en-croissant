@@ -17,7 +17,7 @@ import { useAtom } from "jotai";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import useSWRImmutable from "swr/immutable";
-import { commands } from "@/bindings";
+import { getEngineConfig } from "@/adapters/tauri/engineCompatibility";
 import { enginesAtom } from "@/state/atoms/engines";
 import type { LocalEngine } from "@/utils/engines";
 import { unwrap } from "@/utils/unwrap";
@@ -46,7 +46,7 @@ function EngineSettings({
   const [engines, setEngines] = useAtom(enginesAtom);
   const engine = engines![selected] as LocalEngine;
   const { data: options } = useSWRImmutable(["engine-config", engine.path], async ([, path]) => {
-    return unwrap(await commands.getEngineConfig(path));
+    return unwrap(await getEngineConfig(path));
   });
 
   function setEngine(newEngine: LocalEngine) {

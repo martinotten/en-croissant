@@ -3,7 +3,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { ReactNode } from "react";
 import RatingsPanel from "../../RatingsPanel";
 import { render, text } from "@/tests/harness";
-import type { PlayerGameInfo, StatsData } from "@/bindings";
+import type { PlayerGameInfo, StatsData } from "@/adapters/tauri/statsTypes";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({

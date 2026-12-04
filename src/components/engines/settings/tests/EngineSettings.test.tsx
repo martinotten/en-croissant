@@ -64,17 +64,15 @@ const fakeOptions = vi.hoisted(() => {
 });
 
 vi.mock("swr/immutable", () => ({ default: () => ({ data: fakeOptions }) }));
-vi.mock("@/bindings", () => ({
-  commands: {
-    getEngineConfig: vi.fn<() => Promise<{ status: "ok"; data: typeof fakeOptions }>>(async () => ({
-      status: "ok",
-      data: fakeOptions,
-    })),
-    fileExists: vi.fn<() => Promise<{ status: "ok"; data: boolean }>>(async () => ({
-      status: "ok",
-      data: true,
-    })),
-  },
+vi.mock("@/adapters/tauri/engineCompatibility", () => ({
+  getEngineConfig: vi.fn<() => Promise<{ status: "ok"; data: typeof fakeOptions }>>(async () => ({
+    status: "ok",
+    data: fakeOptions,
+  })),
+  fileExists: vi.fn<() => Promise<{ status: "ok"; data: boolean }>>(async () => ({
+    status: "ok",
+    data: true,
+  })),
 }));
 vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "linux" }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({

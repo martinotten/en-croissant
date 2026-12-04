@@ -37,6 +37,10 @@ CI's "dependency history check" (`scripts/lint-deps-history*.mjs`) rejects new e
 `.dependency-cruiser-known-violations.json` unless they land on master through a merged PR labelled
 `allowlist-restore`. A direct push to master that adds entries fails CI even when `lint:deps` passes.
 Removing stale entries needs no authorization. Applying that label is the owner's decision.
+The 4 entries pushed directly in fc339804 were resolved by removing the imports ("route engine settings and rating data through tauri adapters"), not by
+authorization: components reach bindings through `adapters/tauri/{engineCompatibility,engineTypes,
+statsTypes}.ts`. Prefer that over growing the allowlist. Simulate CI locally with
+`pnpm lint:deps:history <master-before> --allow-additions-json <file containing []>` (needs a commit).
 
 ## lint:deps baseline drift (2026-12-04)
 

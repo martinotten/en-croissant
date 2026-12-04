@@ -1,5 +1,5 @@
 import dayjs from "dayjs";
-import type { SiteStatsData, StatsData } from "@/bindings";
+import type { SiteStatsData, StatsData } from "@/adapters/tauri/statsTypes";
 import { getTimeControl } from "@/utils/timeControl";
 
 export type RatingPoint = { date: number; player_elo: number };
