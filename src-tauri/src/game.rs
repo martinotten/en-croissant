@@ -2156,8 +2156,13 @@ mod tests {
             controller(config)
         };
         tick_in_past(&mut ctrl, 10);
+        let before = Instant::now();
         ctrl.reset_clock();
-        assert!(ctrl.clock.as_ref().unwrap().last_tick.elapsed() < Duration::from_secs(1));
+        let after = Instant::now();
+        // bracket the reset instead of measuring elapsed time: a scheduler
+        // pause between the reset and the assertion cannot make this flaky
+        let last_tick = ctrl.clock.as_ref().unwrap().last_tick;
+        assert!(before <= last_tick && last_tick <= after);
     }
 
     #[test]
@@ -2477,10 +2482,11 @@ mod tests {
         ctrl.take_back_move(None).unwrap();
 
         assert!(ctrl.moves.is_empty());
-        let (white, black) = ctrl.get_current_times();
-        // white to move; only milliseconds elapsed since the reset
-        assert!(white.is_some_and(|t| (599_000..=600_000).contains(&t)));
-        assert_eq!(black, Some(600_000));
+        // the rebuild stores the initial times exactly; asserting the stored
+        // values directly avoids any dependence on how long the assertion runs
+        let clock = ctrl.clock.as_ref().unwrap();
+        assert_eq!(clock.white_time, Some(600_000));
+        assert_eq!(clock.black_time, Some(600_000));
     }
 
     // ---------- pure helpers ----------
@@ -2840,6 +2846,9 @@ mod tests {
             let mut ctrl = controller.write().await;
             ctrl.polyglot_book = Some(PolyglotBook::load(&path).unwrap());
             ctrl.polyglot_max_ply = 40;
+            // pre-set so the assertion below actually proves the book path
+            // clears the flag (a fresh controller starts with it false)
+            ctrl.engine_thinking = true;
         }
 
         request_engine_move("g1", &controller, &handle).await.unwrap();

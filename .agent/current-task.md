@@ -10,6 +10,14 @@ of game.rs via `scripts/mutate-rust.mjs` (cargo-mutants).
 - `src-tauri/src/game.rs`: **89 new tests** in inline `#[cfg(test)] mod tests`. Full crate suite:
   **255 passed / 0 failed**. Clippy clean for game.rs. No fmt gate (repo not rustfmt-managed).
   TASK COMPLETE — committed on `master` together with this notebook update.
+- Review round 4 (2 findings) FIXED in follow-up commit:
+  1. `reset_clock_refreshes_last_tick` brackets the reset with `Instant`s captured before/after
+     (no elapsed-time window → scheduler-pause proof); takeback-empty-history test asserts the
+     stored `clock.white_time`/`black_time` == 600_000 directly (rebuild stores initial values
+     exactly).
+  2. `request_engine_move_applies_book_move` pre-sets `engine_thinking = true`; manually verified
+     the test fails (`assertion failed: !ctrl.engine_thinking`) when the book path's clear at
+     line ~1408 is deleted, passes when restored.
 - Reviewer round 3 (3 findings) ALL FIXED:
   1. `game_manager_app_state()` fixture constructs `AppState` explicitly (every field set;
      `AuthState` built via oauth2 `BasicClient::new(...)` on the pristine EndpointNotSet shape —
