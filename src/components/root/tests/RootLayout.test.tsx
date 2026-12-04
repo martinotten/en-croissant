@@ -165,8 +165,10 @@ test("registers the four global hotkeys from the keymap", () => {
     keyMap.TOGGLE_SIDEBAR.keys,
     keyMap.TOGGLE_TAB_BAR.keys,
   ];
-  // MantineProvider renders its subtree twice in this harness, so the four
-  // hotkeys are registered once per render cycle; every cycle must match.
+  // The tree renders twice under MantineProvider in this harness (a probe
+  // component fires its render-phase hooks twice with the provider, once
+  // bare; no StrictMode is involved), so each render cycle registers the
+  // four hotkeys; every cycle must match.
   const calls = mocks.useHotkeys.mock.calls.map(([keys]) => keys);
   expect(calls.length % expected.length).toBe(0);
   for (let i = 0; i < calls.length; i += expected.length) {

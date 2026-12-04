@@ -23,6 +23,7 @@ import { buildMenuGroups } from "./menuGroups";
 import { useNativeMenu } from "./useNativeMenu";
 import { usePgnDragDrop } from "./usePgnDragDrop";
 import { useUpdater } from "./useUpdater";
+import { shouldUseWebChrome } from "./webChrome";
 
 export default function RootLayout() {
   const isNative = useAtomValue(nativeBarAtom);
@@ -33,11 +34,7 @@ export default function RootLayout() {
 
   const { t } = useTranslation();
 
-  // The custom web titlebar only replaces native chrome on win32/linux when
-  // the native bar is off; everywhere else the window keeps native decorations.
-  const usesWebChrome =
-    !isNative &&
-    (import.meta.env.VITE_PLATFORM === "win32" || import.meta.env.VITE_PLATFORM === "linux");
+  const usesWebChrome = shouldUseWebChrome(isNative, import.meta.env.VITE_PLATFORM);
   const isMacOS = platform() === "macos";
 
   const openNewFile = useCallback(async () => {

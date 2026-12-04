@@ -2,6 +2,7 @@ import { Box, Button, Center, Group, Image, Menu, Text } from "@mantine/core";
 import { useColorScheme } from "@mantine/hooks";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useEffect, useState } from "react";
+import type { MenuGroup } from "@/adapters/tauri/nativeMenu";
 import classes from "./TopBar.module.css";
 
 const appWindow = getCurrentWebviewWindow();
@@ -65,17 +66,6 @@ function IconX() {
     </svg>
   );
 }
-
-type MenuAction = {
-  label: string;
-  shortcut?: string;
-  action?: () => void;
-};
-
-type MenuGroup = {
-  label: string;
-  options: MenuAction[];
-};
 
 function TopBar({ menuActions }: { menuActions: MenuGroup[] }) {
   const colorScheme = useColorScheme();
