@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "ff912d16-c874-4df0-a409-e956fff92dc4",
+  "status": "current",
+  "command": "deliver",
+  "type": "lifecycle",
+  "input": "/Users/martinotten/projects/mo/en-croissant/.archify/lifecycle-game-20261203-143508/candidate.json",
+  "output": "/Users/martinotten/projects/mo/en-croissant/.archify/lifecycle-game-20261203-143508/game-lifecycle.html",
+  "specification": {
+    "sha256": "2247af118892bdaaaf6621be6c28b6b15d7172b6829684b5a1fb8eef80ee56b5",
+    "bytes": 5880
+  },
+  "artifact": {
+    "sha256": "9b38e80d0868052389d991607900bc75809ed05ad09ef4c7eceddf93187ee7e8",
+    "bytes": 947114
+  }
+}

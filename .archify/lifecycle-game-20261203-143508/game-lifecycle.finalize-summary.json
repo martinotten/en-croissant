@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "lifecycle",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/martinotten/projects/mo/en-croissant/.archify/lifecycle-game-20261203-143508/candidate.json",
+    "sha256": "2247af118892bdaaaf6621be6c28b6b15d7172b6829684b5a1fb8eef80ee56b5",
+    "bytes": 5880
+  },
+  "artifact": {
+    "path": "/Users/martinotten/projects/mo/en-croissant/.archify/lifecycle-game-20261203-143508/game-lifecycle.html",
+    "sha256": "9b38e80d0868052389d991607900bc75809ed05ad09ef4c7eceddf93187ee7e8",
+    "bytes": 947114
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/martinotten/projects/mo/en-croissant/.archify/lifecycle-game-20261203-143508/game-lifecycle.finalize.json",
+    "summaryReceipt": "/Users/martinotten/projects/mo/en-croissant/.archify/lifecycle-game-20261203-143508/game-lifecycle.finalize-summary.json",
+    "browserCheckReceipt": "/Users/martinotten/projects/mo/en-croissant/.archify/lifecycle-game-20261203-143508/game-lifecycle.browser-check.json"
+  },
+  "repositoryReferences": {
+    "status": "verified",
+    "revision": "cc439bb6f66af8ccc47f6e765d4996220ada62b0",
+    "count": 8
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.3.4",
+    "availableVersion": "3.3.4",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-03T12:58:26.728Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 1915,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

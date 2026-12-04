@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "erd",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/martinotten/projects/mo/en-croissant/.archify/erd-en-croissant-20261203-143508/candidate.json",
+    "sha256": "bb132206fe33b778d548467f85ffe84339da58ddb403545af2fa1c1aacde6a29",
+    "bytes": 6907
+  },
+  "artifact": {
+    "path": "/Users/martinotten/projects/mo/en-croissant/.archify/erd-en-croissant-20261203-143508/en-croissant.html",
+    "sha256": "a047748623579c2c498b0687695c2f93001cb20bdcb68908c4bf8cc4d7ff2bc5",
+    "bytes": 964583
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/martinotten/projects/mo/en-croissant/.archify/erd-en-croissant-20261203-143508/en-croissant.finalize.json",
+    "summaryReceipt": "/Users/martinotten/projects/mo/en-croissant/.archify/erd-en-croissant-20261203-143508/en-croissant.finalize-summary.json",
+    "browserCheckReceipt": "/Users/martinotten/projects/mo/en-croissant/.archify/erd-en-croissant-20261203-143508/en-croissant.browser-check.json"
+  },
+  "repositoryReferences": {
+    "status": "verified",
+    "revision": "cc439bb6f66af8ccc47f6e765d4996220ada62b0",
+    "count": 8
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.3.4",
+    "availableVersion": "3.3.4",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-03T12:58:26.728Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 2627,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "routesOverSuggestedBends": 1
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [],
+      "detours": [
+        {
+          "relationship": {
+            "id": "games-events",
+            "from": "Games",
+            "to": "Events",
+            "label": "at",
+            "collectionIndex": 0,
+            "artifactIndex": 1
+          },
+          "bends": 3,
+          "stretch": 1.136,
+          "directCorridorBlockers": [
+            {
+              "id": "Players",
+              "label": "Players",
+              "box": [390, 452, 240, 76]
+            }
+          ]
+        }
+      ],
+      "truncated": false
+    },
+    "repair": "Advisory only: this mode places or routes these relationships itself. Report them; do not remove relationships or meaning to reduce crossings."
+  }
+}

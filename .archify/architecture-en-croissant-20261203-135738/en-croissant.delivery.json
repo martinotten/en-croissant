@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "37f427ff-257c-4838-8ccd-68cf2b2e6f2e",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/Users/martinotten/projects/mo/en-croissant/.archify/architecture-en-croissant-20261203-135738/candidate.json",
+  "output": "/Users/martinotten/projects/mo/en-croissant/.archify/architecture-en-croissant-20261203-135738/en-croissant.html",
+  "specification": {
+    "sha256": "5e4faedc09c757b744d37707cb4c044ecb8b75739b7494c0d2b5e464b0bd9259",
+    "bytes": 13995
+  },
+  "artifact": {
+    "sha256": "33329dd08b2ddb9463df4f613a6009ce79b4e6e4b3e185b4aa675f109c3aaf4d",
+    "bytes": 989935
+  }
+}

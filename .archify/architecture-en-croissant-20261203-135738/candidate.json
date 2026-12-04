@@ -1,0 +1,609 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "en-croissant \u00b7 Desktop Chess GUI",
+    "locale": "en",
+    "output": ".archify/architecture-en-croissant-20261203-135738/en-croissant.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/franciscoBSalgueiro/en-croissant.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "cc439bb6f66af8ccc47f6e765d4996220ada62b0"
+    }
+  },
+  "layout": {
+    "mode": "grid",
+    "origin": [40, 20],
+    "cols": 5,
+    "gapX": 50,
+    "gapY": 46,
+    "cellW": 180,
+    "cellH": 64
+  },
+  "components": [
+    {
+      "id": "user",
+      "type": "external",
+      "label": "User",
+      "sublabel": "Desktop window",
+      "row": 0,
+      "col": 1,
+      "size": [180, 64]
+    },
+    {
+      "id": "shell",
+      "type": "frontend",
+      "label": "Desktop shell",
+      "sublabel": "Routes \u00b7 tabs \u00b7 sidebar",
+      "tag": "React 19",
+      "row": 1,
+      "col": 0,
+      "size": [180, 72],
+      "sources": [
+        {
+          "path": "src/routes/__root.tsx",
+          "line": 405,
+          "end_line": 440
+        },
+        {
+          "path": "src/components/tabs/BoardsPage.tsx",
+          "line": 1,
+          "end_line": 20
+        }
+      ]
+    },
+    {
+      "id": "board",
+      "type": "frontend",
+      "label": "Chessboard",
+      "sublabel": "chessground \u00b7 move input",
+      "row": 1,
+      "col": 1,
+      "size": [180, 64],
+      "sources": [
+        {
+          "path": "src/chessground/Chessground.tsx",
+          "line": 78,
+          "end_line": 92
+        },
+        {
+          "path": "src/components/boards/Board.tsx",
+          "line": 83,
+          "end_line": 99
+        }
+      ]
+    },
+    {
+      "id": "state",
+      "type": "frontend",
+      "label": "UI state",
+      "sublabel": "Jotai atoms \u00b7 game tree",
+      "row": 1,
+      "col": 2,
+      "size": [180, 64],
+      "sources": [
+        {
+          "path": "src/state/atoms/tabs.ts",
+          "line": 16,
+          "end_line": 33
+        },
+        {
+          "path": "src/state/store/tree.ts",
+          "line": 28,
+          "end_line": 44
+        }
+      ]
+    },
+    {
+      "id": "services",
+      "type": "frontend",
+      "label": "Application services",
+      "sublabel": "Use cases \u00b7 PGN \u00b7 tree",
+      "row": 2,
+      "col": 0,
+      "size": [180, 64],
+      "sources": [
+        {
+          "path": "src/application/game/liveGame.ts",
+          "line": 23,
+          "end_line": 34
+        },
+        {
+          "path": "src/presentation/gameImports.ts",
+          "line": 22,
+          "end_line": 39
+        },
+        {
+          "path": "src/domain/pgn/parser.ts",
+          "line": 1,
+          "end_line": 10
+        }
+      ]
+    },
+    {
+      "id": "netclients",
+      "type": "frontend",
+      "label": "Remote API clients",
+      "sublabel": "Lichess \u00b7 Chess.com \u00b7 ChessDB",
+      "row": 2,
+      "col": 2,
+      "size": [180, 64],
+      "sources": [
+        {
+          "path": "src/utils/lichess/api.tsx",
+          "line": 19,
+          "end_line": 22
+        },
+        {
+          "path": "src/adapters/network-accounts/chessComAccount.ts",
+          "line": 30,
+          "end_line": 34
+        },
+        {
+          "path": "src/utils/chessdb/api.ts",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "ipc-adapters",
+      "type": "frontend",
+      "label": "Tauri adapters",
+      "sublabel": "Typed commands \u00b7 events",
+      "row": 3,
+      "col": 1,
+      "size": [180, 64],
+      "sources": [
+        {
+          "path": "src/adapters/tauri/gameCommands.ts",
+          "line": 1,
+          "end_line": 22
+        },
+        {
+          "path": "src/bindings/generated.ts",
+          "line": 1,
+          "end_line": 18
+        }
+      ]
+    },
+    {
+      "id": "chesscom",
+      "type": "external",
+      "label": "Chess.com",
+      "sublabel": "Public API",
+      "row": 4,
+      "col": 2,
+      "size": [180, 64],
+      "sources": [
+        {
+          "path": "src/adapters/network-accounts/chessComAccount.ts",
+          "line": 30,
+          "end_line": 34
+        }
+      ]
+    },
+    {
+      "id": "chessdb",
+      "type": "external",
+      "label": "ChessDB",
+      "sublabel": "Cloud eval API",
+      "row": 4,
+      "col": 3,
+      "size": [180, 64],
+      "sources": [
+        {
+          "path": "src/utils/chessdb/api.ts",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "lichess",
+      "type": "external",
+      "label": "Lichess",
+      "sublabel": "API \u00b7 cloud eval \u00b7 explorer",
+      "row": 4,
+      "col": 4,
+      "size": [180, 64],
+      "sources": [
+        {
+          "path": "src-tauri/src/oauth.rs",
+          "line": 20,
+          "end_line": 23
+        },
+        {
+          "path": "src/utils/lichess/api.tsx",
+          "line": 19,
+          "end_line": 21
+        }
+      ]
+    },
+    {
+      "id": "bridge",
+      "type": "backend",
+      "label": "Command bridge",
+      "sublabel": "specta commands + events",
+      "tag": "Tauri v2",
+      "row": 5,
+      "col": 1,
+      "size": [180, 72],
+      "sources": [
+        {
+          "path": "src-tauri/src/main.rs",
+          "line": 125,
+          "end_line": 198
+        },
+        {
+          "path": "src-tauri/src/main.rs",
+          "line": 75,
+          "end_line": 90
+        }
+      ]
+    },
+    {
+      "id": "pgn-tools",
+      "type": "backend",
+      "label": "PGN & opening tools",
+      "sublabel": "PGN \u00b7 ECO openings \u00b7 puzzles",
+      "row": 6,
+      "col": 0,
+      "size": [180, 64],
+      "sources": [
+        {
+          "path": "src-tauri/src/pgn.rs",
+          "line": 1,
+          "end_line": 20
+        },
+        {
+          "path": "src-tauri/src/opening.rs",
+          "line": 32,
+          "end_line": 40
+        },
+        {
+          "path": "src-tauri/src/puzzle.rs",
+          "line": 17,
+          "end_line": 25
+        }
+      ]
+    },
+    {
+      "id": "games",
+      "type": "backend",
+      "label": "Game manager",
+      "sublabel": "Local games \u00b7 clocks",
+      "row": 6,
+      "col": 1,
+      "size": [180, 64],
+      "sources": [
+        {
+          "path": "src-tauri/src/game.rs",
+          "line": 586,
+          "end_line": 602
+        },
+        {
+          "path": "src-tauri/src/game.rs",
+          "line": 629,
+          "end_line": 660
+        }
+      ]
+    },
+    {
+      "id": "db",
+      "type": "backend",
+      "label": "Database engine",
+      "sublabel": "Import \u00b7 search \u00b7 collections",
+      "tag": "DuckDB",
+      "row": 6,
+      "col": 2,
+      "size": [180, 72],
+      "sources": [
+        {
+          "path": "src-tauri/src/db/mod.rs",
+          "line": 90,
+          "end_line": 104
+        },
+        {
+          "path": "src-tauri/src/db/legacy.rs",
+          "line": 1,
+          "end_line": 14
+        }
+      ]
+    },
+    {
+      "id": "enginehost",
+      "type": "backend",
+      "label": "Engine host",
+      "sublabel": "Analysis \u00b7 opponent engines",
+      "tag": "UCI",
+      "row": 6,
+      "col": 3,
+      "size": [180, 72],
+      "sources": [
+        {
+          "path": "src-tauri/src/engine/process.rs",
+          "line": 37,
+          "end_line": 53
+        },
+        {
+          "path": "src-tauri/src/chess.rs",
+          "line": 39,
+          "end_line": 50
+        }
+      ]
+    },
+    {
+      "id": "oauth",
+      "type": "backend",
+      "label": "Lichess OAuth",
+      "sublabel": "PKCE \u00b7 loopback listener",
+      "tag": "OAuth2",
+      "row": 6,
+      "col": 4,
+      "size": [180, 72],
+      "sources": [
+        {
+          "path": "src-tauri/src/oauth.rs",
+          "line": 20,
+          "end_line": 36
+        }
+      ]
+    },
+    {
+      "id": "pgn-files",
+      "type": "database",
+      "label": "PGN files",
+      "sublabel": "Import \u00b7 export on disk",
+      "row": 7,
+      "col": 0,
+      "size": [180, 64],
+      "sources": [
+        {
+          "path": "src-tauri/src/pgn.rs",
+          "line": 11,
+          "end_line": 20
+        }
+      ]
+    },
+    {
+      "id": "duckdb-files",
+      "type": "database",
+      "label": "DuckDB databases",
+      "sublabel": "Games & puzzles on disk",
+      "row": 7,
+      "col": 2,
+      "size": [180, 64],
+      "sources": [
+        {
+          "path": "src-tauri/src/db/mod.rs",
+          "line": 90,
+          "end_line": 97
+        },
+        {
+          "path": "src-tauri/src/puzzle.rs",
+          "line": 24,
+          "end_line": 32
+        }
+      ]
+    },
+    {
+      "id": "engines",
+      "type": "external",
+      "label": "UCI engines",
+      "sublabel": "Stockfish & other binaries",
+      "row": 7,
+      "col": 3,
+      "size": [180, 64],
+      "sources": [
+        {
+          "path": "src-tauri/src/engine/process.rs",
+          "line": 38,
+          "end_line": 44
+        },
+        {
+          "path": "src-tauri/Cargo.toml",
+          "line": 42,
+          "end_line": 45
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "React UI \u00b7 Tauri webview",
+      "wraps": ["shell", "board", "state", "services", "netclients", "ipc-adapters"]
+    },
+    {
+      "kind": "region",
+      "label": "Rust core \u00b7 native process",
+      "wraps": ["bridge", "games", "db", "enginehost", "pgn-tools", "oauth"]
+    }
+  ],
+  "connections": [
+    {
+      "id": "user-opens-shell",
+      "from": "user",
+      "to": "shell",
+      "label": "opens",
+      "variant": "emphasis"
+    },
+    {
+      "id": "shell-mounts-board",
+      "from": "shell",
+      "to": "board",
+      "label": "shows"
+    },
+    {
+      "id": "board-to-state",
+      "from": "board",
+      "to": "state",
+      "label": "moves",
+      "variant": "emphasis"
+    },
+    {
+      "id": "state-to-board",
+      "from": "state",
+      "to": "board",
+      "label": "position"
+    },
+    {
+      "id": "shell-to-services",
+      "from": "shell",
+      "to": "services",
+      "label": "pages"
+    },
+    {
+      "id": "services-to-net",
+      "from": "services",
+      "to": "netclients",
+      "label": "imports"
+    },
+    {
+      "id": "state-to-net",
+      "from": "state",
+      "to": "netclients",
+      "label": "eval",
+      "variant": "dashed"
+    },
+    {
+      "id": "services-to-ipc",
+      "from": "services",
+      "to": "ipc-adapters",
+      "label": "ports",
+      "variant": "emphasis"
+    },
+    {
+      "id": "ipc-to-state",
+      "from": "ipc-adapters",
+      "to": "state",
+      "label": "events",
+      "variant": "dashed"
+    },
+    {
+      "id": "ipc-to-bridge",
+      "from": "ipc-adapters",
+      "to": "bridge",
+      "label": "invoke",
+      "variant": "emphasis"
+    },
+    {
+      "id": "bridge-games",
+      "from": "bridge",
+      "to": "games",
+      "label": "games"
+    },
+    {
+      "id": "bridge-db",
+      "from": "bridge",
+      "to": "db",
+      "label": "query"
+    },
+    {
+      "id": "bridge-engine",
+      "from": "bridge",
+      "to": "enginehost",
+      "label": "analyze"
+    },
+    {
+      "id": "bridge-pgn",
+      "from": "bridge",
+      "to": "pgn-tools",
+      "label": "PGN \u00b7 ECO"
+    },
+    {
+      "id": "bridge-oauth",
+      "from": "bridge",
+      "to": "oauth",
+      "label": "sign in"
+    },
+    {
+      "id": "games-engine",
+      "from": "games",
+      "to": "enginehost",
+      "label": "opponents"
+    },
+    {
+      "id": "engine-uci",
+      "from": "enginehost",
+      "to": "engines",
+      "label": "UCI",
+      "variant": "emphasis"
+    },
+    {
+      "id": "db-sql",
+      "from": "db",
+      "to": "duckdb-files",
+      "label": "SQL"
+    },
+    {
+      "id": "pgn-files",
+      "from": "pgn-tools",
+      "to": "pgn-files",
+      "label": "read \u00b7 write"
+    },
+    {
+      "id": "oauth-lichess",
+      "from": "oauth",
+      "to": "lichess",
+      "label": "token",
+      "variant": "security"
+    },
+    {
+      "id": "net-lichess",
+      "from": "netclients",
+      "to": "lichess",
+      "label": "HTTPS"
+    },
+    {
+      "id": "net-chesscom",
+      "from": "netclients",
+      "to": "chesscom",
+      "label": "HTTPS"
+    },
+    {
+      "id": "net-chessdb",
+      "from": "netclients",
+      "to": "chessdb",
+      "label": "HTTPS"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Runtime split",
+      "items": [
+        "React UI runs in the Tauri webview",
+        "Rust commands and events are generated into typed bindings",
+        "DuckDB, engines, files and OAuth run in the native process"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Data on disk",
+      "items": [
+        "Game and puzzle databases are DuckDB files",
+        "Legacy SQLite databases are read-only converted",
+        "PGN files are streamed and indexed by byte offsets"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Evaluation",
+      "items": [
+        "Local UCI engines are the primary analysis source",
+        "ChessDB and Lichess cloud eval are alternative engine types",
+        "Board images can be recognized by a local chessq-lite model in the Rust core"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Network",
+      "items": [
+        "Frontend API clients reach Lichess, Chess.com and ChessDB over HTTPS through the Tauri HTTP plugin",
+        "Lichess sign-in uses OAuth2 PKCE with a loopback listener"
+      ]
+    }
+  ]
+}

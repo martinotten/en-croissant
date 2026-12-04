@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "3fd0d64c-7ad4-4b6d-9932-b787be526563",
+  "status": "current",
+  "command": "deliver",
+  "type": "erd",
+  "input": "/Users/martinotten/projects/mo/en-croissant/.archify/erd-en-croissant-20261203-143508/candidate.json",
+  "output": "/Users/martinotten/projects/mo/en-croissant/.archify/erd-en-croissant-20261203-143508/en-croissant.html",
+  "specification": {
+    "sha256": "b952f7b7cd25416149144b088316e29b4db753f36fe89ee87570cecf9c7474dc",
+    "bytes": 8592
+  },
+  "artifact": {
+    "sha256": "60526d2813e28cfd2714a5135051a667e5a4728adf45f4191e76c17e98ddd75b",
+    "bytes": 964596
+  }
+}

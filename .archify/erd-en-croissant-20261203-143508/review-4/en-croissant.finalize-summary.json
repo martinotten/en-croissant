@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "erd",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/martinotten/projects/mo/en-croissant/.archify/erd-en-croissant-20261203-143508/candidate.json",
+    "sha256": "b952f7b7cd25416149144b088316e29b4db753f36fe89ee87570cecf9c7474dc",
+    "bytes": 8592
+  },
+  "artifact": {
+    "path": "/Users/martinotten/projects/mo/en-croissant/.archify/erd-en-croissant-20261203-143508/en-croissant.html",
+    "sha256": "60526d2813e28cfd2714a5135051a667e5a4728adf45f4191e76c17e98ddd75b",
+    "bytes": 964596
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/martinotten/projects/mo/en-croissant/.archify/erd-en-croissant-20261203-143508/review-4/en-croissant.finalize.json",
+    "summaryReceipt": "/Users/martinotten/projects/mo/en-croissant/.archify/erd-en-croissant-20261203-143508/review-4/en-croissant.finalize-summary.json",
+    "browserCheckReceipt": "/Users/martinotten/projects/mo/en-croissant/.archify/erd-en-croissant-20261203-143508/review-4/en-croissant.browser-check.json"
+  },
+  "repositoryReferences": {
+    "status": "verified",
+    "revision": "cc439bb6f66af8ccc47f6e765d4996220ada62b0",
+    "count": 8
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.3.4",
+    "availableVersion": "3.3.4",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-03T12:58:26.728Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 2043,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

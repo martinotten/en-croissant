@@ -1,0 +1,391 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "en-croissant \u00b7 game database schema",
+    "subtitle": "DuckDB import target (left) and the legacy SQLite it is converted from (right)",
+    "locale": "en",
+    "output": ".archify/erd-en-croissant-20261203-143508/en-croissant.html",
+    "quality_profile": "showcase",
+    "animation": "trace",
+    "repository": {
+      "url": "https://github.com/franciscoBSalgueiro/en-croissant.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "cc439bb6f66af8ccc47f6e765d4996220ada62b0"
+    }
+  },
+  "layout": {
+    "mode": "grid",
+    "origin": [40, 24],
+    "gapX": 110,
+    "gapY": 40,
+    "rowH": 18,
+    "headerH": 28
+  },
+  "entities": [
+    {
+      "id": "games",
+      "label": "games",
+      "tag": "duckdb",
+      "row": 0,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "id",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "event",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "site",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "round",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "fen",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "white",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "black",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "white_rating",
+          "type": "SMALLINT"
+        },
+        {
+          "name": "black_rating",
+          "type": "SMALLINT"
+        },
+        {
+          "name": "white_title",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "black_title",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "result",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "time_control",
+          "type": "VARCHAR"
+        },
+        {
+          "name": "ply_count",
+          "type": "USMALLINT"
+        },
+        {
+          "name": "utc_timestamp",
+          "type": "TIMESTAMP"
+        },
+        {
+          "name": "movedata",
+          "type": "BLOB"
+        },
+        {
+          "name": "annotations",
+          "type": "BLOB"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src-tauri/src/db/init-database.sql",
+          "line": 3,
+          "end_line": 24
+        }
+      ]
+    },
+    {
+      "id": "db_info",
+      "label": "db_info",
+      "tag": "duckdb",
+      "row": 1,
+      "col": 0,
+      "attributes": [
+        {
+          "name": "name",
+          "type": "VARCHAR",
+          "key": "pk"
+        },
+        {
+          "name": "value",
+          "type": "VARCHAR"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src-tauri/src/db/mod.rs",
+          "line": 345,
+          "end_line": 347
+        }
+      ]
+    },
+    {
+      "id": "Games",
+      "label": "Games",
+      "sublabel": "legacy fact table",
+      "tag": "legacy sqlite",
+      "row": 0,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "ID",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "EventID",
+          "type": "INTEGER",
+          "key": "fk",
+          "references": "Events.ID"
+        },
+        {
+          "name": "SiteID",
+          "type": "INTEGER",
+          "key": "fk",
+          "references": "Sites.ID"
+        },
+        {
+          "name": "WhiteID",
+          "type": "INTEGER",
+          "key": "fk",
+          "references": "Players.ID"
+        },
+        {
+          "name": "BlackID",
+          "type": "INTEGER",
+          "key": "fk",
+          "references": "Players.ID"
+        },
+        {
+          "name": "Date",
+          "type": "TEXT"
+        },
+        {
+          "name": "UTCTime",
+          "type": "TEXT"
+        },
+        {
+          "name": "Round",
+          "type": "INTEGER"
+        },
+        {
+          "name": "WhiteElo",
+          "type": "INTEGER"
+        },
+        {
+          "name": "BlackElo",
+          "type": "INTEGER"
+        },
+        {
+          "name": "Result",
+          "type": "TEXT"
+        },
+        {
+          "name": "TimeControl",
+          "type": "TEXT"
+        },
+        {
+          "name": "ECO",
+          "type": "TEXT"
+        },
+        {
+          "name": "FEN",
+          "type": "TEXT"
+        },
+        {
+          "name": "Moves",
+          "type": "BLOB"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src-tauri/src/db/legacy.rs",
+          "line": 128,
+          "end_line": 141
+        },
+        {
+          "path": "src-tauri/src/db/legacy.rs",
+          "line": 214,
+          "end_line": 222
+        }
+      ]
+    },
+    {
+      "id": "Players",
+      "label": "Players",
+      "tag": "legacy sqlite",
+      "row": 1,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "ID",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "Name",
+          "type": "TEXT"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src-tauri/src/db/legacy.rs",
+          "line": 218,
+          "end_line": 218
+        }
+      ]
+    },
+    {
+      "id": "Events",
+      "label": "Events",
+      "tag": "legacy sqlite",
+      "row": 2,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "ID",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "Name",
+          "type": "TEXT"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src-tauri/src/db/legacy.rs",
+          "line": 220,
+          "end_line": 220
+        }
+      ]
+    },
+    {
+      "id": "Sites",
+      "label": "Sites",
+      "tag": "legacy sqlite",
+      "row": 3,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "ID",
+          "type": "INTEGER",
+          "key": "pk"
+        },
+        {
+          "name": "Name",
+          "type": "TEXT"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src-tauri/src/db/legacy.rs",
+          "line": 222,
+          "end_line": 222
+        }
+      ]
+    },
+    {
+      "id": "Info",
+      "label": "Info",
+      "tag": "legacy sqlite",
+      "row": 4,
+      "col": 1,
+      "attributes": [
+        {
+          "name": "Name",
+          "type": "TEXT"
+        },
+        {
+          "name": "Value",
+          "type": "TEXT"
+        }
+      ],
+      "sources": [
+        {
+          "path": "src-tauri/src/db/legacy.rs",
+          "line": 216,
+          "end_line": 217
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "games-events",
+      "from": "Games",
+      "to": "Events",
+      "label": "event",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "games-sites",
+      "from": "Games",
+      "to": "Sites",
+      "label": "site",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "games-white",
+      "from": "Games",
+      "to": "Players",
+      "label": "white is",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    },
+    {
+      "id": "games-black",
+      "from": "Games",
+      "to": "Players",
+      "label": "black is",
+      "fromCardinality": "many",
+      "toCardinality": "one"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "One wide row",
+      "items": [
+        "The DuckDB target stores event, site and both player names inline, so a game is a single row",
+        "The legacy schema normalizes those names into Events, Sites and Players and joins them once during conversion",
+        "The conversion query joins all four tables, then parses each game back into PGN before appending"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Payload columns",
+      "items": [
+        "movedata holds AIX-compressed moves at compression level Low; annotations holds optional comments and variations as a second BLOB",
+        "ply_count and utc_timestamp are derived during import, not read from the source tags",
+        "id is declared last in the DDL with DEFAULT nextval('game_id_sequence'); the sequence stops at 2,147,483,647"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "What is not here",
+      "items": [
+        "ECO is selected by the legacy schema but never copied into the DuckDB row \u2014 the converted game loses it",
+        "Collections are not tables: collection_ids builds a temporary id table per request",
+        "Puzzles live in a separate DuckDB file (puzzles, themes, puzzle_themes) that the app opens but never creates"
+      ]
+    }
+  ]
+}

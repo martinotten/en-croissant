@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "eb1516bd-8823-46bf-b6ef-d462e0b313a8",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "/Users/martinotten/projects/mo/en-croissant/.archify/sequence-pgn-import-20261203-143508/candidate.json",
+  "output": "/Users/martinotten/projects/mo/en-croissant/.archify/sequence-pgn-import-20261203-143508/pgn-import.html",
+  "specification": {
+    "sha256": "5e2b3c532b9c67a9e76f59af53691392bd4024183779b4b664c58ce4dc6c9123",
+    "bytes": 6606
+  },
+  "artifact": {
+    "sha256": "39be93c7891bbd0fd53ad03e3fd1130970806fac3526a76c5fa1ceacd3f3e2f0",
+    "bytes": 943867
+  }
+}

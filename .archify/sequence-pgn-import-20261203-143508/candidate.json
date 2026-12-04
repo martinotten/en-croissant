@@ -1,0 +1,295 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "en-croissant \u00b7 importing a PGN file",
+    "subtitle": "One command call, streamed in 10,000-game batches",
+    "locale": "en",
+    "output": ".archify/sequence-pgn-import-20261203-143508/pgn-import.html",
+    "quality_profile": "showcase",
+    "animation": "trace",
+    "repository": {
+      "url": "https://github.com/franciscoBSalgueiro/en-croissant.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "cc439bb6f66af8ccc47f6e765d4996220ada62b0"
+    }
+  },
+  "participants": [
+    {
+      "id": "user",
+      "type": "external",
+      "label": "User",
+      "sublabel": "desktop app"
+    },
+    {
+      "id": "dialog",
+      "type": "frontend",
+      "label": "Add database",
+      "sublabel": "AddDatabase.tsx",
+      "sources": [
+        {
+          "path": "src/components/databases/AddDatabase.tsx",
+          "line": 67,
+          "end_line": 88
+        }
+      ]
+    },
+    {
+      "id": "binding",
+      "type": "frontend",
+      "label": "Tauri binding",
+      "sublabel": "commands.convertPgn",
+      "sources": [
+        {
+          "path": "src/bindings/generated.ts",
+          "line": 163,
+          "end_line": 166
+        }
+      ]
+    },
+    {
+      "id": "command",
+      "type": "backend",
+      "label": "convert_pgn",
+      "sublabel": "db/mod.rs",
+      "sources": [
+        {
+          "path": "src-tauri/src/db/mod.rs",
+          "line": 255,
+          "end_line": 263
+        }
+      ]
+    },
+    {
+      "id": "processor",
+      "type": "backend",
+      "label": "PgnProcessor",
+      "sublabel": "db/pgn.rs",
+      "sources": [
+        {
+          "path": "src-tauri/src/db/pgn.rs",
+          "line": 42,
+          "end_line": 55
+        }
+      ]
+    },
+    {
+      "id": "duckdb",
+      "type": "database",
+      "label": "DuckDB file",
+      "sublabel": "games table",
+      "sources": [
+        {
+          "path": "src-tauri/src/db/init-database.sql",
+          "line": 1,
+          "end_line": 3
+        }
+      ]
+    },
+    {
+      "id": "ui",
+      "type": "frontend",
+      "label": "Progress state",
+      "sublabel": "convert_progress",
+      "sources": [
+        {
+          "path": "src/App.tsx",
+          "line": 239,
+          "end_line": 255
+        }
+      ]
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 232,
+      "label": "Prepare"
+    },
+    {
+      "from": 238,
+      "to": 398,
+      "label": "Stream and append"
+    },
+    {
+      "from": 404,
+      "to": 529,
+      "label": "Finish"
+    }
+  ],
+  "messages": [
+    {
+      "id": "pick",
+      "from": "user",
+      "to": "dialog",
+      "y": 160,
+      "label": "pick .pgn / .bz2 / .zst",
+      "variant": "default"
+    },
+    {
+      "id": "call",
+      "from": "dialog",
+      "to": "binding",
+      "y": 188,
+      "label": "convertPgn(files, dbPath)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "invoke",
+      "from": "binding",
+      "to": "command",
+      "y": 216,
+      "label": "invoke convert_pgn",
+      "variant": "emphasis"
+    },
+    {
+      "id": "pool",
+      "from": "command",
+      "to": "duckdb",
+      "y": 244,
+      "label": "open pool \u00b7 create schema",
+      "variant": "default"
+    },
+    {
+      "id": "appender",
+      "from": "command",
+      "to": "processor",
+      "y": 272,
+      "label": "PgnProcessor::new(appender)",
+      "variant": "default"
+    },
+    {
+      "id": "batch",
+      "from": "processor",
+      "to": "duckdb",
+      "y": 300,
+      "label": "append 10,000 games",
+      "variant": "emphasis"
+    },
+    {
+      "id": "batch-done",
+      "from": "processor",
+      "to": "command",
+      "y": 328,
+      "label": "games_read",
+      "variant": "return"
+    },
+    {
+      "id": "progress",
+      "from": "command",
+      "to": "ui",
+      "y": 356,
+      "label": "progress (count, ms, file)",
+      "variant": "dashed",
+      "note": "emitted only at 10,000-game multiples"
+    },
+    {
+      "id": "checkpoint",
+      "from": "command",
+      "to": "duckdb",
+      "y": 411,
+      "label": "CHECKPOINT",
+      "variant": "default"
+    },
+    {
+      "id": "ok",
+      "from": "command",
+      "to": "binding",
+      "y": 439,
+      "label": "Result::Ok",
+      "variant": "return"
+    },
+    {
+      "id": "unwrapped",
+      "from": "binding",
+      "to": "dialog",
+      "y": 467,
+      "label": "unwrap(result)",
+      "variant": "return"
+    },
+    {
+      "id": "final",
+      "from": "command",
+      "to": "ui",
+      "y": 495,
+      "label": "final progress (total)",
+      "variant": "dashed"
+    },
+    {
+      "id": "listed",
+      "from": "dialog",
+      "to": "user",
+      "y": 523,
+      "label": "new database listed",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "dialog",
+      "from": 184,
+      "to": 531,
+      "type": "frontend"
+    },
+    {
+      "participant": "binding",
+      "from": 192,
+      "to": 495,
+      "type": "frontend"
+    },
+    {
+      "participant": "command",
+      "from": 220,
+      "to": 501,
+      "type": "backend"
+    },
+    {
+      "participant": "processor",
+      "from": 268,
+      "to": 336,
+      "type": "backend"
+    },
+    {
+      "participant": "duckdb",
+      "from": 240,
+      "to": 415,
+      "type": "database"
+    },
+    {
+      "participant": "ui",
+      "from": 352,
+      "to": 529,
+      "type": "frontend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "One call, many batches",
+      "items": [
+        "convert_pgn takes every selected file in one invocation and returns a single Result",
+        "read_batch pulls 10,000 games per pass; the loop stops when a file yields zero",
+        "The DuckDB Appender holds rows until proc.flush() after the last file"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Input handling",
+      "items": [
+        ".bz2 goes through MultiBzDecoder, .zst through zstd, anything else is read raw",
+        "All three feed the same pgn_reader, so compressed and plain files share one path",
+        "A game whose start position cannot be decoded is skipped, not fatal: continue_on_invalid_move is true"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Progress and failure",
+      "items": [
+        "Progress is emitted per 10,000 games and once at the end; the UI atom is updated from App.tsx",
+        "The dialog clears inProgress in a finally block, so a failed import does not wedge the form",
+        "A parse error becomes 'Failed to import <file>' from read_batch and surfaces as Result::Err"
+      ]
+    }
+  ]
+}

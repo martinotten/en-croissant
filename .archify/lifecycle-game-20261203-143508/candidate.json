@@ -1,0 +1,240 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "en-croissant \u00b7 local game session",
+    "subtitle": "GameStatus, the engine-opponent loop, and every way a game ends",
+    "locale": "en",
+    "output": ".archify/lifecycle-game-20261203-143508/game-lifecycle.html",
+    "quality_profile": "showcase",
+    "animation": "trace",
+    "repository": {
+      "url": "https://github.com/franciscoBSalgueiro/en-croissant.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "cc439bb6f66af8ccc47f6e765d4996220ada62b0"
+    }
+  },
+  "mainPath": ["no_game", "playing", "finished"],
+  "states": [
+    {
+      "id": "no_game",
+      "type": "start",
+      "label": "No session",
+      "sublabel": "no entry in GameManager",
+      "tag": "start",
+      "step": "01",
+      "sources": [
+        {
+          "path": "src-tauri/src/game.rs",
+          "line": 586,
+          "end_line": 592
+        }
+      ]
+    },
+    {
+      "id": "playing",
+      "type": "active",
+      "label": "Playing",
+      "sublabel": "GameStatus::Playing",
+      "tag": "live",
+      "step": "02",
+      "sources": [
+        {
+          "path": "src-tauri/src/game.rs",
+          "line": 84,
+          "end_line": 90
+        }
+      ]
+    },
+    {
+      "id": "finished",
+      "type": "success",
+      "label": "Finished",
+      "sublabel": "GameStatus::Finished { result }",
+      "tag": "terminal",
+      "step": "03",
+      "sources": [
+        {
+          "path": "src-tauri/src/game.rs",
+          "line": 84,
+          "end_line": 90
+        }
+      ]
+    },
+    {
+      "id": "engine_turn",
+      "type": "active",
+      "label": "Engine thinking",
+      "sublabel": "engine_thinking",
+      "tag": "async",
+      "sources": [
+        {
+          "path": "src-tauri/src/game.rs",
+          "line": 1215,
+          "end_line": 1228
+        }
+      ]
+    },
+    {
+      "id": "white_wins",
+      "type": "success",
+      "label": "White wins",
+      "sublabel": "mate \u00b7 flag \u00b7 resign",
+      "tag": "result",
+      "sources": [
+        {
+          "path": "src-tauri/src/game.rs",
+          "line": 91,
+          "end_line": 104
+        }
+      ]
+    },
+    {
+      "id": "black_wins",
+      "type": "success",
+      "label": "Black wins",
+      "sublabel": "mate \u00b7 flag \u00b7 resign",
+      "tag": "result",
+      "sources": [
+        {
+          "path": "src-tauri/src/game.rs",
+          "line": 91,
+          "end_line": 104
+        }
+      ]
+    },
+    {
+      "id": "draw",
+      "type": "neutral",
+      "label": "Draw",
+      "sublabel": "stalemate \u00b7 material \u00b7 repetition",
+      "tag": "result",
+      "sources": [
+        {
+          "path": "src-tauri/src/game.rs",
+          "line": 106,
+          "end_line": 114
+        }
+      ]
+    },
+    {
+      "id": "aborted",
+      "type": "neutral",
+      "label": "Aborted",
+      "sublabel": "entry removed",
+      "tag": "no result",
+      "sources": [
+        {
+          "path": "src-tauri/src/game.rs",
+          "line": 816,
+          "end_line": 834
+        }
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "id": "start",
+      "from": "no_game",
+      "to": "playing",
+      "label": "start_game"
+    },
+    {
+      "id": "engine-move",
+      "from": "playing",
+      "to": "engine_turn",
+      "label": "engine to move"
+    },
+    {
+      "id": "engine-done",
+      "from": "engine_turn",
+      "to": "playing",
+      "label": "reply",
+      "variant": "dashed"
+    },
+    {
+      "id": "end",
+      "from": "playing",
+      "to": "finished",
+      "label": "game ends"
+    },
+    {
+      "id": "engine-fails",
+      "from": "engine_turn",
+      "to": "finished",
+      "label": "engine error",
+      "note": "Abandonment",
+      "variant": "security"
+    },
+    {
+      "id": "white",
+      "from": "finished",
+      "to": "white_wins",
+      "label": "GameResult::WhiteWins"
+    },
+    {
+      "id": "black",
+      "from": "finished",
+      "to": "black_wins",
+      "label": "GameResult::BlackWins"
+    },
+    {
+      "id": "draw-result",
+      "from": "finished",
+      "to": "draw",
+      "label": "GameResult::Draw"
+    },
+    {
+      "id": "take-back",
+      "from": "finished",
+      "to": "playing",
+      "label": "take_back_game_move",
+      "note": "status reset \u00b7 re-checked",
+      "variant": "dashed"
+    },
+    {
+      "id": "abort",
+      "from": "playing",
+      "to": "aborted",
+      "label": "abort_game",
+      "variant": "dashed"
+    },
+    {
+      "id": "abort-thinking",
+      "from": "engine_turn",
+      "to": "aborted",
+      "label": "abort_game",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Guards",
+      "items": [
+        "Every mutation checks GameStatus::Playing first; a move on a finished game returns GameNotInProgress",
+        "A human move is rejected while it is the engine's turn (NotHumanTurn)",
+        "take_back_game_move fails with NoMovesFound when there is nothing to pop"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "How the result is decided",
+      "items": [
+        "White wins / Black wins cover checkmate, the opponent's flag, their resignation, or an engine that errors",
+        "Draw covers stalemate, insufficient material, the 50-move rule and threefold repetition",
+        "Position rules run after every move; timeout is polled on each clock tick against the side to move"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Edges of the model",
+      "items": [
+        "DrawReason has an Agreement variant that nothing in the Rust code produces",
+        "A finished session stays in GameManager until it is aborted or replaced by a new start_game for the same id",
+        "abort_game removes the entry and quits engines without a GameResult, so no GameOverEvent is emitted"
+      ]
+    }
+  ]
+}
