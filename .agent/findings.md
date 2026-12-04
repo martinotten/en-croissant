@@ -23,19 +23,20 @@ Expensive-to-rediscover facts collected while adding TypeScript coverage.
 - Mocking `@/state/atoms/tabs` with plain `atom([])`/`atom(null)` cuts the heavy load-time chain (real `@/utils/tabs` → `adapters/tauri/fileReader` → `@tauri-apps/api/path` + `@/bindings`) out of a component test's module graph; a full `vi.mock("@/utils/tabs", () => ({ createTab }))` then suffices.
 - `vi.clearAllMocks()` in `beforeEach` does clear `vi.hoisted` mocks (verified) — accumulated render-phase calls across tests were the MantineProvider double-render, not failed clearing.
 
-## lint:deps baseline drift (pre-existing on master, 2026-12-04)
+## lint:deps baseline drift (2026-12-04, fixed in fc339804)
 
 `node scripts/lint-deps.mjs` fails on master (bac98ac8) and on `refactor/root-layout-split` with identical output (verified via stash before/after): 4 Unlisted `legacy-src-bindings` edges (`engines/settings/{EngineName,EngineSettings,settingsHelpers}.tsx→src/bindings`, `ratings/ratingData.ts→src/bindings`) + 1 Stale (`EnginesPage.tsx→src/bindings`). Cause: bindings usage moved out of EnginesPage.tsx into the settings/ split without updating `.dependency-cruiser-known-violations.json`. Fix = refresh the baseline JSON; out of scope for the RootLayout split.
 
-## e2e cold-run flakiness (2026-12-04)
+## e2e cold-cache reload (2026-12-04, fixed)
 
-The first `pnpm test:e2e` runs in a fresh worktree failed 7-8 webkit specs with content timeouts
-("Analysis Board"/"E2E Games" not found, 5-30s) while chromium passed — looked like a regression but
-was not: the same commands passed 8/8 and 30/30 once the vite transform cache warmed (parallel
-webkit workers + cold on-demand transforms exceed the short locator timeouts). Before concluding a
-regression from a first-run e2e failure, re-run the failing specs once warm, and compare against
-master in the same worktree (`git checkout --detach <master>` works in a worktree even when the
-branch is checked out elsewhere). `useNavigate` is `useCallback`-stable (deps: `from`, router), so
+Root cause found and fixed: first-run webkit failures were not slow transforms. The e2e Tauri mock is
+injected via `transformIndexHtml`, which Vite's dep scanner never sees, so `@tauri-apps/api/mocks` was
+discovered on the first page load -> "optimized dependencies changed. reloading" -> every open page
+reloaded mid-test. Fixed with `optimizeDeps.entries` in `vite.e2e.config.ts`. If a new dep imported
+only from `e2e/tauri-mock/` brings flakes back, grep the vite log for "reloading". Reproduce cold by
+merging `{ cacheDir: "<empty dir>" }` into the e2e config (leaves the shared `node_modules/.vite` alone).
+
+`useNavigate` is `useCallback`-stable (deps: `from`, router), so
 adding it (or callbacks derived from it) to a `useMemo` deps array cannot cause per-render churn.
 - Type-only imports in the subject are erased, so tests can type fixtures against the real port interface (e.g. `vi.fn<LiveGameCallbacks["finish"]>()`).
 

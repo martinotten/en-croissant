@@ -21,5 +21,9 @@ export default mergeConfig(
     defineConfig({
         plugins: [injectTauriMock],
         server: { port: 1430, strictPort: true, hmr: false },
+        // The dep scanner reads the raw index.html, so it never sees the injected mock. Without this,
+        // a cold dep cache discovers @tauri-apps/api/mocks on the first page load, re-optimizes and
+        // reloads every open page mid-test (parallel WebKit specs then time out).
+        optimizeDeps: { entries: ["index.html", "e2e/tauri-mock/install.ts"] },
     }),
 );
