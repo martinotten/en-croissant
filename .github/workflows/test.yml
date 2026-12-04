@@ -1,11 +1,12 @@
 name: Test
 on:
+  # "**" (not "*") so branch names containing "/" (chore/..., ci/...) also match.
   push:
     branches:
-      - "*"
+      - "**"
   pull_request:
     branches:
-      - "*"
+      - "**"
     types: [opened, synchronize, reopened, labeled, unlabeled]
   workflow_dispatch:
     inputs:
