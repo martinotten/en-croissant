@@ -4,18 +4,18 @@ import type { KeyMap } from "@/state/keybinds";
 
 export type RootMenuActions = {
     createNewTab: () => void;
-    openNewFile: () => void;
+    openNewFile: () => void | Promise<void>;
     toggleSidebar: () => void;
     toggleTabBar: () => void;
-    toggleFullscreen: () => void;
-    checkForUpdates: () => void;
-    openSettings: () => void;
+    toggleFullscreen: () => void | Promise<void>;
+    checkForUpdates: () => void | Promise<void>;
+    openSettings: () => void | Promise<void>;
     about: () => void;
     exit: () => void;
     reload: () => void;
     openDocumentation: () => void;
     clearSavedData: () => void;
-    openLogs: () => void;
+    openLogs: () => void | Promise<void>;
 };
 
 export type BuildMenuGroupsArgs = {

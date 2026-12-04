@@ -6,38 +6,40 @@ Split `RootLayout` (Repowise Fix-first #1: CCN 26, no tests) out of `src/routes/
 
 ## Current state
 
-Done, merged to master (`6838d402`, branch `refactor/root-layout-split` deleted, worktree removed):
+RootLayout split merged to master (`6838d402`), verified off Fix-first
+(`__root.tsx` 1.00→3.03, CCN 26→1; code health 7.12→7.19).
 
-- `src/routes/__root.tsx` is a ~12-line thin route file (mirrors `settings.tsx` convention);
-  `routeTree.gen.ts` untouched (still imports only `Route`).
-- `RootLayout` moved to `src/components/root/RootLayout.tsx` (CCN 26→7, score 9.64); extracted:
-  - `menuGroups.ts` — pure `buildMenuGroups({ t, keyMap, isMacOS, actions })` (was the ~190-line
-    useMemo body; all side-effectful actions injected). Score 10.00, CCN 6.
-  - `useNativeMenu.ts` — SWR + `createMenu` + setAsAppMenu/setDecorations effect; takes a single
-    `usesWebChrome` boolean replacing the thrice-duplicated `isNative`/`VITE_PLATFORM` condition
-    (De Morgan-equivalent; `useNavigate` is useCallback-stable, so the added memo deps cannot churn).
-  - `useUpdater.ts`, `usePgnDragDrop.ts` — moved verbatim.
-- `createMenu` + `MenuGroup`/`MenuAction` types moved to `src/adapters/tauri/nativeMenu.ts`
-  (dep-gate-safe: components→adapters allowed, adapters→components gated).
-- `KeyMap` type exported from `src/state/keybinds.ts` (type-only enabling change).
-- 19 new tests (pure menu groups, mocked Tauri menu API, RootLayout smoke — first-ever coverage).
-- Gates: vitest 159 files / 1566 + 2 expected fail green; tsc clean; oxfmt clean; oxlint 235→233
-  (the 2 old __root.tsx exhaustive-deps warnings gone, none new); i18n extract no drift; e2e 30/30
-  green (same as master — first cold-worktree webkit run was flaky, see findings.md).
-- repowise re-ingested after merge: the item left Fix-first and `repowise next`; `__root.tsx`
-  1.00→3.03 (CCN 26→1, NLOC 416→8). Remaining findings on it are history markers (churn/entropy),
-  which cannot be rewritten by editing. Code health 7.12→7.19.
+Review follow-ups (branch `refactor/root-layout-review`, from master `ff67d636`) — done:
+
+- **Web-chrome test gap closed**: `shouldUseWebChrome(isNative, platform)` extracted to
+  `src/components/root/webChrome.ts` (RootLayout calls it); `tests/webChrome.test.ts` covers the
+  truth table plus complement equivalence with the old inline condition; `tests/useNativeMenu.test.ts`
+  covers both effect paths (native: built menu + decorations(true); web: empty menu + decorations(false)).
+- **TopBar type drift fixed**: local MenuGroup/MenuAction copies (narrower — missing id?/item?)
+  replaced by `import type { MenuGroup } from "@/adapters/tauri/nativeMenu"`. Type-only; zero runtime change.
+- **Async actions typed**: `RootMenuActions` members that are actually async (openNewFile,
+  toggleFullscreen, checkForUpdates, openSettings, openLogs) now `() => void | Promise<void>`.
+- **Double-render comment corrected**: verified NOT StrictMode (none in harness/index/App, and
+  Mantine's MantineProvider source has no StrictMode reference) — it is Mantine's internals.
+  Comment and findings.md updated.
+- Review corrections accepted: `__root.tsx` is 9 lines (not 12); indentation mix (.ts 4 / .tsx 2)
+  matches `.editorconfig` via oxfmt — not drift.
+- Gates: vitest 161 files / 1571 + 2 expected fail green; tsc clean; oxfmt clean; oxlint 233
+  (no new warnings; TopBar.test.tsx warnings pre-existing in an untouched file); lint:deps identical
+  to master baseline; e2e 30/30 warm (first cold-worktree run flaked webkit again — same documented
+  pattern).
 
 ## Next steps
 
-1. Optional, out of scope of that action: refresh `.dependency-cruiser-known-violations.json` for
+1. Optional, out of scope of the split: refresh `.dependency-cruiser-known-violations.json` for
    the pre-existing lint:deps baseline drift (see findings.md — 4 Unlisted + 1 Stale bindings edges
-   from the earlier settings/ratings splits; fails identically on master and this branch).
+   from the earlier settings/ratings splits; fails identically on master).
 2. Fix-first queue now: BoardsPage, analyze_game (chess.rs), PracticePanel.
+3. Merge is local; master is ~172 commits ahead of origin/master (push is the user's call).
 
 ## Relevant files
 
-- src/routes/__root.tsx, src/components/root/{RootLayout.tsx,menuGroups.ts,useNativeMenu.ts,useUpdater.ts,usePgnDragDrop.ts}
-- src/components/root/tests/{menuGroups.test.ts,RootLayout.test.tsx}
+- src/routes/__root.tsx, src/components/root/{RootLayout.tsx,menuGroups.ts,webChrome.ts,useNativeMenu.ts,useUpdater.ts,usePgnDragDrop.ts}
+- src/components/root/tests/{menuGroups.test.ts,RootLayout.test.tsx,webChrome.test.ts,useNativeMenu.test.ts}
 - src/adapters/tauri/{nativeMenu.ts,nativeMenu.test.ts}
-- src/state/keybinds.ts
+- src/components/TopBar.tsx, src/state/keybinds.ts
