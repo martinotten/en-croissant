@@ -13,6 +13,8 @@
     "format": "oxfmt",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "coverage": "node scripts/coverage.mjs",
+    "coverage:update": "node scripts/coverage.mjs --update-floor --repowise",
     "test:e2e": "playwright test",
     "test:mutation:tabs": "stryker run stryker.config.tabs.json",
     "test:mutation:ui": "stryker run stryker.config.json",

@@ -69,6 +69,54 @@ jobs:
       - name: Run tests with coverage gates
         run: pnpm test:coverage
 
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # Same system packages as the release build (release.yml).
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-0=2.44.0-2 \
+            libwebkit2gtk-4.1-dev=2.44.0-2 \
+            libjavascriptcoregtk-4.1-0=2.44.0-2 \
+            libjavascriptcoregtk-4.1-dev=2.44.0-2 \
+            gir1.2-javascriptcoregtk-4.1=2.44.0-2 \
+            gir1.2-webkit2-4.1=2.44.0-2 \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: Rust setup
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Sync node version
+        uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610 # v3
+        with:
+          node-version: "24"
+
+      # tauri::generate_context! needs the bundled extension and the frontend
+      # folder at compile time; the unit tests use neither, so dist stays empty.
+      - name: Prepare build inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/prepare-aix-extension.mjs
+          mkdir -p dist
+
+      - name: Run Rust tests
+        working-directory: src-tauri
+        run: cargo test --locked
+
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20
