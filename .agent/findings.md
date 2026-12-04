@@ -84,3 +84,8 @@ Since the split, `deleteMove` delegates to `resolveDeleteTarget` (strict node/pa
 resolution), `shiftPositionAfterDeletion` and `shiftStartAfterDeletion` (pure, no mutation),
 covered by `src/state/tests/deleteMove.test.ts`. Do not regress the strict resolution by
 re-adding a `path.length === 0` early return — it missed out-of-range paths.
+
+## Repowise generation with local oMLX (2026-12-04)
+
+- Repowise 0.63.0 sends the repo `max_tokens` setting (default 16,384) as an explicit completion cap. oMLX logged two Qwen completions hitting that exact limit. For this model, Repowise `reasoning: off` sends `enable_thinking: false` per request. A suggested 24,576-token cap and `--concurrency 1` have yet to be verified with a generation run.
+- After a partial stale run, inspect `.repowise/jobs/` for the failed page IDs. Here `--unwritten --dry-run` selected five different module pages. Explicit `--page` selectors with `--cascade none` matched the job's five failures in dry run.

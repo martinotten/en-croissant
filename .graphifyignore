@@ -1,0 +1,11 @@
+# Keep tests and test fixtures out of the knowledge graph
+**/tests/
+**/__tests__/
+**/fixtures/
+e2e/
+*.test.ts
+*.test.tsx
+*.test.mjs
+*.spec.ts
+*.spec.tsx
+*_test.rs
