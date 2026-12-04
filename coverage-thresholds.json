@@ -1,0 +1,14 @@
+{
+  "logic": {
+    "statements": 95,
+    "branches": 95,
+    "functions": 95,
+    "lines": 95
+  },
+  "ui": {
+    "statements": 26,
+    "branches": 22,
+    "functions": 23,
+    "lines": 27
+  }
+}

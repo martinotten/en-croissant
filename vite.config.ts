@@ -1,10 +1,16 @@
 /// <reference types="vitest/config" />
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import { defineConfig } from "vite";
 import { configDefaults } from "vitest/config";
 import * as os from "node:os";
+
+// The coverage gates live in a JSON file so scripts/coverage.mjs can raise them.
+const coverageThresholds = JSON.parse(
+    readFileSync(resolve(import.meta.dirname, "coverage-thresholds.json"), "utf8"),
+);
 
 const isDebug = !!process.env.TAURI_ENV_DEBUG;
 const host = process.env.TAURI_DEV_HOST;
@@ -48,7 +54,8 @@ export default defineConfig({
         exclude: [...configDefaults.exclude, ".worktrees/**", "e2e/**"],
         coverage: {
             provider: "v8",
-            reporter: ["text", "json-summary"],
+            // lcov feeds repowise and other tools (see scripts/coverage.mjs).
+            reporter: ["text", "json-summary", "lcovonly"],
             // `include` also pulls in files no test imports, so untested modules count.
             include: ["src/**/*.{ts,tsx}"],
             exclude: [
@@ -58,21 +65,15 @@ export default defineConfig({
                 "src/routeTree.gen.ts",
                 "src/vite-env.d.ts",
             ],
-            // Two gates: the logic layer is held to a high bar, the React UI layer is
-            // tracked against a floor just under its current coverage.
+            // Two gates (coverage-thresholds.json): the logic layer is held at its
+            // target; the React UI layer at exactly its current coverage, with no
+            // headroom. `pnpm coverage:update` raises the UI floor as tests are
+            // added, up to the logic layer's target.
             thresholds: {
-                "src/{utils,domain,application,state,adapters,presentation}/**": {
-                    statements: 95,
-                    branches: 95,
-                    functions: 95,
-                    lines: 95,
-                },
-                "src/{components,routes,hooks,chessground,styles,translation}/**": {
-                    statements: 26,
-                    branches: 22,
-                    functions: 23,
-                    lines: 27,
-                },
+                "src/{utils,domain,application,state,adapters,presentation}/**":
+                    coverageThresholds.logic,
+                "src/{components,routes,hooks,chessground,styles,translation}/**":
+                    coverageThresholds.ui,
                 // Thresholds of 0 only keep these two entry files out of the
                 // other two groups; they carry no assertions of their own yet.
                 "src/{App.tsx,index.tsx}": {

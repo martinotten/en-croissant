@@ -44,3 +44,4 @@ src-tauri/gen/
 /playwright-report/
 .pi/sandbox.json
 .claude/CLAUDE.md
+src-tauri/lcov.info
