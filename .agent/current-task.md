@@ -2,34 +2,41 @@
 
 ## Goal
 
-Close the five Fix-first findings in this session. Work in `.worktrees/fix-first` on branch `refactor/fix-first`.
+Split `RootLayout` (Repowise Fix-first #1: CCN 26, no tests) out of `src/routes/__root.tsx`.
 
 ## Current state
 
-Done and verified (full vitest 156 files / 1547 tests green; tsc clean; oxfmt clean;
-oxlint has no warnings in the changed files (only the inherent set-state-in-effect
-warnings in useRepertoireData, the same pattern the old file had);
-repowise health re-ingested and re-indexed; `repowise next` no longer lists any of the five):
+Done and verified on branch `refactor/root-layout-split` (worktree `.worktrees/root-layout`,
+from master `bac98ac8`):
 
-- **MovesView** (RepertoireInfo.tsx) — split into `MovesView/{MovesView,MoveRows,MovesHeader,MoveRow,GapPanel,GapButton,TreeStatsBar,movesHelpers}.tsx`; CCN 41→7, 255→119 lines; 10 pure + 6 component tests.
-- **RatingsPanel** — split into `ratings/{ratingData,RatingChart,RatingSummary}.tsx`; CCN 37→8, 227→136 lines; 10 pure + 4 component tests.
-- **EngineSettings** (EnginesPage.tsx) — split into `settings/{settingsHelpers,EngineSettings,EngineOptionFields,JSONModal,EngineName}.tsx`; CCN 26→10, 300→220 lines; 14 pure + 6 component tests. Also fixed a latent bigint-crash in the merge/reset helpers (spin defaults are bigint; `JSON.stringify(engine)` would throw).
-- **explorer.ts** — tidied into appendValue/appendList/appendCount helpers; CCN 16→4, 107→122 lines; 15 tests.
-- **tree.ts** — deleteMove split into resolveDeleteTarget / shiftPositionAfterDeletion / shiftStartAfterDeletion (strict resolution, pure shifts); 8 regression tests in src/state/tests/deleteMove.test.ts; root cause recorded in findings.md. Churn/ownership are history-based and cannot be rewritten.
-
-RepertoireInfo.tsx itself is now 6.69 (CCN 10, 118 lines) after extracting
-useRepertoireData/useRepertoireGaps/RepertoireBody/papers — a bonus split on a file this session changed.
+- `src/routes/__root.tsx` is now a ~12-line thin route file (mirrors `settings.tsx` convention);
+  `routeTree.gen.ts` untouched (still imports only `Route`).
+- `RootLayout` moved to `src/components/root/RootLayout.tsx` (CCN ~8); extracted:
+  - `menuGroups.ts` — pure `buildMenuGroups({ t, keyMap, isMacOS, actions })` (was the ~190-line
+    useMemo body; all side-effectful actions injected).
+  - `useNativeMenu.ts` — SWR + `createMenu` + setAsAppMenu/setDecorations effect; takes a single
+    `usesWebChrome` boolean that replaces the thrice-duplicated `isNative`/`VITE_PLATFORM` condition
+    (De Morgan-equivalent; the mac-toggle re-apply difference is idempotent Tauri calls).
+  - `useUpdater.ts`, `usePgnDragDrop.ts` — moved verbatim.
+- `createMenu` + `MenuGroup`/`MenuAction` types moved to `src/adapters/tauri/nativeMenu.ts`
+  (dep-gate-safe: components→adapters allowed, adapters→components gated).
+- `KeyMap` type exported from `src/state/keybinds.ts` (type-only enabling change).
+- 19 new tests: `menuGroups.test.ts` (8 pure), `nativeMenu.test.ts` (5, mocked menu API),
+  `RootLayout.test.tsx` (6 smoke — first-ever coverage of the root layout).
+- Gates: vitest 159 files / 1566 + 2 expected fail green; tsc clean; oxfmt clean; oxlint 235→233
+  (the 2 old __root.tsx exhaustive-deps warnings gone, none new); i18n extract no drift; e2e 30/30
+  green (same as master — first cold-worktree webkit run was flaky, see findings.md).
+  lint:deps fails identically before and after (pre-existing baseline drift, see findings.md).
 
 ## Next steps
 
-1. Merge `refactor/fix-first` into the branch you want; CI will re-check health.
-2. tree.ts: bug-fix commits should slow down; watch for new fixes.
+1. Merge `refactor/root-layout-split` into master; re-ingest `repowise health` and confirm the
+   RootLayout item leaves Fix-first.
+2. Report/fix the pre-existing lint:deps baseline drift (see findings.md) — not part of this action.
 
 ## Relevant files
 
-- src/components/panels/practice/RepertoireInfo.tsx, RepertoireBody.tsx, useRepertoireData.ts, useRepertoireGaps.ts, papers.tsx
-- src/components/panels/practice/MovesView/*
-- src/components/home/PersonalCardPanels/RatingsPanel.tsx, ratings/*
-- src/components/engines/EnginesPage.tsx, settings/*
-- src/utils/lichess/explorer.ts
-- src/state/store/tree.ts, src/state/tests/deleteMove.test.ts
+- src/routes/__root.tsx, src/components/root/{RootLayout.tsx,menuGroups.ts,useNativeMenu.ts,useUpdater.ts,usePgnDragDrop.ts}
+- src/components/root/tests/{menuGroups.test.ts,RootLayout.test.tsx}
+- src/adapters/tauri/{nativeMenu.ts,nativeMenu.test.ts}
+- src/state/keybinds.ts

@@ -18,6 +18,25 @@ Expensive-to-rediscover facts collected while adding TypeScript coverage.
 - Leaving an unmocked `@tauri-apps/plugin-log` `error()` call in a test path fails the run (unhandled rejection from the missing Tauri runtime) even though every assertion passes — a test with `Errors 1` and exit code != 0. Mock `@tauri-apps/plugin-log` (and `@/adapters/feedback/mantineFeedback`) in any test that drives `unwrap`/`reportCommandError`.
 - Spies and globals leak: `vi.stubGlobal`/`vi.spyOn` need `vi.unstubAllGlobals()`/`vi.restoreAllMocks()` in `afterEach`, and React roots need an unconditional unmount in `afterEach` — a failing assertion otherwise leaves the next test in a dirty environment.
 - Mocking a module that the subject imports at load time works with `vi.mock()` plus a top-level `await import()` of the mocked module *after* the `vi.mock` call (`const { commands } = await import("@/bindings")`). Plain top-level `import` statements are hoisted above `vi.mock` and still work for the subject under test, but not for reading the mocks.
+- **MantineProvider renders its subtree twice** in the jsdom harness: render-phase hook mocks (e.g. `useHotkeys`) fire once per cycle — assert per-cycle or mod cycles; effect-based assertions (deps unchanged) are unaffected. Verified with a two-call probe component (2 with provider, 1 bare).
+- `import.meta.env.VITE_PLATFORM` is a **compile-time define** (`vite.config.ts`: `JSON.stringify(os.platform())`), so tests cannot stub it and it varies by host (darwin here, linux on CI). To pin the native-chrome code path in component tests, set `nativeBarAtom` true via a `createStore()` + `<Provider store={store}>` (jotai v5 prop is `store`, not `value` — see App.test.tsx).
+- Mocking `@/state/atoms/tabs` with plain `atom([])`/`atom(null)` cuts the heavy load-time chain (real `@/utils/tabs` → `adapters/tauri/fileReader` → `@tauri-apps/api/path` + `@/bindings`) out of a component test's module graph; a full `vi.mock("@/utils/tabs", () => ({ createTab }))` then suffices.
+- `vi.clearAllMocks()` in `beforeEach` does clear `vi.hoisted` mocks (verified) — accumulated render-phase calls across tests were the MantineProvider double-render, not failed clearing.
+
+## lint:deps baseline drift (pre-existing on master, 2026-12-04)
+
+`node scripts/lint-deps.mjs` fails on master (bac98ac8) and on `refactor/root-layout-split` with identical output (verified via stash before/after): 4 Unlisted `legacy-src-bindings` edges (`engines/settings/{EngineName,EngineSettings,settingsHelpers}.tsx→src/bindings`, `ratings/ratingData.ts→src/bindings`) + 1 Stale (`EnginesPage.tsx→src/bindings`). Cause: bindings usage moved out of EnginesPage.tsx into the settings/ split without updating `.dependency-cruiser-known-violations.json`. Fix = refresh the baseline JSON; out of scope for the RootLayout split.
+
+## e2e cold-run flakiness (2026-12-04)
+
+The first `pnpm test:e2e` runs in a fresh worktree failed 7-8 webkit specs with content timeouts
+("Analysis Board"/"E2E Games" not found, 5-30s) while chromium passed — looked like a regression but
+was not: the same commands passed 8/8 and 30/30 once the vite transform cache warmed (parallel
+webkit workers + cold on-demand transforms exceed the short locator timeouts). Before concluding a
+regression from a first-run e2e failure, re-run the failing specs once warm, and compare against
+master in the same worktree (`git checkout --detach <master>` works in a worktree even when the
+branch is checked out elsewhere). `useNavigate` is `useCallback`-stable (deps: `from`, router), so
+adding it (or callbacks derived from it) to a `useMemo` deps array cannot cause per-render churn.
 - Type-only imports in the subject are erased, so tests can type fixtures against the real port interface (e.g. `vi.fn<LiveGameCallbacks["finish"]>()`).
 
 ## Domain facts worth keeping
