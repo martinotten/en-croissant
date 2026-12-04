@@ -34,29 +34,34 @@ vi.mock("@/utils/directories", () => ({
 }));
 vi.mock("@tauri-apps/plugin-log", () => ({ warn: vi.fn<(message: string) => void>() }));
 
-const fakeOptions = vi.hoisted(() => ({
-  name: "test",
-  options: [
-    {
-      type: "spin" as const,
-      value: { name: "MultiPV", default: 1 as bigint, min: 1 as bigint, max: 10 as bigint },
-    },
-    {
-      type: "spin" as const,
-      value: { name: "Threads", default: 2 as bigint, min: 1 as bigint, max: 8 as bigint },
-    },
-    {
-      type: "spin" as const,
-      value: { name: "Hash", default: 128 as bigint, min: 1 as bigint, max: 1024 as bigint },
-    },
-    {
-      type: "combo" as const,
-      value: { name: "UCI_Variant", default: "normal", var: ["normal", "chess960"] },
-    },
-    { type: "string" as const, value: { name: "SyzygyPath", default: "" } },
-    { type: "check" as const, value: { name: "UCI_Chess960", default: false } },
-  ],
-}));
+const fakeOptions = vi.hoisted(() => {
+  // The bindings type spin bounds as bigint, but IPC delivers plain JSON numbers;
+  // keep the fixture's runtime values numeric, as the app really receives them.
+  const n = (value: number) => value as unknown as bigint;
+  return {
+    name: "test",
+    options: [
+      {
+        type: "spin" as const,
+        value: { name: "MultiPV", default: n(1), min: n(1), max: n(10) },
+      },
+      {
+        type: "spin" as const,
+        value: { name: "Threads", default: n(2), min: n(1), max: n(8) },
+      },
+      {
+        type: "spin" as const,
+        value: { name: "Hash", default: n(128), min: n(1), max: n(1024) },
+      },
+      {
+        type: "combo" as const,
+        value: { name: "UCI_Variant", default: "normal", var: ["normal", "chess960"] },
+      },
+      { type: "string" as const, value: { name: "SyzygyPath", default: "" } },
+      { type: "check" as const, value: { name: "UCI_Chess960", default: false } },
+    ],
+  };
+});
 
 vi.mock("swr/immutable", () => ({ default: () => ({ data: fakeOptions }) }));
 vi.mock("@/bindings", () => ({
@@ -143,7 +148,7 @@ describe("EngineSettings", () => {
   it("merges missing required settings on mount", async () => {
     const { store } = await mountReady();
     await waitFor(() => {
-      const settings = store.get(enginesAtom)[0]?.settings ?? [];
+      const settings = store.get(enginesAtom)?.[0]?.settings ?? [];
       expect(settings.find((s) => s.name === "Threads")?.value).toBe(2);
       expect(settings.find((s) => s.name === "Hash")?.value).toBe(128);
       expect(settings.find((s) => s.name === "MultiPV")?.value).toBe(3);
@@ -157,7 +162,7 @@ describe("EngineSettings", () => {
     ) as HTMLButtonElement;
     click(resetButton);
     await waitFor(() => {
-      const settings = store.get(enginesAtom)[0]?.settings ?? [];
+      const settings = store.get(enginesAtom)?.[0]?.settings ?? [];
       expect(settings).toEqual([
         { name: "MultiPV", value: 1 },
         { name: "Threads", value: 2 },
@@ -173,7 +178,7 @@ describe("EngineSettings", () => {
     ) as HTMLButtonElement;
     click(duplicateButton);
     await waitFor(() => expect(store.get(enginesAtom)).toHaveLength(2));
-    const [original, copy] = store.get(enginesAtom);
+    const [original, copy] = store.get(enginesAtom) ?? [];
     expect(copy.name).toBe("Test Engine (Copy)");
     expect(copy.id).not.toBe(original.id);
   });

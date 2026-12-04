@@ -9,7 +9,8 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-const t = (key: string) => key;
+// An identity stub stands in for i18next's branded TFunction.
+const t = ((key: string) => key) as unknown as Parameters<typeof MovesView>[0]["t"];
 
 function node(san: string | null, halfMoves = 0, children: TreeNode[] = []): TreeNode {
   return {

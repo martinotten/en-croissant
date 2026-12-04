@@ -23,7 +23,22 @@ Expensive-to-rediscover facts collected while adding TypeScript coverage.
 - Mocking `@/state/atoms/tabs` with plain `atom([])`/`atom(null)` cuts the heavy load-time chain (real `@/utils/tabs` → `adapters/tauri/fileReader` → `@tauri-apps/api/path` + `@/bindings`) out of a component test's module graph; a full `vi.mock("@/utils/tabs", () => ({ createTab }))` then suffices.
 - `vi.clearAllMocks()` in `beforeEach` does clear `vi.hoisted` mocks (verified) — accumulated render-phase calls across tests were the MantineProvider double-render, not failed clearing.
 
-## lint:deps baseline drift (2026-12-04, fixed in fc339804)
+## Local tsc can silently skip tests that CI checks (2026-12-04)
+
+`tsc` keeps only `foo.ts` when `foo.ts` and `foo.tsx` share a folder, and macOS compares names
+case-insensitively. So `engineSettings.test.ts` hid `EngineSettings.test.tsx` (same for
+`movesView`/`MovesView`) from local tsc while Linux CI type-checked both and failed. Never give a
+`.ts` and a `.tsx` file the same case-folded basename; check with
+`git ls-files 'src/**/*.ts*' | sed -E 's/\.tsx?$//' | tr A-Z a-z | sort | uniq -d`.
+
+## Allowlist additions need an `allowlist-restore` PR (2026-12-04)
+
+CI's "dependency history check" (`scripts/lint-deps-history*.mjs`) rejects new entries in
+`.dependency-cruiser-known-violations.json` unless they land on master through a merged PR labelled
+`allowlist-restore`. A direct push to master that adds entries fails CI even when `lint:deps` passes.
+Removing stale entries needs no authorization. Applying that label is the owner's decision.
+
+## lint:deps baseline drift (2026-12-04)
 
 `node scripts/lint-deps.mjs` fails on master (bac98ac8) and on `refactor/root-layout-split` with identical output (verified via stash before/after): 4 Unlisted `legacy-src-bindings` edges (`engines/settings/{EngineName,EngineSettings,settingsHelpers}.tsx→src/bindings`, `ratings/ratingData.ts→src/bindings`) + 1 Stale (`EnginesPage.tsx→src/bindings`). Cause: bindings usage moved out of EnginesPage.tsx into the settings/ split without updating `.dependency-cruiser-known-violations.json`. Fix = refresh the baseline JSON; out of scope for the RootLayout split.
 
