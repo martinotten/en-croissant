@@ -276,47 +276,15 @@ pub async fn convert_pgn(
     let start = Instant::now();
     let appender = game_appender(&db)?;
     let mut proc = pgn::PgnProcessor::new(appender, AixCompressionLevel::Low, true, timestamp);
-    let mut next_progress_emit = 10_000u32;
 
-    for file_path in files {
-        let file = File::open(&file_path)?;
-        let uncompressed: Box<dyn std::io::Read> =
-            if file_path.extension().and_then(|s| s.to_str()) == Some("bz2") {
-                Box::new(bzip2::read::MultiBzDecoder::new(file))
-            } else if file_path.extension().and_then(|s| s.to_str()) == Some("zst") {
-                Box::new(zstd::Decoder::new(file)?)
-            } else {
-                Box::new(file)
-            };
+    let mut emit = |games, elapsed, name| {
+        app.emit("convert_progress", (games, elapsed, name))
+            .unwrap();
+    };
+    let mut progress = Progress::new(10_000, &mut emit);
 
-        let current_file_name = file_path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| file_path.to_string_lossy().into_owned());
-
-        let mut reader = pgn_reader::Reader::new(uncompressed);
-        loop {
-            let games_read = proc.read_batch(&mut reader).map_err(|error| {
-                std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    format!("Failed to import '{}': {error}", file_path.display()),
-                )
-            })?;
-            if games_read == 0 {
-                break;
-            }
-
-            let imported_games = proc.count();
-            while imported_games >= next_progress_emit {
-                let elapsed = start.elapsed().as_millis() as u32;
-                app.emit(
-                    "convert_progress",
-                    (imported_games, elapsed, Some(current_file_name.clone())),
-                )
-                .unwrap();
-                next_progress_emit += 10_000;
-            }
-        }
+    for file_path in &files {
+        import_file(file_path, &mut proc, start, &mut progress)?;
     }
 
     proc.flush()?;
@@ -328,6 +296,77 @@ pub async fn convert_pgn(
         "convert_progress",
         (total_games, elapsed, Option::<String>::None),
     );
+
+    Ok(())
+}
+
+/// Opens one PGN file, transparently decompressing `.bz2` and `.zst` inputs,
+/// and returns the reader together with the display name used in progress events.
+fn open_pgn_input(file_path: &Path) -> Result<(Box<dyn std::io::Read>, String), Error> {
+    let file = File::open(file_path)?;
+    let uncompressed: Box<dyn std::io::Read> = match file_path.extension().and_then(|s| s.to_str())
+    {
+        Some("bz2") => Box::new(bzip2::read::MultiBzDecoder::new(file)),
+        Some("zst") => Box::new(zstd::Decoder::new(file)?),
+        _ => Box::new(file),
+    };
+    let display_name = file_path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| file_path.to_string_lossy().into_owned());
+    Ok((uncompressed, display_name))
+}
+
+/// Tracks the next 10k-game progress boundary across a whole multi-file import.
+/// The counter lives here (not per file) so it never restarts at the start of a file.
+struct Progress<'a> {
+    next: u32,
+    step: u32,
+    emit: &'a mut dyn FnMut(u32, u32, Option<String>),
+}
+
+impl<'a> Progress<'a> {
+    fn new(step: u32, emit: &'a mut dyn FnMut(u32, u32, Option<String>)) -> Self {
+        Self {
+            next: step,
+            step,
+            emit,
+        }
+    }
+
+    fn emit_crossed(&mut self, imported_games: u32, elapsed: u32, display_name: &str) {
+        while imported_games >= self.next {
+            (self.emit)(imported_games, elapsed, Some(display_name.to_string()));
+            self.next += self.step;
+        }
+    }
+}
+
+/// Imports every game in one file, emitting progress at each 10k-game boundary.
+fn import_file(
+    file_path: &Path,
+    proc: &mut pgn::PgnProcessor,
+    start: Instant,
+    progress: &mut Progress<'_>,
+) -> Result<(), Error> {
+    let (uncompressed, display_name) = open_pgn_input(file_path)?;
+    let mut reader = pgn_reader::Reader::new(uncompressed);
+
+    loop {
+        let games_read = proc.read_batch(&mut reader).map_err(|error| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("Failed to import '{}': {error}", file_path.display()),
+            )
+        })?;
+        if games_read == 0 {
+            break;
+        }
+
+        let imported_games = proc.count();
+        let elapsed = start.elapsed().as_millis() as u32;
+        progress.emit_crossed(imported_games, elapsed, &display_name);
+    }
 
     Ok(())
 }
@@ -564,103 +603,102 @@ pub struct QueryResponse<T> {
 
 fn build_game_where_clauses(query: &GameQuery) -> Vec<String> {
     let mut clauses = Vec::new();
+    push_outcome_clause(query, &mut clauses);
+    push_date_clauses(query, &mut clauses);
+    push_tournament_clause(query, &mut clauses);
+    push_sides_clauses(query, &mut clauses);
+    push_position_clause(query, &mut clauses);
+    clauses
+}
 
+fn push_outcome_clause(query: &GameQuery, clauses: &mut Vec<String>) {
     if let Some(outcome) = query.outcome.as_deref() {
         clauses.push(format!("result = {}", sql_literal(outcome)));
     }
+}
 
+fn push_date_clauses(query: &GameQuery, clauses: &mut Vec<String>) {
     if let Some(start_date) = query.start_date.as_deref() {
         clauses.push(format!(
             "utc_timestamp >= strptime({}, '%Y.%m.%d')",
             sql_literal(start_date)
         ));
     }
-
     if let Some(end_date) = query.end_date.as_deref() {
         clauses.push(format!(
             "utc_timestamp < strptime({}, '%Y.%m.%d') + INTERVAL 1 DAY",
             sql_literal(end_date)
         ));
     }
+}
 
+fn push_tournament_clause(query: &GameQuery, clauses: &mut Vec<String>) {
     if let Some(tournament) = query.tournament.as_deref() {
         clauses.push(format!("event = {}", sql_literal(tournament)));
     }
+}
 
+fn push_sides_clauses(query: &GameQuery, clauses: &mut Vec<String>) {
     match query.sides.as_ref() {
-        Some(Sides::WhiteBlack) => {
-            if let Some(player1) = query.player1.as_deref() {
-                clauses.push(format!("white = {}", sql_literal(player1)));
-            }
-            if let Some(player2) = query.player2.as_deref() {
-                clauses.push(format!("black = {}", sql_literal(player2)));
-            }
-            if let Some(range1) = query.range1 {
-                clauses.push(format!(
-                    "white_rating BETWEEN {} AND {}",
-                    range1.0, range1.1
-                ));
-            }
-            if let Some(range2) = query.range2 {
-                clauses.push(format!(
-                    "black_rating BETWEEN {} AND {}",
-                    range2.0, range2.1
-                ));
-            }
-        }
-        Some(Sides::BlackWhite) => {
-            if let Some(player1) = query.player1.as_deref() {
-                clauses.push(format!("black = {}", sql_literal(player1)));
-            }
-            if let Some(player2) = query.player2.as_deref() {
-                clauses.push(format!("white = {}", sql_literal(player2)));
-            }
-            if let Some(range1) = query.range1 {
-                clauses.push(format!(
-                    "black_rating BETWEEN {} AND {}",
-                    range1.0, range1.1
-                ));
-            }
-            if let Some(range2) = query.range2 {
-                clauses.push(format!(
-                    "white_rating BETWEEN {} AND {}",
-                    range2.0, range2.1
-                ));
-            }
-        }
-        Some(Sides::Any) => {
-            if let Some(player1) = query.player1.as_deref() {
-                let lit = sql_literal(player1);
-                clauses.push(format!("(white = {} OR black = {})", lit, lit));
-            }
-            if let Some(player2) = query.player2.as_deref() {
-                let lit = sql_literal(player2);
-                clauses.push(format!("(white = {} OR black = {})", lit, lit));
-            }
-            if let (Some(range1), Some(range2)) = (query.range1, query.range2) {
-                clauses.push(format!(
-                    "((white_rating BETWEEN {} AND {}) OR (black_rating BETWEEN {} AND {}) OR (white_rating BETWEEN {} AND {}) OR (black_rating BETWEEN {} AND {}))",
-                    range1.0, range1.1, range1.0, range1.1,
-                    range2.0, range2.1, range2.0, range2.1,
-                ));
-            } else {
-                if let Some(range1) = query.range1 {
-                    clauses.push(format!(
-                        "((white_rating BETWEEN {} AND {}) OR (black_rating BETWEEN {} AND {}))",
-                        range1.0, range1.1, range1.0, range1.1,
-                    ));
-                }
-                if let Some(range2) = query.range2 {
-                    clauses.push(format!(
-                        "((white_rating BETWEEN {} AND {}) OR (black_rating BETWEEN {} AND {}))",
-                        range2.0, range2.1, range2.0, range2.1,
-                    ));
-                }
-            }
-        }
+        Some(Sides::WhiteBlack) => push_colored_clauses(query, "white", "black", clauses),
+        Some(Sides::BlackWhite) => push_colored_clauses(query, "black", "white", clauses),
+        Some(Sides::Any) => push_any_sides_clauses(query, clauses),
         None => {}
     }
+}
 
+/// player1 and range1 target `first_col`; player2 and range2 target `second_col`.
+fn push_colored_clauses(
+    query: &GameQuery,
+    first_col: &str,
+    second_col: &str,
+    clauses: &mut Vec<String>,
+) {
+    if let Some(player1) = query.player1.as_deref() {
+        clauses.push(format!("{first_col} = {}", sql_literal(player1)));
+    }
+    if let Some(player2) = query.player2.as_deref() {
+        clauses.push(format!("{second_col} = {}", sql_literal(player2)));
+    }
+    if let Some(range1) = query.range1 {
+        clauses.push(format!(
+            "{first_col}_rating BETWEEN {} AND {}",
+            range1.0, range1.1
+        ));
+    }
+    if let Some(range2) = query.range2 {
+        clauses.push(format!(
+            "{second_col}_rating BETWEEN {} AND {}",
+            range2.0, range2.1
+        ));
+    }
+}
+
+fn push_any_sides_clauses(query: &GameQuery, clauses: &mut Vec<String>) {
+    for player in [query.player1.as_deref(), query.player2.as_deref()]
+        .into_iter()
+        .flatten()
+    {
+        let lit = sql_literal(player);
+        clauses.push(format!("(white = {lit} OR black = {lit})"));
+    }
+    if let (Some(range1), Some(range2)) = (query.range1, query.range2) {
+        clauses.push(format!(
+            "((white_rating BETWEEN {} AND {}) OR (black_rating BETWEEN {} AND {}) OR (white_rating BETWEEN {} AND {}) OR (black_rating BETWEEN {} AND {}))",
+            range1.0, range1.1, range1.0, range1.1,
+            range2.0, range2.1, range2.0, range2.1,
+        ));
+    } else {
+        for range in [query.range1, query.range2].into_iter().flatten() {
+            clauses.push(format!(
+                "((white_rating BETWEEN {} AND {}) OR (black_rating BETWEEN {} AND {}))",
+                range.0, range.1, range.0, range.1,
+            ));
+        }
+    }
+}
+
+fn push_position_clause(query: &GameQuery, clauses: &mut Vec<String>) {
     if let Some(position) = query.position.as_ref() {
         if position.type_ == "exact"
             && position.fen.split_whitespace().count() >= 2
@@ -678,8 +716,36 @@ fn build_game_where_clauses(query: &GameQuery) -> Vec<String> {
             ));
         }
     }
+}
 
-    clauses
+fn order_dir(direction: &SortDirection) -> &'static str {
+    match direction {
+        SortDirection::Asc => "ASC",
+        SortDirection::Desc => "DESC",
+    }
+}
+
+fn page_offset(page: Option<i32>, page_size: Option<i32>) -> (i64, i64) {
+    let size = page_size.unwrap_or(25) as i64;
+    let offset = page.map(|p| ((p - 1) as i64) * size).unwrap_or(0);
+    (size, offset)
+}
+
+fn where_clauses_sql(clauses: &[String]) -> String {
+    if clauses.is_empty() {
+        String::new()
+    } else {
+        format!("WHERE {}", clauses.join(" AND "))
+    }
+}
+
+fn fetch_count(db: &Connection, count_sql: &str, skip_count: bool) -> Result<Option<i32>, Error> {
+    if skip_count {
+        return Ok(None);
+    }
+    Ok(Some(
+        db.query_row(count_sql, [], |row| row.get::<_, i32>(0))?,
+    ))
 }
 
 fn build_game_order_clause(query_options: &QueryOptions<GameSort>) -> String {
@@ -762,23 +828,23 @@ pub async fn get_games(
 ) -> Result<QueryResponse<Vec<NormalizedGame>>, Error> {
     let db_pool = get_duckdb_pool(&state, &file)?;
     let db = db_pool.get()?;
+    query_games(&db, &query)
+}
 
+fn query_games(
+    db: &Connection,
+    query: &GameQuery,
+) -> Result<QueryResponse<Vec<NormalizedGame>>, Error> {
     let query_options = query.options.clone().unwrap_or_default();
-    let where_clauses = build_game_where_clauses(&query);
-
-    let where_sql = if where_clauses.is_empty() {
-        String::new()
-    } else {
-        format!("WHERE {}", where_clauses.join(" AND "))
-    };
+    let where_clauses = build_game_where_clauses(query);
+    let where_sql = where_clauses_sql(&where_clauses);
 
     let order_sql = build_game_order_clause(&query_options);
 
     let pagination_sql = match (query_options.page, query_options.page_size) {
         (None, None) => String::new(),
         (page, page_size) => {
-            let page_size = page_size.unwrap_or(25) as i64;
-            let offset = page.map(|p| ((p - 1) as i64) * page_size).unwrap_or(0);
+            let (page_size, offset) = page_offset(page, page_size);
             format!("LIMIT {page_size} OFFSET {offset}")
         }
     };
@@ -808,19 +874,17 @@ pub async fn get_games(
         {order_sql}
         {pagination_sql};"
     );
-    println!("Data SQL: {data_sql}");
 
     let games = db
         .prepare(&data_sql)?
         .query_map([], parse_normalized_game)?
         .collect::<Result<Vec<_>, _>>()?;
 
-    let count = if query_options.skip_count {
-        None
-    } else {
-        let count_sql = format!("SELECT COUNT(*) FROM games {where_sql};");
-        Some(db.query_row(&count_sql, [], |row| row.get::<_, i32>(0))?)
-    };
+    let count = fetch_count(
+        db,
+        &format!("SELECT COUNT(*) FROM games {where_sql};"),
+        query_options.skip_count,
+    )?;
 
     Ok(QueryResponse { data: games, count })
 }
@@ -866,7 +930,13 @@ pub async fn get_players(
         .lock()
         .map_err(|_| std::io::Error::other("player catalog mutex poisoned"))?;
     let db = ensure_player_catalog(&mut catalog, &source)?;
+    query_players(db, &query)
+}
 
+fn query_players(
+    db: &Connection,
+    query: &PlayerQuery,
+) -> Result<QueryResponse<Vec<Player>>, Error> {
     let mut where_clauses = vec!["name != 'Unknown'".to_string()];
 
     if let Some(name) = query.name.as_deref() {
@@ -877,24 +947,18 @@ pub async fn get_players(
         where_clauses.push(format!("elo BETWEEN {} AND {}", range.0, range.1));
     }
 
-    let where_sql = format!("WHERE {}", where_clauses.join(" AND "));
+    let where_sql = where_clauses_sql(&where_clauses);
 
-    let dir = match query.options.direction {
-        SortDirection::Asc => "ASC",
-        SortDirection::Desc => "DESC",
-    };
     let order_col = match query.options.sort {
         PlayerSort::Name => "name",
         PlayerSort::Elo => "elo",
     };
-    let order_sql = format!("ORDER BY {order_col} {dir}");
+    let order_sql = format!(
+        "ORDER BY {order_col} {}",
+        order_dir(&query.options.direction)
+    );
 
-    let page_size = query.options.page_size.unwrap_or(25) as i64;
-    let offset = query
-        .options
-        .page
-        .map(|p| ((p - 1) as i64) * page_size)
-        .unwrap_or(0);
+    let (page_size, offset) = page_offset(query.options.page, query.options.page_size);
 
     let data_sql = format!(
         "SELECT name, elo
@@ -914,12 +978,11 @@ pub async fn get_players(
         })?
         .collect::<Result<Vec<_>, _>>()?;
 
-    let count = if query.options.skip_count {
-        None
-    } else {
-        let count_sql = format!("SELECT COUNT(*) FROM ec_player_catalog {where_sql};");
-        Some(db.query_row(&count_sql, [], |row| row.get::<_, i32>(0))?)
-    };
+    let count = fetch_count(
+        db,
+        &format!("SELECT COUNT(*) FROM ec_player_catalog {where_sql};"),
+        query.options.skip_count,
+    )?;
 
     Ok(QueryResponse {
         data: players,
@@ -950,31 +1013,31 @@ pub async fn get_tournaments(
 ) -> Result<QueryResponse<Vec<Event>>, Error> {
     let db_pool = get_duckdb_pool(&state, &file)?;
     let db = db_pool.get()?;
+    query_tournaments(&db, &query)
+}
 
+fn query_tournaments(
+    db: &Connection,
+    query: &TournamentQuery,
+) -> Result<QueryResponse<Vec<Event>>, Error> {
     let mut where_clauses = vec!["name != 'Unknown'".to_string(), "name != ''".to_string()];
 
     if let Some(name) = query.name.as_deref() {
         where_clauses.extend(name_search_clauses(name));
     }
 
-    let where_sql = format!("WHERE {}", where_clauses.join(" AND "));
+    let where_sql = where_clauses_sql(&where_clauses);
 
-    let dir = match query.options.direction {
-        SortDirection::Asc => "ASC",
-        SortDirection::Desc => "DESC",
-    };
     let order_col = match query.options.sort {
         TournamentSort::Name => "name",
         TournamentSort::GamesCount => "games_count",
     };
-    let order_sql = format!("ORDER BY {order_col} {dir}");
+    let order_sql = format!(
+        "ORDER BY {order_col} {}",
+        order_dir(&query.options.direction)
+    );
 
-    let page_size = query.options.page_size.unwrap_or(25) as i64;
-    let offset = query
-        .options
-        .page
-        .map(|p| ((p - 1) as i64) * page_size)
-        .unwrap_or(0);
+    let (page_size, offset) = page_offset(query.options.page, query.options.page_size);
 
     let data_sql = format!(
         "WITH events AS (
@@ -999,17 +1062,16 @@ pub async fn get_tournaments(
         })?
         .collect::<Result<Vec<_>, _>>()?;
 
-    let count = if query.options.skip_count {
-        None
-    } else {
-        let count_sql = format!(
+    let count = fetch_count(
+        db,
+        &format!(
             "WITH events AS (
                 SELECT DISTINCT event AS name FROM games
             )
             SELECT COUNT(*) FROM events {where_sql};"
-        );
-        Some(db.query_row(&count_sql, [], |row| row.get::<_, i32>(0))?)
-    };
+        ),
+        query.options.skip_count,
+    )?;
 
     Ok(QueryResponse {
         data: events,
@@ -2035,6 +2097,457 @@ mod tests {
         assert_eq!(
             names,
             vec!["Kasparov", "Merged player", "New player", "O'Brien"]
+        );
+    }
+
+    // --- build_game_where_clauses -------------------------------------------
+
+    fn game_query() -> GameQuery {
+        GameQuery::default()
+    }
+
+    #[test]
+    fn where_clauses_empty_query_produces_no_clauses() {
+        assert!(build_game_where_clauses(&game_query()).is_empty());
+    }
+
+    #[test]
+    fn where_clauses_cover_outcome_dates_and_tournament() {
+        let mut query = game_query();
+        query.outcome = Some("1-0".into());
+        query.start_date = Some("2026.01.01".into());
+        query.end_date = Some("2026.12.31".into());
+        query.tournament = Some("Alpha".into());
+        assert_eq!(
+            build_game_where_clauses(&query),
+            vec![
+                "result = '1-0'",
+                "utc_timestamp >= strptime('2026.01.01', '%Y.%m.%d')",
+                "utc_timestamp < strptime('2026.12.31', '%Y.%m.%d') + INTERVAL 1 DAY",
+                "event = 'Alpha'",
+            ]
+        );
+    }
+
+    #[test]
+    fn where_clauses_map_sides_correctly() {
+        let mut query = game_query();
+        query.sides = Some(Sides::WhiteBlack);
+        query.player1 = Some("Alice".into());
+        query.player2 = Some("Bob".into());
+        query.range1 = Some((2000, 2500));
+        query.range2 = Some((1800, 2300));
+        assert_eq!(
+            build_game_where_clauses(&query),
+            vec![
+                "white = 'Alice'",
+                "black = 'Bob'",
+                "white_rating BETWEEN 2000 AND 2500",
+                "black_rating BETWEEN 1800 AND 2300",
+            ]
+        );
+
+        let mut query = game_query();
+        query.sides = Some(Sides::BlackWhite);
+        query.player1 = Some("Alice".into());
+        query.player2 = Some("Bob".into());
+        query.range1 = Some((2000, 2500));
+        query.range2 = Some((1800, 2300));
+        assert_eq!(
+            build_game_where_clauses(&query),
+            vec![
+                "black = 'Alice'",
+                "white = 'Bob'",
+                "black_rating BETWEEN 2000 AND 2500",
+                "white_rating BETWEEN 1800 AND 2300",
+            ]
+        );
+    }
+
+    #[test]
+    fn where_clauses_handle_any_sides_player_and_range_variants() {
+        let mut query = game_query();
+        query.sides = Some(Sides::Any);
+        query.player1 = Some("Alice".into());
+        query.player2 = Some("Bob".into());
+        query.range1 = Some((2000, 2500));
+        query.range2 = Some((1800, 2300));
+        assert_eq!(
+            build_game_where_clauses(&query),
+            vec![
+                "(white = 'Alice' OR black = 'Alice')",
+                "(white = 'Bob' OR black = 'Bob')",
+                "((white_rating BETWEEN 2000 AND 2500) OR (black_rating BETWEEN 2000 AND 2500) OR (white_rating BETWEEN 1800 AND 2300) OR (black_rating BETWEEN 1800 AND 2300))",
+            ]
+        );
+
+        let mut query = game_query();
+        query.sides = Some(Sides::Any);
+        query.range1 = Some((2000, 2500));
+        assert_eq!(
+            build_game_where_clauses(&query),
+            vec!["((white_rating BETWEEN 2000 AND 2500) OR (black_rating BETWEEN 2000 AND 2500))"]
+        );
+
+        let mut query = game_query();
+        query.sides = Some(Sides::Any);
+        query.range2 = Some((1800, 2300));
+        assert_eq!(
+            build_game_where_clauses(&query),
+            vec!["((white_rating BETWEEN 1800 AND 2300) OR (black_rating BETWEEN 1800 AND 2300))"]
+        );
+    }
+
+    #[test]
+    fn where_clauses_position_type_and_fen_validation() {
+        let valid_fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+        let mut query = game_query();
+        query.position = Some(PositionQueryJs {
+            fen: valid_fen.into(),
+            type_: "exact".into(),
+        });
+        assert_eq!(
+            build_game_where_clauses(&query),
+            vec![format!("matches_fen(movedata, '{valid_fen}', fen)")]
+        );
+
+        // Fewer than two whitespace-separated fields: ignored.
+        let mut query = game_query();
+        query.position = Some(PositionQueryJs {
+            fen: "not-a-fen".into(),
+            type_: "exact".into(),
+        });
+        assert!(build_game_where_clauses(&query).is_empty());
+
+        // Two fields but invalid FEN: ignored.
+        let mut query = game_query();
+        query.position = Some(PositionQueryJs {
+            fen: "abc def".into(),
+            type_: "exact".into(),
+        });
+        assert!(build_game_where_clauses(&query).is_empty());
+
+        // Unknown position type: ignored.
+        let mut query = game_query();
+        query.position = Some(PositionQueryJs {
+            fen: valid_fen.into(),
+            type_: "unknown".into(),
+        });
+        assert!(build_game_where_clauses(&query).is_empty());
+
+        let mut query = game_query();
+        query.position = Some(PositionQueryJs {
+            fen: "{\"moves\":[]}".into(),
+            type_: "scoutfish".into(),
+        });
+        assert_eq!(
+            build_game_where_clauses(&query),
+            vec!["scoutfish_query(movedata, '{\"moves\":[]}', fen)"]
+        );
+    }
+
+    // --- query_games / query_tournaments / query_players ----------------------
+
+    fn games_fixture() -> Connection {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(include_str!("init-database.sql")).unwrap();
+        let inputs = [
+            "[Event \"Alpha\"]\n[White \"Carlsen\"]\n[Black \"Kasparov\"]\n[Date \"2026.01.10\"]\n[UTCDate \"2026.01.10\"]\n[WhiteElo \"2800\"]\n[BlackElo \"2851\"]\n\n1. e4 e5 1-0",
+            "[Event \"Alpha\"]\n[White \"Nakamura\"]\n[Black \"Carlsen\"]\n[Date \"2026.02.10\"]\n[UTCDate \"2026.02.10\"]\n[WhiteElo \"3100\"]\n[BlackElo \"2800\"]\n\n1. e4 e5 0-1",
+            "[Event \"Beta\"]\n[White \"Carlsen\"]\n[Black \"Caruana\"]\n[Date \"2026.03.10\"]\n[UTCDate \"2026.03.10\"]\n[WhiteElo \"2800\"]\n[BlackElo \"2750\"]\n\n1. e4 e5 1/2-1/2",
+        ];
+        {
+            let mut appender = game_appender(&db).unwrap();
+            for input in inputs {
+                let game = pgn::parse_single_game(input).unwrap();
+                appender
+                    .append_row(duckdb::appender_params_from_iter(game.database_values()))
+                    .unwrap();
+            }
+            appender.flush().unwrap();
+        }
+        db
+    }
+
+    fn games_options(
+        page: Option<i32>,
+        page_size: Option<i32>,
+        skip_count: bool,
+    ) -> QueryOptions<GameSort> {
+        QueryOptions {
+            skip_count,
+            page,
+            page_size,
+            sort: GameSort::Id,
+            direction: SortDirection::Desc,
+        }
+    }
+
+    #[test]
+    fn query_games_filters_sorts_paginates_and_counts() {
+        let db = games_fixture();
+
+        let resp = query_games(&db, &game_query()).unwrap();
+        assert_eq!(resp.count, Some(3));
+        assert_eq!(resp.data.len(), 3);
+
+        // Player filter (WhiteBlack): games with Carlsen as white.
+        let mut query = game_query();
+        query.sides = Some(Sides::WhiteBlack);
+        query.player1 = Some("Carlsen".into());
+        let resp = query_games(&db, &query).unwrap();
+        assert_eq!(resp.count, Some(2));
+        assert!(resp.data.iter().all(|g| g.white == "Carlsen"));
+
+        // Outcome filter.
+        let mut query = game_query();
+        query.outcome = Some("1-0".into());
+        let resp = query_games(&db, &query).unwrap();
+        assert_eq!(resp.count, Some(1));
+        assert_eq!(resp.data[0].white, "Carlsen");
+
+        // Date range: only the two later games.
+        let mut query = game_query();
+        query.start_date = Some("2026.02.01".into());
+        let resp = query_games(&db, &query).unwrap();
+        assert_eq!(resp.count, Some(2));
+        assert!(resp
+            .data
+            .iter()
+            .all(|g| g.date.as_deref().unwrap() >= "2026.02.01"));
+
+        // Sort by white elo ascending.
+        let mut query = game_query();
+        query.options = Some(QueryOptions {
+            sort: GameSort::WhiteElo,
+            direction: SortDirection::Asc,
+            ..games_options(None, None, false)
+        });
+        let resp = query_games(&db, &query).unwrap();
+        let elos: Vec<i32> = resp.data.iter().map(|g| g.white_elo.unwrap()).collect();
+        assert_eq!(elos, vec![2800, 2800, 3100]);
+
+        // Pagination and skip_count.
+        let mut query = game_query();
+        query.options = Some(games_options(Some(2), Some(2), true));
+        let resp = query_games(&db, &query).unwrap();
+        assert_eq!(resp.count, None);
+        assert_eq!(resp.data.len(), 1);
+    }
+
+    #[test]
+    fn query_tournaments_lists_events_with_counts() {
+        let db = games_fixture();
+
+        let mut query = TournamentQuery {
+            options: QueryOptions {
+                skip_count: false,
+                page: None,
+                page_size: None,
+                sort: TournamentSort::GamesCount,
+                direction: SortDirection::Desc,
+            },
+            name: None,
+        };
+        let resp = query_tournaments(&db, &query).unwrap();
+        assert_eq!(resp.count, Some(2));
+        assert_eq!(resp.data[0].name.as_deref(), Some("Alpha"));
+        assert_eq!(resp.data[0].games_count, 2);
+
+        query.name = Some("alph".into());
+        let resp = query_tournaments(&db, &query).unwrap();
+        assert_eq!(resp.count, Some(1));
+        assert_eq!(resp.data[0].name.as_deref(), Some("Alpha"));
+
+        query.name = None;
+        query.options.sort = TournamentSort::Name;
+        query.options.direction = SortDirection::Asc;
+        let resp = query_tournaments(&db, &query).unwrap();
+        let names: Vec<&str> = resp
+            .data
+            .iter()
+            .map(|e| e.name.as_deref().unwrap())
+            .collect();
+        assert_eq!(names, vec!["Alpha", "Beta"]);
+    }
+
+    #[test]
+    fn query_players_filters_sorts_and_paginates() {
+        let source = catalog_fixture();
+        let mut catalog = None;
+        let db = ensure_player_catalog(&mut catalog, &source).unwrap();
+
+        let base_options = |sort: PlayerSort, direction: SortDirection| QueryOptions {
+            skip_count: false,
+            page: None,
+            page_size: None,
+            sort,
+            direction,
+        };
+
+        let query = PlayerQuery {
+            options: base_options(PlayerSort::Elo, SortDirection::Desc),
+            name: None,
+            range: None,
+        };
+        let resp = query_players(db, &query).unwrap();
+        assert_eq!(resp.count, Some(3));
+        let names: Vec<&str> = resp
+            .data
+            .iter()
+            .map(|p| p.name.as_deref().unwrap())
+            .collect();
+        assert_eq!(names, vec!["Carlsen", "Kasparov", "O'Brien"]);
+
+        let query = PlayerQuery {
+            options: base_options(PlayerSort::Elo, SortDirection::Desc),
+            name: Some("Carlsen".into()),
+            range: Some((2800, 2900)),
+        };
+        let resp = query_players(db, &query).unwrap();
+        assert_eq!(resp.count, Some(1));
+        let names: Vec<&str> = resp
+            .data
+            .iter()
+            .map(|p| p.name.as_deref().unwrap())
+            .collect();
+        assert_eq!(names, vec!["Carlsen"]);
+
+        let query = PlayerQuery {
+            options: base_options(PlayerSort::Elo, SortDirection::Desc),
+            name: None,
+            range: Some((2800, 2900)),
+        };
+        let resp = query_players(db, &query).unwrap();
+        assert_eq!(resp.count, Some(2));
+        let names: Vec<&str> = resp
+            .data
+            .iter()
+            .map(|p| p.name.as_deref().unwrap())
+            .collect();
+        assert_eq!(names, vec!["Carlsen", "Kasparov"]);
+
+        let mut query = PlayerQuery {
+            options: base_options(PlayerSort::Name, SortDirection::Asc),
+            name: None,
+            range: None,
+        };
+        query.options.page = Some(1);
+        query.options.page_size = Some(2);
+        let resp = query_players(db, &query).unwrap();
+        assert_eq!(resp.count, Some(3));
+        assert_eq!(resp.data.len(), 2);
+        let names: Vec<&str> = resp
+            .data
+            .iter()
+            .map(|p| p.name.as_deref().unwrap())
+            .collect();
+        assert_eq!(names, vec!["Carlsen", "Kasparov"]);
+
+        query.options.skip_count = true;
+        let resp = query_players(db, &query).unwrap();
+        assert_eq!(resp.count, None);
+    }
+
+    // --- convert_pgn helpers ---------------------------------------------------
+
+    #[test]
+    fn open_pgn_input_reads_plain_bz2_and_zst_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let plain = temp.path().join("game.pgn");
+        std::fs::write(&plain, b"[White \"A\"]\n\n1. e4 *").unwrap();
+        let (mut reader, name) = open_pgn_input(&plain).unwrap();
+        let mut content = String::new();
+        std::io::Read::read_to_string(&mut reader, &mut content).unwrap();
+        assert_eq!(name, "game.pgn");
+        assert!(content.contains("1. e4"));
+
+        let bz2 = temp.path().join("game.pgn.bz2");
+        let mut enc = bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::best());
+        std::io::Write::write_all(&mut enc, b"[White \"A\"]\n\n1. e4 *").unwrap();
+        std::fs::write(&bz2, enc.finish().unwrap()).unwrap();
+        let (mut reader, name) = open_pgn_input(&bz2).unwrap();
+        let mut content = String::new();
+        std::io::Read::read_to_string(&mut reader, &mut content).unwrap();
+        assert_eq!(name, "game.pgn.bz2");
+        assert!(content.contains("1. e4"));
+
+        let zst = temp.path().join("game.pgn.zst");
+        let mut enc = zstd::stream::write::Encoder::new(Vec::new(), 3).unwrap();
+        std::io::Write::write_all(&mut enc, b"[White \"A\"]\n\n1. e4 *").unwrap();
+        std::fs::write(&zst, enc.finish().unwrap()).unwrap();
+        let (mut reader, name) = open_pgn_input(&zst).unwrap();
+        let mut content = String::new();
+        std::io::Read::read_to_string(&mut reader, &mut content).unwrap();
+        assert_eq!(name, "game.pgn.zst");
+        assert!(content.contains("1. e4"));
+
+        assert!(open_pgn_input(&temp.path().join("missing.pgn")).is_err());
+    }
+
+    #[test]
+    fn import_file_imports_games_and_reports_progress() {
+        let temp = tempfile::tempdir().unwrap();
+        let pgn = temp.path().join("one.pgn");
+        std::fs::write(&pgn, "[White \"A\"]\n\n1. e4 e5 *").unwrap();
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(include_str!("init-database.sql")).unwrap();
+        let mut emitted = 0usize;
+        let count;
+        {
+            let appender = game_appender(&db).unwrap();
+            let mut proc = pgn::PgnProcessor::new(appender, AixCompressionLevel::Low, true, None);
+            let mut emit = |_, _, _| emitted += 1;
+            let mut progress = Progress::new(10_000, &mut emit);
+            import_file(&pgn, &mut proc, Instant::now(), &mut progress).unwrap();
+            proc.flush().unwrap();
+            count = proc.count();
+        }
+        assert_eq!(count, 1);
+        // One game: no 10k boundary is crossed, so no progress events fire.
+        assert_eq!(emitted, 0);
+        let count: i32 = db
+            .query_row("SELECT COUNT(*) FROM games", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn import_file_keeps_progress_counter_across_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let game = "[White \"A\"]\n\n1. e4 *\n\n";
+        let mut files = Vec::new();
+        for i in 0..2 {
+            let path = temp.path().join(format!("{i}.pgn"));
+            std::fs::write(&path, game.repeat(3)).unwrap();
+            files.push(path);
+        }
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(include_str!("init-database.sql")).unwrap();
+        let mut events = Vec::new();
+        {
+            let appender = game_appender(&db).unwrap();
+            let mut proc = pgn::PgnProcessor::new(appender, AixCompressionLevel::Low, true, None);
+            let mut emit = |games, _, name| {
+                events.push((games, name));
+            };
+            let mut progress = Progress::new(3, &mut emit);
+            for path in &files {
+                import_file(path, &mut proc, Instant::now(), &mut progress).unwrap();
+            }
+            proc.flush().unwrap();
+        }
+        // Two files of three games each, threshold 3: the counter crosses 3
+        // once (end of the first file) and 6 once (end of the second). A
+        // counter reset per file would fire threshold 3 again at the end of
+        // the second file, duplicating the final event.
+        assert_eq!(
+            events,
+            vec![
+                (3, Some("0.pgn".to_string())),
+                (6, Some("1.pgn".to_string())),
+            ]
         );
     }
 }
