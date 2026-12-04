@@ -102,9 +102,11 @@ function measureTypeScript() {
   // A failed gate still writes the reports (reportOnFailure), so they stay usable.
   // vitest's own bin, not `pnpm exec`, which may first re-check the install.
   const vitest = join(root, "node_modules", ".bin", "vitest");
-  const status = run(vitest, ["run", "--coverage", "--coverage.reportOnFailure"], {
-    shell: process.platform === "win32",
-  });
+  const status = run(
+    process.platform === "win32" ? `"${vitest}"` : vitest,
+    ["run", "--coverage", "--coverage.reportOnFailure"],
+    { shell: process.platform === "win32" },
+  );
   if (status !== 0) failed = true;
 
   const perFile = readJson(join(reports, "coverage-summary.json"));
