@@ -9,7 +9,7 @@ type Keybind = {
     keys: string;
 };
 
-type KeyMap = { [key: string]: Keybind };
+export type KeyMap = { [key: string]: Keybind };
 
 const keys: KeyMap = {
     NEW_TAB: { name: "New tab", keys: `${meta}+t` },
