@@ -2,65 +2,49 @@
 
 ## Goal
 
-Add unit + mock-app integration tests to `src-tauri/src/game.rs`, then check mutation coverage
-of game.rs via `scripts/mutate-rust.mjs` (cargo-mutants).
+Analyze `src-tauri/src/game.rs` with repowise and fix the issues it found.
+(Supersedes the completed game.rs test-suite task, commits `99569d8a`/`b7576e1d`.)
 
 ## Current state
 
-- `src-tauri/src/game.rs`: **89 new tests** in inline `#[cfg(test)] mod tests`. Full crate suite:
-  **255 passed / 0 failed**. Clippy clean for game.rs. No fmt gate (repo not rustfmt-managed).
-  TASK COMPLETE — committed on `master` together with this notebook update.
-- Review round 4 (2 findings) FIXED in follow-up commit:
-  1. `reset_clock_refreshes_last_tick` brackets the reset with `Instant`s captured before/after
-     (no elapsed-time window → scheduler-pause proof); takeback-empty-history test asserts the
-     stored `clock.white_time`/`black_time` == 600_000 directly (rebuild stores initial values
-     exactly).
-  2. `request_engine_move_applies_book_move` pre-sets `engine_thinking = true`; manually verified
-     the test fails (`assertion failed: !ctrl.engine_thinking`) when the book path's clear at
-     line ~1408 is deleted, passes when restored.
-- Reviewer round 3 (3 findings) ALL FIXED:
-  1. `game_manager_app_state()` fixture constructs `AppState` explicitly (every field set;
-     `AuthState` built via oauth2 `BasicClient::new(...)` on the pristine EndpointNotSet shape —
-     no turbofish, setters transition the markers — plus a parsed `"127.0.0.1:0"` addr; nothing
-     binds a socket, so command tests run in restricted loopback environments).
-  2. `apply_opening_book_reads_bin_from_zip` now embeds the real e2e4 record (`startpos_e4_record()`)
-     and asserts `entry_count() == 1` + `try_polyglot_book_move == Some("e2e4")`; `write_zip`
-     refactored to `&[(&str, &[u8])]`.
-  3. `request_engine_move_skips_book_move_when_game_finished` kills the 1410:51 `||`→`&&` mutant
-     (reviewer insight: a FINISHED controller makes `status != Playing` true and turn-check false;
-     `&&` falls through to `apply_move` → `Err(GameNotInProgress)`). Verified manually: flip the
-     operator, only that test fails (GameNotInProgress), revert, 89/89 green.
-- Production diff (minimal, intentional):
-  - `GameManager::{start_game,make_move,take_back_move,resign}` + `spawn_engine_task`/`game_loop`/
-    `request_engine_move` generic over `R: Runtime` (mock handles; `#[tauri::command]` wrappers
-    unchanged, infer Wry).
-  - `Deserialize` on `GameMove`, `GameMoveEvent`, `ClockUpdateEvent`, `GameOverEvent`
-    (tauri-specta `listen` needs `DeserializeOwned`; additive, zero runtime change).
-- Key findings: FENs render `EnPassantMode::Legal` (ep square only when capture legal); shakmaty
-  SAN includes `+`/`#`; `PolyglotBook::load` tolerates garbage bytes; clock tests deterministic via
-  `last_tick = now - Ns` + `saturating_sub` clamping — EXCEPT non-clamping cases, where tests must
-  compare against recorded values, never literals (reviewer round 2); polyglot book fixture =
-  16-byte BE records (key u64 from `polyglot_hash_from_fen`, move u16 `(from<<6)|to`, weight u16,
-  4 pad bytes); `#[tauri::command]` fns are directly callable in tests; `AppState` is defined at
-  crate root so its private `game_manager` field is reachable from `game.rs` (crate-root privacy);
-  `tauri::Manager` trait import needed for `app.state()`.
-- FINAL mutation run (full, 89-test suite): **153 mutants in 58m: 112 caught, 6 missed,
-  0 timeouts, 35 unviable**. Viable-mutant score: 112/118 = **94.9%**.
-  (Unviable = non-compiling `Default::default()` substitutions; the GameState-returning command
-  mutants are unviable because GameState has no Default.)
-- Remaining 6 missed, all engine-fixture gaps:
-  - 633/650 `UCI_Chess960` option skip + 1447/1467/1500/1504 in request_engine_move: all require
-    `engine_arc` to be Some (need a fake UCI engine binary fixture; with both slots None every
-    branch errors identically, so no test can distinguish).
+- DONE — repowise health for game.rs: **2.77 → 8.37**; open findings 12+3 advisory → **4**,
+  all accepted/unfixable-in-code:
+  - `coverage_gradient` (low): residual; crate Rust line coverage now 75.35% (measured today).
+  - `change_entropy` (critical) + `co_change_scatter` (medium): git-history metrics; only clean
+    commits over time move them.
+  - `hot_path_sync_io` read_zip_inner (low, -0.00): deliberate — one-shot startup reads of a
+    small zip; making the whole book chain async would ripple into ~10 tests for zero score.
+- Production refactors (behavior-preserving, verified by the suite):
+  - `check_timeout`: early returns (nesting 4→2).
+  - `start_game`: `spawn_configured_engine()` helper (dedups the white/black blocks).
+  - `apply_opening_book`: `select_book_action()` + `load_polyglot_bytes()`.
+  - `game_loop`: `abandon_game()`, `tick_clock()`, `shutdown_engines()`, `await_engine_task()`;
+    removed the dead `is_finished` recheck after the timeout break.
+  - `request_engine_move`: `try_apply_book_move()`, `collect_engine_request()` + `EngineRequest`
+    struct, `apply_move_and_emit()`.
+  - `maybe_start_engine`: `engine_turn_is_claimable()` predicate.
+- New tests (4, `#[cfg(unix)]`): `fake_engine_script()` = /bin/sh UCI engine fixture that logs
+  commands and always answers `bestmove e2e4`; helpers `engine_at()`, `engine_log()`,
+  `engine_log_containing()`. Tests: `spawn_configured_engine_filters_and_sets_chess960`,
+  `request_engine_move_applies_engine_bestmove`, `request_engine_move_uses_clock_time_for_go_mode`,
+  `request_engine_move_skips_engine_when_game_finished`. GOTCHA: poll the log BEFORE dropping the
+  engine — `set_option` is fire-and-forget into the pipe and BaseEngine's Drop kills the child.
+- Manual mutation spot-checks (each flip killed by exactly the predicted test): Chess960 filter
+  `==`→`!=`, engine-side selection `==`→`!=`, current_time selection, tail turn guard.
+- Coverage ingested via `node scripts/coverage.mjs --rust --repowise` (24 files; no `--update-floor`,
+  UI thresholds untouched).
+- Suite: 93 game tests / 259 crate tests, 0 failures; new tests 0/40 flaky over 10 rounds;
+  clippy clean for game.rs (3 pre-existing warnings elsewhere).
 
 ## Next steps
 
-1. None — task complete and committed. Optional follow-up if desired: a fake-UCI engine binary
-   fixture (small script answering uciok/readyok/bestmove) to close the six engine-path mutants.
+1. None — task complete and committed. Optional follow-up: full cargo-mutants rerun
+   (`node scripts/mutate-rust.mjs --file src/game.rs`, ~58 min) to regenerate the mutation score
+   after the refactor moved line numbers; the four engine-path mutants that were previously missed
+   should now be caught, the tail `status != Playing` guard remains single-threaded-equivalent.
 
 ## Relevant files
 
 - src-tauri/src/game.rs (only production file changed)
-- scripts/mutate-rust.mjs (stages the crate and runs cargo-mutants; --iterate skips caught)
-- src-tauri/src/error.rs (Error variants asserted)
-- mutants.out/ (gitignored mutation output at repo root)
+- scripts/coverage.mjs (`--rust --repowise` refreshes repowise coverage data)
+- coverage/rust/lcov.info (gitignored; source of the ingested numbers)

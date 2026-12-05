@@ -525,26 +525,30 @@ impl GameController {
     }
 
     fn check_timeout(&mut self) -> Option<GameResult> {
-        if let Some(ref clock) = self.clock {
-            let elapsed = clock.last_tick.elapsed().as_millis() as u64;
+        let clock = self.clock.as_ref()?;
+        let elapsed = clock.last_tick.elapsed().as_millis() as u64;
 
-            if self.position.turn() == Color::White {
-                if let Some(wt) = clock.white_time {
-                    if wt.saturating_sub(elapsed) == 0 {
-                        return Some(GameResult::BlackWins {
-                            reason: GameEndReason::Timeout,
-                        });
-                    }
-                }
-            } else if let Some(bt) = clock.black_time {
-                if bt.saturating_sub(elapsed) == 0 {
-                    return Some(GameResult::WhiteWins {
-                        reason: GameEndReason::Timeout,
-                    });
-                }
-            }
+        let (side_time, winner) = if self.position.turn() == Color::White {
+            (
+                clock.white_time,
+                GameResult::BlackWins {
+                    reason: GameEndReason::Timeout,
+                },
+            )
+        } else {
+            (
+                clock.black_time,
+                GameResult::WhiteWins {
+                    reason: GameEndReason::Timeout,
+                },
+            )
+        };
+
+        if side_time.is_some_and(|t| t.saturating_sub(elapsed) == 0) {
+            Some(winner)
+        } else {
+            None
         }
-        None
     }
 
     fn get_current_times(&self) -> (Option<u64>, Option<u64>) {
@@ -626,37 +630,23 @@ impl GameManager {
         controller.polyglot_book = polyglot_book;
         controller.polyglot_max_ply = polyglot_max_ply;
 
-        if let PlayerConfig::Engine { path, options, .. } = &config.white {
-            let mut engine = BaseEngine::spawn(PathBuf::from(path)).await?;
-            engine.init_uci().await?;
-            for opt in options {
-                if opt.name == "UCI_Chess960" {
-                    continue;
-                }
-                engine.set_option(&opt.name, &opt.value).await?;
-            }
-            if castling_mode.is_chess960() {
-                engine.set_option("UCI_Chess960", "true").await?;
-            } else {
-                engine.set_option("UCI_Chess960", "false").await?;
-            }
+        if let PlayerConfig::Engine {
+            path,
+            options,
+            ..
+        } = &config.white
+        {
+            let engine = spawn_configured_engine(path, options, castling_mode).await?;
             controller.white_engine = Some(Arc::new(Mutex::new(engine)));
         }
 
-        if let PlayerConfig::Engine { path, options, .. } = &config.black {
-            let mut engine = BaseEngine::spawn(PathBuf::from(path)).await?;
-            engine.init_uci().await?;
-            for opt in options {
-                if opt.name == "UCI_Chess960" {
-                    continue;
-                }
-                engine.set_option(&opt.name, &opt.value).await?;
-            }
-            if castling_mode.is_chess960() {
-                engine.set_option("UCI_Chess960", "true").await?;
-            } else {
-                engine.set_option("UCI_Chess960", "false").await?;
-            }
+        if let PlayerConfig::Engine {
+            path,
+            options,
+            ..
+        } = &config.black
+        {
+            let engine = spawn_configured_engine(path, options, castling_mode).await?;
             controller.black_engine = Some(Arc::new(Mutex::new(engine)));
         }
 
@@ -1093,6 +1083,75 @@ fn choose_weighted_index(weights: &[u16], rng: &mut impl Rng) -> usize {
     weights.len().saturating_sub(1)
 }
 
+enum BookAction {
+    Selection(OpeningBookSelection),
+    Polyglot(PolyglotBook),
+    Skip,
+}
+
+/// `PolyglotBook::load` needs a real path, so zip-embedded `.bin` books are
+/// spilled to a temporary file that dies with this scope.
+fn load_polyglot_bytes(data: Vec<u8>) -> Result<PolyglotBook, Error> {
+    let mut temp = tempfile::NamedTempFile::new()?;
+    temp.write_all(&data)?;
+    temp.flush()?;
+    let temp_path = temp.path().to_str().ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "Temporary Polyglot book path is not valid UTF-8",
+        )
+    })?;
+    Ok(PolyglotBook::load(temp_path)?)
+}
+
+fn select_book_action(
+    ext: Option<String>,
+    path: &str,
+    is_human_vs_human: bool,
+) -> Result<BookAction, Error> {
+    match ext.as_deref() {
+        Some("epd") => Ok(BookAction::Selection(select_random_epd_entry(
+            BufReader::new(File::open(path)?),
+        )?)),
+        Some("pgn") => Ok(BookAction::Selection(select_random_pgn_entry(File::open(path)?)?)),
+        Some("bin") => {
+            if is_human_vs_human {
+                Ok(BookAction::Skip)
+            } else {
+                Ok(BookAction::Polyglot(PolyglotBook::load(path)?))
+            }
+        }
+        Some("zip") => {
+            let (inner_name, data) = read_zip_inner(path)?;
+            match opening_book_ext(&inner_name) {
+                Some("epd") => Ok(BookAction::Selection(select_random_epd_entry(BufReader::new(
+                    Cursor::new(data),
+                ))?)),
+                Some("pgn") => {
+                    Ok(BookAction::Selection(select_random_pgn_entry(Cursor::new(data))?))
+                }
+                Some("bin") => {
+                    if is_human_vs_human {
+                        Ok(BookAction::Skip)
+                    } else {
+                        Ok(BookAction::Polyglot(load_polyglot_bytes(data)?))
+                    }
+                }
+                _ => Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "Zip must contain a .pgn, .epd, or .bin file",
+                )
+                .into()),
+            }
+        }
+        _ => Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Unsupported opening book format. Use .pgn, .epd, .bin, or .zip",
+        )
+        .into()),
+    }
+}
+
 fn apply_opening_book(config: GameConfig) -> Result<OpeningBookResult, Error> {
     let Some(opening_book) = &config.opening_book else {
         return Ok(OpeningBookResult {
@@ -1114,66 +1173,7 @@ fn apply_opening_book(config: GameConfig) -> Result<OpeningBookResult, Error> {
         (PlayerConfig::Human { .. }, PlayerConfig::Human { .. })
     );
 
-    enum BookAction {
-        Selection(OpeningBookSelection),
-        Polyglot(PolyglotBook),
-        Skip,
-    }
-
-    let action = match ext.as_deref() {
-        Some("epd") => {
-            BookAction::Selection(select_random_epd_entry(BufReader::new(File::open(path)?))?)
-        }
-        Some("pgn") => BookAction::Selection(select_random_pgn_entry(File::open(path)?)?),
-        Some("bin") => {
-            if is_human_vs_human {
-                BookAction::Skip
-            } else {
-                BookAction::Polyglot(PolyglotBook::load(path)?)
-            }
-        }
-        Some("zip") => {
-            let (inner_name, data) = read_zip_inner(path)?;
-            match opening_book_ext(&inner_name) {
-                Some("epd") => BookAction::Selection(select_random_epd_entry(BufReader::new(
-                    Cursor::new(data),
-                ))?),
-                Some("pgn") => BookAction::Selection(select_random_pgn_entry(Cursor::new(data))?),
-                Some("bin") => {
-                    if is_human_vs_human {
-                        BookAction::Skip
-                    } else {
-                        let mut temp = tempfile::NamedTempFile::new()?;
-                        temp.write_all(&data)?;
-                        temp.flush()?;
-                        let temp_path = temp.path().to_str().ok_or_else(|| {
-                            std::io::Error::new(
-                                std::io::ErrorKind::InvalidData,
-                                "Temporary Polyglot book path is not valid UTF-8",
-                            )
-                        })?;
-                        BookAction::Polyglot(PolyglotBook::load(temp_path)?)
-                    }
-                }
-                _ => {
-                    return Err(std::io::Error::new(
-                        std::io::ErrorKind::InvalidInput,
-                        "Zip must contain a .pgn, .epd, or .bin file",
-                    )
-                    .into())
-                }
-            }
-        }
-        _ => {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "Unsupported opening book format. Use .pgn, .epd, .bin, or .zip",
-            )
-            .into())
-        }
-    };
-
-    match action {
+    match select_book_action(ext, path, is_human_vs_human)? {
         BookAction::Selection(selection) => {
             let mut next = config;
             next.initial_fen = Some(selection.initial_fen);
@@ -1197,6 +1197,31 @@ fn apply_opening_book(config: GameConfig) -> Result<OpeningBookResult, Error> {
     }
 }
 
+/// Spawn a UCI engine binary, hand it the user-configured options (the
+/// `UCI_Chess960` entry is filtered out because the castling mode derived
+/// from the FEN always wins), and append the detected Chess960 setting.
+async fn spawn_configured_engine(
+    path: &str,
+    options: &[EngineOption],
+    castling_mode: CastlingMode,
+) -> Result<BaseEngine, Error> {
+    let mut engine = BaseEngine::spawn(PathBuf::from(path)).await?;
+    engine.init_uci().await?;
+    for opt in options {
+        if opt.name == "UCI_Chess960" {
+            continue;
+        }
+        engine.set_option(&opt.name, &opt.value).await?;
+    }
+    let chess960 = if castling_mode.is_chess960() {
+        "true"
+    } else {
+        "false"
+    };
+    engine.set_option("UCI_Chess960", chess960).await?;
+    Ok(engine)
+}
+
 fn spawn_engine_task<R: Runtime>(
     game_id: &GameId,
     controller: &Arc<RwLock<GameController>>,
@@ -1210,20 +1235,117 @@ fn spawn_engine_task<R: Runtime>(
     )
 }
 
+/// True when the engine may claim this turn: the game is in progress, it is
+/// the engine's move, nothing is being thought about, and no task is in flight.
+fn engine_turn_is_claimable(
+    ctrl: &GameController,
+    engine_task: &Option<tokio::task::JoinHandle<Result<(), Error>>>,
+) -> bool {
+    ctrl.status == GameStatus::Playing
+        && ctrl.is_engine_turn()
+        && !ctrl.engine_thinking
+        && engine_task.is_none()
+}
+
 async fn maybe_start_engine(
     controller: &Arc<RwLock<GameController>>,
     engine_task: &Option<tokio::task::JoinHandle<Result<(), Error>>>,
 ) -> bool {
     let mut ctrl = controller.write().await;
-    if ctrl.status == GameStatus::Playing
-        && ctrl.is_engine_turn()
-        && !ctrl.engine_thinking
-        && engine_task.is_none()
-    {
+    if engine_turn_is_claimable(&ctrl, engine_task) {
         ctrl.engine_thinking = true;
         true
     } else {
         false
+    }
+}
+
+/// Clear the engine claim, end the game by abandonment for the side that is
+/// to move, and publish the result. Used when the engine task fails or is
+/// cancelled mid-think.
+async fn abandon_game<R: Runtime>(
+    controller: &Arc<RwLock<GameController>>,
+    game_id: &GameId,
+    app: &AppHandle<R>,
+) {
+    let mut ctrl = controller.write().await;
+    ctrl.engine_thinking = false;
+    let result = if ctrl.position.turn() == Color::White {
+        GameResult::BlackWins {
+            reason: GameEndReason::Abandonment,
+        }
+    } else {
+        GameResult::WhiteWins {
+            reason: GameEndReason::Abandonment,
+        }
+    };
+    ctrl.end_game(result.clone());
+    let _ = GameOverEvent {
+        game_id: game_id.clone(),
+        result,
+        moves: ctrl.moves.clone(),
+    }
+    .emit(app);
+}
+
+/// One clock tick: detect a timeout (ending the game and publishing the
+/// result) or emit the current times. Returns `true` when the game is over
+/// and the loop should stop.
+async fn tick_clock<R: Runtime>(
+    controller: &Arc<RwLock<GameController>>,
+    game_id: &GameId,
+    app: &AppHandle<R>,
+) -> bool {
+    let mut ctrl = controller.write().await;
+
+    if ctrl.status != GameStatus::Playing {
+        return true;
+    }
+
+    if let Some(result) = ctrl.check_timeout() {
+        ctrl.end_game(result.clone());
+        let _ = GameOverEvent {
+            game_id: game_id.clone(),
+            result,
+            moves: ctrl.moves.clone(),
+        }
+        .emit(app);
+        return true;
+    }
+
+    let (white_time, black_time) = ctrl.get_current_times();
+    let _ = ClockUpdateEvent {
+        game_id: game_id.clone(),
+        white_time,
+        black_time,
+    }
+    .emit(app);
+
+    false
+}
+
+/// Quit both engine processes when the game loop ends.
+async fn shutdown_engines(controller: &Arc<RwLock<GameController>>) {
+    let ctrl = controller.read().await;
+    if let Some(engine) = &ctrl.white_engine {
+        let _ = engine.lock().await.quit().await;
+    }
+    if let Some(engine) = &ctrl.black_engine {
+        let _ = engine.lock().await.quit().await;
+    }
+}
+
+/// Awaits the in-flight engine task, if any; pends forever when there is
+/// none, so the `select!` keeps listening on the other channels.
+async fn await_engine_task(
+    task: &mut Option<tokio::task::JoinHandle<Result<(), Error>>>,
+) -> Option<Result<Result<(), Error>, tokio::task::JoinError>> {
+    match task {
+        Some(task) => Some(task.await),
+        None => std::future::pending::<
+            Option<Result<Result<(), Error>, tokio::task::JoinError>>,
+        >()
+        .await,
     }
 }
 
@@ -1255,13 +1377,7 @@ async fn game_loop<R: Runtime>(
                 }
             }
 
-            result = async {
-                if let Some(ref mut task) = engine_task {
-                    Some(task.await)
-                } else {
-                    std::future::pending::<Option<Result<Result<(), Error>, tokio::task::JoinError>>>().await
-                }
-            } => {
+            result = await_engine_task(&mut engine_task) => {
                 engine_task = None;
 
                 match result {
@@ -1272,27 +1388,11 @@ async fn game_loop<R: Runtime>(
                     }
                     Some(Ok(Err(e))) => {
                         error!("Engine move error: {:?}", e);
-                        let mut ctrl = controller.write().await;
-                        ctrl.engine_thinking = false;
-                        let result = if ctrl.position.turn() == Color::White {
-                            GameResult::BlackWins { reason: GameEndReason::Abandonment }
-                        } else {
-                            GameResult::WhiteWins { reason: GameEndReason::Abandonment }
-                        };
-                        ctrl.end_game(result.clone());
-                        let _ = GameOverEvent { game_id: game_id.clone(), result, moves: ctrl.moves.clone() }.emit(&app);
+                        abandon_game(&controller, &game_id, &app).await;
                         break;
                     }
                     Some(Err(_join_error)) => {
-                        let mut ctrl = controller.write().await;
-                        ctrl.engine_thinking = false;
-                        let result = if ctrl.position.turn() == Color::White {
-                            GameResult::BlackWins { reason: GameEndReason::Abandonment }
-                        } else {
-                            GameResult::WhiteWins { reason: GameEndReason::Abandonment }
-                        };
-                        ctrl.end_game(result.clone());
-                        let _ = GameOverEvent { game_id: game_id.clone(), result, moves: ctrl.moves.clone() }.emit(&app);
+                        abandon_game(&controller, &game_id, &app).await;
                         break;
                     }
                     None => unreachable!(),
@@ -1306,32 +1406,7 @@ async fn game_loop<R: Runtime>(
             }
 
             _ = clock_interval.tick() => {
-                let is_finished;
-
-                {
-                    let mut ctrl = controller.write().await;
-
-                    if ctrl.status != GameStatus::Playing {
-                        break;
-                    }
-
-                    if let Some(result) = ctrl.check_timeout() {
-                        ctrl.end_game(result.clone());
-                        let _ = GameOverEvent { game_id: game_id.clone(), result, moves: ctrl.moves.clone() }.emit(&app);
-                        break;
-                    }
-
-                    let (white_time, black_time) = ctrl.get_current_times();
-                    let _ = ClockUpdateEvent {
-                        game_id: game_id.clone(),
-                        white_time,
-                        black_time,
-                    }.emit(&app);
-
-                    is_finished = ctrl.status != GameStatus::Playing;
-                }
-
-                if is_finished {
+                if tick_clock(&controller, &game_id, &app).await {
                     break;
                 }
             }
@@ -1342,17 +1417,7 @@ async fn game_loop<R: Runtime>(
         task.abort();
     }
 
-    {
-        let ctrl = controller.read().await;
-        if let Some(engine) = &ctrl.white_engine {
-            let mut proc = engine.lock().await;
-            let _ = proc.quit().await;
-        }
-        if let Some(engine) = &ctrl.black_engine {
-            let mut proc = engine.lock().await;
-            let _ = proc.quit().await;
-        }
-    }
+    shutdown_engines(&controller).await;
 
     info!("Game loop ended for {}", game_id);
 }
@@ -1391,121 +1456,85 @@ fn try_polyglot_book_move(controller: &GameController) -> Option<String> {
     Some(legal_moves[selected].0.clone())
 }
 
-async fn request_engine_move<R: Runtime>(
-    game_id: &str,
+/// The data the engine task needs, snapshotted under one read lock: which
+/// engine to ask, how to ask it, and the position/turn the answer must still
+/// apply to.
+struct EngineRequest {
+    engine: Arc<Mutex<BaseEngine>>,
+    go_mode: GoMode,
+    initial_fen: String,
+    moves: Vec<String>,
+    turn: Color,
+}
+
+async fn collect_engine_request(
     controller: &Arc<RwLock<GameController>>,
-    app: &AppHandle<R>,
-) -> Result<(), Error> {
-    // Try polyglot book move first (only for engine turns with a loaded book)
-    {
-        let ctrl = controller.read().await;
-        let book_move = try_polyglot_book_move(&ctrl);
-        let turn = ctrl.position.turn();
-        drop(ctrl);
-
-        if let Some(book_uci) = book_move {
-            let mut ctrl = controller.write().await;
-            ctrl.engine_thinking = false;
-
-            if ctrl.status != GameStatus::Playing || ctrl.position.turn() != turn {
-                return Ok(());
-            }
-
-            let game_move = ctrl.apply_move(&book_uci)?;
-            let (white_time, black_time) = ctrl.get_current_times();
-
-            GameMoveEvent {
-                game_id: game_id.to_string(),
-                moves: ctrl.moves.clone(),
-                fen: game_move.fen_after,
-                white_time,
-                black_time,
-            }
-            .emit(app)?;
-
-            if let GameStatus::Finished { result } = &ctrl.status {
-                GameOverEvent {
-                    game_id: game_id.to_string(),
-                    result: result.clone(),
-                    moves: ctrl.moves.clone(),
-                }
-                .emit(app)?;
-            }
-
-            return Ok(());
-        }
-    }
-
-    let (engine_arc, go_mode, initial_fen, moves, turn) = {
-        let ctrl = controller.read().await;
-
-        if ctrl.status != GameStatus::Playing {
-            return Ok(());
-        }
-
-        let turn = ctrl.position.turn();
-        let (engine_arc, player_config) = if turn == Color::White {
-            (ctrl.white_engine.clone(), ctrl.config.white.clone())
-        } else {
-            (ctrl.black_engine.clone(), ctrl.config.black.clone())
-        };
-
-        let engine = match engine_arc {
-            Some(e) => e,
-            None => return Err(Error::EngineNotInitialized),
-        };
-
-        let go = match player_config {
-            PlayerConfig::Engine { go, .. } => go,
-            _ => return Err(Error::NotEngineTurn),
-        };
-
-        let initial_fen = ctrl.initial_fen.clone();
-        let moves: Vec<String> = ctrl.moves.iter().map(|m| m.uci.clone()).collect();
-        let (white_time, black_time) = ctrl.get_current_times();
-
-        let current_time = if turn == Color::White {
-            white_time
-        } else {
-            black_time
-        };
-
-        let go_mode = if current_time.is_some() {
-            let (winc, binc) = ctrl
-                .clock
-                .as_ref()
-                .map(|c| (c.white_increment as u32, c.black_increment as u32))
-                .unwrap_or((0, 0));
-
-            let wt = white_time.unwrap_or(u64::MAX) as u32;
-            let bt = black_time.unwrap_or(u64::MAX) as u32;
-            GoMode::PlayersTime(PlayersTime::new(wt, bt, winc, binc))
-        } else {
-            go.unwrap_or(GoMode::Depth(20))
-        };
-
-        (engine, go_mode, initial_fen, moves, turn)
-    };
-
-    let best_move = {
-        let mut engine = engine_arc.lock().await;
-        engine.set_position(&initial_fen, &moves).await?;
-        engine.go(&go_mode).await?;
-        engine.wait_for_bestmove().await?
-    };
-
-    let mut ctrl = controller.write().await;
-    ctrl.engine_thinking = false;
+) -> Result<Option<EngineRequest>, Error> {
+    let ctrl = controller.read().await;
 
     if ctrl.status != GameStatus::Playing {
-        return Ok(());
+        return Ok(None);
     }
 
-    if ctrl.position.turn() != turn {
-        return Ok(());
-    }
+    let turn = ctrl.position.turn();
+    let (engine_arc, player_config) = if turn == Color::White {
+        (ctrl.white_engine.clone(), ctrl.config.white.clone())
+    } else {
+        (ctrl.black_engine.clone(), ctrl.config.black.clone())
+    };
 
-    let game_move = ctrl.apply_move(&best_move)?;
+    let engine = match engine_arc {
+        Some(e) => e,
+        None => return Err(Error::EngineNotInitialized),
+    };
+
+    let go = match player_config {
+        PlayerConfig::Engine { go, .. } => go,
+        _ => return Err(Error::NotEngineTurn),
+    };
+
+    let initial_fen = ctrl.initial_fen.clone();
+    let moves: Vec<String> = ctrl.moves.iter().map(|m| m.uci.clone()).collect();
+    let (white_time, black_time) = ctrl.get_current_times();
+
+    let current_time = if turn == Color::White {
+        white_time
+    } else {
+        black_time
+    };
+
+    let go_mode = if current_time.is_some() {
+        let (winc, binc) = ctrl
+            .clock
+            .as_ref()
+            .map(|c| (c.white_increment as u32, c.black_increment as u32))
+            .unwrap_or((0, 0));
+
+        let wt = white_time.unwrap_or(u64::MAX) as u32;
+        let bt = black_time.unwrap_or(u64::MAX) as u32;
+        GoMode::PlayersTime(PlayersTime::new(wt, bt, winc, binc))
+    } else {
+        go.unwrap_or(GoMode::Depth(20))
+    };
+
+    Ok(Some(EngineRequest {
+        engine,
+        go_mode,
+        initial_fen,
+        moves,
+        turn,
+    }))
+}
+
+/// Apply a move and publish the `GameMoveEvent`, plus the `GameOverEvent` if
+/// the move ended the game.
+fn apply_move_and_emit<R: Runtime>(
+    ctrl: &mut GameController,
+    game_id: &str,
+    uci: &str,
+    app: &AppHandle<R>,
+) -> Result<(), Error> {
+    let game_move = ctrl.apply_move(uci)?;
     let (white_time, black_time) = ctrl.get_current_times();
 
     GameMoveEvent {
@@ -1527,6 +1556,66 @@ async fn request_engine_move<R: Runtime>(
     }
 
     Ok(())
+}
+
+/// Try a polyglot book move first (only for engine turns with a loaded
+/// book). Returns `true` when the request is handled — either a book move
+/// was applied, or the game moved on in the meantime.
+async fn try_apply_book_move<R: Runtime>(
+    game_id: &str,
+    controller: &Arc<RwLock<GameController>>,
+    app: &AppHandle<R>,
+) -> Result<bool, Error> {
+    let (book_uci, turn) = {
+        let ctrl = controller.read().await;
+        (try_polyglot_book_move(&ctrl), ctrl.position.turn())
+    };
+    let Some(book_uci) = book_uci else {
+        return Ok(false);
+    };
+
+    let mut ctrl = controller.write().await;
+    ctrl.engine_thinking = false;
+
+    if ctrl.status != GameStatus::Playing || ctrl.position.turn() != turn {
+        return Ok(true);
+    }
+
+    apply_move_and_emit(&mut ctrl, game_id, &book_uci, app).map(|_| true)
+}
+
+async fn request_engine_move<R: Runtime>(
+    game_id: &str,
+    controller: &Arc<RwLock<GameController>>,
+    app: &AppHandle<R>,
+) -> Result<(), Error> {
+    if try_apply_book_move(game_id, controller, app).await? {
+        return Ok(());
+    }
+
+    let Some(request) = collect_engine_request(controller).await? else {
+        return Ok(());
+    };
+
+    let best_move = {
+        let mut engine = request.engine.lock().await;
+        engine.set_position(&request.initial_fen, &request.moves).await?;
+        engine.go(&request.go_mode).await?;
+        engine.wait_for_bestmove().await?
+    };
+
+    let mut ctrl = controller.write().await;
+    ctrl.engine_thinking = false;
+
+    if ctrl.status != GameStatus::Playing {
+        return Ok(());
+    }
+
+    if ctrl.position.turn() != request.turn {
+        return Ok(());
+    }
+
+    apply_move_and_emit(&mut ctrl, game_id, &best_move, app)
 }
 
 #[tauri::command]
@@ -1639,6 +1728,71 @@ mod tests {
             options: Vec::new(),
             go: None,
         }
+    }
+
+    #[cfg(unix)]
+    fn engine_at(name: &str, path: &std::path::Path) -> PlayerConfig {
+        PlayerConfig::Engine {
+            name: name.to_string(),
+            path: path.to_string_lossy().into_owned(),
+            options: Vec::new(),
+            go: None,
+        }
+    }
+
+    /// A minimal UCI engine as a `/bin/sh` script: logs every command it
+    /// receives into `engine.log` beside itself, answers `uci`/`isready`, and
+    /// always replies `bestmove e2e4` to a `go`.
+    #[cfg(unix)]
+    fn fake_engine_script(dir: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf) {
+        use std::os::unix::fs::PermissionsExt;
+
+        let script = dir.join("fake-engine.sh");
+        std::fs::write(
+            &script,
+            "#!/bin/sh\n\
+             LOG=\"$(dirname \"$0\")/engine.log\"\n\
+             while read -r cmd; do\n\
+             \tprintf '%s\\n' \"$cmd\" >> \"$LOG\"\n\
+             \tcase \"$cmd\" in\n\
+             \tuci) printf 'id name FakeEngine\\nuciok\\n' ;;\n\
+             \tisready) printf 'readyok\\n' ;;\n\
+             \tgo*) printf 'bestmove e2e4\\n' ;;\n\
+             \tquit) exit 0 ;;\n\
+             \tesac\n\
+             done\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        (script, dir.join("engine.log"))
+    }
+
+    /// Reads the engine log, retrying briefly: a command is written to the
+    /// pipe before the script appends it, so the newest line may lag.
+    #[cfg(unix)]
+    async fn engine_log(log: &std::path::Path) -> String {
+        for _ in 0..40 {
+            if let Ok(content) = tokio::fs::read_to_string(log).await {
+                return content;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("engine log {} was never created", log.display());
+    }
+
+    #[cfg(unix)]
+    async fn engine_log_containing(log: &std::path::Path, needle: &str) -> String {
+        let mut last = String::new();
+        for _ in 0..40 {
+            if let Ok(content) = tokio::fs::read_to_string(log).await {
+                if content.contains(needle) {
+                    return content;
+                }
+                last = content;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("engine log never contained {needle:?}; last content:\n{last}")
     }
 
     fn tc(initial_time: u64, increment: u64) -> TimeControl {
@@ -2892,6 +3046,159 @@ mod tests {
         assert!(ctrl.moves.is_empty());
         drop(ctrl);
         drop(tmp);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn spawn_configured_engine_filters_and_sets_chess960() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, log) = fake_engine_script(dir.path());
+        let options = vec![
+            EngineOption {
+                name: "UCI_Chess960".to_string(),
+                value: "true".to_string(),
+            },
+            EngineOption {
+                name: "OwnBook".to_string(),
+                value: "on".to_string(),
+            },
+        ];
+
+        let engine =
+            spawn_configured_engine(script.to_str().unwrap(), &options, CastlingMode::Standard)
+                .await
+                .unwrap();
+        // poll before dropping: the script consumes the piped commands on its
+        // own schedule, and BaseEngine's drop kills it
+        let log = engine_log_containing(&log, "setoption name UCI_Chess960 value false").await;
+        drop(engine);
+
+        // the config's UCI_Chess960 entry is filtered out, the detected castling
+        // mode sets it exactly once, and the other options pass through
+        assert!(log
+            .lines()
+            .any(|l| l == "setoption name OwnBook value on"));
+        let chess960: Vec<&str> = log
+            .lines()
+            .filter(|l| l.starts_with("setoption name UCI_Chess960"))
+            .collect();
+        assert_eq!(chess960, vec!["setoption name UCI_Chess960 value false"]);
+
+        let dir960 = tempfile::tempdir().unwrap();
+        let (script960, log960) = fake_engine_script(dir960.path());
+        let engine960 =
+            spawn_configured_engine(script960.to_str().unwrap(), &[], CastlingMode::Chess960)
+                .await
+                .unwrap();
+        let log960 =
+            engine_log_containing(&log960, "setoption name UCI_Chess960 value true").await;
+        drop(engine960);
+
+        assert!(log960
+            .lines()
+            .any(|l| l == "setoption name UCI_Chess960 value true"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn request_engine_move_applies_engine_bestmove() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, log) = fake_engine_script(dir.path());
+        let app = mock_app();
+        let handle = app.handle().clone();
+
+        let controller = Arc::new(RwLock::new({
+            let mut ctrl = controller(GameConfig {
+                white: engine_at("Fake", &script),
+                ..hvh_config()
+            });
+            ctrl.white_engine = Some(Arc::new(Mutex::new(
+                spawn_configured_engine(script.to_str().unwrap(), &[], CastlingMode::Standard)
+                    .await
+                    .unwrap(),
+            )));
+            ctrl
+        }));
+
+        request_engine_move("g1", &controller, &handle).await.unwrap();
+
+        let ctrl = controller.read().await;
+        assert_eq!(ctrl.moves.len(), 1);
+        assert_eq!(ctrl.moves[0].uci, "e2e4");
+        assert_eq!(ctrl.moves[0].san, "e4");
+        assert!(!ctrl.engine_thinking);
+        drop(ctrl);
+
+        // no clocks configured: the engine is asked with the default depth mode
+        let log = engine_log_containing(&log, "go depth 20").await;
+        assert!(log.lines().any(|l| l.starts_with("position fen ")));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn request_engine_move_uses_clock_time_for_go_mode() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, log) = fake_engine_script(dir.path());
+        let app = mock_app();
+        let handle = app.handle().clone();
+
+        let mut config = hvh_config();
+        config.white = engine_at("Fake", &script);
+        config.white_time_control = Some(tc(600_000, 0));
+        let controller = Arc::new(RwLock::new({
+            let mut ctrl = controller(config);
+            ctrl.white_engine = Some(Arc::new(Mutex::new(
+                spawn_configured_engine(script.to_str().unwrap(), &[], CastlingMode::Standard)
+                    .await
+                    .unwrap(),
+            )));
+            ctrl
+        }));
+
+        request_engine_move("g1", &controller, &handle).await.unwrap();
+
+        // the side to move has a clock: the go command carries wtime/btime
+        let log = engine_log_containing(&log, "go ").await;
+        assert!(log
+            .lines()
+            .any(|l| l.starts_with("go wtime ") && l.contains("winc 0 binc 0")));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn request_engine_move_skips_engine_when_game_finished() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, log) = fake_engine_script(dir.path());
+        let app = mock_app();
+        let handle = app.handle().clone();
+
+        let controller = Arc::new(RwLock::new({
+            let mut ctrl = controller(GameConfig {
+                white: engine_at("Fake", &script),
+                ..hvh_config()
+            });
+            ctrl.white_engine = Some(Arc::new(Mutex::new(
+                spawn_configured_engine(script.to_str().unwrap(), &[], CastlingMode::Standard)
+                    .await
+                    .unwrap(),
+            )));
+            ctrl.end_game(GameResult::WhiteWins {
+                reason: GameEndReason::Resignation,
+            });
+            ctrl
+        }));
+
+        request_engine_move("g1", &controller, &handle).await.unwrap();
+
+        let ctrl = controller.read().await;
+        assert!(ctrl.moves.is_empty());
+        drop(ctrl);
+
+        // the spawn-time handshake happened, but no position/go followed
+        let log = engine_log(&log).await;
+        assert!(log.lines().any(|l| l == "uci"));
+        assert!(!log.lines().any(|l| l.starts_with("position ")));
+        assert!(!log.lines().any(|l| l.starts_with("go ")));
     }
 
     #[tokio::test]
