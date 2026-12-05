@@ -1,8 +1,8 @@
 # Splitting `game.rs` into `src-tauri/src/game/`
 
-Status: **planned & approved** — see the phase checklist at the bottom.
+Status: **implemented** — all six phases done (commits below); mutation rerun in flight.
 Diagram: [`.archify/architecture-game-modules-20261205-140437/game-modules.html`](.archify/architecture-game-modules-20261205-140437/game-modules.html)
-(repowsise health before the split: 2.77/10; mutation score of `game.rs`: 127/130 viable = 97.7%).
+(reposwise health before the split: 2.77/10; mutation score of `game.rs`: 127/130 viable = 97.7%).
 
 ## Why
 
@@ -88,14 +88,28 @@ three mutants that survived the refactor (`abandon_game` call sites,
 One commit each; gate = `cargo test` (full crate) + clippy for touched files +
 `git diff --check`.
 
-- [ ] **0** — `git mv game.rs game/mod.rs`; pure move, zero content change
-- [ ] **1** — `types.rs` + `mod.rs` re-exports; bindings diff empty
-- [ ] **2** — `testutil.rs` + `controller.rs` + `pub(crate)` visibility (biggest step)
-- [ ] **3** — `book.rs`
-- [ ] **4** — `engine.rs` (+ the two `game_loop` failure/shutdown tests)
-- [ ] **5** — `manager.rs` + `commands.rs`
-- [ ] **6** — housekeeping: `repowise update`, per-file `health --recompute`,
-  full mutation rerun (`--file` per new module), notebook update
+- [x] **0** — `git mv game.rs game/mod.rs` — `127dd9d8`
+- [x] **1** — `types.rs` + `mod.rs` re-exports — `49d30440`
+- [x] **2** — `testutil.rs` + `controller.rs` + `pub(crate)` visibility — `4c38f704`
+- [x] **3** — `book.rs` — `9959ebae`
+- [x] **4** — `engine.rs` (+ `game_loop_abandons_when_engine_task_fails` and
+  `game_loop_stops_engines_on_shutdown`, killing the three surviving mutants' call
+  sites and the abandonment winner side) — `018c67e6`
+- [x] **5** — `manager.rs` + `commands.rs`; `mod.rs` is now a 15-line facade — `70f87aa4`
+- [ ] **6** — housekeeping: mutation rerun in flight; repowise update/health below
+
+## Results
+
+- Suite: **95 game tests / 261 crate tests**, 0 failures after every phase; clippy clean;
+  `git diff --check` clean.
+- `main.rs`, `src/bindings/generated.ts`, `Cargo.toml`: **byte-identical** across all
+  phases (`git diff 49d30440..HEAD` over those paths is empty) — the facade contract held.
+- Final line counts: types 140, commands 138, mod 15, testutil 276, book 709, manager 649,
+  engine 799, controller 1116 (≈450 production + ≈670 tests).
+- Visibility shipped exactly as contracted: 13 `GameController` fields + 8 methods,
+  `ClockState` fields, `book::{apply_opening_book, OpeningBookResult, try_polyglot_book_move}`,
+  `engine::{game_loop, spawn_configured_engine}`; `GameId`/`game_id`/`position_history` and all
+  other internals stayed private.
 
 ## Risks
 

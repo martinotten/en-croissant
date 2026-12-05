@@ -2,49 +2,38 @@
 
 ## Goal
 
-Analyze `src-tauri/src/game.rs` with repowise and fix the issues it found.
-(Supersedes the completed game.rs test-suite task, commits `99569d8a`/`b7576e1d`.)
+Split `src-tauri/src/game.rs` into logical modules per the approved plan
+(`GAME-MODULE-SPLIT.md`), then re-verify with tests, health and mutation runs.
 
 ## Current state
 
-- DONE — repowise health for game.rs: **2.77 → 8.37**; open findings 12+3 advisory → **4**,
-  all accepted/unfixable-in-code:
-  - `coverage_gradient` (low): residual; crate Rust line coverage now 75.35% (measured today).
-  - `change_entropy` (critical) + `co_change_scatter` (medium): git-history metrics; only clean
-    commits over time move them.
-  - `hot_path_sync_io` read_zip_inner (low, -0.00): deliberate — one-shot startup reads of a
-    small zip; making the whole book chain async would ripple into ~10 tests for zero score.
-- Production refactors (behavior-preserving, verified by the suite):
-  - `check_timeout`: early returns (nesting 4→2).
-  - `start_game`: `spawn_configured_engine()` helper (dedups the white/black blocks).
-  - `apply_opening_book`: `select_book_action()` + `load_polyglot_bytes()`.
-  - `game_loop`: `abandon_game()`, `tick_clock()`, `shutdown_engines()`, `await_engine_task()`;
-    removed the dead `is_finished` recheck after the timeout break.
-  - `request_engine_move`: `try_apply_book_move()`, `collect_engine_request()` + `EngineRequest`
-    struct, `apply_move_and_emit()`.
-  - `maybe_start_engine`: `engine_turn_is_claimable()` predicate.
-- New tests (4, `#[cfg(unix)]`): `fake_engine_script()` = /bin/sh UCI engine fixture that logs
-  commands and always answers `bestmove e2e4`; helpers `engine_at()`, `engine_log()`,
-  `engine_log_containing()`. Tests: `spawn_configured_engine_filters_and_sets_chess960`,
-  `request_engine_move_applies_engine_bestmove`, `request_engine_move_uses_clock_time_for_go_mode`,
-  `request_engine_move_skips_engine_when_game_finished`. GOTCHA: poll the log BEFORE dropping the
-  engine — `set_option` is fire-and-forget into the pipe and BaseEngine's Drop kills the child.
-- Manual mutation spot-checks (each flip killed by exactly the predicted test): Chess960 filter
-  `==`→`!=`, engine-side selection `==`→`!=`, current_time selection, tail turn guard.
-- Coverage ingested via `node scripts/coverage.mjs --rust --repowise` (24 files; no `--update-floor`,
-  UI thresholds untouched).
-- Suite: 93 game tests / 259 crate tests, 0 failures; new tests 0/40 flaky over 10 rounds;
-  clippy clean for game.rs (3 pre-existing warnings elsewhere).
+- DONE — all six phases committed on `master`:
+  - `127dd9d8` phase 0 (git mv → game/mod.rs) · `49d30440` phase 1 (types.rs) ·
+    `4c38f704` phase 2 (controller.rs + testutil.rs + pub(crate) contract) ·
+    `9959ebae` phase 3 (book.rs) · `018c67e6` phase 4 (engine.rs + 2 game_loop tests) ·
+    `70f87aa4` phase 5 (manager.rs + commands.rs; mod.rs = 15-line facade).
+  - Suite after every phase: 95 game / **261 crate**, 0 failures; clippy clean; diff-check clean.
+  - `main.rs`, `src/bindings/`, `Cargo.toml` byte-identical across all phases (facade contract).
+  - New tests in phase 4: `game_loop_abandons_when_engine_task_fails` (flaky engine script that
+    dies at `position` → abandonment winner asserted) and `game_loop_stops_engines_on_shutdown`
+    (healthy engine + shutdown → `quit` in the engine log) — they kill the three mutants that
+    survived the refactor (abandon_game call sites, shutdown_engines call site, winner side).
+  - `repowise health src-tauri/src/game --recompute`: **all 8 files 10.0/10**; only accepted
+    −0.00 findings remain (read_zip_inner sync IO; std::fs inside an async test).
+- IN FLIGHT — mutation rerun over the six production modules (background shell
+  sh_247b88bec0015cpp3Sogvc5pYO): `node scripts/mutate-rust.mjs --file src/game/{types,book,controller,engine,manager,commands}.rs --timeout 900`.
+  Previous baseline (monolith, post-refactor): 169 mutants = 127 caught / 3 missed / 39 unviable.
+  Expectation: the 3 misses now killed; count grows with the new code.
 
 ## Next steps
 
-1. None — task complete and committed. Optional follow-up: full cargo-mutants rerun
-   (`node scripts/mutate-rust.mjs --file src/game.rs`, ~58 min) to regenerate the mutation score
-   after the refactor moved line numbers; the four engine-path mutants that were previously missed
-   should now be caught, the tail `status != Playing` guard remains single-threaded-equivalent.
+1. On mutation completion: record the score in `GAME-MODULE-SPLIT.md` (Results) + here; report.
+2. `repowise update --full` after the commit refreshes the two stale wiki pages.
+3. Pre-existing leftovers (not this task): untracked `bun.lock` (repo is pnpm-managed),
+   `.archify/architecture-game-modules-*` artifact uncommitted.
 
 ## Relevant files
 
-- src-tauri/src/game.rs (only production file changed)
-- scripts/coverage.mjs (`--rust --repowise` refreshes repowise coverage data)
-- coverage/rust/lcov.info (gitignored; source of the ingested numbers)
+- src-tauri/src/game/{mod,types,controller,book,engine,manager,commands,testutil}.rs
+- GAME-MODULE-SPLIT.md (plan + results), scripts/mutate-rust.mjs, mutants.out/
+- .archify/architecture-game-modules-20261205-140437/game-modules.html (proposal diagram)
