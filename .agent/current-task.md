@@ -20,24 +20,19 @@ Split `src-tauri/src/game.rs` into logical modules per the approved plan
     survived the refactor (abandon_game call sites, shutdown_engines call site, winner side).
   - `repowise health src-tauri/src/game --recompute`: **all 8 files 10.0/10**; only accepted
     −0.00 findings remain (read_zip_inner sync IO; std::fs inside an async test).
-- IN FLIGHT — mutation rerun over the six production modules (background shell
-  sh_247b88bec0015cpp3Sogvc5pYO): `node scripts/mutate-rust.mjs --file src/game/{types,book,controller,engine,manager,commands}.rs --timeout 900`.
-  Previous baseline (monolith, post-refactor): 169 mutants = 127 caught / 3 missed / 39 unviable.
-  The total stays 169 — the split's new code is test-only and testutil.rs is not in the --file
-  set, so the mutated production code is identical. (Review note: record timeouts separately
-  from caught when writing the score.)
-- REVIEW FIX committed: both `game_loop` tests now wrap `loop_handle.await` in
-  `tokio::time::timeout(10s, …).expect(...)` — an unbounded await hung 3 mutants into the 900s
-  timeout bucket during the run (controller.rs:141, controller.rs:149, engine.rs:65:5, +1
-  in flight). After the current run finishes: rerun with `--iterate` so those re-evaluate as
-  caught (~4 mutants, minutes not hours).
+- DONE — mutation work finished: first run 4 h = 119 caught / 0 missed / 11 timeouts /
+  39 unviable (all 11 timeouts were the unbounded `loop_handle.await` hang family); review
+  fix `eabab231` bounded both awaits (10 s); `--iterate` rerun re-tested exactly the 11 in
+  6 min → **11 caught**. Final: **169 mutants = 130 caught / 0 missed / 0 timeouts /
+  39 unviable = 130/130 viable (100%)** — recorded in GAME-MODULE-SPLIT.md Results.
 
 ## Next steps
 
-1. On mutation completion: record the score in `GAME-MODULE-SPLIT.md` (Results) + here; report.
-2. `repowise update --full` after the commit refreshes the two stale wiki pages.
-3. Pre-existing leftovers (not this task): untracked `bun.lock` (repo is pnpm-managed),
-   `.archify/architecture-game-modules-*` artifact uncommitted.
+1. None — task complete. User decisions pending: untracked `bun.lock` (repo is pnpm-managed:
+   delete / gitignore / commit) and the uncommitted `.archify/architecture-game-modules-*`
+   diagram artifact.
+2. Optional: `repowise update --full` if the stale wiki pages matter (auto-sync hook rolls
+   forward on commits).
 
 ## Relevant files
 

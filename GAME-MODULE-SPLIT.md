@@ -1,6 +1,7 @@
 # Splitting `game.rs` into `src-tauri/src/game/`
 
-Status: **implemented** — all six phases done (commits below); mutation rerun in flight.
+Status: **complete** — all six phases done (commits below); mutation rerun finished at
+**130/130 viable mutants caught (100%)**.
 Diagram: [`.archify/architecture-game-modules-20261205-140437/game-modules.html`](.archify/architecture-game-modules-20261205-140437/game-modules.html)
 (reposwise health before the split: 2.77/10; mutation score of `game.rs`: 127/130 viable = 97.7%).
 
@@ -98,7 +99,8 @@ One commit each; gate = `cargo test` (full crate) + clippy for touched files +
   after review so a hung `game_loop` fails instead of freezing the suite) — `018c67e6`
   + review fix
 - [x] **5** — `manager.rs` + `commands.rs`; `mod.rs` is now a 15-line facade — `70f87aa4`
-- [ ] **6** — housekeeping: mutation rerun in flight; repowise update/health below
+- [x] **6** — housekeeping: repowise update/health (all 8 files 10.0/10), mutation rerun
+  130/130 viable (Results below), review fix `eabab231` (bounded `game_loop` awaits)
 
 ## Results
 
@@ -112,6 +114,14 @@ One commit each; gate = `cargo test` (full crate) + clippy for touched files +
   `ClockState` fields, `book::{apply_opening_book, OpeningBookResult, try_polyglot_book_move}`,
   `engine::{game_loop, spawn_configured_engine}`; `GameId`/`game_id`/`position_history` and all
   other internals stayed private.
+- Mutation (six production modules; testutil.rs is test-only and not mutated, so the total
+  stays 169 like the monolith baseline): **169 mutants = 130 caught / 0 missed / 0 timeouts /
+  39 unviable → 130/130 viable = 100%** (baseline before the split's phase-4 tests:
+  127/130 = 97.7%). History: the first run took 4 h because 11 hang-prone mutants (engine
+  never starts or never completes) blocked on the unbounded `loop_handle.await` until
+  cargo-mutants' 900 s cap — it ended 119 caught / 0 missed / 11 timeouts / 39 unviable.
+  The bounded-await fix `eabab231` plus a `--iterate` rerun re-tested exactly those 11 in
+  6 minutes: **11 caught**. Timeouts are recorded separately from caught per review.
 
 ## Risks
 
