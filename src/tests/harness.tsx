@@ -30,6 +30,18 @@ for (const method of ["scrollTo", "scrollIntoView"] as const) {
   }
 }
 
+// Mantine's autosize Textarea (JsonInput) subscribes to font loading via
+// `document.fonts`, which jsdom does not implement.
+if (!(document as { fonts?: unknown }).fonts) {
+  Object.defineProperty(document, "fonts", {
+    configurable: true,
+    value: {
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    },
+  });
+}
+
 // Mantine's segmented control and sliders measure themselves with a ResizeObserver.
 if (typeof globalThis.ResizeObserver !== "function") {
   class StubResizeObserver {

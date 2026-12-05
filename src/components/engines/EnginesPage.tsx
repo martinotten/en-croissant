@@ -169,9 +169,12 @@ export default function EnginesPage() {
                   label={t("Common.Name")}
                   value={selectedEngine.name}
                   onChange={(e) => {
+                    // Read the value before the async updater: React nulls
+                    // `currentTarget` once the event handler returns.
+                    const name = e.currentTarget.value;
                     setEngines(async (prev) => {
                       const copy = [...(await prev)];
-                      copy[selected].name = e.currentTarget.value;
+                      copy[selected].name = name;
                       return copy;
                     });
                   }}

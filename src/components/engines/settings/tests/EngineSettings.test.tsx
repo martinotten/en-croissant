@@ -3,7 +3,7 @@ import { createStore, Provider, useAtom } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { enginesAtom } from "@/state/atoms/engines";
 import type { LocalEngine } from "@/utils/engines";
-import { click, render, text, waitFor } from "@/tests/harness";
+import { click, render, setInputValue, text, waitFor } from "@/tests/harness";
 import EngineSettings from "../EngineSettings";
 
 const mocks = vi.hoisted(() => ({
@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   writeTextFile: vi.fn<() => Promise<void>>(),
   exists: vi.fn<() => Promise<boolean>>(async () => true),
   mkdir: vi.fn<() => Promise<void>>(async () => undefined),
+  open: vi.fn<(options: unknown) => Promise<string | null>>(),
 }));
 
 vi.mock("@tauri-apps/plugin-fs", () => ({
@@ -63,7 +64,14 @@ const fakeOptions = vi.hoisted(() => {
   };
 });
 
-vi.mock("swr/immutable", () => ({ default: () => ({ data: fakeOptions }) }));
+vi.mock("swr/immutable", () => ({
+  // The config fetcher runs for real (it feeds the merge effect below); every
+  // key resolves to the same fixture, as the real SWR cache would.
+  default: (key: unknown, fetcher?: (key: unknown) => Promise<unknown>) => {
+    if (Array.isArray(key) && key[0] === "engine-config") void fetcher?.(key);
+    return { data: fakeOptions };
+  },
+}));
 vi.mock("@/adapters/tauri/engineCompatibility", () => ({
   getEngineConfig: vi.fn<() => Promise<{ status: "ok"; data: typeof fakeOptions }>>(async () => ({
     status: "ok",
@@ -75,9 +83,7 @@ vi.mock("@/adapters/tauri/engineCompatibility", () => ({
   })),
 }));
 vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "linux" }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({
-  open: vi.fn<() => Promise<null>>(async () => null),
-}));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: mocks.open }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (k: string) => k }),
 }));
@@ -98,11 +104,11 @@ function EnginesHarness({ selected }: { selected: number }) {
   return <EngineSettings selected={selected} setSelected={() => {}} />;
 }
 
-function mount(store: ReturnType<typeof createStore>) {
+function mount(store: ReturnType<typeof createStore>, selected: number) {
   const rendered = render(
     <MantineProvider>
       <Provider store={store}>
-        <EnginesHarness selected={0} />
+        <EnginesHarness selected={selected} />
       </Provider>
     </MantineProvider>,
   );
@@ -113,15 +119,25 @@ beforeEach(() => {
   localStorage.clear();
   mocks.readTextFile.mockResolvedValue("[]");
   mocks.writeTextFile.mockResolvedValue(undefined);
+  mocks.open.mockReset().mockResolvedValue(null);
 });
 
-async function mountReady() {
+async function mountWith(engines: LocalEngine[], selected = 0) {
   const store = createStore();
   store.sub(enginesAtom, () => {});
   await waitFor(() => expect(store.get(enginesAtom)).toEqual([]));
-  store.set(enginesAtom, [fakeEngine]);
-  const { container } = mount(store);
-  return { store, container };
+  store.set(enginesAtom, engines);
+  return mount(store, selected);
+}
+
+async function mountReady() {
+  return mountWith([fakeEngine]);
+}
+
+function buttonByText(scope: ParentNode, label: string) {
+  return [...scope.querySelectorAll("button")].find(
+    (b) => b.textContent === label,
+  ) as HTMLButtonElement;
 }
 
 describe("EngineSettings", () => {
@@ -193,5 +209,105 @@ describe("EngineSettings", () => {
     ) as HTMLButtonElement;
     click(confirmButton);
     await waitFor(() => expect(store.get(enginesAtom)).toEqual([]));
+  });
+
+  it("picks a new image through the dialog", async () => {
+    mocks.open.mockResolvedValue("/images/stockfish.png");
+    const { container, store } = await mountReady();
+
+    // Without an image the settings show a dashed photo-plus action icon.
+    const imageButton = container.querySelector('button[style*="dashed"]') as HTMLElement;
+    click(imageButton);
+
+    await waitFor(() => expect(store.get(enginesAtom)?.[0]?.image).toBe("/images/stockfish.png"));
+    expect(mocks.open).toHaveBeenCalledWith({ title: "Select image" });
+  });
+
+  it("keeps the current image when the dialog is cancelled", async () => {
+    const { container, store } = await mountReady();
+
+    click(container.querySelector('button[style*="dashed"]') as HTMLElement);
+
+    await waitFor(() => expect(mocks.open).toHaveBeenCalled());
+    expect(store.get(enginesAtom)?.[0]?.image).toBeUndefined();
+  });
+
+  it("replaces the image of an engine that already has one", async () => {
+    mocks.open.mockResolvedValue("/images/new.png");
+    const { container, store } = await mountWith([{ ...fakeEngine, image: "/images/old.png" }]);
+
+    // With an image the clickable area is the image's bordered paper.
+    const image = container.querySelector("img") as HTMLImageElement;
+    const imagePaper = image.closest('[style*="cursor"]') as HTMLElement;
+    click(imagePaper);
+
+    await waitFor(() => expect(store.get(enginesAtom)?.[0]?.image).toBe("/images/new.png"));
+  });
+
+  it("saves the engine edited in the JSON modal", async () => {
+    const { container, store } = await mountReady();
+
+    click(buttonByText(container, "Engines.Settings.EditJSON"));
+    await waitFor(() => expect(document.querySelector("textarea")).not.toBeNull());
+
+    const textarea = document.querySelector("textarea") as HTMLTextAreaElement;
+    expect(textarea.value).toContain("Test Engine");
+    setInputValue(textarea, JSON.stringify({ ...fakeEngine, name: "JSON Engine" }, null, 2));
+    click(buttonByText(document.body, "Common.Save"));
+
+    await waitFor(() => expect(store.get(enginesAtom)?.[0]?.name).toBe("JSON Engine"));
+  });
+
+  it("regenerates the id when the saved JSON collides with another engine", async () => {
+    const twin: LocalEngine = { ...fakeEngine, name: "Twin" };
+    const { container, store } = await mountWith([fakeEngine, twin], 1);
+
+    click(buttonByText(container, "Engines.Settings.EditJSON"));
+    await waitFor(() => expect(document.querySelector("textarea")).not.toBeNull());
+    click(buttonByText(document.body, "Common.Save"));
+
+    await waitFor(() => {
+      const engines = store.get(enginesAtom) ?? [];
+      expect(engines).toHaveLength(2);
+      expect(engines[1].id).not.toBe(engines[0].id);
+    });
+  });
+
+  it("edits and clears the elo", async () => {
+    const { container, store } = await mountReady();
+
+    const eloLabel = [...container.querySelectorAll("label")].find(
+      (l) => l.textContent?.trim() === "ELO",
+    ) as HTMLElement;
+    let scope: HTMLElement | null = eloLabel;
+    while (scope && !scope.querySelector("input")) scope = scope.parentElement;
+    const eloInput = scope!.querySelector("input") as HTMLInputElement;
+    expect(eloInput.value).toBe("1500");
+
+    setInputValue(eloInput, "2000");
+    await waitFor(() =>
+      expect((store.get(enginesAtom)?.[0] as LocalEngine | undefined)?.elo).toBe(2000),
+    );
+
+    setInputValue(eloInput, "");
+    await waitFor(() =>
+      expect((store.get(enginesAtom)?.[0] as LocalEngine | undefined)?.elo).toBeUndefined(),
+    );
+  });
+
+  it("leaves a complete settings list untouched", async () => {
+    const complete: LocalEngine = {
+      ...fakeEngine,
+      settings: [
+        { name: "MultiPV", value: 3 },
+        { name: "Threads", value: 2 },
+        { name: "Hash", value: 128 },
+      ],
+    };
+    const { store } = await mountWith([complete]);
+
+    // The merge effect must not rewrite an engine that has all required settings.
+    await waitFor(() => expect(store.get(enginesAtom)?.[0]?.settings).toHaveLength(3));
+    expect(store.get(enginesAtom)?.[0]?.settings).toEqual(complete.settings);
   });
 });

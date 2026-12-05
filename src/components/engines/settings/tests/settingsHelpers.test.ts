@@ -193,4 +193,25 @@ describe("resetSettings", () => {
             { name: "Hash", value: 128 },
         ]);
     });
+
+    it("maps nullish option defaults to null", () => {
+        const settings = resetSettings(
+            options(
+                {
+                    type: "spin",
+                    value: {
+                        name: "MultiPV",
+                        default: undefined as unknown as bigint,
+                        min: null,
+                        max: null,
+                    },
+                },
+                { type: "spin", value: { name: "Threads", default: null, min: null, max: null } },
+            ),
+        );
+        expect(settings).toEqual([
+            { name: "MultiPV", value: null },
+            { name: "Threads", value: null },
+        ]);
+    });
 });

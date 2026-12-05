@@ -85,6 +85,41 @@ resolution), `shiftPositionAfterDeletion` and `shiftStartAfterDeletion` (pure, n
 covered by `src/state/tests/deleteMove.test.ts`. Do not regress the strict resolution by
 re-adding a `path.length === 0` early return — it missed out-of-range paths.
 
+## Mantine 9 + jsdom component-test gotchas (engines coverage, 2026-12-06)
+
+- **Tabs keeps every panel mounted under vitest**: `TabsPanel` checks `env !== "test"` before
+  using `Activity`; with `NODE_ENV=test` all panels stay in the DOM (inactive ones only get
+  `display:none`). Scope queries per panel (`[role="tabpanel"]` containing a known text) instead
+  of `document.body`, or hidden panels inflate `querySelectorAll` results.
+- **jsdom has no `document.fonts`** — Mantine's autosize Textarea (so `JsonInput`) crashes on
+  mount. `src/tests/harness.tsx` now shims it with no-op add/removeEventListener.
+- **React 19 routes event-handler errors to `reportError` only if it exists when react-dom is
+  evaluated.** To catch them, define `globalThis.reportError` inside `vi.hoisted(...)` (runs
+  before imports); a `vi.stubGlobal` in the test body is too late and the error surfaces as a
+  vitest "Uncaught Exception" instead.
+- **`waitFor` from the harness does not return the predicate's value** — capture the found
+  element in a closure variable and assert it after.
+- **`e.currentTarget` is null inside async atom updaters**: React nulls it when the handler
+  returns, so `setEngines(async prev => { ... e.currentTarget.value ... })` throws after
+  `await prev`. EnginesPage's cloud-engine rename had this latent bug (fixed by reading the
+  value before the updater). Event-derived values must be captured synchronously.
+- **enginesAtom mount pattern** (async `atomWithStorage`): `createStore()` →
+  `store.sub(enginesAtom, () => {})` → `waitFor(store.get(enginesAtom) toEqual [])` →
+  `store.set(...)` → render; mock `@tauri-apps/plugin-fs`, `@tauri-apps/api/path` (resolve/join
+  as `p.join("/")`), `@/utils/directories`, `@tauri-apps/plugin-log` (warn AND error — `unwrap`
+  uses both).
+- **Mantine DOM shapes that cost debugging time**: NumberInput renders extra control buttons,
+  so find file-picker buttons by `button.mantine-Input-input`, not by index; Mantine `FileInput`
+  root is `.mantine-FileInput-input` (the hidden `input[type=file]`'s `nextElementSibling` is
+  the wrapper div, and its clear button is the other nested button); Checkbox labels live in
+  `.mantine-Checkbox-labelWrapper` without the input inside — walk up from the `<label>` until
+  an ancestor contains the input; Modal/portal content is in `document.body`, not the render
+  container; inline styles serialize via CSSOM (`cursor: pointer` with a space), so match
+  `[style*="cursor"]`, not `[style*="cursor:pointer"]`.
+- Mocking `swr/immutable` wholesale works for components whose SWR result feeds effects: a
+  key-aware mock (`key[0] === "engine-config"` → run the real fetcher, return fixture data)
+  covers the fetcher line while keeping data synchronous.
+
 ## Repowise generation with local oMLX (2026-12-04)
 
 - Repowise 0.63.0 sends the repo `max_tokens` setting (default 16,384) as an explicit completion cap. oMLX logged two Qwen completions hitting that exact limit. For this model, Repowise `reasoning: off` sends `enable_thinking: false` per request. A suggested 24,576-token cap and `--concurrency 1` have yet to be verified with a generation run.
