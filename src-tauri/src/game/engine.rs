@@ -15,7 +15,7 @@ use crate::{
 };
 
 use super::controller::GameController;
-use super::try_polyglot_book_move;
+use super::book::try_polyglot_book_move;
 use super::types::*;
 
 /// Spawn a UCI engine binary, hand it the user-configured options (the
