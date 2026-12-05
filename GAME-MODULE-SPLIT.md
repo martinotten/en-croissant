@@ -94,7 +94,9 @@ One commit each; gate = `cargo test` (full crate) + clippy for touched files +
 - [x] **3** — `book.rs` — `9959ebae`
 - [x] **4** — `engine.rs` (+ `game_loop_abandons_when_engine_task_fails` and
   `game_loop_stops_engines_on_shutdown`, killing the three surviving mutants' call
-  sites and the abandonment winner side) — `018c67e6`
+  sites and the abandonment winner side; both awaits bounded by `tokio::time::timeout(10s)`
+  after review so a hung `game_loop` fails instead of freezing the suite) — `018c67e6`
+  + review fix
 - [x] **5** — `manager.rs` + `commands.rs`; `mod.rs` is now a 15-line facade — `70f87aa4`
 - [ ] **6** — housekeeping: mutation rerun in flight; repowise update/health below
 

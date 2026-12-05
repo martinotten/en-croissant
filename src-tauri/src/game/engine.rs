@@ -728,7 +728,12 @@ mod tests {
             move_rx,
             app.handle().clone(),
         ));
-        loop_handle.await.unwrap();
+        // bounded wait: a regression that keeps game_loop alive must fail the
+        // test, not hang the suite (matches the timeout style in manager.rs)
+        tokio::time::timeout(Duration::from_secs(10), loop_handle)
+            .await
+            .expect("game_loop did not end within 10s")
+            .unwrap();
 
         let ctrl = controller.read().await;
         assert_eq!(
@@ -784,7 +789,11 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         shutdown_tx.send(true).unwrap();
-        loop_handle.await.unwrap();
+        // bounded wait: see game_loop_abandons_when_engine_task_fails
+        tokio::time::timeout(Duration::from_secs(10), loop_handle)
+            .await
+            .expect("game_loop did not end within 10s")
+            .unwrap();
 
         let ctrl = controller.read().await;
         assert_eq!(ctrl.moves.len(), 1);

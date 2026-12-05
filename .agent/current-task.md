@@ -23,7 +23,14 @@ Split `src-tauri/src/game.rs` into logical modules per the approved plan
 - IN FLIGHT — mutation rerun over the six production modules (background shell
   sh_247b88bec0015cpp3Sogvc5pYO): `node scripts/mutate-rust.mjs --file src/game/{types,book,controller,engine,manager,commands}.rs --timeout 900`.
   Previous baseline (monolith, post-refactor): 169 mutants = 127 caught / 3 missed / 39 unviable.
-  Expectation: the 3 misses now killed; count grows with the new code.
+  The total stays 169 — the split's new code is test-only and testutil.rs is not in the --file
+  set, so the mutated production code is identical. (Review note: record timeouts separately
+  from caught when writing the score.)
+- REVIEW FIX committed: both `game_loop` tests now wrap `loop_handle.await` in
+  `tokio::time::timeout(10s, …).expect(...)` — an unbounded await hung 3 mutants into the 900s
+  timeout bucket during the run (controller.rs:141, controller.rs:149, engine.rs:65:5, +1
+  in flight). After the current run finishes: rerun with `--iterate` so those re-evaluate as
+  caught (~4 mutants, minutes not hours).
 
 ## Next steps
 
