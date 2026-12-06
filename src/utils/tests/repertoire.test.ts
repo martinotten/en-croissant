@@ -253,6 +253,75 @@ describe("computeTreeCoverage", () => {
         // zero games is below the threshold, so the position counts as covered
         expect(coverageMap.get("")).toBe(1);
     });
+
+    it("drops sub-threshold replies and tracks the biggest missing one", async () => {
+        const leafE5 = node({ fen: "e5", halfMoves: 2, san: "e5", children: [] });
+        const blackReply = node({
+            fen: "after-e4",
+            halfMoves: 1,
+            san: "e4",
+            children: [leafE5],
+        });
+        const root = node({ fen: "root", halfMoves: 0, children: [blackReply] });
+
+        reply((fen) => {
+            if (fen === "root") return [stats("*", 50), stats("e4", 50)];
+            if (fen === "after-e4")
+                // e5 (10) is in the tree, a6 (4) is below the threshold, and c5 (60)
+                // and d5 (30) are missing replies of different sizes.
+                return [stats("e5", 10), stats("a6", 4), stats("c5", 60), stats("d5", 30)];
+            return [stats("Nf3", 3)];
+        });
+
+        const { coverageMap, missingGamesMap } = await computeTreeCoverage(
+            root,
+            "white",
+            "/db",
+            10,
+        );
+
+        // Significant replies total 100 (a6 is dropped); e5 weighs 10/100 and counts
+        // as covered (leafE5 is below the threshold), and the biggest missing reply
+        // is c5 at 60 — not the later, smaller d5.
+        expect(coverageMap.get("0")).toBeCloseTo(0.1);
+        expect(missingGamesMap.get("0")).toBe(60);
+    });
+
+    it("measures nothing missing on an opponent leaf whose replies are all sub-threshold", async () => {
+        const root = node({ fen: "root", halfMoves: 0 });
+
+        reply(() => [stats("*", 50), stats("e4", 8), stats("a6", 6)]);
+
+        const { coverageMap, missingGamesMap } = await computeTreeCoverage(
+            root,
+            "black",
+            "/db",
+            10,
+        );
+
+        // 64 total games clears the threshold, but both replies are below it, so the
+        // missing count stays 0 rather than becoming the largest reply.
+        expect(coverageMap.get("")).toBeCloseTo(10 / 64);
+        expect(missingGamesMap.get("")).toBe(0);
+    });
+
+    it("treats a position exactly at the game threshold as worth computing", async () => {
+        const root = node({ fen: "root", halfMoves: 0 });
+
+        // total games (10) equals minGames: `<` proceeds to the leaf logic and
+        // reports the biggest reply as missing, `<=` would short-circuit to covered.
+        reply(() => [stats("*", 0), stats("e4", 10)]);
+
+        const { coverageMap, missingGamesMap } = await computeTreeCoverage(
+            root,
+            "black",
+            "/db",
+            10,
+        );
+
+        expect(coverageMap.get("")).toBe(1);
+        expect(missingGamesMap.get("")).toBe(10);
+    });
 });
 
 describe("findNextGap", () => {
