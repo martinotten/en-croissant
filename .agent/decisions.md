@@ -89,9 +89,8 @@ wording, so future refactors must keep the generated SQL byte-identical.
   The branch's `generated.ts` diff vs master is the `getPlayer` removal
   plus two DTO doc comments that models.rs had gained earlier without a
   regeneration.
-- Merge state: master's MUTATION-TESTING.md / harness.tsx changes are
-  committed on master, so the overlap with this branch's MUTATION-TESTING.md
-  edit is resolved. What remains uncommitted on master
-  (`coverage-thresholds.json`, untracked `FilesPage.test.tsx` /
-  `_probe.test.tsx`) does not overlap any file this branch touches — the
-  merge is clean.
+- Merge state: merged into master as `49c8ef75`. Master's files campaign
+  (`21ca8e4e`, `78c538fb`, `1f3ae4f0`) landed first, so the merge kept
+  master's newer coverage state in `current-task.md` verbatim and added the
+  split as a one-line entry; MUTATION-TESTING.md auto-merged with both the
+  files-campaign content and the `db/filters.rs` row intact.
