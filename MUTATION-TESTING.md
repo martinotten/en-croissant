@@ -105,16 +105,17 @@ assertions were added. A confirming full re-run took the logic campaign from **5
 (85.74%) to 5451 killed (86.54%)** — 50 survivors died (766 → 717). A second scoped batch
 (`explorer` / `chessdb-api` / `chessops`) killed **34 more**; a full re-run confirmed
 **5485 killed (87.08%)**. A branch-targeted `tree.ts` batch then killed **7 more**
-(subset-verified, 132 → 125 survivors), bringing the total to **91 killed** and the campaign
-to ~**87.2%** (~681 survivors).
+(subset-verified, 132 → 125 survivors), a `repertoire.ts` batch **60 more** (71 → 11) and a
+`chess.ts` batch **43 more** (61 → 20) — **192 survivors killed** in total, bringing the
+campaign to ~**88.8%** (~580 survivors).
 
 | File | Mutants | Survivors → | Score | What the new assertions pinned down |
 | --- | --: | --: | -- | --- |
-| `utils/chess.ts` | 573 | 77 → 61 | 85% → 89% | `getMaterialDiff` at a full material advantage (diff 39); `makeLan` castling-with-check and mate SAN; hyphen-free castling; `hasMorePriority` length boundaries. |
+| `utils/chess.ts` | 573 | 77 → 20 | 85% → 96.5% | `getMaterialDiff` at a full material advantage (diff 39) and the lost-piece counts; `makeLan` castling-with-check, mate SAN and the moveless fallback; hyphen-free castling; `hasMorePriority` length boundaries; the `getMoveText` markup gates (glyphs, extra markups, shapes, comments, starting-comment join, mate depth, shape separators); `getPGN`'s root defaults, blank line, root-comment and variation rendering; the anchored castling normaliser; `getMainLine`'s replay-then-normalise order; the `MAX_RATING` boundary. |
 | `state/atoms/engineAnalysis.ts` | 171 | 39 → 25 | 77% → 85% | `allEnabledAtom`/`enableAllAtom` seed each settings atom from that engine's own `defaultSettings` (local-with-settings, local-without, cloud). |
 | `domain/pgn/parser.ts` | 213 | 39 → 30 | 80% → 85% | a rating at `MAX_RATING`; the `0-1`/`1/2-1/2` result literals; the `Outcome`-token header branch; `halfMoves` from a later fullmove; fen trimming. |
 | `utils/score.ts` | 131 | 24 → 19 | 80% → 84% | `INITIAL_SCORE`'s literal shape; `formatScore`'s level-cp (no sign). |
-| `utils/repertoire.ts` | 285 | 77 → 71 | 72% → 75% | replies exactly at `minGames`; sub-threshold replies filtered before weighting; the biggest of several missing replies; a position whose total equals `minGames`. |
+| `utils/repertoire.ts` | 285 | 77 → 11 | 72% → 96.1% | replies exactly at `minGames`; sub-threshold replies filtered before weighting; the biggest of several missing replies; a position whose total equals `minGames`; a same-fen transposition fixture (two subtrees sharing a fen, plus leaves re-entering through the cache at deep paths) pinning the cache branches, the per-fen missing counts and the deep path keys; the gap-search parity flip for black, start-node exclusion, parent-gap blocking, tie-break comparators, the missing-games fallback and the child-index loop bound. |
 | `utils/lichess/explorer.ts` | 101 | 30 → 1 | 70% → 99% | the query-param builders take a typed object and bypass the zod schemas, so parse through `lichessGamesOptionsSchema`/`masterOptionsSchema` (what `createZodStorage` persists) to pin every variant/speed/rating enum member and the `.min(0)` count bounds. |
 | `utils/chessdb/api.ts` | 124 | 28 → 25 | 74% → 77% | eval-conversion threshold boundaries — a score equal to 250_00 / 200_00 / 150_00 falls to the lower band (each threshold is `>`); the mate distance's `+1` rounding term. |
 | `utils/chessops.ts` | 174 | 27 → 30ᵃ | 81% → 82% | `isOp1`'s black-side guard and no-opposition path, `getCastlingSquare` without a king, `swapMove`'s explicit colour. ᵃThe count rises only because 6 NoCoverage mutants became covered (now 1); 2 were killed outright. |

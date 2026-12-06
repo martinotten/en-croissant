@@ -8,33 +8,35 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
 
 ## Current state
 
-- **TS ui coverage 39.04 → 42.78% stmts** (34.16 → 37.30 branches, 34.74 → 38.64 funcs,
-  40.15 → 43.80 lines). Logic 98.6% stmts / **95.6% branches** (gate 95).
-- **Logic mutation**: baseline 85.74% (5401/6299) → **~87.1% (~5485/6299), ~688 survivors**.
-  **84 survivors killed** in two scoped batches: chess 77→61, engineAnalysis 39→25,
-  parser 39→30, score 24→19, repertoire 77→71 (50, full-run-confirmed at 86.54%), then
-  explorer 30→1, chessdb/api 28→25, chessops (NoCov 6→1) (34, subset-verified). A full
-  re-run confirming the ~87% total is in flight. Rust mutation 100%.
-- Full suite: **180 files, 1763 passed + 2 expected fail**; tsc/oxlint/oxfmt clean; both
-  gates pass with no headroom (UI floor 42.78/37.30/38.64/43.80).
-- **Justified-gaps report**: `MUTATION-TESTING.md` ("Logic-layer campaign and the
-  justified-gap budget") — per-file kill table, why the rest survive, the coverage gaps.
+- **TS ui coverage 39.04 → 47.64% stmts** (42.15 branches, 40.87 funcs, 48.47 lines —
+  floor raised to match, committed `99de43ac`). Logic 98.6% stmts / 95.6% branches (gate 95).
+- **Logic mutation**: baseline 85.74% → full run **5485 killed (87.08%) / 688 survivors**
+  (confirmed, `mutation-logic-full2.json` in opencode temp). Batches since (subset-verified):
+  tree.ts +7 (`a4b51fa1`), utils +34, **repertoire 77→11** (transposition fixture, parity
+  flips, tie-breaks; `04a0d223`), **chess 77→20+4 timeouts** (getMoveText/getPGN gates,
+  anchored castling, replay-then-normalise; `0704ad6d`) → ~192 killed, campaign ~**88.8%**
+  (~580 survivors). Rust mutation 100%.
+- Full suite: **184 files, 1822 passed + 2 expected fail**; tsc/oxlint/oxfmt clean.
+  All four big panels covered: DatabasePanel 90%, AnalysisPanel 90%, BestMoves 94%,
+  PracticePanel 74% (waiting/incorrect phases included).
+- **Justified-gaps report**: `MUTATION-TESTING.md` — per-file kill table + why the rest
+  survive; up to date through the repertoire/chess batches (192 killed, ~88.8%).
 
-Committed this session (13): engines(99%) · bun.lock/.archify · databases(2.7→14%) ·
-chess · engineAnalysis · files(11→22%) · floors · puzzles(PuzzleStats) · repertoire ·
-score · parser(tree addAnalysis) · **utils batch (explorer/chessdb/chessops, 34 kills)** ·
-**panels (NoDatabaseWarning, EngineSelection)**.
+Committed this session (20+): engines(99%) · bun.lock/.archify · databases · chess ·
+engineAnalysis · files · floors · puzzles · repertoire · score · parser · utils batch ·
+panels (NoDatabaseWarning, EngineSelection, DatabasePanel, AnalysisPanel, BestMoves,
+PracticePanel) · tree.ts branch-targeted mutation · report updates.
 
 ## Next steps
 
-1. Read the in-flight full Stryker run; fix the ~87% aggregate in the report if it differs.
-2. **Mutation** — `tree.ts` (132 survivors; equivalent `&&`-chains + 36 navigation-loop
-   timeouts — needs branch-targeted fixtures, not happy-path), then `chessops.ts` leftovers,
-   `lichess/api.tsx`, `phase.ts`, `repertoire.ts` (71). Subset-verify with `--mutate`.
-3. **Coverage** — finish `panels` (PracticePanel 371, DatabasePanel 240, BestMoves 207,
-   AnalysisPanel 204 — the big mock-heavy ones), then `databases` (SelectedDatabasePanel/
-   GameFilters/tables), `files` (DirectoryTree/Modals/FilesPage), `puzzles`, `tabs`.
-4. Re-run `node scripts/coverage.mjs --ts --update-floor` after coverage climbs; commit.
+1. **Mutation** — next batch: `clock.ts` (23), `format.ts` (21), `state/store/database.ts`
+   (21), `phase.ts` (16), `score.ts` (19). Then `parser.ts` (30), `chessops.ts` (30),
+   `engineAnalysis.ts` (25), `chessdb/api.ts` (25), `tauri/databases.ts` (20), then
+   `tree.ts` (125 + 36 timeouts). Subset-verify with `--mutate`.
+2. **Coverage** — the remaining 0%/low UI clusters: SelectedDatabasePanel (384 stmts),
+   GameFilters (362), DirectoryTree (350), BoardsPage (339), Puzzles (317), Modals (252).
+3. Re-run `node scripts/coverage.mjs --ts --update-floor` after coverage climbs; commit.
+4. Consolidate the justified-gaps write-up in `MUTATION-TESTING.md`.
 
 ## Relevant files
 
