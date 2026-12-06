@@ -144,7 +144,7 @@ and the navigation-loop timeouts; further gains need per-action branch fixtures.
 ### Coverage gaps
 
 `node scripts/coverage.mjs` splits the TS half into **logic** (gate 95%; now 98.6% stmts /
-95.6% branches) and **ui** (floor 42.78% stmts). The UI floor is raised to the measured
+95.6% branches) and **ui** (floor 45.02% stmts). The UI floor is raised to the measured
 value on every campaign (`pnpm coverage:update`), so it carries no headroom. What stays
 uncovered in the UI is integration-shaped rather than unit-shaped:
 
@@ -159,4 +159,5 @@ uncovered in the UI is integration-shaped rather than unit-shaped:
   reaches; the logic layer's 57 NoCoverage mutants are the same story.
 
 Lifted from near-zero this way: `engines` 99%, `databases` 2.7% → 14%, `files` 11% → 22%,
-`puzzles` 5% → 15%, and the `panels` cluster started (`NoDatabaseWarning`, `EngineSelection`).
+`puzzles` 5% → 15%, and within `panels`: `NoDatabaseWarning`, `EngineSelection`,
+`DatabasePanel` 0% → 90% and `AnalysisPanel` 0% → 90%.
