@@ -8,11 +8,13 @@ import { afterEach, vi } from "vitest";
 // React only runs `act` outside of a renderer when this flag is set.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// jsdom ships no `matchMedia`, which Mantine's provider reaches for on mount.
+// jsdom ships no `matchMedia`, which Mantine's provider reaches for on mount. An empty
+// query is the "no media query" sentinel and matches every viewport in a real browser,
+// which is what `mantine-datatable` relies on to decide that a cell is visible.
 if (typeof window.matchMedia !== "function") {
   window.matchMedia = (query: string) =>
     ({
-      matches: false,
+      matches: query.trim() === "",
       media: query,
       onchange: null,
       addEventListener: () => undefined,
@@ -40,6 +42,15 @@ if (!(document as { fonts?: unknown }).fonts) {
       removeEventListener: () => undefined,
     },
   });
+}
+
+// `JSON.stringify` has no BigInt rule, and the persisted database view store keeps a
+// `bigint` storage size. Mantine and the app never hit this because they read the value
+// back before writing, but a test that sets the store does.
+if (typeof (BigInt.prototype as { toJSON?: unknown }).toJSON !== "function") {
+  (BigInt.prototype as unknown as { toJSON: () => string }).toJSON = function toJSON(this: bigint) {
+    return this.toString();
+  };
 }
 
 // Mantine's segmented control and sliders measure themselves with a ResizeObserver.

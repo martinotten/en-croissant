@@ -111,9 +111,7 @@ function renderPanel(overrides: Partial<Parameters<typeof DatabaseListPanel>[0]>
 }
 
 function addButton() {
-  const button = document.body.querySelector(
-    '[class*="mantine-ActionIcon"]',
-  ) as HTMLButtonElement;
+  const button = document.body.querySelector('[class*="mantine-ActionIcon"]') as HTMLButtonElement;
   if (!button) throw new Error("no add button");
   return button;
 }
