@@ -216,17 +216,17 @@ outside `utils` above 5.
 ### Coverage gaps
 
 `node scripts/coverage.mjs` splits the TS half into **logic** (gate 95%; now 99.08% stmts /
-97.90% branches) and **ui** (floor 62.18% stmts). The UI floor is raised to the measured
+97.90% branches) and **ui** (floor 65.8% stmts). The UI floor is raised to the measured
 value on every campaign (`pnpm coverage:update`), so it carries no headroom. What stays
 uncovered in the UI is integration-shaped rather than unit-shaped:
 
 - **Routes and the Tauri surface** — `src/routes/*` and the `@/bindings` command wrappers
   are exercised by the Playwright e2e suite, not by jsdom unit tests.
-- **Chessground / datatable panels** — `DirectoryTree` (350 stmts), `BoardsPage` (339),
-  `Puzzles` (317), `ImportModal` (225), `OverviewPanel` (218) and the remaining `panels`
-  cluster render Mantine datatables, drag-and-drop and the board. They are covered
-  where a pure helper exists (`computePuzzleSessionTotals`, `scoutfishQuery`, `file.ts`)
-  and left to e2e where the value is layout.
+- **Chessground / datatable panels** — `BoardsPage` (339), `Puzzles` (317), `ImportModal`
+  (225), `OverviewPanel` (218) and the remaining `panels` cluster render Mantine datatables
+  and the board. They are covered where a pure helper exists
+  (`computePuzzleSessionTotals`, `scoutfishQuery`, `file.ts`) and left to e2e where the
+  value is layout.
 - **Defensive nullish fallbacks** — `?? []`, `?? 0` and `!engines` guards no fixture
   reaches; the logic layer's remaining single NoCoverage mutant is the same story.
 
@@ -249,3 +249,23 @@ Per-file, after that campaign: `SubFenEditor`, `TournamentTable`, `GameCard`, `P
 `TournamentCard` 99.3, `ConditionCard` 98.8, `AddDatabase` 98.6, `ScoutfishQueryModal` 99.3,
 `DatabasesPage` 98.3; `useGameCollection` 93.9 is the one file left below 98, because its
 remaining branches are error paths of the swr fetcher that no fixture reaches.
+
+The campaign after it took `components/files` from 77.55% to **99.13% statements**
+(1144/1154, 125 tests in eleven `tests/` files) and the ui floor from 62.18% to **65.8%**.
+`DirectoryTree` — the largest single UI file at 350 statements and the one the "chessground
+and drag-and-drop are e2e-shaped" claim rested on — went 56.57% → **99.71%**, and `FileCard`
+0% → 100%. Three stubs made it work:
+
+- **`react-draggable`** is replaced by a `cloneElement` stub that translates the DOM event
+  into the `{clientX, clientY}` / `{touches}` shapes the tree reads, so the real drag
+  threshold, the drop hit test and the click-suppression ref are all exercised. The drag
+  context itself is a real object with getters, which is what lets `isOver` be asserted.
+- **`mantine-contextmenu`**'s `showContextMenu` records the items it is handed when the row
+  is right-clicked, so the menu is asserted per row instead of by render order.
+- **`jotai`** atoms are mocked per family key (`deckAtomFamily`) or reset through
+  `getDefaultStore()` (`expandedDirectoriesAtom`), which is what makes the repertoire badge
+  and the expand/collapse state testable.
+
+The rest of the cluster follows the databases pattern: `FilesPage` 98.5 (the swr error and
+loading branches plus the canonical-selection hook), `Modals` 98.01, `useDirectoryDrag`
+97.67, and `FileIcon`, `FilesSelectedPanel`, `FilesToolbar`, `opening` at 100%.
