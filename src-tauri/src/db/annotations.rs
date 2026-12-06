@@ -14,7 +14,7 @@ pub fn decode_movetext(bytes: &[u8], fen: Option<&str>) -> Result<String, String
         return Err("Database move trees require LOW compression".into());
     };
     let mut position = match fen {
-        Some(fen) => super::pgn::chess_from_fen(fen)?,
+        Some(fen) => super::parse::chess_from_fen(fen)?,
         None => Chess::new(),
     };
     let mut previous: Option<Chess> = None;
@@ -199,7 +199,7 @@ mod tests {
     fn numbers_black_moves_from_the_initial_fen_and_later_white_moves() {
         let fen = "8/8/8/8/8/8/4K3/7k b - - 0 40";
         let pgn = format!("[SetUp \"1\"]\n[FEN \"{fen}\"]\n\n40... Kg2 41. Ke3 *");
-        let game = super::super::pgn::parse_single_game(&pgn).unwrap();
+        let game = super::super::parse::parse_single_game(&pgn).unwrap();
 
         assert_eq!(
             decode_movetext(&game.movedata, Some(fen)).unwrap(),

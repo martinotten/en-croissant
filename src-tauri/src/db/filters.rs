@@ -34,21 +34,21 @@ pub(super) fn name_search_clauses(query: &str) -> Vec<String> {
         .collect()
 }
 
-// --- game query clauses -----------------------------------------------------
-
-pub(super) fn build_game_where_clauses(query: &GameQuery) -> Vec<String> {
-    let mut clauses = Vec::new();
-    push_outcome_clause(query, &mut clauses);
-    push_date_clauses(query, &mut clauses);
-    push_tournament_clause(query, &mut clauses);
-    push_sides_clauses(query, &mut clauses);
-    push_position_clause(query, &mut clauses);
-    clauses
-}
+// --- shared clause helpers -----------------------------------------------------
 
 fn push_outcome_clause(query: &GameQuery, clauses: &mut Vec<String>) {
     if let Some(outcome) = query.outcome.as_deref() {
         clauses.push(format!("result = {}", sql_literal(outcome)));
+    }
+}
+
+fn push_wanted_result_clause(query: &GameQuery, clauses: &mut Vec<String>) {
+    if let Some(wanted_result) = query
+        .wanted_result
+        .as_deref()
+        .and_then(map_wanted_result_filter)
+    {
+        clauses.push(format!("result = {}", sql_literal(wanted_result)));
     }
 }
 
@@ -70,15 +70,6 @@ fn push_date_clauses(query: &GameQuery, clauses: &mut Vec<String>) {
 fn push_tournament_clause(query: &GameQuery, clauses: &mut Vec<String>) {
     if let Some(tournament) = query.tournament.as_deref() {
         clauses.push(format!("event = {}", sql_literal(tournament)));
-    }
-}
-
-fn push_sides_clauses(query: &GameQuery, clauses: &mut Vec<String>) {
-    match query.sides.as_ref() {
-        Some(Sides::WhiteBlack) => push_colored_clauses(query, "white", "black", clauses),
-        Some(Sides::BlackWhite) => push_colored_clauses(query, "black", "white", clauses),
-        Some(Sides::Any) => push_any_sides_clauses(query, clauses),
-        None => {}
     }
 }
 
@@ -109,14 +100,9 @@ fn push_colored_clauses(
     }
 }
 
-fn push_any_sides_clauses(query: &GameQuery, clauses: &mut Vec<String>) {
-    for player in [query.player1.as_deref(), query.player2.as_deref()]
-        .into_iter()
-        .flatten()
-    {
-        let lit = sql_literal(player);
-        clauses.push(format!("(white = {lit} OR black = {lit})"));
-    }
+/// Rating ranges for `Sides::Any`: one clause matching either color, or a
+/// single OR clause when both ranges are set.
+fn push_any_range_clauses(query: &GameQuery, clauses: &mut Vec<String>) {
     if let (Some(range1), Some(range2)) = (query.range1, query.range2) {
         clauses.push(format!(
             "((white_rating BETWEEN {} AND {}) OR (black_rating BETWEEN {} AND {}) OR (white_rating BETWEEN {} AND {}) OR (black_rating BETWEEN {} AND {}))",
@@ -130,6 +116,36 @@ fn push_any_sides_clauses(query: &GameQuery, clauses: &mut Vec<String>) {
                 range.0, range.1, range.0, range.1,
             ));
         }
+    }
+}
+
+// --- game query clauses -----------------------------------------------------
+
+pub(super) fn build_game_where_clauses(query: &GameQuery) -> Vec<String> {
+    let mut clauses = Vec::new();
+    push_outcome_clause(query, &mut clauses);
+    push_date_clauses(query, &mut clauses);
+    push_tournament_clause(query, &mut clauses);
+    push_game_sides_clauses(query, &mut clauses);
+    push_position_clause(query, &mut clauses);
+    clauses
+}
+
+fn push_game_sides_clauses(query: &GameQuery, clauses: &mut Vec<String>) {
+    match query.sides.as_ref() {
+        Some(Sides::WhiteBlack) => push_colored_clauses(query, "white", "black", clauses),
+        Some(Sides::BlackWhite) => push_colored_clauses(query, "black", "white", clauses),
+        Some(Sides::Any) => {
+            for player in [query.player1.as_deref(), query.player2.as_deref()]
+                .into_iter()
+                .flatten()
+            {
+                let lit = sql_literal(player);
+                clauses.push(format!("(white = {lit} OR black = {lit})"));
+            }
+            push_any_range_clauses(query, clauses);
+        }
+        None => {}
     }
 }
 
@@ -160,78 +176,21 @@ pub(super) fn build_position_where_clauses(
     full_fen: Option<&str>,
 ) -> Vec<String> {
     let mut clauses = Vec::new();
+    push_outcome_clause(query, &mut clauses);
+    push_wanted_result_clause(query, &mut clauses);
+    push_date_clauses(query, &mut clauses);
+    push_tournament_clause(query, &mut clauses);
+    push_position_search_sides_clauses(query, &mut clauses);
+    push_full_fen_clause(full_fen, &mut clauses);
+    clauses
+}
 
-    if let Some(outcome) = query.outcome.as_deref() {
-        clauses.push(format!("result = {}", sql_literal(outcome)));
-    }
-
-    if let Some(wanted_result) = query
-        .wanted_result
-        .as_deref()
-        .and_then(map_wanted_result_filter)
-    {
-        clauses.push(format!("result = {}", sql_literal(wanted_result)));
-    }
-
-    if let Some(start_date) = query.start_date.as_deref() {
-        clauses.push(format!(
-            "utc_timestamp >= strptime({}, '%Y.%m.%d')",
-            sql_literal(start_date)
-        ));
-    }
-
-    if let Some(end_date) = query.end_date.as_deref() {
-        clauses.push(format!(
-            "utc_timestamp < strptime({}, '%Y.%m.%d') + INTERVAL 1 DAY",
-            sql_literal(end_date)
-        ));
-    }
-
-    if let Some(tournament) = query.tournament.as_deref() {
-        clauses.push(format!("event = {}", sql_literal(tournament)));
-    }
-
+/// Position search treats a missing `sides` as WhiteBlack and pairs two Any
+/// players into one AND clause, because the query anchors on one position.
+fn push_position_search_sides_clauses(query: &GameQuery, clauses: &mut Vec<String>) {
     match query.sides.as_ref() {
-        Some(Sides::WhiteBlack) => {
-            if let Some(player1) = query.player1.as_deref() {
-                clauses.push(format!("white = {}", sql_literal(player1)));
-            }
-            if let Some(player2) = query.player2.as_deref() {
-                clauses.push(format!("black = {}", sql_literal(player2)));
-            }
-            if let Some(range1) = query.range1 {
-                clauses.push(format!(
-                    "white_rating BETWEEN {} AND {}",
-                    range1.0, range1.1
-                ));
-            }
-            if let Some(range2) = query.range2 {
-                clauses.push(format!(
-                    "black_rating BETWEEN {} AND {}",
-                    range2.0, range2.1
-                ));
-            }
-        }
-        Some(Sides::BlackWhite) => {
-            if let Some(player1) = query.player1.as_deref() {
-                clauses.push(format!("black = {}", sql_literal(player1)));
-            }
-            if let Some(player2) = query.player2.as_deref() {
-                clauses.push(format!("white = {}", sql_literal(player2)));
-            }
-            if let Some(range1) = query.range1 {
-                clauses.push(format!(
-                    "black_rating BETWEEN {} AND {}",
-                    range1.0, range1.1
-                ));
-            }
-            if let Some(range2) = query.range2 {
-                clauses.push(format!(
-                    "white_rating BETWEEN {} AND {}",
-                    range2.0, range2.1
-                ));
-            }
-        }
+        Some(Sides::WhiteBlack) => push_colored_clauses(query, "white", "black", clauses),
+        Some(Sides::BlackWhite) => push_colored_clauses(query, "black", "white", clauses),
         Some(Sides::Any) => {
             let player1 = query.player1.as_deref();
             let player2 = query.player2.as_deref();
@@ -255,55 +214,13 @@ pub(super) fn build_position_where_clauses(
                 (None, None) => {}
             }
 
-            if let (Some(range1), Some(range2)) = (query.range1, query.range2) {
-                clauses.push(format!(
-                    "((white_rating BETWEEN {} AND {}) OR (black_rating BETWEEN {} AND {}) OR (white_rating BETWEEN {} AND {}) OR (black_rating BETWEEN {} AND {}))",
-                    range1.0,
-                    range1.1,
-                    range1.0,
-                    range1.1,
-                    range2.0,
-                    range2.1,
-                    range2.0,
-                    range2.1,
-                ));
-            } else {
-                if let Some(range1) = query.range1 {
-                    clauses.push(format!(
-                        "((white_rating BETWEEN {} AND {}) OR (black_rating BETWEEN {} AND {}))",
-                        range1.0, range1.1, range1.0, range1.1,
-                    ));
-                }
-                if let Some(range2) = query.range2 {
-                    clauses.push(format!(
-                        "((white_rating BETWEEN {} AND {}) OR (black_rating BETWEEN {} AND {}))",
-                        range2.0, range2.1, range2.0, range2.1,
-                    ));
-                }
-            }
+            push_any_range_clauses(query, clauses);
         }
-        None => {
-            if let Some(player1) = query.player1.as_deref() {
-                clauses.push(format!("white = {}", sql_literal(player1)));
-            }
-            if let Some(player2) = query.player2.as_deref() {
-                clauses.push(format!("black = {}", sql_literal(player2)));
-            }
-            if let Some(range1) = query.range1 {
-                clauses.push(format!(
-                    "white_rating BETWEEN {} AND {}",
-                    range1.0, range1.1
-                ));
-            }
-            if let Some(range2) = query.range2 {
-                clauses.push(format!(
-                    "black_rating BETWEEN {} AND {}",
-                    range2.0, range2.1
-                ));
-            }
-        }
+        None => push_colored_clauses(query, "white", "black", clauses),
     }
+}
 
+fn push_full_fen_clause(full_fen: Option<&str>, clauses: &mut Vec<String>) {
     if let Some(full_fen) = full_fen.filter(|fen| {
         fen.split_whitespace().count() >= 2 && Fen::from_ascii(fen.as_bytes()).is_ok()
     }) {
@@ -313,8 +230,6 @@ pub(super) fn build_position_where_clauses(
             sql_literal(INITIAL_FEN)
         ));
     }
-
-    clauses
 }
 
 fn map_wanted_result_filter(value: &str) -> Option<&'static str> {
@@ -388,10 +303,7 @@ pub(super) fn build_game_order_clause(query_options: &QueryOptions<GameSort>) ->
 mod tests {
     use super::*;
     use crate::db::models::PositionQueryJs;
-
-    fn game_query() -> GameQuery {
-        GameQuery::default()
-    }
+    use crate::db::testutil::game_query;
 
     #[test]
     fn sql_literal_escapes_single_quotes() {
@@ -764,5 +676,74 @@ mod tests {
 
         assert!(build_position_where_clauses(&GameQuery::default(), Some("garbage")).is_empty());
         assert!(build_position_where_clauses(&GameQuery::default(), Some("too few")).is_empty());
+    }
+
+    // --- snapshots -------------------------------------------------------------
+    //
+    // These pin the exact clause order and wording of both builders when many
+    // filters combine; the SQL strings feed generated queries directly, so any
+    // refactor must keep them byte-identical.
+
+    const SNAPSHOT_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+    #[test]
+    fn game_clauses_snapshot_full_filter_set() {
+        let mut query = game_query();
+        query.outcome = Some("1-0".into());
+        query.start_date = Some("2026.01.01".into());
+        query.end_date = Some("2026.12.31".into());
+        query.tournament = Some("Alpha".into());
+        query.sides = Some(Sides::Any);
+        query.player1 = Some("Alice".into());
+        query.range1 = Some((2000, 2500));
+        query.range2 = Some((1800, 2300));
+        query.position = Some(PositionQueryJs {
+            fen: SNAPSHOT_FEN.into(),
+            type_: "exact".into(),
+        });
+        let position_clause = format!("matches_fen(movedata, '{SNAPSHOT_FEN}', fen)");
+        assert_eq!(
+            build_game_where_clauses(&query),
+            vec![
+                "result = '1-0'",
+                "utc_timestamp >= strptime('2026.01.01', '%Y.%m.%d')",
+                "utc_timestamp < strptime('2026.12.31', '%Y.%m.%d') + INTERVAL 1 DAY",
+                "event = 'Alpha'",
+                "(white = 'Alice' OR black = 'Alice')",
+                "((white_rating BETWEEN 2000 AND 2500) OR (black_rating BETWEEN 2000 AND 2500) OR (white_rating BETWEEN 1800 AND 2300) OR (black_rating BETWEEN 1800 AND 2300))",
+                position_clause.as_str(),
+            ]
+        );
+    }
+
+    #[test]
+    fn position_clauses_snapshot_full_filter_set() {
+        let query = GameQuery {
+            outcome: Some("1-0".into()),
+            wanted_result: Some("draw".into()),
+            start_date: Some("2024.01.01".into()),
+            end_date: Some("2024.12.31".into()),
+            tournament: Some("Tata Steel".into()),
+            sides: Some(Sides::Any),
+            player1: Some("Alice".into()),
+            player2: Some("Bob".into()),
+            range1: Some((2000, 2500)),
+            ..Default::default()
+        };
+        let fen_clause =
+            format!("matches_fen(movedata, '{INITIAL_FEN}', COALESCE(fen, '{INITIAL_FEN}'))");
+        assert_eq!(
+            build_position_where_clauses(&query, Some(INITIAL_FEN)),
+            vec![
+                "result = '1-0'",
+                "result = '1/2-1/2'",
+                "utc_timestamp >= strptime('2024.01.01', '%Y.%m.%d')",
+                "utc_timestamp < strptime('2024.12.31', '%Y.%m.%d') + INTERVAL 1 DAY",
+                "event = 'Tata Steel'",
+                "((white = 'Alice' AND black = 'Bob') OR (white = 'Bob' AND black = 'Alice'))",
+                "((white_rating BETWEEN 2000 AND 2500) OR (black_rating BETWEEN 2000 AND 2500))",
+                fen_clause.as_str(),
+            ]
+        );
     }
 }

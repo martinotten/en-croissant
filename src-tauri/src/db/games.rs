@@ -14,7 +14,7 @@ use super::{
     },
     models::{GameQuery, NormalizedGame, QueryResponse},
     pool::{get_duckdb_pool, DatabaseCacheInvalidation},
-    schema::parse_normalized_game,
+    schema::{parse_normalized_game, GAME_SELECT_COLUMNS},
 };
 
 #[tauri::command]
@@ -48,25 +48,7 @@ pub(super) fn query_games(
     };
 
     let data_sql = format!(
-        "SELECT
-            id,
-            event,
-            site,
-            strftime(utc_timestamp, '%Y.%m.%d') AS date,
-            strftime(utc_timestamp, '%H:%M:%S') AS time,
-            round,
-            fen,
-            white,
-            black,
-            white_rating,
-            black_rating,
-            white_title,
-            black_title,
-            result,
-            movedata,
-            annotations,
-            time_control,
-            ply_count
+        "SELECT {GAME_SELECT_COLUMNS}
         FROM games
         {where_sql}
         {order_sql}
@@ -119,7 +101,7 @@ pub async fn write_db_game(
 }
 
 pub(super) fn update_game(db: &Connection, game_id: i32, pgn: &str) -> Result<(), Error> {
-    let game = super::pgn::parse_single_game(pgn)
+    let game = super::parse::parse_single_game(pgn)
         .map_err(|msg| std::io::Error::new(std::io::ErrorKind::InvalidData, msg))?;
     let mut values = game.database_values();
     values.push(game_id.into());
@@ -168,7 +150,7 @@ pub async fn merge_players(
 mod tests {
     use super::*;
     use crate::db::models::{GameSort, QueryOptions, Sides, SortDirection};
-    use crate::db::testutil::games_fixture;
+    use crate::db::testutil::{game_query, games_fixture};
 
     fn games_options(
         page: Option<i32>,
@@ -188,12 +170,12 @@ mod tests {
     fn query_games_filters_sorts_paginates_and_counts() {
         let db = games_fixture();
 
-        let resp = query_games(&db, &GameQuery::default()).unwrap();
+        let resp = query_games(&db, &game_query()).unwrap();
         assert_eq!(resp.count, Some(3));
         assert_eq!(resp.data.len(), 3);
 
         // Player filter (WhiteBlack): games with Carlsen as white.
-        let mut query = GameQuery::default();
+        let mut query = game_query();
         query.sides = Some(Sides::WhiteBlack);
         query.player1 = Some("Carlsen".into());
         let resp = query_games(&db, &query).unwrap();
@@ -201,14 +183,14 @@ mod tests {
         assert!(resp.data.iter().all(|g| g.white == "Carlsen"));
 
         // Outcome filter.
-        let mut query = GameQuery::default();
+        let mut query = game_query();
         query.outcome = Some("1-0".into());
         let resp = query_games(&db, &query).unwrap();
         assert_eq!(resp.count, Some(1));
         assert_eq!(resp.data[0].white, "Carlsen");
 
         // Date range: only the two later games.
-        let mut query = GameQuery::default();
+        let mut query = game_query();
         query.start_date = Some("2026.02.01".into());
         let resp = query_games(&db, &query).unwrap();
         assert_eq!(resp.count, Some(2));
@@ -218,7 +200,7 @@ mod tests {
             .all(|g| g.date.as_deref().unwrap() >= "2026.02.01"));
 
         // Sort by white elo ascending.
-        let mut query = GameQuery::default();
+        let mut query = game_query();
         query.options = Some(QueryOptions {
             sort: GameSort::WhiteElo,
             direction: SortDirection::Asc,
@@ -229,7 +211,7 @@ mod tests {
         assert_eq!(elos, vec![2800, 2800, 3100]);
 
         // Pagination and skip_count.
-        let mut query = GameQuery::default();
+        let mut query = game_query();
         query.options = Some(games_options(Some(2), Some(2), true));
         let resp = query_games(&db, &query).unwrap();
         assert_eq!(resp.count, None);

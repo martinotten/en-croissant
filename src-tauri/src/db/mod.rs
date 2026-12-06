@@ -13,7 +13,7 @@
 //! - [`search`]: position search with its stats cache
 //! - [`legacy`], [`legacy_encoding`]: the released SQLite format
 //! - [`collection`]: selected-game collections
-//! - [`annotations`], [`pgn`]: move-text encoding and PGN parsing
+//! - [`annotations`], [`parse`]: move-text encoding and PGN parsing
 
 mod annotations;
 pub mod collection;
@@ -26,7 +26,7 @@ mod legacy;
 mod legacy_encoding;
 mod maintenance;
 mod models;
-mod pgn;
+mod parse;
 mod players;
 mod pool;
 mod schema;
@@ -47,7 +47,7 @@ pub use maintenance::{
     compact_database, delete_database, delete_duplicated_games, delete_empty_games,
 };
 pub use models::*;
-pub use players::{get_player, get_players};
+pub use players::get_players;
 pub use search::{is_position_in_db, search_position};
 pub use stats::get_players_game_info;
 pub use tournaments::get_tournaments;

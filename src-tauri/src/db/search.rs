@@ -69,14 +69,6 @@ fn uci_to_san(uci_move: &str, position: &Chess) -> String {
     SanPlus::from_move(position.clone(), chess_move).to_string()
 }
 
-#[allow(dead_code)]
-#[derive(Clone, serde::Serialize)]
-pub struct ProgressPayload {
-    pub progress: f64,
-    pub id: String,
-    pub finished: bool,
-}
-
 #[tauri::command]
 #[specta::specta]
 pub async fn search_position(
@@ -425,7 +417,7 @@ mod tests {
             let pool = get_duckdb_pool(&state, &path).unwrap();
             let db = pool.get().unwrap();
             db.execute_batch(include_str!("init-database.sql")).unwrap();
-            let game = crate::db::pgn::parse_single_game(
+            let game = crate::db::parse::parse_single_game(
                 "[Event \"Test\"]\n[White \"Alice\"]\n[Black \"Bob\"]\n[Result \"1/2-1/2\"]\n\n1. e4 e5 2. Nf3 Nc6 1/2-1/2",
             )
             .unwrap();
@@ -494,7 +486,7 @@ mod command_tests {
             let pool = get_duckdb_pool(state, &path).unwrap();
             let db = pool.get().unwrap();
             db.execute_batch(include_str!("init-database.sql")).unwrap();
-            let game = crate::db::pgn::parse_single_game(
+            let game = crate::db::parse::parse_single_game(
                 "[Event \"Test\"]\n[White \"Alice\"]\n[Black \"Bob\"]\n[Result \"1/2-1/2\"]\n\n1. e4 e5 2. Nf3 Nc6 1/2-1/2",
             )
             .unwrap();

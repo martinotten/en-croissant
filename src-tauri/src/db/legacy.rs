@@ -1,7 +1,7 @@
 //! Read the released SQLite format without ever modifying the source database.
 use super::models::DatabaseInfo;
 use super::schema::{game_appender, INIT_SCHEMA_SQL};
-use super::{annotations, legacy_encoding, pgn};
+use super::{annotations, legacy_encoding, parse};
 use crate::error::Error;
 use duckdb::{appender_params_from_iter, params, Connection};
 use rusqlite::{Connection as Sqlite, OpenFlags, OptionalExtension};
@@ -101,7 +101,7 @@ fn game_pgn(row: &rusqlite::Row<'_>) -> Result<String, Error> {
     };
     // Validate before passing the FEN to either decoder or PGN parser.
     if let Some(fen) = fen {
-        pgn::chess_from_fen(&fen).map_err(invalid)?;
+        parse::chess_from_fen(&fen).map_err(invalid)?;
         tags.insert("SetUp".into(), "1".into());
         tags.insert("FEN".into(), fen);
     }
@@ -147,7 +147,7 @@ fn convert(
     while let Some(row) = rows.next().map_err(sqlite_error)? {
         let id: i64 = row.get("id").map_err(sqlite_error)?;
         let game = game_pgn(row)
-            .and_then(|text| pgn::parse_single_game(&text).map_err(invalid))
+            .and_then(|text| parse::parse_single_game(&text).map_err(invalid))
             .map_err(|error| invalid(format!("Cannot convert game {id}: {error}")))?;
         appender.append_row(appender_params_from_iter(game.database_values()))?;
         count += 1;

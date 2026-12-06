@@ -165,7 +165,7 @@ fn remove_empty_games(db: &Connection) -> duckdb::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::pgn;
+    use crate::db::parse;
     use crate::db::schema::{game_appender, INIT_SCHEMA_SQL};
     use duckdb::Connection;
 
@@ -183,7 +183,7 @@ mod tests {
                 "{Study} *",
                 "*",
             ] {
-                let game = pgn::parse_single_game(input).unwrap();
+                let game = parse::parse_single_game(input).unwrap();
                 appender
                     .append_row(duckdb::appender_params_from_iter(game.database_values()))
                     .unwrap();

@@ -13,7 +13,7 @@ use tauri::Emitter;
 use crate::{error::Error, AppState};
 
 use super::{
-    pgn::PgnProcessor,
+    parse::PgnProcessor,
     pool::{get_duckdb_pool, DatabaseCacheInvalidation},
     schema::{game_appender, prepare_pgn_import},
 };
@@ -49,7 +49,7 @@ pub async fn convert_pgn(
         app.emit("convert_progress", (games, elapsed, name))
             .unwrap();
     };
-    let mut progress = Progress::new(10_000, &mut emit);
+    let mut progress = ImportProgress::new(10_000, &mut emit);
 
     for file_path in &files {
         import_file(file_path, &mut proc, start, &mut progress)?;
@@ -87,13 +87,13 @@ fn open_pgn_input(file_path: &Path) -> Result<(Box<dyn std::io::Read>, String), 
 
 /// Tracks the next 10k-game progress boundary across a whole multi-file import.
 /// The counter lives here (not per file) so it never restarts at the start of a file.
-struct Progress<'a> {
+struct ImportProgress<'a> {
     next: u32,
     step: u32,
     emit: &'a mut dyn FnMut(u32, u32, Option<String>),
 }
 
-impl<'a> Progress<'a> {
+impl<'a> ImportProgress<'a> {
     fn new(step: u32, emit: &'a mut dyn FnMut(u32, u32, Option<String>)) -> Self {
         Self {
             next: step,
@@ -115,7 +115,7 @@ fn import_file(
     file_path: &Path,
     proc: &mut PgnProcessor,
     start: Instant,
-    progress: &mut Progress<'_>,
+    progress: &mut ImportProgress<'_>,
 ) -> Result<(), Error> {
     let (uncompressed, display_name) = open_pgn_input(file_path)?;
     let mut reader = pgn_reader::Reader::new(uncompressed);
@@ -192,7 +192,7 @@ mod tests {
             let appender = game_appender(&db).unwrap();
             let mut proc = PgnProcessor::new(appender, AixCompressionLevel::Low, true, None);
             let mut emit = |_, _, _| emitted += 1;
-            let mut progress = Progress::new(10_000, &mut emit);
+            let mut progress = ImportProgress::new(10_000, &mut emit);
             import_file(&pgn, &mut proc, Instant::now(), &mut progress).unwrap();
             proc.flush().unwrap();
             count = proc.count();
@@ -225,7 +225,7 @@ mod tests {
             let mut emit = |games, _, name| {
                 events.push((games, name));
             };
-            let mut progress = Progress::new(3, &mut emit);
+            let mut progress = ImportProgress::new(3, &mut emit);
             for path in &files {
                 import_file(path, &mut proc, Instant::now(), &mut progress).unwrap();
             }

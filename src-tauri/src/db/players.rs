@@ -14,16 +14,6 @@ use super::{
 
 #[tauri::command]
 #[specta::specta]
-pub async fn get_player(
-    _file: PathBuf,
-    _id: i32,
-    _state: tauri::State<'_, AppState>,
-) -> Result<Option<Player>, Error> {
-    Ok(None)
-}
-
-#[tauri::command]
-#[specta::specta]
 pub async fn get_players(
     file: PathBuf,
     query: PlayerQuery,

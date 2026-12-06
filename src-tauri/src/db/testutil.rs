@@ -2,7 +2,13 @@
 
 use duckdb::Connection;
 
+use super::models::GameQuery;
 use super::schema::{game_appender, INIT_SCHEMA_SQL};
+
+/// A default [`GameQuery`], shared by the query and clause tests.
+pub(super) fn game_query() -> GameQuery {
+    GameQuery::default()
+}
 
 /// A `games` table with three known rating rows for player-catalog tests.
 pub(super) fn catalog_fixture() -> Connection {
@@ -31,7 +37,7 @@ pub(super) fn games_fixture() -> Connection {
     {
         let mut appender = game_appender(&db).unwrap();
         for input in inputs {
-            let game = super::pgn::parse_single_game(input).unwrap();
+            let game = super::parse::parse_single_game(input).unwrap();
             appender
                 .append_row(duckdb::appender_params_from_iter(game.database_values()))
                 .unwrap();

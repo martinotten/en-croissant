@@ -8,7 +8,11 @@ use std::{
 
 use crate::{error::Error, AppState};
 
-use super::{annotations, pool::get_duckdb_pool, schema::parse_normalized_game};
+use super::{
+    annotations,
+    pool::get_duckdb_pool,
+    schema::{parse_normalized_game, GAME_SELECT_COLUMNS},
+};
 
 /// Formats a stored rating for PGN export, using the PGN convention for
 /// unrated games (`-`) instead of the internal sentinel `0`.
@@ -79,14 +83,9 @@ pub async fn export_to_pgn(
         .open(dest_file)?;
 
     let mut writer = BufWriter::new(output_file);
-    let mut statement = db.prepare(
-        "SELECT id, event, site, round, fen, white, black,
-            white_rating, black_rating, white_title, black_title, result, time_control, ply_count,
-            strftime(utc_timestamp, '%Y.%m.%d') AS date,
-            strftime(utc_timestamp, '%H:%M:%S') AS time,
-            movedata, annotations
-         FROM games ORDER BY id;",
-    )?;
+    let mut statement = db.prepare(&format!(
+        "SELECT {GAME_SELECT_COLUMNS} FROM games ORDER BY id;"
+    ))?;
     let rows = statement.query_map([], export_game)?;
     for row in rows {
         writer.write_all(row?.as_bytes())?;

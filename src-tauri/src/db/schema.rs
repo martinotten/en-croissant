@@ -33,6 +33,10 @@ pub(super) const GAME_COLUMNS: &[&str] = &[
     "annotations",
 ];
 
+/// Column projection shared by the game query, the PGN export and the
+/// collection export; every reader accesses columns by name.
+pub(super) const GAME_SELECT_COLUMNS: &str = "id, event, site, round, fen, white, black, white_rating, black_rating, white_title, black_title, result, time_control, ply_count, strftime(utc_timestamp, '%Y.%m.%d') AS date, strftime(utc_timestamp, '%H:%M:%S') AS time, movedata, annotations";
+
 pub(super) fn game_appender(db: &Connection) -> duckdb::Result<Appender<'_>> {
     db.appender_with_columns("games", GAME_COLUMNS)
 }

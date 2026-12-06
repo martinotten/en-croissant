@@ -10,7 +10,7 @@ use crate::db::info::read_database_info;
 use crate::db::models::Outcome;
 use crate::db::pool::get_or_create_database_pool;
 use crate::db::schema::{game_appender, parse_normalized_game, INIT_SCHEMA_SQL};
-use crate::db::{annotations, games::update_game, maintenance::compact_db, pgn};
+use crate::db::{annotations, games::update_game, maintenance::compact_db, parse};
 use crate::error::Error;
 use crate::AppState;
 
@@ -125,7 +125,7 @@ fn supported_headers_export_from_columns_and_utc_timestamp() {
     let db = Connection::open_in_memory().unwrap();
     db.execute_batch(INIT_SCHEMA_SQL).unwrap();
     let input = "[Event \"Test\"]\n[Site \"Lisboa\"]\n[Round \"1\"]\n[White \"White\"]\n[Black \"Black\"]\n[Date \"2020.??.??\"]\n[Time \"01:02:03\"]\n[UTCDate \"2026.10.15\"]\n[UTCTime \"12:34:56\"]\n[WhiteElo \"02300\"]\n[BlackElo \"invalid\"]\n[UnknownTag \"discard\"]\n\n1. e4 *";
-    let game = pgn::parse_single_game(input).unwrap();
+    let game = parse::parse_single_game(input).unwrap();
     {
         let mut appender = game_appender(&db).unwrap();
         appender
@@ -139,8 +139,10 @@ fn supported_headers_export_from_columns_and_utc_timestamp() {
     assert!(exported.contains("[WhiteElo \"2300\"]"));
     assert!(exported.contains("[BlackElo \"-\"]"));
     assert!(!exported.contains("[UnknownTag "));
-    let original = pgn::parse_single_game(input).unwrap().database_values();
-    let restored = pgn::parse_single_game(&exported).unwrap().database_values();
+    let original = parse::parse_single_game(input).unwrap().database_values();
+    let restored = parse::parse_single_game(&exported)
+        .unwrap()
+        .database_values();
     assert_eq!(original, restored);
 }
 
@@ -149,7 +151,7 @@ fn unrated_ratings_export_as_dash() {
     let db = Connection::open_in_memory().unwrap();
     db.execute_batch(INIT_SCHEMA_SQL).unwrap();
     let input = "[WhiteElo \"?\"]\n[BlackElo \"-\"]\n\n1. e4 *";
-    let game = pgn::parse_single_game(input).unwrap();
+    let game = parse::parse_single_game(input).unwrap();
     {
         let mut appender = game_appender(&db).unwrap();
         appender
@@ -160,7 +162,9 @@ fn unrated_ratings_export_as_dash() {
     let exported = db.query_row(READ_TEST_GAME, [], export_game).unwrap();
     assert!(exported.contains("[WhiteElo \"-\"]"));
     assert!(exported.contains("[BlackElo \"-\"]"));
-    let restored = pgn::parse_single_game(&exported).unwrap().database_values();
+    let restored = parse::parse_single_game(&exported)
+        .unwrap()
+        .database_values();
     assert_eq!(restored[6], duckdb::types::Value::SmallInt(0));
     assert_eq!(restored[7], duckdb::types::Value::SmallInt(0));
 }
@@ -172,7 +176,7 @@ fn ratings_round_trip_canonically_through_import_and_export() {
     for generation in 0..2 {
         let db = Connection::open_in_memory().unwrap();
         db.execute_batch(INIT_SCHEMA_SQL).unwrap();
-        let game = pgn::parse_single_game(&pgn).unwrap();
+        let game = parse::parse_single_game(&pgn).unwrap();
         let values = game.database_values();
         if generation == 0 {
             assert_eq!(values[6], duckdb::types::Value::SmallInt(2300));
@@ -202,7 +206,7 @@ fn missing_ratings_omit_rating_tags_on_export() {
     let db = Connection::open_in_memory().unwrap();
     db.execute_batch(INIT_SCHEMA_SQL).unwrap();
     let input = "[White \"White\"]\n[Black \"Black\"]\n\n1. e4 *";
-    let game = pgn::parse_single_game(input).unwrap();
+    let game = parse::parse_single_game(input).unwrap();
     {
         let mut appender = game_appender(&db).unwrap();
         appender
@@ -223,7 +227,8 @@ fn annotations_survive_import_reopen_edit_and_export() {
         let db = Connection::open(&path).unwrap();
         db.execute_batch(INIT_SCHEMA_SQL).unwrap();
         let appender = game_appender(&db).unwrap();
-        let mut processor = pgn::PgnProcessor::new(appender, AixCompressionLevel::Low, false, None);
+        let mut processor =
+            parse::PgnProcessor::new(appender, AixCompressionLevel::Low, false, None);
         pgn_reader::Reader::new(ANNOTATED_PGN.as_bytes())
             .read_game(&mut processor)
             .unwrap()
@@ -262,8 +267,8 @@ fn annotations_survive_import_reopen_edit_and_export() {
         assert!(game.moves.contains(text), "Missing {text}: {}", game.moves);
     }
     let exported = db.query_row(READ_TEST_GAME, [], export_game).unwrap();
-    let first = pgn::parse_single_game(ANNOTATED_PGN).unwrap();
-    let restored = pgn::parse_single_game(&exported).unwrap();
+    let first = parse::parse_single_game(ANNOTATED_PGN).unwrap();
+    let restored = parse::parse_single_game(&exported).unwrap();
     assert_eq!(first.movedata, restored.movedata);
     assert_eq!(first.annotations, restored.annotations);
     assert_eq!(first.database_values(), restored.database_values());
@@ -319,8 +324,8 @@ fn annotation_only_games_and_custom_fen_are_preserved() {
         "[White \"Study\"]\n\n{Empty study [%custom root]} *",
         "[SetUp \"1\"]\n[FEN \"8/8/8/8/8/8/4K3/7k b - - 0 40\"]\n\n{Initial} 40... Kg2 $255 {[%eval #-2] [%clk 0:00:00]} *",
     ] {
-        let game = pgn::parse_single_game(input).unwrap();
-        let values = pgn::parse_single_game(input).unwrap().database_values();
+        let game = parse::parse_single_game(input).unwrap();
+        let values = parse::parse_single_game(input).unwrap().database_values();
         let fen = match &values[3] {
             duckdb::types::Value::Text(fen) => Some(fen.as_str()),
             _ => None,
@@ -341,7 +346,7 @@ fn annotation_only_games_and_custom_fen_are_preserved() {
 #[test]
 fn long_comments_and_clearing_annotations_survive_saves() {
     let comment = "é".repeat(20_000);
-    let game = pgn::parse_single_game(&format!("1. e4 {{{comment}}} *")).unwrap();
+    let game = parse::parse_single_game(&format!("1. e4 {{{comment}}} *")).unwrap();
     let restored = annotations::restore_movetext("1. e4", game.annotations.as_deref()).unwrap();
     assert_eq!(restored, format!("1. e4 {{{comment}}}"));
     let db = Connection::open_in_memory().unwrap();
