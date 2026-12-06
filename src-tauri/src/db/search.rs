@@ -8,13 +8,16 @@ use shakmaty::{
 use specta::Type;
 use std::{
     collections::{HashMap, VecDeque},
-    path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    path::PathBuf,
 };
+
+use duckdb::Connection;
 
 use crate::{db::models::*, error::Error, AppState};
 
-use super::{duckdb_pool_key, get_duckdb_pool, Connection, GameQuery, Sides};
+use super::filters::{build_position_where_clauses, sql_literal};
+use super::pool::{get_duckdb_pool, position_cache};
+use super::GameQuery;
 
 const POSITION_CACHE_CAPACITY: usize = 4096;
 
@@ -45,14 +48,6 @@ impl PositionCache {
     }
 }
 
-pub(super) fn position_cache(state: &AppState, path: &Path) -> Arc<Mutex<PositionCache>> {
-    state
-        .position_caches
-        .entry(duckdb_pool_key(path))
-        .or_insert_with(|| Arc::new(Mutex::new(PositionCache::default())))
-        .clone()
-}
-
 fn position_cache_key(position: &Chess, where_sql: &str) -> String {
     format!(
         "{}|{}",
@@ -60,8 +55,6 @@ fn position_cache_key(position: &Chess, where_sql: &str) -> String {
         where_sql
     )
 }
-
-const INITIAL_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 #[derive(Debug, Clone, Deserialize, Type, PartialEq, Eq, Hash)]
 pub struct PositionQueryJs {
@@ -79,19 +72,6 @@ pub struct PositionStats {
     pub black: i32,
 }
 
-fn sql_literal(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "''"))
-}
-
-fn map_wanted_result_filter(value: &str) -> Option<&'static str> {
-    match value {
-        "whitewon" => Some("1-0"),
-        "blackwon" => Some("0-1"),
-        "draw" => Some("1/2-1/2"),
-        _ => None,
-    }
-}
-
 fn uci_to_san(uci_move: &str, position: &Chess) -> String {
     if uci_move == "*" {
         return uci_move.to_string();
@@ -106,165 +86,6 @@ fn uci_to_san(uci_move: &str, position: &Chess) -> String {
     };
 
     SanPlus::from_move(position.clone(), chess_move).to_string()
-}
-
-fn build_position_where_clauses(query: &GameQuery, full_fen: Option<&str>) -> Vec<String> {
-    let mut clauses = Vec::new();
-
-    if let Some(outcome) = query.outcome.as_deref() {
-        clauses.push(format!("result = {}", sql_literal(outcome)));
-    }
-
-    if let Some(wanted_result) = query
-        .wanted_result
-        .as_deref()
-        .and_then(map_wanted_result_filter)
-    {
-        clauses.push(format!("result = {}", sql_literal(wanted_result)));
-    }
-
-    if let Some(start_date) = query.start_date.as_deref() {
-        clauses.push(format!(
-            "utc_timestamp >= strptime({}, '%Y.%m.%d')",
-            sql_literal(start_date)
-        ));
-    }
-
-    if let Some(end_date) = query.end_date.as_deref() {
-        clauses.push(format!(
-            "utc_timestamp < strptime({}, '%Y.%m.%d') + INTERVAL 1 DAY",
-            sql_literal(end_date)
-        ));
-    }
-
-    if let Some(tournament) = query.tournament.as_deref() {
-        clauses.push(format!("event = {}", sql_literal(tournament)));
-    }
-
-    match query.sides.as_ref() {
-        Some(Sides::WhiteBlack) => {
-            if let Some(player1) = query.player1.as_deref() {
-                clauses.push(format!("white = {}", sql_literal(player1)));
-            }
-            if let Some(player2) = query.player2.as_deref() {
-                clauses.push(format!("black = {}", sql_literal(player2)));
-            }
-            if let Some(range1) = query.range1 {
-                clauses.push(format!(
-                    "white_rating BETWEEN {} AND {}",
-                    range1.0, range1.1
-                ));
-            }
-            if let Some(range2) = query.range2 {
-                clauses.push(format!(
-                    "black_rating BETWEEN {} AND {}",
-                    range2.0, range2.1
-                ));
-            }
-        }
-        Some(Sides::BlackWhite) => {
-            if let Some(player1) = query.player1.as_deref() {
-                clauses.push(format!("black = {}", sql_literal(player1)));
-            }
-            if let Some(player2) = query.player2.as_deref() {
-                clauses.push(format!("white = {}", sql_literal(player2)));
-            }
-            if let Some(range1) = query.range1 {
-                clauses.push(format!(
-                    "black_rating BETWEEN {} AND {}",
-                    range1.0, range1.1
-                ));
-            }
-            if let Some(range2) = query.range2 {
-                clauses.push(format!(
-                    "white_rating BETWEEN {} AND {}",
-                    range2.0, range2.1
-                ));
-            }
-        }
-        Some(Sides::Any) => {
-            let player1 = query.player1.as_deref();
-            let player2 = query.player2.as_deref();
-
-            match (player1, player2) {
-                (Some(player1), Some(player2)) => {
-                    let p1 = sql_literal(player1);
-                    let p2 = sql_literal(player2);
-                    clauses.push(format!(
-                        "((white = {p1} AND black = {p2}) OR (white = {p2} AND black = {p1}))"
-                    ));
-                }
-                (Some(player1), None) => {
-                    let p1 = sql_literal(player1);
-                    clauses.push(format!("(white = {p1} OR black = {p1})"));
-                }
-                (None, Some(player2)) => {
-                    let p2 = sql_literal(player2);
-                    clauses.push(format!("(white = {p2} OR black = {p2})"));
-                }
-                (None, None) => {}
-            }
-
-            if let (Some(range1), Some(range2)) = (query.range1, query.range2) {
-                clauses.push(format!(
-                    "((white_rating BETWEEN {} AND {}) OR (black_rating BETWEEN {} AND {}) OR (white_rating BETWEEN {} AND {}) OR (black_rating BETWEEN {} AND {}))",
-                    range1.0,
-                    range1.1,
-                    range1.0,
-                    range1.1,
-                    range2.0,
-                    range2.1,
-                    range2.0,
-                    range2.1,
-                ));
-            } else {
-                if let Some(range1) = query.range1 {
-                    clauses.push(format!(
-                        "((white_rating BETWEEN {} AND {}) OR (black_rating BETWEEN {} AND {}))",
-                        range1.0, range1.1, range1.0, range1.1,
-                    ));
-                }
-                if let Some(range2) = query.range2 {
-                    clauses.push(format!(
-                        "((white_rating BETWEEN {} AND {}) OR (black_rating BETWEEN {} AND {}))",
-                        range2.0, range2.1, range2.0, range2.1,
-                    ));
-                }
-            }
-        }
-        None => {
-            if let Some(player1) = query.player1.as_deref() {
-                clauses.push(format!("white = {}", sql_literal(player1)));
-            }
-            if let Some(player2) = query.player2.as_deref() {
-                clauses.push(format!("black = {}", sql_literal(player2)));
-            }
-            if let Some(range1) = query.range1 {
-                clauses.push(format!(
-                    "white_rating BETWEEN {} AND {}",
-                    range1.0, range1.1
-                ));
-            }
-            if let Some(range2) = query.range2 {
-                clauses.push(format!(
-                    "black_rating BETWEEN {} AND {}",
-                    range2.0, range2.1
-                ));
-            }
-        }
-    }
-
-    if let Some(full_fen) = full_fen.filter(|fen| {
-        fen.split_whitespace().count() >= 2 && Fen::from_ascii(fen.as_bytes()).is_ok()
-    }) {
-        clauses.push(format!(
-            "matches_fen(movedata, {}, COALESCE(fen, {}))",
-            sql_literal(full_fen),
-            sql_literal(INITIAL_FEN)
-        ));
-    }
-
-    clauses
 }
 
 #[allow(dead_code)]
@@ -418,6 +239,7 @@ pub(crate) async fn is_position_in_db_inner(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::filters::INITIAL_FEN;
     use crate::db::PositionQueryJs;
     use shakmaty::FromSetup;
 
@@ -443,21 +265,6 @@ mod tests {
             }),
             ..Default::default()
         }
-    }
-
-    #[test]
-    fn sql_literal_escapes_single_quotes() {
-        assert_eq!(sql_literal("O'Brien"), "'O''Brien'");
-        assert_eq!(sql_literal("no quotes"), "'no quotes'");
-        assert_eq!(sql_literal(""), "''");
-    }
-
-    #[test]
-    fn wanted_result_filter_maps_known_values() {
-        assert_eq!(map_wanted_result_filter("whitewon"), Some("1-0"));
-        assert_eq!(map_wanted_result_filter("blackwon"), Some("0-1"));
-        assert_eq!(map_wanted_result_filter("draw"), Some("1/2-1/2"));
-        assert_eq!(map_wanted_result_filter("anything-else"), None);
     }
 
     #[test]
@@ -497,190 +304,6 @@ mod tests {
         let b = position_cache_key(&position, "WHERE result = '0-1'");
         assert_ne!(a, b);
         assert_eq!(a, position_cache_key(&position, "WHERE result = '1-0'"));
-    }
-
-    #[test]
-    fn where_clauses_empty_query_yields_nothing() {
-        assert!(build_position_where_clauses(&GameQuery::default(), None).is_empty());
-    }
-
-    #[test]
-    fn where_clauses_cover_outcome_wanted_result_dates_and_tournament() {
-        let query = GameQuery {
-            outcome: Some("1-0".to_string()),
-            wanted_result: Some("whitewon".to_string()),
-            start_date: Some("2024.01.01".to_string()),
-            end_date: Some("2024.12.31".to_string()),
-            tournament: Some("Tata Steel".to_string()),
-            ..Default::default()
-        };
-        let clauses = build_position_where_clauses(&query, None);
-        assert!(clauses.contains(&"result = '1-0'".to_string()));
-        assert!(clauses.contains(&"result = '1-0'".to_string()));
-        assert!(clauses
-            .iter()
-            .any(|c| c.contains("utc_timestamp >= strptime('2024.01.01'")));
-        assert!(clauses
-            .iter()
-            .any(|c| c.contains("utc_timestamp < strptime('2024.12.31'")));
-        assert!(clauses.contains(&"event = 'Tata Steel'".to_string()));
-    }
-
-    #[test]
-    fn where_clauses_white_black_sides_use_white_and_black_columns() {
-        let query = GameQuery {
-            sides: Some(Sides::WhiteBlack),
-            player1: Some("Alice".to_string()),
-            player2: Some("Bob".to_string()),
-            range1: Some((2000, 2500)),
-            range2: Some((1500, 2200)),
-            ..Default::default()
-        };
-        let clauses = build_position_where_clauses(&query, None);
-        assert!(clauses.contains(&"white = 'Alice'".to_string()));
-        assert!(clauses.contains(&"black = 'Bob'".to_string()));
-        assert!(clauses.contains(&"white_rating BETWEEN 2000 AND 2500".to_string()));
-        assert!(clauses.contains(&"black_rating BETWEEN 1500 AND 2200".to_string()));
-    }
-
-    #[test]
-    fn where_clauses_black_white_sides_swap_columns() {
-        let query = GameQuery {
-            sides: Some(Sides::BlackWhite),
-            player1: Some("Alice".to_string()),
-            player2: Some("Bob".to_string()),
-            range1: Some((2000, 2500)),
-            range2: Some((1500, 2200)),
-            ..Default::default()
-        };
-        let clauses = build_position_where_clauses(&query, None);
-        assert!(clauses.contains(&"black = 'Alice'".to_string()));
-        assert!(clauses.contains(&"white = 'Bob'".to_string()));
-        assert!(clauses.contains(&"black_rating BETWEEN 2000 AND 2500".to_string()));
-        assert!(clauses.contains(&"white_rating BETWEEN 1500 AND 2200".to_string()));
-    }
-
-    #[test]
-    fn where_clauses_any_sides_match_either_color() {
-        let query = GameQuery {
-            sides: Some(Sides::Any),
-            player1: Some("Alice".to_string()),
-            player2: Some("Bob".to_string()),
-            ..Default::default()
-        };
-        let clauses = build_position_where_clauses(&query, None);
-        assert_eq!(
-            clauses,
-            vec![
-                "((white = 'Alice' AND black = 'Bob') OR (white = 'Bob' AND black = 'Alice'))"
-                    .to_string()
-            ]
-        );
-
-        let only_first = GameQuery {
-            sides: Some(Sides::Any),
-            player1: Some("Alice".to_string()),
-            ..Default::default()
-        };
-        assert_eq!(
-            build_position_where_clauses(&only_first, None),
-            vec!["(white = 'Alice' OR black = 'Alice')".to_string()]
-        );
-
-        let only_second = GameQuery {
-            sides: Some(Sides::Any),
-            player2: Some("Bob".to_string()),
-            ..Default::default()
-        };
-        assert_eq!(
-            build_position_where_clauses(&only_second, None),
-            vec!["(white = 'Bob' OR black = 'Bob')".to_string()]
-        );
-
-        let neither = GameQuery {
-            sides: Some(Sides::Any),
-            ..Default::default()
-        };
-        assert!(build_position_where_clauses(&neither, None).is_empty());
-    }
-
-    #[test]
-    fn where_clauses_any_sides_ranges_match_either_color() {
-        let query = GameQuery {
-            sides: Some(Sides::Any),
-            range1: Some((2000, 2500)),
-            range2: Some((1500, 2200)),
-            ..Default::default()
-        };
-        let clauses = build_position_where_clauses(&query, None);
-        assert_eq!(
-            clauses,
-            vec![
-                "((white_rating BETWEEN 2000 AND 2500) OR (black_rating BETWEEN 2000 AND 2500) OR (white_rating BETWEEN 1500 AND 2200) OR (black_rating BETWEEN 1500 AND 2200))".to_string()
-            ]
-        );
-
-        let only_first = GameQuery {
-            sides: Some(Sides::Any),
-            range1: Some((2000, 2500)),
-            ..Default::default()
-        };
-        assert_eq!(
-            build_position_where_clauses(&only_first, None),
-            vec![
-                "((white_rating BETWEEN 2000 AND 2500) OR (black_rating BETWEEN 2000 AND 2500))"
-                    .to_string()
-            ]
-        );
-
-        let only_second = GameQuery {
-            sides: Some(Sides::Any),
-            range2: Some((1500, 2200)),
-            ..Default::default()
-        };
-        assert_eq!(
-            build_position_where_clauses(&only_second, None),
-            vec![
-                "((white_rating BETWEEN 1500 AND 2200) OR (black_rating BETWEEN 1500 AND 2200))"
-                    .to_string()
-            ]
-        );
-    }
-
-    #[test]
-    fn where_clauses_without_sides_use_white_and_black_columns() {
-        let query = GameQuery {
-            player1: Some("Alice".to_string()),
-            player2: Some("Bob".to_string()),
-            range1: Some((2000, 2500)),
-            range2: Some((1500, 2200)),
-            ..Default::default()
-        };
-        let clauses = build_position_where_clauses(&query, None);
-        assert_eq!(
-            clauses,
-            vec![
-                "white = 'Alice'".to_string(),
-                "black = 'Bob'".to_string(),
-                "white_rating BETWEEN 2000 AND 2500".to_string(),
-                "black_rating BETWEEN 1500 AND 2200".to_string(),
-            ]
-        );
-    }
-
-    #[test]
-    fn where_clauses_add_matches_fen_for_valid_full_fen() {
-        let clauses = build_position_where_clauses(&GameQuery::default(), Some(INITIAL_FEN));
-        assert_eq!(
-            clauses,
-            vec![format!(
-                "matches_fen(movedata, '{}', COALESCE(fen, '{}'))",
-                INITIAL_FEN, INITIAL_FEN
-            )]
-        );
-
-        assert!(build_position_where_clauses(&GameQuery::default(), Some("garbage")).is_empty());
-        assert!(build_position_where_clauses(&GameQuery::default(), Some("too few")).is_empty());
     }
 
     #[test]
@@ -825,7 +448,7 @@ mod tests {
                 "[Event \"Test\"]\n[White \"Alice\"]\n[Black \"Bob\"]\n[Result \"1/2-1/2\"]\n\n1. e4 e5 2. Nf3 Nc6 1/2-1/2",
             )
             .unwrap();
-            let mut appender = crate::db::game_appender(&db).unwrap();
+            let mut appender = crate::db::schema::game_appender(&db).unwrap();
             appender
                 .append_row(duckdb::appender_params_from_iter(game.database_values()))
                 .unwrap();
@@ -852,6 +475,8 @@ mod tests {
 #[cfg(test)]
 mod command_tests {
     use super::*;
+    use crate::db::filters::INITIAL_FEN;
+    use std::sync::Arc;
     use tauri::Manager;
 
     fn query_with_position(fen: &str, type_: &str) -> GameQuery {
@@ -892,7 +517,7 @@ mod command_tests {
                 "[Event \"Test\"]\n[White \"Alice\"]\n[Black \"Bob\"]\n[Result \"1/2-1/2\"]\n\n1. e4 e5 2. Nf3 Nc6 1/2-1/2",
             )
             .unwrap();
-            let mut appender = crate::db::game_appender(&db).unwrap();
+            let mut appender = crate::db::schema::game_appender(&db).unwrap();
             appender
                 .append_row(duckdb::appender_params_from_iter(game.database_values()))
                 .unwrap();

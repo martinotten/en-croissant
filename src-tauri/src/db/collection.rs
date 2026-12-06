@@ -1,4 +1,21 @@
-use super::*;
+use std::{
+    fs::{remove_file, File, OpenOptions},
+    io::{BufWriter, Write},
+    path::{Path, PathBuf},
+};
+
+use duckdb::{params, Connection};
+
+use crate::{error::Error, AppState};
+
+use super::{
+    export_game,
+    filters::build_game_where_clauses,
+    pgn,
+    pool::{get_duckdb_pool, DatabaseCacheInvalidation},
+    schema::{game_appender, INIT_SCHEMA_SQL},
+    GameQuery, QueryOptions, Sides,
+};
 
 struct SelectedIds<'a> {
     db: &'a Connection,
@@ -202,7 +219,7 @@ fn copy_ids(
     let batches = stmt.stream_arrow([])?;
     let tx = target.transaction()?;
     if create {
-        tx.execute_batch(include_str!("init-database.sql"))?;
+        tx.execute_batch(INIT_SCHEMA_SQL)?;
     }
     let mut count = 0;
     {
@@ -223,7 +240,7 @@ mod tests {
 
     fn database() -> Connection {
         let db = Connection::open_in_memory().unwrap();
-        db.execute_batch(include_str!("init-database.sql")).unwrap();
+        db.execute_batch(INIT_SCHEMA_SQL).unwrap();
         for name in ["First", "Second", "Third"] {
             db.execute(
                 "INSERT INTO games (white, movedata, annotations) VALUES (?, ?, ?)",
@@ -282,7 +299,7 @@ mod tests {
     #[test]
     fn selected_export_round_trips_comments_and_variations() {
         let db = Connection::open_in_memory().unwrap();
-        db.execute_batch(include_str!("init-database.sql")).unwrap();
+        db.execute_batch(INIT_SCHEMA_SQL).unwrap();
         let input = "[White \"Selected\"]\n[Black \"Opponent\"]\n[Result \"*\"]\n\n{Root} 1. e4 {Comment} (1. d4 d5 (1... Nf6 {Nested})) e5 *";
         let original = pgn::parse_single_game(input).unwrap();
         let expected_annotations = original.annotations.clone();

@@ -1,4 +1,5 @@
 //! Read the released SQLite format without ever modifying the source database.
+use super::schema::{game_appender, INIT_SCHEMA_SQL};
 use super::{annotations, legacy_encoding, pgn, DatabaseInfo};
 use crate::error::Error;
 use duckdb::{appender_params_from_iter, params, Connection};
@@ -117,7 +118,7 @@ fn convert(
     destination: &Connection,
     mut progress: impl FnMut(u32),
 ) -> Result<u32, Error> {
-    destination.execute_batch(include_str!("init-database.sql"))?;
+    destination.execute_batch(INIT_SCHEMA_SQL)?;
     destination.execute_batch("CREATE TABLE db_info (name VARCHAR PRIMARY KEY, value VARCHAR);")?;
     for (old, new) in [("Title", "title"), ("Description", "description")] {
         destination.execute(
@@ -140,7 +141,7 @@ fn convert(
         )
         .map_err(sqlite_error)?;
     let mut rows = statement.query([]).map_err(sqlite_error)?;
-    let mut appender = super::game_appender(destination)?;
+    let mut appender = game_appender(destination)?;
     let mut count = 0;
     while let Some(row) = rows.next().map_err(sqlite_error)? {
         let id: i64 = row.get("id").map_err(sqlite_error)?;
