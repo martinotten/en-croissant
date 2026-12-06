@@ -956,3 +956,32 @@ test("addAnalysis stops when the analysis is longer than the main line", () => {
 
     expect(store.getState().root.children[0].children[0].children).toEqual([]);
 });
+
+test("addAnalysis does not duplicate a best move that is already the played child", () => {
+    // The root's only child is d4 and the analysis's previous-best move is d4 too,
+    // so addBestMoveVariation finds the existing child and pushes no variation.
+    store.setState({ ...treeFrom([sanToken("d4")]), position: [0] });
+    store.getState().addAnalysis(
+        [
+            {
+                best: [
+                    {
+                        ...moveEntry("d2d4", "d4", 500),
+                        sanMoves: ["d4", "d5"],
+                        uciMoves: ["d2d4", "d7d5"],
+                    },
+                ],
+                novelty: false,
+                is_sacrifice: false,
+            },
+            {
+                best: [moveEntry("e2e4", "e4", -500)],
+                novelty: false,
+                is_sacrifice: false,
+            },
+        ],
+        { showVariations: true },
+    );
+
+    expect(store.getState().root.children.map((child) => child.san)).toEqual(["d4"]);
+});
