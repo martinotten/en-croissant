@@ -29,7 +29,7 @@ pub async fn get_games(
     query_games(&db, &query)
 }
 
-pub(super) fn query_games(
+fn query_games(
     db: &Connection,
     query: &GameQuery,
 ) -> Result<QueryResponse<Vec<NormalizedGame>>, Error> {

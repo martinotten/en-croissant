@@ -46,7 +46,7 @@ pub use legacy::convert_legacy_database;
 pub use maintenance::{
     compact_database, delete_database, delete_duplicated_games, delete_empty_games,
 };
-pub use models::*;
+pub use models::{DatabaseProgress, GameQuery, PositionQueryJs, Puzzle};
 pub use players::get_players;
 pub use search::{is_position_in_db, search_position};
 pub use stats::get_players_game_info;

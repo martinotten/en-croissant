@@ -32,7 +32,7 @@ impl CustomizeConnection<Connection, duckdb::Error> for DuckdbConnectionCustomiz
     }
 }
 
-pub(super) fn create_duckdb_pool(
+fn create_duckdb_pool(
     path: &Path,
     extension_path: &Path,
 ) -> Result<Pool<DuckdbConnectionManager>, Error> {
@@ -48,10 +48,7 @@ pub(super) fn create_duckdb_pool(
     Ok(pool)
 }
 
-pub(super) fn load_aixchess_extension(
-    connection: &Connection,
-    extension_path: &Path,
-) -> Result<(), Error> {
+fn load_aixchess_extension(connection: &Connection, extension_path: &Path) -> Result<(), Error> {
     if !extension_path.exists() {
         return Err(Error::Io(Box::new(std::io::Error::new(
             std::io::ErrorKind::NotFound,

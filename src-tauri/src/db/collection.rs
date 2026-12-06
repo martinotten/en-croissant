@@ -4,15 +4,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use duckdb::{params, Connection};
+use duckdb::Connection;
 
 use crate::{error::Error, AppState};
 
 use super::{
     export::export_game,
     filters::build_game_where_clauses,
-    models::{GameQuery, QueryOptions, Sides},
-    parse,
+    models::GameQuery,
     pool::{get_duckdb_pool, DatabaseCacheInvalidation},
     schema::{game_appender, GAME_SELECT_COLUMNS, INIT_SCHEMA_SQL},
 };
@@ -238,6 +237,9 @@ fn copy_ids(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::models::{QueryOptions, Sides};
+    use crate::db::parse;
+    use duckdb::params;
 
     fn database() -> Connection {
         let db = Connection::open_in_memory().unwrap();

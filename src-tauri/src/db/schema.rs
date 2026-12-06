@@ -5,8 +5,6 @@
 use duckdb::{params, Appender, Connection, Row};
 use shakmaty::fen::Fen;
 
-use crate::error::Error;
-
 use super::annotations;
 use super::models::{NormalizedGame, Outcome};
 
@@ -91,25 +89,6 @@ pub(super) fn parse_normalized_game(row: &Row) -> duckdb::Result<NormalizedGame>
             .collect(),
         ),
     })
-}
-
-/// Creates the `games` and `db_info` tables and stores the title and
-/// description for a database that is being created from PGN files.
-pub(super) fn prepare_pgn_import(
-    db: &Connection,
-    db_exists: bool,
-    title: &str,
-    description: Option<&str>,
-) -> Result<(), Error> {
-    if db_exists {
-        return Ok(());
-    }
-
-    db.execute_batch(INIT_SCHEMA_SQL)?;
-    ensure_db_info_table(db)?;
-    write_db_info(db, "title", title)?;
-    write_db_info(db, "description", description.unwrap_or_default())?;
-    Ok(())
 }
 
 /// Creates the `db_info` key-value table when absent.

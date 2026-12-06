@@ -8,6 +8,7 @@ use std::{
 };
 
 use aix_chess_compression::CompressionLevel as AixCompressionLevel;
+use duckdb::Connection;
 use tauri::Emitter;
 
 use crate::{error::Error, AppState};
@@ -15,7 +16,7 @@ use crate::{error::Error, AppState};
 use super::{
     parse::PgnProcessor,
     pool::{get_duckdb_pool, DatabaseCacheInvalidation},
-    schema::{game_appender, prepare_pgn_import},
+    schema::{ensure_db_info_table, game_appender, write_db_info, INIT_SCHEMA_SQL},
 };
 
 #[tauri::command]
@@ -65,6 +66,25 @@ pub async fn convert_pgn(
         (total_games, elapsed, Option::<String>::None),
     );
 
+    Ok(())
+}
+
+/// Creates the `games` and `db_info` tables and stores the title and
+/// description for a database that is being created from PGN files.
+fn prepare_pgn_import(
+    db: &Connection,
+    db_exists: bool,
+    title: &str,
+    description: Option<&str>,
+) -> Result<(), Error> {
+    if db_exists {
+        return Ok(());
+    }
+
+    db.execute_batch(INIT_SCHEMA_SQL)?;
+    ensure_db_info_table(db)?;
+    write_db_info(db, "title", title)?;
+    write_db_info(db, "description", description.unwrap_or_default())?;
     Ok(())
 }
 
