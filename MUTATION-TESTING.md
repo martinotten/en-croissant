@@ -179,15 +179,15 @@ branch fixtures.
 ### Coverage gaps
 
 `node scripts/coverage.mjs` splits the TS half into **logic** (gate 95%; now 98.9% stmts /
-97.1% branches) and **ui** (floor 47.64% stmts). The UI floor is raised to the measured
+97.2% branches) and **ui** (floor 53.01% stmts). The UI floor is raised to the measured
 value on every campaign (`pnpm coverage:update`), so it carries no headroom. What stays
 uncovered in the UI is integration-shaped rather than unit-shaped:
 
 - **Routes and the Tauri surface** — `src/routes/*` and the `@/bindings` command wrappers
   are exercised by the Playwright e2e suite, not by jsdom unit tests.
-- **Chessground / datatable panels** — `SelectedDatabasePanel` (384 stmts), `GameFilters`
-  (362), `DirectoryTree` (350), `BoardsPage` (339), `Puzzles` (317), `Modals` (252) and the
-  `panels` cluster render Mantine datatables, drag-and-drop and the board. They are covered
+- **Chessground / datatable panels** — `DirectoryTree` (350 stmts), `BoardsPage` (339),
+  `Puzzles` (317), `ImportModal` (225), `OverviewPanel` (218) and the remaining `panels`
+  cluster render Mantine datatables, drag-and-drop and the board. They are covered
   where a pure helper exists (`computePuzzleSessionTotals`, `scoutfishQuery`, `file.ts`)
   and left to e2e where the value is layout.
 - **Defensive nullish fallbacks** — `?? []`, `?? 0` and `!engines` guards no fixture
@@ -195,4 +195,6 @@ uncovered in the UI is integration-shaped rather than unit-shaped:
 
 Lifted from near-zero this way: `engines` 99%, `databases` 2.7% → 14%, `files` 11% → 22%,
 `puzzles` 5% → 15%, and within `panels`: `NoDatabaseWarning`, `EngineSelection`,
-`DatabasePanel` 0% → 90%, `AnalysisPanel` 0% → 90% and `BestMoves` 0% → 94%.
+`DatabasePanel` 0% → 90%, `AnalysisPanel` 0% → 90% and `BestMoves` 0% → 94%. The last three
+campaigns lifted `SelectedDatabasePanel` 0% → 95%, and added `GameFilters` and `Modals`,
+taking the ui floor from 47.64% to **53.01%**.
