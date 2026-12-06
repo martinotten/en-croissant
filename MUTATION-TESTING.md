@@ -103,8 +103,10 @@ Each file was re-measured with a scoped run
 (`stryker run stryker.config.logic.json --mutate "<file>"`, 30 s–3 min) after targeted
 assertions were added. A confirming full re-run took the logic campaign from **5401 killed
 (85.74%) to 5451 killed (86.54%)** — 50 survivors died (766 → 717). A second scoped batch
-(`explorer` / `chessdb-api` / `chessops`) then killed **34 more**, reaching ~**5485 killed
-(87.1%)** and ~688 survivors; a full re-run is confirming the total.
+(`explorer` / `chessdb-api` / `chessops`) killed **34 more**; a full re-run confirmed
+**5485 killed (87.08%)**. A branch-targeted `tree.ts` batch then killed **7 more**
+(subset-verified, 132 → 125 survivors), bringing the total to **91 killed** and the campaign
+to ~**87.2%** (~681 survivors).
 
 | File | Mutants | Survivors → | Score | What the new assertions pinned down |
 | --- | --: | --: | -- | --- |
@@ -116,10 +118,11 @@ assertions were added. A confirming full re-run took the logic campaign from **5
 | `utils/lichess/explorer.ts` | 101 | 30 → 1 | 70% → 99% | the query-param builders take a typed object and bypass the zod schemas, so parse through `lichessGamesOptionsSchema`/`masterOptionsSchema` (what `createZodStorage` persists) to pin every variant/speed/rating enum member and the `.min(0)` count bounds. |
 | `utils/chessdb/api.ts` | 124 | 28 → 25 | 74% → 77% | eval-conversion threshold boundaries — a score equal to 250_00 / 200_00 / 150_00 falls to the lower band (each threshold is `>`); the mate distance's `+1` rounding term. |
 | `utils/chessops.ts` | 174 | 27 → 30ᵃ | 81% → 82% | `isOp1`'s black-side guard and no-opposition path, `getCastlingSquare` without a king, `swapMove`'s explicit colour. ᵃThe count rises only because 6 NoCoverage mutants became covered (now 1); 2 were killed outright. |
+| `state/store/tree.ts` | 707 | 132 → 125 | 81% → 82% | `setShapes` toggling a matching shape off vs adding an orig-match/dest-differ one (the findIndex `&&`), `goToAnnotation` skipping a wrong-colour match, and the untested `setPracticePath`. |
 
 ### What is justified to survive
 
-The remaining ~688 survivors are mostly mutants with no observable effect, not weak
+The remaining ~681 survivors are mostly mutants with no observable effect, not weak
 tests. The recurring categories:
 
 | Category | Example | Why it survives |
@@ -133,9 +136,10 @@ tests. The recurring categories:
 | Uncovered code (57) | — | No test loads the branch; covering it kills the mutant, not an assertion. |
 | Timeout (59) | tree.ts analysis/variation loops (L190–269) | The mutant makes a loop non-terminating under the existing fixtures. |
 
-The largest remaining block is `state/store/tree.ts` (132 survivors, 36 of them timeouts):
-a 900-line zustand/immer store tested across `store.test.ts`, `storeEdges.test.ts` and
-`deleteMove.test.ts`. That is the next campaign, not a hole in the current unit tests.
+The largest remaining block is `state/store/tree.ts` (125 survivors after the batch above,
+36 of them timeouts): a 900-line zustand/immer store tested across `store.test.ts`,
+`storeEdges.test.ts` and `deleteMove.test.ts`. What is left there is equivalent `&&`-chains
+and the navigation-loop timeouts; further gains need per-action branch fixtures.
 
 ### Coverage gaps
 
