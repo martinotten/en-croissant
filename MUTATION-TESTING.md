@@ -102,7 +102,9 @@ signal, not a gate. Rust (`cargo-mutants`) was already at 100%.
 Each file was re-measured with a scoped run
 (`stryker run stryker.config.logic.json --mutate "<file>"`, 30 s–3 min) after targeted
 assertions were added. A confirming full re-run took the logic campaign from **5401 killed
-(85.74%) to 5451 killed (86.54%)** — **50 survivors died**, 766 → 717.
+(85.74%) to 5451 killed (86.54%)** — 50 survivors died (766 → 717). A second scoped batch
+(`explorer` / `chessdb-api` / `chessops`) then killed **34 more**, reaching ~**5485 killed
+(87.1%)** and ~688 survivors; a full re-run is confirming the total.
 
 | File | Mutants | Survivors → | Score | What the new assertions pinned down |
 | --- | --: | --: | -- | --- |
@@ -111,10 +113,13 @@ assertions were added. A confirming full re-run took the logic campaign from **5
 | `domain/pgn/parser.ts` | 213 | 39 → 30 | 80% → 85% | a rating at `MAX_RATING`; the `0-1`/`1/2-1/2` result literals; the `Outcome`-token header branch; `halfMoves` from a later fullmove; fen trimming. |
 | `utils/score.ts` | 131 | 24 → 19 | 80% → 84% | `INITIAL_SCORE`'s literal shape; `formatScore`'s level-cp (no sign). |
 | `utils/repertoire.ts` | 285 | 77 → 71 | 72% → 75% | replies exactly at `minGames`; sub-threshold replies filtered before weighting; the biggest of several missing replies; a position whose total equals `minGames`. |
+| `utils/lichess/explorer.ts` | 101 | 30 → 1 | 70% → 99% | the query-param builders take a typed object and bypass the zod schemas, so parse through `lichessGamesOptionsSchema`/`masterOptionsSchema` (what `createZodStorage` persists) to pin every variant/speed/rating enum member and the `.min(0)` count bounds. |
+| `utils/chessdb/api.ts` | 124 | 28 → 25 | 74% → 77% | eval-conversion threshold boundaries — a score equal to 250_00 / 200_00 / 150_00 falls to the lower band (each threshold is `>`); the mate distance's `+1` rounding term. |
+| `utils/chessops.ts` | 174 | 27 → 30ᵃ | 81% → 82% | `isOp1`'s black-side guard and no-opposition path, `getCastlingSquare` without a king, `swapMove`'s explicit colour. ᵃThe count rises only because 6 NoCoverage mutants became covered (now 1); 2 were killed outright. |
 
 ### What is justified to survive
 
-The remaining 717 survivors are mostly mutants with no observable effect, not weak
+The remaining ~688 survivors are mostly mutants with no observable effect, not weak
 tests. The recurring categories:
 
 | Category | Example | Why it survives |
@@ -134,8 +139,8 @@ a 900-line zustand/immer store tested across `store.test.ts`, `storeEdges.test.t
 
 ### Coverage gaps
 
-`node scripts/coverage.mjs` splits the TS half into **logic** (gate 95%; now 98.5% stmts /
-95.4% branches) and **ui** (floor 42.4% stmts). The UI floor is raised to the measured
+`node scripts/coverage.mjs` splits the TS half into **logic** (gate 95%; now 98.6% stmts /
+95.6% branches) and **ui** (floor 42.78% stmts). The UI floor is raised to the measured
 value on every campaign (`pnpm coverage:update`), so it carries no headroom. What stays
 uncovered in the UI is integration-shaped rather than unit-shaped:
 
@@ -150,4 +155,4 @@ uncovered in the UI is integration-shaped rather than unit-shaped:
   reaches; the logic layer's 57 NoCoverage mutants are the same story.
 
 Lifted from near-zero this way: `engines` 99%, `databases` 2.7% → 14%, `files` 11% → 22%,
-`puzzles` 5% → 15%.
+`puzzles` 5% → 15%, and the `panels` cluster started (`NoDatabaseWarning`, `EngineSelection`).
