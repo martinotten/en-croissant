@@ -88,3 +88,65 @@ The lexer scored only one executable mutant. The other 33 replacements fail
 to compile because they require constructors or `Default` implementations
 unavailable on `ControlFlow`, `Result`, or `Token`. Neither Rust campaign had
 a timeout.
+
+## Logic-layer campaign and the justified-gap budget (2026-12-06)
+
+The TS logic layer (`src/{utils,domain,application,state,adapters,presentation}`) is
+mutated by `stryker.config.logic.json`. The full campaign that opened this work produced
+**6299 mutants: 5401 killed (85.7%), 766 survived, 59 timed out, 57 uncovered, 16
+import-time errors**. Its `high:80` threshold has no `break`, so the score is a quality
+signal, not a gate. Rust (`cargo-mutants`) was already at 100%.
+
+### What was killed
+
+Each file was re-measured with a scoped run
+(`stryker run stryker.config.logic.json --mutate "<file>"`, 30 s–3 min) after targeted
+assertions were added. **50 survivors died**, taking the logic score to ~86.5%.
+
+| File | Mutants | Survivors → | Score | What the new assertions pinned down |
+| --- | --: | --: | -- | --- |
+| `utils/chess.ts` | 573 | 77 → 61 | 85% → 89% | `getMaterialDiff` at a full material advantage (diff 39); `makeLan` castling-with-check and mate SAN; hyphen-free castling; `hasMorePriority` length boundaries. |
+| `state/atoms/engineAnalysis.ts` | 171 | 39 → 25 | 77% → 85% | `allEnabledAtom`/`enableAllAtom` seed each settings atom from that engine's own `defaultSettings` (local-with-settings, local-without, cloud). |
+| `domain/pgn/parser.ts` | 213 | 39 → 30 | 80% → 85% | a rating at `MAX_RATING`; the `0-1`/`1/2-1/2` result literals; the `Outcome`-token header branch; `halfMoves` from a later fullmove; fen trimming. |
+| `utils/score.ts` | 131 | 24 → 19 | 80% → 84% | `INITIAL_SCORE`'s literal shape; `formatScore`'s level-cp (no sign). |
+| `utils/repertoire.ts` | 285 | 77 → 71 | 72% → 75% | replies exactly at `minGames`; sub-threshold replies filtered before weighting; the biggest of several missing replies; a position whose total equals `minGames`. |
+
+### What is justified to survive
+
+The remaining ~716 survivors are mostly mutants with no observable effect, not weak
+tests. The recurring categories:
+
+| Category | Example | Why it survives |
+| --- | --- | --- |
+| Equivalent arithmetic | `pieces.p * 1` → `/ 1`; `cp *= -1` → `/= -1` | Scaling by 1 (or -1) is identical. |
+| Guarded boundary | `hasMorePriority`'s `i < len` → `i <= len` | The `===` in the same condition exits the loop first. |
+| Re-derived cache write | repertoire/tree `fenMissingCache.set(...)` → `;` | The value is recomputed, or the `?? 0` fallback already yields it. |
+| Mock-ignored argument | `searchPosition(..., "coverage-calc")`, `type_: "exact"` → `""` | The test mock reads only `position.fen`. |
+| Separator literal | `path.join(",")` → `join("")` | Single-segment paths ("0", "1") are identical either way. |
+| Comparator on distinct keys | `sortAnnotations` `>` → `>=` | Nags are unique, so the order is unchanged. |
+| Uncovered code (57) | — | No test loads the branch; covering it kills the mutant, not an assertion. |
+| Timeout (59) | tree.ts analysis/variation loops (L190–269) | The mutant makes a loop non-terminating under the existing fixtures. |
+
+The largest remaining block is `state/store/tree.ts` (132 survivors, 36 of them timeouts):
+a 900-line zustand/immer store tested across `store.test.ts`, `storeEdges.test.ts` and
+`deleteMove.test.ts`. That is the next campaign, not a hole in the current unit tests.
+
+### Coverage gaps
+
+`node scripts/coverage.mjs` splits the TS half into **logic** (gate 95%; now 98.5% stmts /
+95.4% branches) and **ui** (floor 42.4% stmts). The UI floor is raised to the measured
+value on every campaign (`pnpm coverage:update`), so it carries no headroom. What stays
+uncovered in the UI is integration-shaped rather than unit-shaped:
+
+- **Routes and the Tauri surface** — `src/routes/*` and the `@/bindings` command wrappers
+  are exercised by the Playwright e2e suite, not by jsdom unit tests.
+- **Chessground / datatable panels** — `SelectedDatabasePanel` (384 stmts), `GameFilters`
+  (362), `DirectoryTree` (350), `BoardsPage` (339), `Puzzles` (317), `Modals` (252) and the
+  `panels` cluster render Mantine datatables, drag-and-drop and the board. They are covered
+  where a pure helper exists (`computePuzzleSessionTotals`, `scoutfishQuery`, `file.ts`)
+  and left to e2e where the value is layout.
+- **Defensive nullish fallbacks** — `?? []`, `?? 0` and `!engines` guards no fixture
+  reaches; the logic layer's 57 NoCoverage mutants are the same story.
+
+Lifted from near-zero this way: `engines` 99%, `databases` 2.7% → 14%, `files` 11% → 22%,
+`puzzles` 5% → 15%.
