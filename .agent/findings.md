@@ -120,6 +120,28 @@ re-adding a `path.length === 0` early return — it missed out-of-range paths.
   key-aware mock (`key[0] === "engine-config"` → run the real fetcher, return fixture data)
   covers the fetcher line while keeping data synchronous.
 
+## Mutation testing workflow (coverage + mutation goal, 2026-12-06)
+
+- Two mutators: **Stryker** for TS (`test:mutation:{logic,tabs,ui}` → `reports/mutation/`) and
+  **cargo-mutants** for Rust (`scripts/mutate-rust.mjs` → `mutants.out/`, already 100%).
+- A full `stryker.config.logic.json` run is ~31 min (6299 mutants). Verify one file with a
+  **subset run**: `stryker run stryker.config.logic.json --mutate "src/utils/chess.ts"` (~3-4 min).
+- Score = `Killed / total`. Statuses: Killed / Survived / Timeout / NoCoverage / RuntimeError.
+  The logic config sets `high:80` and no `break`, so it never fails the build — survivors are a
+  quality signal, not a gate. Rust gates nothing either.
+- **Exclude `.stryker-tmp/**` from vitest discovery** (done in `vite.config.ts`): a Stryker run
+  in flight otherwise gets its sandbox copies double-discovered and spuriously "failed".
+- Survivors are mostly **killable condition-mutations** (ConditionalExpression 260,
+  EqualityOperator 90, LogicalOperator 45, BooleanLiteral 28, ArithmeticOperator 31), clustered
+  in `state/store/tree.ts` (132, plus 36 timeouts to triage), `utils/chess.ts` (77),
+  `utils/repertoire.ts` (77). StringLiteral (121) and many ConditionalExpression survivors are
+  often equivalent.
+- Killing an arithmetic/conditional survivor means asserting the **exact** return for an input
+  where every term/branch is exercised: `getMaterialDiff` only survived because its test used
+  balanced FENs (diff 0), so the 1/3/3/5/9 multipliers never fired — one full-advantage FEN
+  (diff 39) kills the cluster.
+- **NoCoverage** mutants (57) die by covering the code (coverage work), not by assertions.
+
 ## Repowise generation with local oMLX (2026-12-04)
 
 - Repowise 0.63.0 sends the repo `max_tokens` setting (default 16,384) as an explicit completion cap. oMLX logged two Qwen completions hitting that exact limit. For this model, Repowise `reasoning: off` sends `enable_thinking: false` per request. A suggested 24,576-token cap and `--concurrency 1` have yet to be verified with a generation run.
