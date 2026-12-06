@@ -2,6 +2,7 @@ import { makeUci, parseSquare, parseUci } from "chessops";
 import { INITIAL_FEN } from "chessops/fen";
 import { expect, test, vi } from "vitest";
 import { parsePgnTokens } from "@/domain/pgn";
+import { CommandError } from "@/application/errors";
 import { ANNOTATION_INFO, type Annotation, NAG_INFO } from "../annotation";
 import {
     defaultPGN,
@@ -24,7 +25,7 @@ import {
     uciNormalize,
 } from "../chess";
 import { positionFromFen } from "../chessops";
-import type { GameHeaders } from "../treeReducer";
+import type { GameHeaders, TreeNode } from "../treeReducer";
 
 const { lexPgn, getOpeningFromFens } = vi.hoisted(() => ({
     lexPgn: vi.fn<(pgn: string) => Promise<{ status: "ok"; data: unknown[] }>>(),
@@ -37,6 +38,12 @@ const { lexPgn, getOpeningFromFens } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/bindings", () => ({ commands: { lexPgn, getOpeningFromFens } }));
+vi.mock("@tauri-apps/plugin-log", () => ({
+    error: vi.fn<(message: string) => Promise<void>>(),
+}));
+vi.mock("@/adapters/feedback/mantineFeedback", () => ({
+    mantineFeedback: { show: vi.fn<(id: unknown, notification: unknown) => void>() },
+}));
 
 type HeaderToken = {
     type: "Header";
@@ -156,6 +163,14 @@ test("PGN export writes ratings as integers or as the unrated dash", () => {
     expect(rated).toContain('[WhiteElo "2100"]');
     expect(rated).toContain('[BlackElo "-"]');
 
+    // 32767 is the largest SMALLINT the database columns accept
+    const maxed = headersToPGN(headers({ white_elo: 32767 }));
+    expect(maxed).toContain('[WhiteElo "32767"]');
+
+    // beyond the column the tag degrades to the unrated dash
+    const overMax = headersToPGN(headers({ white_elo: 40000 }));
+    expect(overMax).toContain('[WhiteElo "-"]');
+
     const unusable = headersToPGN(headers({ white_elo: Number.NaN, black_elo: -5 }));
     expect(unusable).toContain('[WhiteElo "-"]');
     expect(unusable).toContain('[BlackElo "-"]');
@@ -264,6 +279,8 @@ test("headersToPGN escapes values and puts the roster first", () => {
     expect(pgn).toContain('[ECO "B20"]');
     expect(pgn).toContain('[Variant "Standard"]');
     expect(pgn).not.toContain("Skipped");
+    // the roster tags appear exactly once, before the custom ones
+    expect(tags).toHaveLength(16);
 });
 
 const EXPORT_OPTIONS = {
@@ -555,4 +572,254 @@ test("maps castling to the king destination for both colors", () => {
     expect(getMoveDestination({ san: "e4", halfMoves: 1, move: null })).toBeUndefined();
     expect(getMoveDestination({ san: "O-O", halfMoves: 2, move: null })).toBe(parseSquare("g8"));
     expect(getMoveDestination({ san: "O-O-O", halfMoves: 3, move: null })).toBe(parseSquare("c1"));
+});
+
+function treeNode(partial: {
+    fen: string;
+    halfMoves: number;
+    move?: TreeNode["move"];
+    san?: string | null;
+    children?: TreeNode[];
+}): TreeNode {
+    return {
+        fen: partial.fen,
+        move: partial.move ?? null,
+        san: partial.san ?? null,
+        children: partial.children ?? [],
+        score: null,
+        depth: null,
+        halfMoves: partial.halfMoves,
+        shapes: [],
+        annotations: [],
+        comment: "",
+    };
+}
+
+test("getMoveText renders starting comments before the move", () => {
+    const node = tree("e4").root.children[0];
+    node.startingComments = ["intro", "second"];
+    node.comment = "after";
+
+    const text = getMoveText(node, { glyphs: false, comments: true, extraMarkups: true });
+
+    expect(text).toContain("{intro} {second} 1. e4");
+    expect(text).toContain("{after}");
+});
+
+test("getMoveText hides glyphs and nags when glyphs are off", () => {
+    const node = tree("e4").root.children[0];
+    node.annotations = ["!!"];
+    node.unknownNags = [99];
+
+    expect(getMoveText(node, { glyphs: false, comments: false, extraMarkups: false })).toBe(
+        "1. e4 ",
+    );
+});
+
+test("getMoveText hides evaluations without extra markups", () => {
+    const node = tree("e4").root.children[0];
+    node.score = { value: { type: "cp", value: 50 }, wdl: null };
+    node.depth = 20;
+    node.clock = 180;
+
+    expect(getMoveText(node, { glyphs: false, comments: true, extraMarkups: false })).toBe(
+        "1. e4 ",
+    );
+});
+
+test("getMoveText renders the depth of a mate evaluation", () => {
+    const node = tree("e4").root.children[0];
+    node.score = { value: { type: "mate", value: 3 }, wdl: null };
+    node.depth = 12;
+
+    expect(getMoveText(node, { glyphs: false, comments: true, extraMarkups: true })).toContain(
+        "[%eval #3,12]",
+    );
+});
+
+test("getMoveText hides shapes without extra markups", () => {
+    const node = tree("e4").root.children[0];
+    node.shapes = [
+        { orig: "a1", dest: undefined, brush: "red" },
+        { orig: "h1", dest: "h8", brush: "blue" },
+    ];
+
+    expect(getMoveText(node, { glyphs: false, comments: true, extraMarkups: false })).toBe(
+        "1. e4 ",
+    );
+});
+
+test("getMoveText joins multiple shapes of a kind", () => {
+    const node = tree("e4").root.children[0];
+    node.shapes = [
+        { orig: "a1", dest: undefined, brush: "red" },
+        { orig: "b1", dest: undefined, brush: "red" },
+        { orig: "h1", dest: "h8", brush: "blue" },
+        { orig: "g1", dest: "g8", brush: "blue" },
+    ];
+
+    const text = getMoveText(node, { glyphs: false, comments: true, extraMarkups: true });
+
+    expect(text).toContain("[%csl Ra1,Rb1]");
+    expect(text).toContain("[%cal Bh1h8,Bg1g8]");
+});
+
+test("getMoveText hides the comment when comments are off", () => {
+    const node = tree("e4").root.children[0];
+    node.comment = "hidden";
+    node.score = { value: { type: "cp", value: 50 }, wdl: null };
+
+    const text = getMoveText(node, { glyphs: false, comments: false, extraMarkups: true });
+
+    expect(text).toContain("[%eval +0.50]");
+    expect(text).not.toContain("hidden");
+});
+
+test("getMoveDestination strips a doubled check-mate suffix", () => {
+    expect(getMoveDestination({ san: "O-O+#", halfMoves: 1, move: { from: 4, to: 0 } })).toBe(
+        parseSquare("g1"),
+    );
+});
+
+test("getVariationLine skips a child without a move", () => {
+    const ghost = treeNode({ fen: "ghost", halfMoves: 1 });
+    const root = treeNode({ fen: INITIAL_FEN, halfMoves: 0, children: [ghost] });
+
+    expect(getVariationLine(root, [0])).toEqual([]);
+});
+
+test("getMainLine normalises castling against the played-from position", () => {
+    const castle = treeNode({
+        fen: "after-castle",
+        halfMoves: 2,
+        move: { from: 60, to: 62 },
+        san: "O-O",
+    });
+    const e4 = treeNode({
+        fen: "after-e4",
+        halfMoves: 1,
+        move: { from: 12, to: 28 },
+        san: "e4",
+        children: [castle],
+    });
+    const root = treeNode({ fen: INITIAL_FEN, halfMoves: 0, children: [e4] });
+
+    // Without replaying e4 first, the castling rook would be normalised
+    // against white's h1 rook instead of black's h8.
+    expect(getMainLine(root)).toEqual(["e2e4", "e8h8"]);
+});
+
+test("getPGN defaults to the root for setup, blank line and result", () => {
+    const parsed = tree("e4", "e5");
+    parsed.root.fen = parsed.root.children[0].fen;
+
+    const pgn = getPGN(parsed.root, { ...EXPORT_OPTIONS, headers: parsed.headers });
+
+    expect(pgn).toContain('[SetUp "1"]');
+    expect(pgn).toContain("\n\n1. e4");
+    expect(pgn.endsWith("*")).toBe(true);
+});
+
+test("getPGN renders the root comment only at the root", () => {
+    const parsed = tree("e4");
+    parsed.root.comment = "root note";
+
+    expect(getPGN(parsed.root, { ...EXPORT_OPTIONS, comments: true })).toContain("{root note}");
+    expect(getPGN(parsed.root, { ...EXPORT_OPTIONS, comments: true, root: false })).not.toContain(
+        "{root note}",
+    );
+
+    // a null comment is absent, not the string "null" (the type forbids it,
+    // but the lexer path can produce one)
+    parsed.root.comment = null as unknown as string;
+    expect(getPGN(parsed.root, { ...EXPORT_OPTIONS, comments: true })).not.toContain("{null}");
+});
+
+test("getPGN exports variations with glyphs and black move numbers", () => {
+    const parsed = parsePgnTokens([
+        san("e4"),
+        san("e5"),
+        { type: "ParenOpen" },
+        san("c5"),
+        { type: "ParenClose" },
+    ]);
+    const variation = parsed.root.children[0].children[1];
+    variation.annotations = ["!!"];
+
+    const pgn = getPGN(parsed.root, { ...EXPORT_OPTIONS, variations: true, glyphs: true });
+
+    expect(pgn).toContain("(1... c5 $3");
+});
+
+test("getPGN omits variations when following an export path", () => {
+    const parsed = parsePgnTokens([
+        san("e4"),
+        { type: "ParenOpen" },
+        san("d4"),
+        san("d5"),
+        { type: "ParenClose" },
+    ]);
+
+    expect(getPGN(parsed.root, { ...EXPORT_OPTIONS, variations: true, path: [1, 0] })).toBe(
+        "1. d4 d5",
+    );
+});
+
+test("parseKeyboardMove anchors the castling normaliser", () => {
+    const castlingFen = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1";
+    // A stray leading space or trailing check defeats the anchored patterns.
+    expect(parseKeyboardMove(" 0-0", castlingFen)).toBeNull();
+    expect(parseKeyboardMove("0-0+", castlingFen)).toBeNull();
+    expect(parseKeyboardMove(" 0-0-0", castlingFen)).toBeNull();
+    expect(parseKeyboardMove("0-0-0+", castlingFen)).toBeNull();
+});
+
+test("parseKeyboardMove keeps a directly parsed pawn move", () => {
+    // cleanSan would uppercase the leading "b" of "b4" into "B4" and lose it.
+    expect(makeUci(parseKeyboardMove("b4", INITIAL_FEN)!)).toBe("b2b4");
+});
+
+test("getOpening over-reads a child index past the last child", async () => {
+    getOpeningFromFens.mockResolvedValue({ status: "error", error: "boom" });
+    const parsed = tree("e4", "e5");
+
+    // Position [0, 1]: the second index is past e4's only child (e5).
+    await expect(getOpening(parsed.root, [0, 1])).resolves.toBe("");
+    expect(getOpeningFromFens).toHaveBeenCalledWith([parsed.root.fen, parsed.root.children[0].fen]);
+});
+
+test("parsePGN maps command failures to an error result", async () => {
+    lexPgn.mockRejectedValueOnce(new CommandError("db gone"));
+
+    const err = await parsePGN("1. e4").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    // unwrap rethrows a plain Error, not the CommandError itself
+    expect((err as Error).name).toBe("Error");
+});
+
+test("getGameStats counts only basic annotations", () => {
+    const parsed = tree("e4", "e5", "Nf3");
+    const white = parsed.root.children[0];
+    white.annotations = ["!!", "N"];
+
+    const stats = getGameStats(parsed.root);
+    expect(stats.whiteAnnotations).toEqual({
+        "??": 0,
+        "?": 0,
+        "?!": 0,
+        "!!": 1,
+        "!": 0,
+        "!?": 0,
+    });
+});
+
+test("getMaterialDiff counts the pieces each side lost", () => {
+    const afterCaptures = getMaterialDiff(
+        "rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNB1KBNR w KQkq - 0 1",
+    );
+    expect(afterCaptures?.blackCaptured).toEqual({ p: 0, n: 0, b: 0, r: 0, q: 1 });
+});
+
+test("makeLan falls back to the san for a moveless node", () => {
+    expect(makeLan({ move: null, san: "e4" })).toBe("e4");
 });
