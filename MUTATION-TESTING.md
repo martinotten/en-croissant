@@ -101,7 +101,8 @@ signal, not a gate. Rust (`cargo-mutants`) was already at 100%.
 
 Each file was re-measured with a scoped run
 (`stryker run stryker.config.logic.json --mutate "<file>"`, 30 s–3 min) after targeted
-assertions were added. **50 survivors died**, taking the logic score to ~86.5%.
+assertions were added. A confirming full re-run took the logic campaign from **5401 killed
+(85.74%) to 5451 killed (86.54%)** — **50 survivors died**, 766 → 717.
 
 | File | Mutants | Survivors → | Score | What the new assertions pinned down |
 | --- | --: | --: | -- | --- |
@@ -113,7 +114,7 @@ assertions were added. **50 survivors died**, taking the logic score to ~86.5%.
 
 ### What is justified to survive
 
-The remaining ~716 survivors are mostly mutants with no observable effect, not weak
+The remaining 717 survivors are mostly mutants with no observable effect, not weak
 tests. The recurring categories:
 
 | Category | Example | Why it survives |
