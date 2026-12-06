@@ -89,11 +89,20 @@ describe("parsePgnTokens headers", () => {
         ["abc", 0],
         ["0", 0],
         ["-5", 0],
+        ["32767", 32767],
         ["32768", 0],
         ["  2000 ", 2000],
         ["1800.5", 0],
     ])("parses the rating %o as %i", (raw, expected) => {
         expect(parsePgnTokens([header("WhiteElo", raw)]).headers.white_elo).toBe(expected);
+    });
+
+    it.each(["*", "1-0", "0-1", "1/2-1/2"])("accepts the %s result", (result) => {
+        expect(parsePgnTokens([header("Result", result)]).headers.result).toBe(result);
+    });
+
+    it("takes the result from an Outcome token rather than a header", () => {
+        expect(parsePgnTokens([outcome("1-0")]).headers.result).toBe("1-0");
     });
 });
 
@@ -149,6 +158,12 @@ describe("parsePgnTokens moves", () => {
 
         expect(tree.root.fen).toBe("8/8/8/4k3/8/8/8/4K3 w - - 0 1");
         expect(tree.root.children[0].san).toBe("Kd2");
+    });
+
+    it("trims surrounding whitespace from an explicit fen", () => {
+        const tree = parsePgnTokens([header("FEN", INITIAL_FEN)], `  ${INITIAL_FEN}  `);
+
+        expect(tree.root.fen).toBe(INITIAL_FEN);
     });
 });
 
@@ -262,6 +277,16 @@ describe("innerParsePgn", () => {
 
         expect(tree.root.halfMoves).toBe(10);
         expect(tree.root.children[0].halfMoves).toBe(11);
+    });
+
+    it("derives the half move count from a fen that starts on a later move", () => {
+        const tree = innerParsePgn(
+            [san("e4")],
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 3",
+        );
+
+        // (fullmoves - 1) * 2 + (turn === "black" ? 1 : 0) === (3 - 1) * 2 === 4
+        expect(tree.root.halfMoves).toBe(4);
     });
 
     it("returns a fresh tree even without tokens", () => {
