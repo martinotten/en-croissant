@@ -164,7 +164,13 @@ describe("ScoutfishQueryModal", () => {
 
     expect(button("Apply Search").disabled).toBe(true);
 
-    edit({ id: "c", rules: [{ type: "material", values: [] }, { type: "material", values: [] }] });
+    edit({
+      id: "c",
+      rules: [
+        { type: "material", values: [] },
+        { type: "material", values: [] },
+      ],
+    });
     expect(button("Apply Search").disabled).toBe(true);
     expect(text(document.body)).toContain("Each rule type can appear only once in Simple mode.");
   });
@@ -190,7 +196,13 @@ describe("ScoutfishQueryModal", () => {
     // the toggle now offers to hide it again
     expect(button("Hide Query")).toBeDefined();
 
-    edit({ id: "c", rules: [{ type: "material", values: [] }, { type: "material", values: [] }] });
+    edit({
+      id: "c",
+      rules: [
+        { type: "material", values: [] },
+        { type: "material", values: [] },
+      ],
+    });
     expect(text(document.body)).toContain("Duplicates");
     expect(text(document.body)).toContain("// Resolve duplicate rule types above");
 
@@ -277,7 +289,13 @@ describe("ScoutfishQueryModal ordered modes", () => {
     renderModal();
     await switchMode("Sequence");
 
-    edit({ id: "dup", rules: [{ type: "material", values: [] }, { type: "material", values: [] }] });
+    edit({
+      id: "dup",
+      rules: [
+        { type: "material", values: [] },
+        { type: "material", values: [] },
+      ],
+    });
     await flush();
 
     expect(text(document.body)).toContain("Each rule type can appear only once per step.");

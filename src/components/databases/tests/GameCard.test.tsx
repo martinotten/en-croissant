@@ -192,7 +192,7 @@ describe("GameCard", () => {
         <GameCard
           game={{ ...game, id: 2, white: "Cara" }}
           file="/db/master.duckdb"
-          mutate={vi.fn()}
+          mutate={vi.fn<() => void>()}
         />
       </MantineProvider>,
     );

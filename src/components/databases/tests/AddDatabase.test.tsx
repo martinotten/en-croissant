@@ -6,7 +6,7 @@ import AddDatabase from "../AddDatabase";
 import type { DatabaseInfo, SuccessDatabaseInfo } from "@/application/databases/types";
 import { storedDatabasesDirAtom } from "@/state/atoms/directories";
 import { databaseConversionStateAtom, type DatabaseConversionState } from "@/state/atoms/databases";
-import { act, click, flush, render, setInputValue, text, waitFor } from "@/tests/harness";
+import { click, flush, render, setInputValue, text, waitFor } from "@/tests/harness";
 
 const mocks = vi.hoisted(() => ({
   convertPgn: vi.fn<() => Promise<unknown>>(),
