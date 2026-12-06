@@ -114,6 +114,7 @@ describe("computeTreeCoverage", () => {
         expect(missingGamesMap.get("0")).toBe(60);
         // the user node above simply copies its main line
         expect(coverageMap.get("")).toBeCloseTo(0.5);
+        expect(missingGamesMap.get("")).toBe(0);
     });
 
     it("penalises an uncovered opponent reply by its weight", async () => {
@@ -144,9 +145,15 @@ describe("computeTreeCoverage", () => {
 
         reply((fen) => (fen === "root" ? [stats("*", 40), stats("e4", 3)] : [stats("*", 5)]));
 
-        const { coverageMap } = await computeTreeCoverage(root, "black", "/db", 10);
+        const { coverageMap, missingGamesMap } = await computeTreeCoverage(
+            root,
+            "black",
+            "/db",
+            10,
+        );
 
         expect(coverageMap.get("")).toBe(1);
+        expect(missingGamesMap.get("")).toBe(0);
     });
 
     it("scores a partial main line at the opponent node without children", async () => {
@@ -211,6 +218,51 @@ describe("computeTreeCoverage", () => {
         expect(gamesMap.get("1")).toBe(4);
         expect(missingGamesMap.get("1")).toBe(0);
         expect(coverageMap.get("")).toBe(1);
+    });
+
+    it("reuses cached coverage across same-fen nodes with different subtrees", async () => {
+        // a1 and b1 share the fen "F" but weight different replies, and the
+        // leaves D1/D2 re-enter "F" through the transposition cache.
+        const leafA = node({ fen: "Z", halfMoves: 2, san: "c5" }); // opponent leaf: partial
+        const a1 = node({ fen: "F", halfMoves: 2, san: "Nf3", children: [leafA] });
+        const A = node({ fen: "FA", halfMoves: 1, san: "e4", children: [a1] });
+        const leafB = node({ fen: "Z", halfMoves: 3, san: "c5" }); // user leaf: zero
+        const D1 = node({ fen: "F", halfMoves: 3, san: "e5" });
+        const b1 = node({ fen: "F", halfMoves: 2, san: "Nf3", children: [leafB, D1] });
+        const B = node({ fen: "FB", halfMoves: 1, san: "d4", children: [b1] });
+        const D2 = node({ fen: "F", halfMoves: 1, san: "g4" });
+        const root = node({ fen: "R", halfMoves: 0, children: [A, B, D2] });
+
+        reply((fen) => {
+            if (fen === "R")
+                return [stats("*", 100), stats("e4", 50), stats("d4", 30), stats("g4", 20)];
+            if (fen === "F")
+                return [stats("*", 100), stats("c5", 50), stats("e5", 30), stats("a6", 20)];
+            return [stats("Nf3", 20)]; // fen "Z"
+        });
+
+        const { coverageMap, gamesMap, missingGamesMap } = await computeTreeCoverage(
+            root,
+            "black",
+            "/db",
+            10,
+        );
+
+        // a1 weights c5 (50/100) against leafA's partial coverage (10/20)
+        expect(coverageMap.get("0,0")).toBeCloseTo(0.25);
+        // b1 shares the fen but weights a different reply set: 0.5 * 0 + 0.3 * 0.25
+        expect(coverageMap.get("1,0")).toBeCloseTo(0.075);
+        // D1 re-enters through the transposition cache at a deep path
+        expect(coverageMap.get("1,0,1")).toBeCloseTo(0.25);
+        expect(gamesMap.get("1,0,1")).toBe(200);
+        // the missing count is a1's write: its biggest unmatched reply (e5 at 30)
+        expect(missingGamesMap.get("1,0,1")).toBe(30);
+        // D2 reads the cache after b1 rewrote the missing count to 20
+        expect(coverageMap.get("2")).toBeCloseTo(0.25);
+        expect(missingGamesMap.get("2")).toBe(20);
+        // a leaf query without a "*" summary totals only its replies
+        expect(gamesMap.get("0,0,0")).toBe(20);
+        expect(coverageMap.get("")).toBeCloseTo(0.1975);
     });
 
     it("starts from the given path instead of the root", async () => {
@@ -282,8 +334,9 @@ describe("computeTreeCoverage", () => {
 
         // Significant replies total 100 (a6 is dropped); e5 weighs 10/100 and counts
         // as covered (leafE5 is below the threshold), and the biggest missing reply
-        // is c5 at 60 — not the later, smaller d5.
-        expect(coverageMap.get("0")).toBeCloseTo(0.1);
+        // is c5 at 60 — not the later, smaller d5. The exact weight pins the filter:
+        // keeping a6 would dilute e5 to 10/104.
+        expect(coverageMap.get("0")).toBeCloseTo(0.1, 4);
         expect(missingGamesMap.get("0")).toBe(60);
     });
 
@@ -377,6 +430,79 @@ describe("findNextGap", () => {
         const root = node({ fen: "root", halfMoves: 0 });
         expect(findNextGap(root, [], "white", new Map([["", 0.5]]), games, 10)).toBeNull();
     });
+
+    it("reports the opponent move above a covered user reply", () => {
+        const leaf = node({ fen: "leaf", halfMoves: 2, san: "Nf3" });
+        const e4 = node({ fen: "e4", halfMoves: 1, san: "e4", children: [leaf] });
+        const root = node({ fen: "root", halfMoves: 0, children: [e4] });
+        const cov = new Map([
+            ["", 0.5],
+            ["0", 0.5],
+            ["0,0", 1],
+        ]);
+        const games = new Map([
+            ["", 100],
+            ["0", 100],
+            ["0,0", 100],
+        ]);
+        expect(findNextGap(root, [], "white", cov, games, 10)).toEqual([0]);
+    });
+
+    it("reports a gap exactly at the game threshold", () => {
+        const x = node({ fen: "x", halfMoves: 1, san: "e4" });
+        const root = node({ fen: "root", halfMoves: 0, children: [x] });
+        const cov = new Map([
+            ["", 0.5],
+            ["0", 0.25],
+        ]);
+        const games = new Map([
+            ["", 100],
+            ["0", 10],
+        ]);
+        expect(findNextGap(root, [], "white", cov, games, 10)).toEqual([0]);
+    });
+
+    it("walks past a user node whose replies are covered", () => {
+        const y = node({ fen: "y", halfMoves: 3, san: "e5" });
+        const x = node({ fen: "x", halfMoves: 2, san: "Nf3", children: [y] });
+        const e4 = node({ fen: "e4", halfMoves: 1, san: "e4", children: [x] });
+        const root = node({ fen: "root", halfMoves: 0, children: [e4] });
+        const cov = new Map([
+            ["", 0.5],
+            ["0", 0.5],
+            ["0,0", 0.5],
+            ["0,0,0", 1],
+        ]);
+        const games = new Map([
+            ["", 100],
+            ["0", 100],
+            ["0,0", 100],
+            ["0,0,0", 100],
+        ]);
+        // only the opponent node above the covered user reply is a gap
+        expect(findNextGap(root, [], "white", cov, games, 10)).toEqual([0]);
+    });
+
+    it("flips the user parity for black", () => {
+        const y = node({ fen: "y", halfMoves: 3, san: "e5" });
+        const x = node({ fen: "x", halfMoves: 2, san: "Nf3", children: [y] });
+        const e4 = node({ fen: "e4", halfMoves: 1, san: "e4", children: [x] });
+        const root = node({ fen: "root", halfMoves: 0, children: [e4] });
+        const cov = new Map([
+            ["", 0.5],
+            ["0", 0.5],
+            ["0,0", 0.5],
+            ["0,0,0", 1],
+        ]);
+        const games = new Map([
+            ["", 100],
+            ["0", 100],
+            ["0,0", 100],
+            ["0,0,0", 100],
+        ]);
+        // for black, x (halfMoves 2) is an opponent node: the gap is x itself
+        expect(findNextGap(root, [], "black", cov, games, 10)).toEqual([0, 0]);
+    });
 });
 
 describe("findBiggestGap", () => {
@@ -427,6 +553,214 @@ describe("findBiggestGap", () => {
 
     it("handles missing map entries", () => {
         expect(findBiggestGap(tree(), "white", new Map(), new Map(), new Map(), 10)).toBeNull();
+    });
+
+    it("blocks a parent gap when a child already has one", () => {
+        const leaf = node({ fen: "leaf", halfMoves: 2, san: "Nf3" });
+        const e4 = node({ fen: "e4", halfMoves: 1, san: "e4", children: [leaf] });
+        const root = node({ fen: "root", halfMoves: 0, children: [e4] });
+        const cov = new Map([
+            ["", 0.5],
+            ["0", 0.5],
+            ["0,0", 0.5],
+        ]);
+        const games = new Map([
+            ["", 100],
+            ["0", 100],
+            ["0,0", 100],
+        ]);
+        // the parent's 60 missing games must not outrank the child's 50
+        const missing = new Map([
+            ["0,0", 50],
+            ["0", 60],
+        ]);
+        expect(findBiggestGap(root, "white", cov, games, missing, 10)).toEqual([0, 0]);
+    });
+
+    it("keeps the deeper gap when a shallower one has fewer missing games", () => {
+        const leaf = node({ fen: "leaf", halfMoves: 2, san: "Nf3" });
+        const e4 = node({ fen: "e4", halfMoves: 1, san: "e4", children: [leaf] });
+        const d4 = node({ fen: "d4", halfMoves: 1, san: "d4" });
+        const root = node({ fen: "root", halfMoves: 0, children: [e4, d4] });
+        const cov = new Map([
+            ["", 0.5],
+            ["0", 0.5],
+            ["0,0", 0.5],
+            ["1", 0.5],
+        ]);
+        const games = new Map([
+            ["", 100],
+            ["0", 100],
+            ["0,0", 100],
+            ["1", 100],
+        ]);
+        const missing = new Map([
+            ["0,0", 50],
+            ["1", 30],
+        ]);
+        expect(findBiggestGap(root, "white", cov, games, missing, 10)).toEqual([0, 0]);
+    });
+
+    it("prefers the first of two equal-length equal-missing gaps", () => {
+        const leafA = node({ fen: "a", halfMoves: 2, san: "Nf3" });
+        const leafB = node({ fen: "b", halfMoves: 2, san: "Nc3" });
+        const e4 = node({ fen: "e4", halfMoves: 1, san: "e4", children: [leafA] });
+        const d4 = node({ fen: "d4", halfMoves: 1, san: "d4", children: [leafB] });
+        const root = node({ fen: "root", halfMoves: 0, children: [e4, d4] });
+        const cov = new Map([
+            ["", 0.5],
+            ["0", 0.5],
+            ["1", 0.5],
+            ["0,0", 0.5],
+            ["1,0", 0.5],
+        ]);
+        const games = new Map([
+            ["", 100],
+            ["0", 100],
+            ["1", 100],
+            ["0,0", 100],
+            ["1,0", 100],
+        ]);
+        const missing = new Map([
+            ["0,0", 10],
+            ["1,0", 10],
+        ]);
+        expect(findBiggestGap(root, "white", cov, games, missing, 10)).toEqual([0, 0]);
+    });
+
+    it("records a gap with no missing games recorded", () => {
+        const x = node({ fen: "x", halfMoves: 1, san: "e4" });
+        const root = node({ fen: "root", halfMoves: 0, children: [x] });
+        const cov = new Map([
+            ["", 0.5],
+            ["0", 0.5],
+        ]);
+        const games = new Map([
+            ["", 100],
+            ["0", 100],
+        ]);
+        // no missing entry: the gap's missing count falls back to 0 and still wins
+        expect(findBiggestGap(root, "white", cov, games, new Map(), 10)).toEqual([0]);
+    });
+
+    it("excludes the start node even when it looks like a gap", () => {
+        const x = node({ fen: "x", halfMoves: 1, san: "e4" });
+        const root = node({ fen: "root", halfMoves: 0, children: [x] });
+        const cov = new Map([
+            ["", 0.5],
+            ["0", 1],
+        ]);
+        const games = new Map([
+            ["", 100],
+            ["0", 100],
+        ]);
+        const missing = new Map([["", 42]]);
+        // black to move at the root with a covered reply below: the start node
+        // is an opponent node, but it is the start and never a gap itself
+        expect(findBiggestGap(root, "black", cov, games, missing, 10)).toBeNull();
+    });
+
+    it("reports the opponent move above a covered user reply", () => {
+        const leaf = node({ fen: "leaf", halfMoves: 2, san: "Nf3" });
+        const e4 = node({ fen: "e4", halfMoves: 1, san: "e4", children: [leaf] });
+        const root = node({ fen: "root", halfMoves: 0, children: [e4] });
+        const cov = new Map([
+            ["", 0.5],
+            ["0", 0.5],
+            ["0,0", 1],
+        ]);
+        const games = new Map([
+            ["", 100],
+            ["0", 100],
+            ["0,0", 100],
+        ]);
+        const missing = new Map([["0", 60]]);
+        expect(findBiggestGap(root, "white", cov, games, missing, 10)).toEqual([0]);
+    });
+
+    it("marks a user node with covered replies as no gap at all", () => {
+        const y = node({ fen: "y", halfMoves: 3, san: "e5" });
+        const x = node({ fen: "x", halfMoves: 2, san: "Nf3", children: [y] });
+        const e4 = node({ fen: "e4", halfMoves: 1, san: "e4", children: [x] });
+        const root = node({ fen: "root", halfMoves: 0, children: [e4] });
+        const cov = new Map([
+            ["", 0.5],
+            ["0", 0.5],
+            ["0,0", 0.5],
+            ["0,0,0", 1],
+        ]);
+        const games = new Map([
+            ["", 100],
+            ["0", 100],
+            ["0,0", 100],
+            ["0,0,0", 100],
+        ]);
+        const missing = new Map([
+            ["0,0", 50],
+            ["0", 60],
+        ]);
+        expect(findBiggestGap(root, "white", cov, games, missing, 10)).toBeNull();
+    });
+
+    it("reports a gap exactly at the game threshold", () => {
+        const x = node({ fen: "x", halfMoves: 1, san: "e4" });
+        const root = node({ fen: "root", halfMoves: 0, children: [x] });
+        const cov = new Map([
+            ["", 0.5],
+            ["0", 0.25],
+        ]);
+        const games = new Map([
+            ["", 100],
+            ["0", 10],
+        ]);
+        const missing = new Map([["0", 10]]);
+        expect(findBiggestGap(root, "white", cov, games, missing, 10)).toEqual([0]);
+    });
+
+    it("flips the user parity for black", () => {
+        const y = node({ fen: "y", halfMoves: 3, san: "e5" });
+        const x = node({ fen: "x", halfMoves: 2, san: "Nf3", children: [y] });
+        const e4 = node({ fen: "e4", halfMoves: 1, san: "e4", children: [x] });
+        const root = node({ fen: "root", halfMoves: 0, children: [e4] });
+        const cov = new Map([
+            ["", 0.5],
+            ["0", 0.5],
+            ["0,0", 0.5],
+            ["0,0,0", 1],
+        ]);
+        const games = new Map([
+            ["", 100],
+            ["0", 100],
+            ["0,0", 100],
+            ["0,0,0", 100],
+        ]);
+        const missing = new Map([
+            ["0,0", 50],
+            ["0", 60],
+        ]);
+        // for black, x (halfMoves 2) is an opponent node and the gap
+        expect(findBiggestGap(root, "black", cov, games, missing, 10)).toEqual([0, 0]);
+    });
+
+    it("does not visit child indices past the last child", () => {
+        const leaf = node({ fen: "leaf", halfMoves: 2, san: "Nf3" });
+        const e4 = node({ fen: "e4", halfMoves: 1, san: "e4", children: [leaf] });
+        const root = node({ fen: "root", halfMoves: 0, children: [e4] });
+        const cov = new Map([
+            ["", 0.5],
+            ["0", 0.5],
+            ["0,0", 0.5],
+            ["0,1", 0.5],
+        ]);
+        const games = new Map([
+            ["", 100],
+            ["0", 100],
+            ["0,0", 100],
+            ["0,1", 100],
+        ]);
+        const missing = new Map([["0,0", 10]]);
+        // "0,1" sits past e4's only child: a loop that over-reads it crashes here
+        expect(findBiggestGap(root, "white", cov, games, missing, 10)).toEqual([0, 0]);
     });
 });
 
