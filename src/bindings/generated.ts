@@ -176,14 +176,6 @@ async convertLegacyDatabase(file: string, destFile: string) : Promise<Result<nul
     else return { status: "error", error: e  as any };
 }
 },
-async getPlayer(file: string, id: number) : Promise<Result<Player | null, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("get_player", { file, id }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
 async countPgnGames(file: string) : Promise<Result<number, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("count_pgn_games", { file }) };
@@ -520,6 +512,10 @@ export type AnalysisOptions = { fen: string; moves: string[]; annotateNovelties:
 export type BestMoves = { nodes: number; depth: number; score: Score; uciMoves: string[]; sanMoves: string[]; multipv: number; nps: number }
 export type BestMovesPayload = { bestLines: BestMoves[]; engine: string; tab: string; fen: string; moves: string[]; progress: number }
 export type ClockUpdateEvent = { gameId: string; whiteTime: bigint | null; blackTime: bigint | null }
+/**
+ * Metadata of one database file, read from DuckDB or from a legacy SQLite
+ * source.
+ */
 export type DatabaseInfo = { needs_conversion: boolean; title: string; description: string; player_count: number; event_count: number; game_count: number; storage_size: bigint; filename: string }
 export type DatabaseProgress = { id: string; progress: number }
 export type DrawReason = "stalemate" | "insufficientMaterial" | "threefoldRepetition" | "fiftyMoveRule" | "agreement"
@@ -552,6 +548,9 @@ export type PlayerGameInfo = { site_stats_data: SiteStatsData[] }
 export type PlayerQuery = { options: QueryOptions<PlayerSort>; name?: string | null; range?: [number, number] | null }
 export type PlayerSort = "name" | "elo"
 export type PlayersTime = { white: number; black: number; winc: number; binc: number }
+/**
+ * Position-search query: an exact FEN or a Scoutfish JSON move query.
+ */
 export type PositionQueryJs = { fen: string; type_: string }
 export type PositionStats = { move: string; total: number; white: number; draw: number; black: number }
 export type ProgressEvent = { id: string; progress: number; finished: boolean }

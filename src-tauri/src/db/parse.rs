@@ -639,9 +639,10 @@ mod tests {
     #[test]
     fn import_skips_game_with_invalid_start_position() {
         let db = duckdb::Connection::open_in_memory().unwrap();
-        db.execute_batch(include_str!("init-database.sql")).unwrap();
+        db.execute_batch(super::super::schema::INIT_SCHEMA_SQL)
+            .unwrap();
         let appender = db
-            .appender_with_columns("games", super::super::GAME_COLUMNS)
+            .appender_with_columns("games", super::super::schema::GAME_COLUMNS)
             .unwrap();
         let mut processor = PgnProcessor::new(appender, CompressionLevel::Low, true, None);
         let pgn = "[White \"A\"]\n\n1. e4 e5 1-0\n\n\

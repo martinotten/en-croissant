@@ -43,7 +43,7 @@ use crate::chess::{
 };
 use crate::db::{
     compact_database, delete_database, delete_db_game, delete_empty_games, export_to_pgn,
-    get_player, get_players_game_info, get_tournaments, search_position,
+    get_players_game_info, get_tournaments, search_position,
 };
 use crate::game::{
     abort_game, get_game_engine_logs, get_game_state, make_game_move, resign_game, start_game,
@@ -146,7 +146,6 @@ fn main() {
             merge_players,
             convert_pgn,
             convert_legacy_database,
-            get_player,
             count_pgn_games,
             read_games,
             lex_pgn,

@@ -22,6 +22,12 @@ Expensive-to-rediscover facts collected while adding TypeScript coverage.
 - `import.meta.env.VITE_PLATFORM` is a **compile-time define** (`vite.config.ts`: `JSON.stringify(os.platform())`), so tests cannot stub it and it varies by host (darwin here, linux on CI). To pin the native-chrome code path in component tests, set `nativeBarAtom` true via a `createStore()` + `<Provider store={store}>` (jotai v5 prop is `store`, not `value` — see App.test.tsx).
 - Mocking `@/state/atoms/tabs` with plain `atom([])`/`atom(null)` cuts the heavy load-time chain (real `@/utils/tabs` → `adapters/tauri/fileReader` → `@tauri-apps/api/path` + `@/bindings`) out of a component test's module graph; a full `vi.mock("@/utils/tabs", () => ({ createTab }))` then suffices.
 - `vi.clearAllMocks()` in `beforeEach` does clear `vi.hoisted` mocks (verified) — accumulated render-phase calls across tests were the MantineProvider double-render, not failed clearing.
+- `pnpm test:mutation:rust -- <filters>` forwards the filters as positional
+  arguments to `cargo test`, which accepts **exactly one** TESTNAME — multiple
+  filters fail with `unexpected argument` before any mutant runs. Use one
+  broad filter (e.g. `db::`) when a file's helpers are killed by tests in
+  sibling modules; a too-narrow filter shows up as survivors concentrated in
+  the helpers' line range.
 
 ## Local tsc can silently skip tests that CI checks (2026-12-04)
 

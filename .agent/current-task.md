@@ -8,6 +8,8 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
 
 ## Current state
 
+- **db module split**: merged into master; module map and visibility contract
+  in `.agent/decisions.md`.
 - **Coverage**: logic **99.08% stmts / 97.90% branches** (gate 95). ui **65.8% stmts /
   58.72% branches** — the floor is a ratchet, raised from 62.18% by the files campaign.
 - **Files UI cluster**: 77.55% → **99.13% statements** (1144/1154, 125 tests in

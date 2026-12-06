@@ -1,4 +1,20 @@
-use super::*;
+use std::{
+    fs::{remove_file, File, OpenOptions},
+    io::{BufWriter, Write},
+    path::{Path, PathBuf},
+};
+
+use duckdb::Connection;
+
+use crate::{error::Error, AppState};
+
+use super::{
+    export::export_game,
+    filters::build_game_where_clauses,
+    models::GameQuery,
+    pool::{get_duckdb_pool, DatabaseCacheInvalidation},
+    schema::{game_appender, GAME_SELECT_COLUMNS, INIT_SCHEMA_SQL},
+};
 
 struct SelectedIds<'a> {
     db: &'a Connection,
@@ -52,9 +68,7 @@ fn matching_ids(db: &Connection, query: &GameQuery) -> Result<Vec<i32>, Error> {
     } else {
         clauses.join(" AND ")
     };
-    let mut stmt = db.prepare(&format!(
-        "SELECT id FROM games WHERE {filter} ORDER BY id"
-    ))?;
+    let mut stmt = db.prepare(&format!("SELECT id FROM games WHERE {filter} ORDER BY id"))?;
     let ids = stmt
         .query_map([], |row| row.get(0))?
         .collect::<Result<Vec<_>, _>>()?;
@@ -134,7 +148,10 @@ pub async fn export_collection(
 
 fn write_pgn(db: &Connection, ids: &[i32], writer: &mut impl Write) -> Result<(), Error> {
     let selection = SelectedIds::new(db, ids)?;
-    let mut stmt = db.prepare(&format!("SELECT *, strftime(utc_timestamp, '%Y.%m.%d') AS date, strftime(utc_timestamp, '%H:%M:%S') AS time FROM games WHERE {} ORDER BY id", selection.predicate()))?;
+    let mut stmt = db.prepare(&format!(
+        "SELECT {GAME_SELECT_COLUMNS} FROM games WHERE {} ORDER BY id",
+        selection.predicate()
+    ))?;
     for game in stmt.query_map([], export_game)? {
         writer.write_all(game?.as_bytes())?;
     }
@@ -202,7 +219,7 @@ fn copy_ids(
     let batches = stmt.stream_arrow([])?;
     let tx = target.transaction()?;
     if create {
-        tx.execute_batch(include_str!("init-database.sql"))?;
+        tx.execute_batch(INIT_SCHEMA_SQL)?;
     }
     let mut count = 0;
     {
@@ -220,10 +237,13 @@ fn copy_ids(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::models::{QueryOptions, Sides};
+    use crate::db::parse;
+    use duckdb::params;
 
     fn database() -> Connection {
         let db = Connection::open_in_memory().unwrap();
-        db.execute_batch(include_str!("init-database.sql")).unwrap();
+        db.execute_batch(INIT_SCHEMA_SQL).unwrap();
         for name in ["First", "Second", "Third"] {
             db.execute(
                 "INSERT INTO games (white, movedata, annotations) VALUES (?, ?, ?)",
@@ -282,9 +302,9 @@ mod tests {
     #[test]
     fn selected_export_round_trips_comments_and_variations() {
         let db = Connection::open_in_memory().unwrap();
-        db.execute_batch(include_str!("init-database.sql")).unwrap();
+        db.execute_batch(INIT_SCHEMA_SQL).unwrap();
         let input = "[White \"Selected\"]\n[Black \"Opponent\"]\n[Result \"*\"]\n\n{Root} 1. e4 {Comment} (1. d4 d5 (1... Nf6 {Nested})) e5 *";
-        let original = pgn::parse_single_game(input).unwrap();
+        let original = parse::parse_single_game(input).unwrap();
         let expected_annotations = original.annotations.clone();
         {
             let mut appender = game_appender(&db).unwrap();
@@ -304,7 +324,7 @@ mod tests {
         assert!(exported.contains("{Comment}"));
         assert!(exported.contains("{Nested}"));
         assert_eq!(
-            pgn::parse_single_game(&exported).unwrap().annotations,
+            parse::parse_single_game(&exported).unwrap().annotations,
             expected_annotations
         );
     }
