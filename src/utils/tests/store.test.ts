@@ -494,6 +494,22 @@ test("should handle setShapes", () => {
     });
 });
 
+test("setShapes toggles a matching shape off and adds a non-matching one", () => {
+    store.setState({ ...treeE4D5(), position: [0] });
+    store.getState().setShapes([{ brush: "red", orig: "e4", dest: "d5" }]);
+    // The same shape again toggles it off: orig and dest both match.
+    store.getState().setShapes([{ brush: "red", orig: "e4", dest: "d5" }]);
+    expect(store.getState().currentNode().shapes).toEqual([]);
+    // Re-add it, then add a shape whose orig matches but dest differs — a new shape,
+    // so the `&&` predicate must not match on the first comparison alone.
+    store.getState().setShapes([{ brush: "red", orig: "e4", dest: "d5" }]);
+    store.getState().setShapes([{ brush: "blue", orig: "e4", dest: "d6" }]);
+    expect(store.getState().currentNode().shapes).toEqual([
+        { brush: "red", orig: "e4", dest: "d5" },
+        { brush: "blue", orig: "e4", dest: "d6" },
+    ]);
+});
+
 test("should handle addAnalysis", () => {
     store.setState({ ...treeE4D5(), position: [0] });
     store.getState().addAnalysis([
@@ -633,6 +649,24 @@ test("goToAnnotation finds the next node with a matching annotation and colour",
 
     store.getState().goToAnnotation("?!", "white");
     expect(store.getState().position).toEqual([0]);
+});
+
+test("goToAnnotation skips a matching annotation on the wrong colour", () => {
+    const tree = treeE4D5();
+    tree.root.children[0].annotations = ["!"];
+    tree.root.children[0].children[0].annotations = ["!"];
+    store.setState({ ...tree, position: [] });
+
+    // For black, the e4 node (halfMoves 1) fails the colour parity, so the scan
+    // continues past a matching annotation to the d5 node (halfMoves 2), which matches.
+    store.getState().goToAnnotation("!", "black");
+    expect(store.getState().position).toEqual([0, 0]);
+});
+
+test("should handle setPracticePath", () => {
+    store.setState(treeE4D5());
+    store.getState().setPracticePath([0, 0]);
+    expect(store.getState().practicePath).toEqual([0, 0]);
 });
 
 test("nextBranch and previousBranch cycle through the siblings", () => {
