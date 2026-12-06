@@ -1,3 +1,5 @@
+//! Tauri boundary DTOs: query inputs, query results, row models and events.
+
 use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
@@ -81,24 +83,251 @@ pub struct NormalizedGame {
     pub other: Option<std::collections::HashMap<String, String>>,
 }
 
+/// Metadata of one database file, read from DuckDB or from a legacy SQLite
+/// source.
+#[derive(Serialize, Type)]
+pub struct DatabaseInfo {
+    pub needs_conversion: bool,
+    pub title: String,
+    pub description: String,
+    pub player_count: i32,
+    pub event_count: i32,
+    pub game_count: i32,
+    pub storage_size: u64,
+    pub filename: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, Type)]
+pub enum Sides {
+    BlackWhite,
+    WhiteBlack,
+    Any,
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, Type)]
+pub enum GameSort {
+    #[default]
+    #[serde(rename = "id")]
+    Id,
+    #[serde(rename = "date")]
+    Date,
+    #[serde(rename = "whiteElo")]
+    WhiteElo,
+    #[serde(rename = "blackElo")]
+    BlackElo,
+    #[serde(rename = "averageElo")]
+    AverageElo,
+    #[serde(rename = "ply_count")]
+    PlyCount,
+}
+
+#[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, Type)]
+pub enum SortDirection {
+    #[serde(rename = "asc")]
+    Asc,
+    #[default]
+    #[serde(rename = "desc")]
+    Desc,
+}
+
+#[derive(Default, Debug, Clone, Deserialize, PartialEq, Eq, Hash, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct QueryOptions<SortT> {
+    pub skip_count: bool,
+    #[specta(optional)]
+    pub page: Option<i32>,
+    #[specta(optional)]
+    pub page_size: Option<i32>,
+    pub sort: SortT,
+    pub direction: SortDirection,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq, Hash, Type)]
+pub struct GameQuery {
+    #[specta(optional)]
+    pub options: Option<QueryOptions<GameSort>>,
+    #[specta(optional)]
+    pub player1: Option<String>,
+    #[specta(optional)]
+    pub player2: Option<String>,
+    #[specta(optional)]
+    pub tournament: Option<String>,
+    #[specta(optional)]
+    pub start_date: Option<String>,
+    #[specta(optional)]
+    pub end_date: Option<String>,
+    #[specta(optional)]
+    pub range1: Option<(i32, i32)>,
+    #[specta(optional)]
+    pub range2: Option<(i32, i32)>,
+    #[specta(optional)]
+    pub sides: Option<Sides>,
+    #[specta(optional)]
+    pub outcome: Option<String>,
+    #[specta(optional)]
+    pub position: Option<PositionQueryJs>,
+    #[specta(optional)]
+    pub wanted_result: Option<String>,
+}
+
+impl GameQuery {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn position(mut self, position: PositionQueryJs) -> Self {
+        self.position = Some(position);
+        self
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+pub struct QueryResponse<T> {
+    pub data: T,
+    pub count: Option<i32>,
+}
+
+#[derive(Debug, Clone, Deserialize, Type)]
+pub struct PlayerQuery {
+    pub options: QueryOptions<PlayerSort>,
+    #[specta(optional)]
+    pub name: Option<String>,
+    #[specta(optional)]
+    pub range: Option<(i32, i32)>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub enum PlayerSort {
+    #[serde(rename = "name")]
+    Name,
+    #[serde(rename = "elo")]
+    Elo,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub enum TournamentSort {
+    #[serde(rename = "name")]
+    Name,
+    #[serde(rename = "games_count")]
+    GamesCount,
+}
+
+#[derive(Debug, Clone, Deserialize, Type)]
+pub struct TournamentQuery {
+    pub options: QueryOptions<TournamentSort>,
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Type, Default)]
+pub struct PlayerGameInfo {
+    pub site_stats_data: Vec<SiteStatsData>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, Type)]
+#[repr(u8)] // Ensure minimal memory usage (as u8)
+pub enum GameOutcome {
+    #[default]
+    Won = 0,
+    Drawn = 1,
+    Lost = 2,
+}
+
+impl GameOutcome {
+    pub fn from_str(result_str: &str, is_white: bool) -> Option<Self> {
+        match result_str {
+            "1-0" => Some(if is_white {
+                GameOutcome::Won
+            } else {
+                GameOutcome::Lost
+            }),
+            "1/2-1/2" => Some(GameOutcome::Drawn),
+            "0-1" => Some(if is_white {
+                GameOutcome::Lost
+            } else {
+                GameOutcome::Won
+            }),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Type, Default)]
+pub struct SiteStatsData {
+    pub site: String,
+    pub player: String,
+    pub data: Vec<StatsData>,
+}
+
+#[derive(Debug, Clone, Serialize, Type, Default)]
+pub struct StatsData {
+    pub date: String,
+    pub is_player_white: bool,
+    pub player_elo: i32,
+    pub result: GameOutcome,
+    pub time_control: String,
+}
+
+#[derive(Serialize, Debug, Clone, Type, tauri_specta::Event)]
+pub struct DatabaseProgress {
+    pub id: String,
+    pub progress: f64,
+}
+
+/// Position-search query: an exact FEN or a Scoutfish JSON move query.
+#[derive(Debug, Clone, Deserialize, Type, PartialEq, Eq, Hash)]
+pub struct PositionQueryJs {
+    pub fen: String,
+    pub type_: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, Type, PartialEq)]
+pub struct PositionStats {
+    #[serde(rename = "move")]
+    pub move_: String,
+    pub total: i32,
+    pub white: i32,
+    pub draw: i32,
+    pub black: i32,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn outcome_serializes_with_chess_notation_rename() {
-        assert_eq!(serde_json::to_string(&Outcome::WhiteWin).unwrap(), "\"1-0\"");
-        assert_eq!(serde_json::to_string(&Outcome::BlackWin).unwrap(), "\"0-1\"");
-        assert_eq!(serde_json::to_string(&Outcome::Draw).unwrap(), "\"1/2-1/2\"");
+        assert_eq!(
+            serde_json::to_string(&Outcome::WhiteWin).unwrap(),
+            "\"1-0\""
+        );
+        assert_eq!(
+            serde_json::to_string(&Outcome::BlackWin).unwrap(),
+            "\"0-1\""
+        );
+        assert_eq!(
+            serde_json::to_string(&Outcome::Draw).unwrap(),
+            "\"1/2-1/2\""
+        );
         assert_eq!(serde_json::to_string(&Outcome::Unknown).unwrap(), "\"*\"");
     }
 
     #[test]
     fn outcome_deserializes_from_chess_notation() {
-        assert_eq!(serde_json::from_str::<Outcome>("\"1-0\"").unwrap(), Outcome::WhiteWin);
-        assert_eq!(serde_json::from_str::<Outcome>("\"0-1\"").unwrap(), Outcome::BlackWin);
-        assert_eq!(serde_json::from_str::<Outcome>("\"1/2-1/2\"").unwrap(), Outcome::Draw);
-        assert_eq!(serde_json::from_str::<Outcome>("\"*\"").unwrap(), Outcome::Unknown);
+        assert_eq!(
+            serde_json::from_str::<Outcome>("\"1-0\"").unwrap(),
+            Outcome::WhiteWin
+        );
+        assert_eq!(
+            serde_json::from_str::<Outcome>("\"0-1\"").unwrap(),
+            Outcome::BlackWin
+        );
+        assert_eq!(
+            serde_json::from_str::<Outcome>("\"1/2-1/2\"").unwrap(),
+            Outcome::Draw
+        );
+        assert_eq!(
+            serde_json::from_str::<Outcome>("\"*\"").unwrap(),
+            Outcome::Unknown
+        );
     }
 
     #[test]
@@ -141,7 +370,10 @@ mod tests {
 
     #[test]
     fn player_round_trips_with_optional_fields_absent() {
-        let player = Player { name: None, elo: None };
+        let player = Player {
+            name: None,
+            elo: None,
+        };
         let json = serde_json::to_string(&player).unwrap();
         let back: Player = serde_json::from_str(&json).unwrap();
         assert_eq!(back.name, None);
@@ -150,7 +382,10 @@ mod tests {
 
     #[test]
     fn event_round_trips_through_json() {
-        let event = Event { name: Some("Tata Steel 2024".to_string()), games_count: 42 };
+        let event = Event {
+            name: Some("Tata Steel 2024".to_string()),
+            games_count: 42,
+        };
         let json = serde_json::to_string(&event).unwrap();
         let back: Event = serde_json::from_str(&json).unwrap();
         assert_eq!(back.name, Some("Tata Steel 2024".to_string()));
@@ -211,6 +446,9 @@ mod tests {
         let back: NormalizedGame = serde_json::from_str(&json).unwrap();
         assert_eq!(back.white_elo, Some(2600));
         assert_eq!(back.ply_count, Some(40));
-        assert_eq!(back.other.unwrap().get("opening"), Some(&"Ruy Lopez".to_string()));
+        assert_eq!(
+            back.other.unwrap().get("opening"),
+            Some(&"Ruy Lopez".to_string())
+        );
     }
 }

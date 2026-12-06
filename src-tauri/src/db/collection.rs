@@ -9,12 +9,12 @@ use duckdb::{params, Connection};
 use crate::{error::Error, AppState};
 
 use super::{
-    export_game,
+    export::export_game,
     filters::build_game_where_clauses,
+    models::{GameQuery, QueryOptions, Sides},
     pgn,
     pool::{get_duckdb_pool, DatabaseCacheInvalidation},
     schema::{game_appender, INIT_SCHEMA_SQL},
-    GameQuery, QueryOptions, Sides,
 };
 
 struct SelectedIds<'a> {
@@ -69,9 +69,7 @@ fn matching_ids(db: &Connection, query: &GameQuery) -> Result<Vec<i32>, Error> {
     } else {
         clauses.join(" AND ")
     };
-    let mut stmt = db.prepare(&format!(
-        "SELECT id FROM games WHERE {filter} ORDER BY id"
-    ))?;
+    let mut stmt = db.prepare(&format!("SELECT id FROM games WHERE {filter} ORDER BY id"))?;
     let ids = stmt
         .query_map([], |row| row.get(0))?
         .collect::<Result<Vec<_>, _>>()?;

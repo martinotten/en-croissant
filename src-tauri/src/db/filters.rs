@@ -12,7 +12,7 @@ use shakmaty::fen::Fen;
 
 use crate::error::Error;
 
-use super::{GameQuery, GameSort, QueryOptions, Sides, SortDirection};
+use super::models::{GameQuery, GameSort, QueryOptions, Sides, SortDirection};
 
 /// FEN used as the `matches_fen` fallback when a game's `fen` column is null.
 pub(super) const INITIAL_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -387,7 +387,7 @@ pub(super) fn build_game_order_clause(query_options: &QueryOptions<GameSort>) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::search::PositionQueryJs;
+    use crate::db::models::PositionQueryJs;
 
     fn game_query() -> GameQuery {
         GameQuery::default()

@@ -1,6 +1,7 @@
 //! Read the released SQLite format without ever modifying the source database.
+use super::models::DatabaseInfo;
 use super::schema::{game_appender, INIT_SCHEMA_SQL};
-use super::{annotations, legacy_encoding, pgn, DatabaseInfo};
+use super::{annotations, legacy_encoding, pgn};
 use crate::error::Error;
 use duckdb::{appender_params_from_iter, params, Connection};
 use rusqlite::{Connection as Sqlite, OpenFlags, OptionalExtension};

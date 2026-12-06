@@ -1,11 +1,9 @@
-use serde::{Deserialize, Serialize};
 use shakmaty::{
     fen::{Epd, Fen},
     san::SanPlus,
     uci::UciMove,
     CastlingMode, Chess, EnPassantMode,
 };
-use specta::Type;
 use std::{
     collections::{HashMap, VecDeque},
     path::PathBuf,
@@ -17,7 +15,6 @@ use crate::{db::models::*, error::Error, AppState};
 
 use super::filters::{build_position_where_clauses, sql_literal};
 use super::pool::{get_duckdb_pool, position_cache};
-use super::GameQuery;
 
 const POSITION_CACHE_CAPACITY: usize = 4096;
 
@@ -54,22 +51,6 @@ fn position_cache_key(position: &Chess, where_sql: &str) -> String {
         Epd::from_position(position, EnPassantMode::Legal),
         where_sql
     )
-}
-
-#[derive(Debug, Clone, Deserialize, Type, PartialEq, Eq, Hash)]
-pub struct PositionQueryJs {
-    pub fen: String,
-    pub type_: String,
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone, Type, PartialEq)]
-pub struct PositionStats {
-    #[serde(rename = "move")]
-    pub move_: String,
-    pub total: i32,
-    pub white: i32,
-    pub draw: i32,
-    pub black: i32,
 }
 
 fn uci_to_san(uci_move: &str, position: &Chess) -> String {
