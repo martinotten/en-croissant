@@ -17,14 +17,18 @@ pnpm test:mutation:tabs
 pnpm test:mutation:ui
 pnpm test:mutation:rust --list
 pnpm test:mutation:rust --file src/db/annotations.rs -- db::annotations::tests
+pnpm test:mutation:rust --file src/db/filters.rs -- db::
 pnpm test:mutation:rust --file src/lexer.rs -- lexer::tests
 pnpm test:mutation:rust
 ```
 
 The last command mutates the entire Rust crate. File filters select mutations.
-Arguments after `--` select which Rust tests run against each mutant. For the
-full crate, omit the test filter. Database tests that initialize the OAuth
-callback listener require local socket access.
+Arguments after `--` select which Rust tests run against each mutant; they are
+forwarded as positional arguments to `cargo test`, which accepts a single
+TESTNAME, so use one filter — a broad one like `db::` when the file's helpers
+are killed by tests in sibling modules. For the full crate, omit the test
+filter. Database tests that initialize the OAuth callback listener require
+local socket access.
 
 The Rust report is written to `mutants.out/` and can be redirected with
 `--output`. Read `missed.txt` for survivors and `outcomes.json` for the result
@@ -77,6 +81,7 @@ and lexer.
 | Scope               | Generated | Caught | Survived | Unviable |  Score |
 | ------------------- | --------: | -----: | -------: | -------: | -----: |
 | `db/annotations.rs` |        27 |     26 |        1 |        0 | 96.30% |
+| `db/filters.rs`     |        59 |     59 |        0 |        0 |   100% |
 | `lexer.rs`          |        34 |      1 |        0 |       33 |   100% |
 
 For `db/annotations.rs:114:25`, changing the first `||` to `&&` leaves the
@@ -88,6 +93,13 @@ The lexer scored only one executable mutant. The other 33 replacements fail
 to compile because they require constructors or `Default` implementations
 unavailable on `ControlFlow`, `Result`, or `Token`. Neither Rust campaign had
 a timeout.
+
+The `db/filters.rs` row is a subset verification after the db module split
+(test filter `db::`): all 59 mutants of the unified clause-builder module
+were caught. A narrow `db::filters::tests` filter had left 23 survivors, all
+in the shared read helpers (`order_dir`, `page_offset`, `where_clauses_sql`,
+`fetch_count`, `build_game_order_clause`) that the games and collection tests
+kill — a filter artifact, not a coverage gap.
 
 ## Logic-layer campaign and the justified-gap budget (2026-12-06)
 

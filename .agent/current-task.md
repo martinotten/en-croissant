@@ -2,52 +2,54 @@
 
 ## Goal
 
-Use `node scripts/coverage.mjs` coverage **and** mutation testing (Stryker + cargo-mutants)
-to find gaps in the unit tests and close them until only **justified** gaps remain
-(equivalent mutants, defensive/unreachable branches, integration-only components).
+Split the 2,553-line `src-tauri/src/db/mod.rs` into focused modules and apply
+the approved cleanups, behaviour-preserving (same SQL, event names, command
+signatures except the removed `get_player` stub). Branch
+`refactor/db-module-split`, worktree `350a26/db-module-split`.
 
 ## Current state
 
-- **Coverage**: logic **98.94% stmts / 97.24% branches** (gate 95). ui **53.01% stmts /
-  46.43% branches** — the floor is a ratchet, raised from 47.64% by covering
-  `SelectedDatabasePanel` (0% → 95%), `GameFilters` and `Modals`.
-- **Logic mutation**: baseline 5401 killed (85.74%) → **419 survivors killed** across seven
-  subset-verified batches, ~**92%** (~480 unresolved). Latest: parser/chessops/engineAnalysis/
-  chessdb-api/tauri-databases +100 (`e0dc9734`), store/tree.ts +52 (`19957781`, 90.52%).
-  Rust mutation 100%.
-- Full suite: **187 files, 1946 passed + 2 expected fail**; tsc/oxlint/oxfmt clean.
-- **Justified-gaps report**: `MUTATION-TESTING.md` — per-file kill table, totals and a
-  22-row category table; up to date through the tree.ts batch and the new ui floor.
+- **Done — three commits** on top of `3ee55e44`:
+  - `f71d1943` — extract `pool.rs`, `schema.rs`, `filters.rs`, `testutil.rs`
+  - `9599e370` — split into per-domain modules (`models`, `games`, `players`,
+    `tournaments`, `stats`, `info`, `import`, `export`, `maintenance`,
+    `tests`); `mod.rs` becomes a 55-line facade with a module-map doc
+    comment, mirroring the `game/` pattern
+  - `5cbcbfce` — unify both WHERE-clause builders over shared `push_*`
+    helpers (two snapshot tests pin the generated SQL), share
+    `GAME_SELECT_COLUMNS`, drop `ProgressPayload` and the `get_player`
+    stub, rename `db::pgn` → `db::parse` and `Progress` →
+    `ImportProgress`, restore the shared `game_query()` fixture
+- **Gates**: `cargo test --locked` 263 passed (baseline 261 + 2 new clause
+  snapshots); db tree rustfmt-clean; clippy shows only the two pre-existing
+  warnings (collection.rs test style, fs.rs arg count) plus the unused
+  `NotDistinctPlayers` variant; `pnpm lint` exit 0; `pnpm test` 188 files,
+  1983 passed + 2 expected fail; `generated.ts` diff vs master is the
+  `getPlayer` removal plus two DTO doc comments models.rs had gained
+  earlier without regenerating.
+- Module map, visibility contract and scope notes: `.agent/decisions.md`.
+- **Mutation verification**: `pnpm test:mutation:rust --file src/db/filters.rs
+  -- db::` caught all 59 mutants (35 min). A narrow `db::filters::tests`
+  filter had left 23 survivors, all in the shared read helpers that the games
+  and collection tests kill — a filter artifact, not a coverage gap. Recorded
+  in the MUTATION-TESTING.md kill table, together with the single-TESTNAME
+  filter constraint (also in `.agent/findings.md`).
 
 ## Next steps
 
-1. **Coverage (ui)** — still 84 files at 0%. Biggest remaining: `DirectoryTree` (350),
-   `BoardsPage` (339), `Puzzles` (317), `ImportModal` (225), `OverviewPanel` (218),
-   `FilesPage` (201), `Accounts` (195), `usePuzzlesSession` (193), `ReportModal` (172),
-   `ConditionCard` (169), `PlayerTable` (165). The rest of the `databases` cluster
-   (`AddDatabase`, `DatabaseListPanel`, `GameTable`, `PlayerTable`, `TournamentCard`,
-   `TournamentTable`, `ScoutfishQueryModal`) is the most tractable — same pattern as
-   `SelectedDatabasePanel.test.tsx`.
-2. **Mutation long tail** — 242 unresolved across 87 untouched files:
-   `application/game/liveGame.ts` (14), `application/game/startGame.ts` (13),
-   `adapters/chessground/shapes.ts` (13), `utils/timeControl.ts` (11), `utils/files.ts` (11),
-   `state/atoms/engines.ts` (10), `utils/treeReducer.ts` (9), `state/atoms/practice.ts` (9),
-   `state/utils.ts` (9). Subset-measure with `--mutate`, classify with
-   `node scripts/dump-survivors.mjs`.
-3. Re-run `node scripts/coverage.mjs --ts --update-floor` after coverage climbs; commit.
-4. Optionally one confirming full Stryker run (~30 min).
+1. Merge into master: commit master's uncommitted MUTATION-TESTING.md /
+   harness.tsx / 4 untracked tests first — this branch also edits
+   MUTATION-TESTING.md, so the overlap would otherwise block the merge.
+2. Optional: mutation subsets for other moved modules
+   (`db::games::tests` is covered via the `db::` run; consider `db::tests`,
+   `db::import::tests` with a broad filter).
 
 ## Relevant files
 
-- `MUTATION-TESTING.md` — the justified-gap budget. `scripts/coverage.mjs`,
-  `scripts/dump-survivors.mjs` (survivor classifier), `coverage-thresholds.json`,
-  `vite.config.ts`, `stryker.config.logic.json`.
-- `reports/mutation/mutation.json` — overwritten by every subset run (now `store/tree.ts`).
-- `src/tests/harness.tsx` — the DOM harness (`render`, `act`, `click`, `setInputValue`,
-  `text`, `waitFor`). Mantine portals render into `document.body`, so component tests must
-  query the body, not the container, and flush dropdowns with a `setTimeout` inside `act`.
-- `src/components/databases/tests/{SelectedDatabasePanel,GameFilters}.test.tsx`,
-  `src/components/files/tests/Modals.test.tsx` — the ui test patterns.
-- `src/state/store/tree.ts` + `src/{utils/tests/store.test.ts,state/tests/storeEdges.test.ts,
-  state/tests/deleteMove.test.ts}`.
-- `.agent/findings.md` — "Mutation testing workflow" + "Mantine 9 + jsdom gotchas".
+- `src-tauri/src/db/` — the split tree; `mod.rs` facade carries the module
+  map; `testutil.rs` holds shared fixtures
+- `src-tauri/src/main.rs` — command/event collection (lost `get_player`)
+- `src/bindings/generated.ts` — regenerate with `cargo run` in `src-tauri/`
+  (debug builds export before the window opens; `cargo test` does not)
+- `.agent/decisions.md` — module map and design decisions
+- `MUTATION-TESTING.md` — mutation-running commands and the kill budget
