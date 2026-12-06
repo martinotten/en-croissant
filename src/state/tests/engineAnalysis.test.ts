@@ -312,6 +312,76 @@ describe("enableAllAtom / allEnabledAtom", () => {
         store.set(e1, { ...store.get(e1), enabled: false });
         expect(store.get(allEnabledAtom)).toBe(false);
     });
+
+    // enableAllAtom loops over every loaded engine, so each engine's settings atom is
+    // created from that engine's own defaults: its settings, [] when it has none, and
+    // [] for a cloud engine. This drives the defaultSettings expression at L159.
+    it("seeds each loaded engine's settings atom from that engine", async () => {
+        const store = await setup();
+        const localSettings: EngineSettings = [{ name: "Hash", value: 128 }];
+        store.set(enginesAtom, [
+            {
+                type: "local",
+                id: "seedL",
+                name: "L",
+                version: "1",
+                path: "/x",
+                loaded: true,
+                settings: localSettings,
+            },
+            { type: "local", id: "seedN", name: "N", version: "1", path: "/x", loaded: true },
+            { type: "chessdb", id: "seedC", name: "C", url: "u", loaded: true },
+        ] as Engine[]);
+
+        store.set(enableAllAtom, true);
+
+        expect(
+            store.get(tabEngineSettingsFamily({ tab: "t1", engineId: "seedL" })).settings,
+        ).toEqual(localSettings);
+        expect(
+            store.get(tabEngineSettingsFamily({ tab: "t1", engineId: "seedN" })).settings,
+        ).toEqual([]);
+        expect(
+            store.get(tabEngineSettingsFamily({ tab: "t1", engineId: "seedC" })).settings,
+        ).toEqual([]);
+    });
+
+    // allEnabledAtom's .every() short-circuits on the first disabled engine, but the
+    // first engine's settings atom is still created from its defaults before that read.
+    it("seeds the first engine's atom from a local engine that has settings", async () => {
+        const store = await setup();
+        const localSettings: EngineSettings = [{ name: "Hash", value: 128 }];
+        store.set(enginesAtom, [
+            {
+                type: "local",
+                id: "aeL",
+                name: "L",
+                version: "1",
+                path: "/x",
+                loaded: true,
+                settings: localSettings,
+            },
+        ] as Engine[]);
+
+        store.get(allEnabledAtom);
+
+        expect(store.get(tabEngineSettingsFamily({ tab: "t1", engineId: "aeL" })).settings).toEqual(
+            localSettings,
+        );
+    });
+
+    it("seeds the first engine's atom with [] when a local engine has no settings", async () => {
+        const store = await setup();
+        store.set(enginesAtom, [
+            { type: "local", id: "aeN", name: "N", version: "1", path: "/x", loaded: true },
+        ] as Engine[]);
+
+        store.get(allEnabledAtom);
+
+        expect(store.get(tabEngineSettingsFamily({ tab: "t1", engineId: "aeN" })).settings).toEqual(
+            [],
+        );
+    });
 });
 
 describe("engineProgressFamily", () => {
