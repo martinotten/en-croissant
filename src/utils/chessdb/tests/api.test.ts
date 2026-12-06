@@ -157,4 +157,17 @@ describe("eval conversion", () => {
     it("negates the score when it is black to move", async () => {
         expect(await scoreFor(120, AFTER_E4)).toEqual({ type: "cp", value: -120 });
     });
+
+    it("treats a score exactly at a threshold as the lower band", async () => {
+        // Every threshold is a strict `>`, so a score equal to it falls through:
+        // 250_00 -> the first dtz band, 200_00 -> the second, 150_00 -> centipawn.
+        expect(await scoreFor(25_000, positions.start)).toEqual({ type: "dtz", value: 0 });
+        expect(await scoreFor(20_000, positions.start)).toEqual({ type: "dtz", value: 0 });
+        expect(await scoreFor(15_000, positions.start)).toEqual({ type: "cp", value: 15_000 });
+    });
+
+    it("rounds the mate distance with the +1 term", async () => {
+        // 29_499 floors to 251 while 29_500 gives 250; only the +1 makes them differ.
+        expect(await scoreFor(29_499, positions.start)).toEqual({ type: "mate", value: 251 });
+    });
 });

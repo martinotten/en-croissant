@@ -1,7 +1,7 @@
 import { parseSquare, parseUci } from "chessops";
 import { parseFen } from "chessops/fen";
 import { expect, test } from "vitest";
-import { getCastlingSquare, isOp1, parseSanOrUci, positionFromFen } from "../chessops";
+import { getCastlingSquare, isOp1, parseSanOrUci, positionFromFen, swapMove } from "../chessops";
 
 test("should get the correct castling square in the starting position", () => {
     const setup = parseFen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1").unwrap();
@@ -62,4 +62,26 @@ test("rejects a position with a lone pawn as non-OP1", () => {
 
     expect(isOp1(lonePawn)).toBe(false);
     expect(isOp1(playable)).toBe(true);
+});
+
+test("isOp1 rejects a king-and-pawn side and a position with no opposing pawns", () => {
+    // Black is only a king and a pawn while white has pieces: the black-side guard fires.
+    const blackKingPawn = positionFromFen("4k3/p7/8/8/8/8/8/R3K3 w - - 0 1")[0]!;
+    expect(isOp1(blackKingPawn)).toBe(false);
+    // Both sides have pieces, but the white pawn (a-file) never reaches the black pawn (h-file).
+    const noOpposition = positionFromFen("r3k3/7p/8/8/8/8/p6R/R3K3 w - - 0 1")[0]!;
+    expect(isOp1(noOpposition)).toBe(false);
+});
+
+test("getCastlingSquare has no square when that colour's king is missing", () => {
+    // Black keeps a king and a queenside rook; white has a rook but no king.
+    const setup = parseFen("r3k3/8/8/8/8/8/8/R7 w - - 0 1").unwrap();
+    expect(getCastlingSquare(setup, "w", "k")).toBeUndefined();
+    expect(getCastlingSquare(setup, "b", "q")).toBe(parseSquare("a8"));
+});
+
+test("swapMove flips the side to move or honours an explicit colour", () => {
+    const fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    expect(swapMove(fen).split(" ")[1]).toBe("b");
+    expect(swapMove(fen, "white").split(" ")[1]).toBe("w");
 });

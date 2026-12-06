@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { getLichessGamesQueryParams, getMasterGamesQueryParams } from "../lichess/explorer";
+import {
+    getLichessGamesQueryParams,
+    getMasterGamesQueryParams,
+    lichessGamesOptionsSchema,
+    masterOptionsSchema,
+} from "../lichess/explorer";
 
 test("builds Lichess games query params", () => {
     const params = getLichessGamesQueryParams("startpos", {
@@ -121,4 +126,63 @@ test("joins multiple speeds and ratings", () => {
 
     expect(params).toContain("speeds=blitz%2Crapid");
     expect(params).toContain("ratings=1000%2C2500");
+});
+
+const VARIANTS = [
+    "standard",
+    "chess960",
+    "crazyhouse",
+    "antichess",
+    "atomic",
+    "horde",
+    "kingOfTheHill",
+    "racingKings",
+    "threeCheck",
+    "fromPosition",
+] as const;
+const SPEEDS = ["ultraBullet", "bullet", "blitz", "rapid", "classical", "correspondence"] as const;
+const RATINGS = [0, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500] as const;
+
+// The query-param builders read a typed options object directly; these schemas are
+// what persists/validates it (createZodStorage in the databasePanel atom), so parse
+// through them to pin every enum member and the .min(0) bounds.
+test("the lichess schema accepts every variant, speed and rating bucket", () => {
+    for (const variant of VARIANTS) {
+        expect(lichessGamesOptionsSchema.parse({ color: "white", variant }).variant).toBe(variant);
+    }
+    for (const speed of SPEEDS) {
+        expect(lichessGamesOptionsSchema.parse({ color: "white", speeds: [speed] }).speeds).toEqual(
+            [speed],
+        );
+    }
+    for (const rating of RATINGS) {
+        expect(
+            lichessGamesOptionsSchema.parse({ color: "white", ratings: [rating] }).ratings,
+        ).toEqual([rating]);
+    }
+});
+
+test("the lichess schema requires a color and rejects unknown ones", () => {
+    expect(lichessGamesOptionsSchema.parse({ color: "black" }).color).toBe("black");
+    expect(lichessGamesOptionsSchema.safeParse({ color: "gray" }).success).toBe(false);
+    expect(lichessGamesOptionsSchema.safeParse({ variant: "standard" }).success).toBe(false);
+});
+
+test("the lichess schema rejects negative game counts", () => {
+    expect(lichessGamesOptionsSchema.safeParse({ color: "white", moves: -1 }).success).toBe(false);
+    expect(lichessGamesOptionsSchema.safeParse({ color: "white", topGames: -1 }).success).toBe(
+        false,
+    );
+    expect(lichessGamesOptionsSchema.safeParse({ color: "white", recentGames: -1 }).success).toBe(
+        false,
+    );
+});
+
+test("the master schema validates options and rejects negative counts", () => {
+    expect(masterOptionsSchema.parse({ moves: 10, topGames: 4 })).toEqual({
+        moves: 10,
+        topGames: 4,
+    });
+    expect(masterOptionsSchema.safeParse({ moves: -1 }).success).toBe(false);
+    expect(masterOptionsSchema.safeParse({ topGames: -1 }).success).toBe(false);
 });
