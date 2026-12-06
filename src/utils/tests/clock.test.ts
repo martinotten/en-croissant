@@ -4,6 +4,111 @@ import { positionFromFen } from "../chessops";
 import { getClockInfo } from "../clock";
 import { createNode, defaultTree } from "../treeReducer";
 
+test("a NaN live clock annotation yields no progress", () => {
+    const input = clockFixture();
+    input.headers.time_control = "600+2";
+    const clocks = getClockInfo({ ...input, pos: null, position: [0], whiteTime: Number.NaN });
+    expect(clocks.white).toEqual({ value: Number.NaN, progress: 0 });
+    expect(clocks.black).toEqual({ value: 600, progress: 1 });
+});
+
+test("an unparseable per-player control falls back to the shared control", () => {
+    const input = clockFixture();
+    input.headers.time_control = "600+2";
+    input.headers.white_time_control = "-";
+    const clocks = getClockInfo(input);
+    expect(clocks.white).toEqual({ value: 598.2, progress: 598.2 / 600 });
+    expect(clocks.black).toEqual({ value: 598.5, progress: 598.5 / 600 });
+});
+
+test("a zero shared control with an unparseable per-player control yields no progress", () => {
+    const input = clockFixture();
+    input.headers.time_control = "0+2";
+    input.headers.white_time_control = "-";
+    const clocks = getClockInfo(input);
+    expect(clocks.white).toEqual({ value: 598.2, progress: 0 });
+    expect(clocks.black).toEqual({ value: 598.5, progress: 0 });
+});
+
+test("the initial-time fallback only applies at the root", () => {
+    const input = clockFixture();
+    input.headers.time_control = "600+2";
+    const clocks = getClockInfo({ ...input, pos: null });
+    expect(clocks.white).toEqual({ value: undefined, progress: 0 });
+});
+
+test("the first-child clock fallback tolerates an empty tree", () => {
+    const clocks = getClockInfo({
+        headers: defaultTree().headers,
+        root: defaultTree().root,
+        currentClock: undefined,
+        pos: null,
+        position: [],
+        whiteTime: 60_000,
+    });
+    expect(clocks.white).toEqual({ value: 60, progress: 0 });
+});
+
+test("a game without any time control leaves the clocks unknown", () => {
+    const clocks = getClockInfo({
+        headers: defaultTree().headers,
+        root: defaultTree().root,
+        currentClock: undefined,
+        pos: null,
+        position: [],
+    });
+    expect(clocks.white).toEqual({ value: undefined, progress: 0 });
+});
+
+test("a deep position reads the opponent clock from its true parent", () => {
+    const tree = defaultTree();
+    const node = (fen: string, uci: string, san: string, halfMoves: number, clock: number) =>
+        createNode({ fen, move: parseUci(uci)!, san, halfMoves, clock });
+    const e4 = node(
+        "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+        "e2e4",
+        "e4",
+        1,
+        598_200,
+    );
+    const e5 = node(
+        "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+        "e7e5",
+        "e5",
+        2,
+        598_500,
+    );
+    const d4 = node(
+        "rnbqkbnr/pppp1ppp/8/4p3/3PP3/8/PPP1PPPP/RNBQKBNR b KQkq - 0 2",
+        "d2d4",
+        "d4",
+        3,
+        597_800,
+    );
+    const d5 = node(
+        "rnbqkbnr/ppp2ppp/8/3pp3/3PP3/8/PPP1PPPP/RNBQKBNR w KQkq - 0 3",
+        "d7d5",
+        "d5",
+        4,
+        597_900,
+    );
+    tree.root.children.push(e4);
+    e4.children.push(e5);
+    e5.children.push(d4);
+    d4.children.push(d5);
+
+    const clocks = getClockInfo({
+        headers: tree.headers,
+        root: tree.root,
+        currentClock: d5.clock,
+        pos: positionFromFen(d5.fen)[0],
+        position: [0, 0, 0, 0],
+    });
+
+    // the parent of [0,0,0,0] is [0,0,0] (d4), not the first-move node
+    expect(clocks.white.value).toBe(d4.clock);
+});
+
 test.each([0, 1500, undefined])("node creation preserves clock %s", (clock) => {
     const node = createNode({
         fen: "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",

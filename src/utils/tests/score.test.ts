@@ -7,6 +7,7 @@ import {
     getCPLoss,
     getWinChance,
     INITIAL_SCORE,
+    normalizeScore,
 } from "../score";
 
 test("should format a positive cp score correctly", () => {
@@ -141,4 +142,72 @@ test("should not annotate without best moves", () => {
     expect(
         getAnnotation(null, null, { type: "cp", value: 500 }, "white", prevMoves, true, "Rxh7"),
     ).toBe("");
+});
+
+test("normalises a zero mate to zero, not to the ceiling", () => {
+    expect(normalizeScore({ type: "mate", value: 0 }, "white")).toBe(0);
+});
+
+test("the best-move gate only opens on a real swing", () => {
+    const prevMoves = [analysisMove(0, "Rxh7"), analysisMove(0, "Nf3")];
+
+    expect(
+        getAnnotation(
+            { type: "cp", value: 500 },
+            { type: "cp", value: 500 },
+            { type: "cp", value: 500 },
+            "white",
+            prevMoves,
+            true,
+            "Rxh7",
+        ),
+    ).toBe("!?");
+});
+
+test("a best move is only praised when it beats the fallback score", () => {
+    const prevMoves = [analysisMove(100, "Rxh7"), analysisMove(-500, "Nf3")];
+
+    expect(
+        getAnnotation(
+            { type: "cp", value: 100 },
+            { type: "cp", value: 100 },
+            { type: "cp", value: 100 },
+            "white",
+            prevMoves,
+            false,
+            "Rxh7",
+        ),
+    ).toBe("");
+});
+
+test("a sacrifice at the -200 boundary is not a ?!", () => {
+    const prevMoves = [analysisMove(0, "a"), analysisMove(0, "b")];
+
+    expect(
+        getAnnotation(
+            { type: "cp", value: -200 },
+            { type: "cp", value: -200 },
+            { type: "cp", value: -200 },
+            "white",
+            prevMoves,
+            true,
+            "a",
+        ),
+    ).toBe("");
+});
+
+test("a black best move is measured against the zero fallback", () => {
+    const prevMoves = [analysisMove(-500, "Rxh7"), analysisMove(0, "Nf3")];
+
+    expect(
+        getAnnotation(
+            null,
+            { type: "cp", value: -500 },
+            { type: "cp", value: -500 },
+            "black",
+            prevMoves,
+            false,
+            "Rxh7",
+        ),
+    ).toBe("!");
 });

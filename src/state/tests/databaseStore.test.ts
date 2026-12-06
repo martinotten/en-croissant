@@ -104,6 +104,57 @@ describe("database view store", () => {
         expect(state().activeTab).toBe("tournaments");
     });
 
+    it("starts every panel with its default query", () => {
+        expect(state().activeTab).toBe("games");
+        expect(state().games).toEqual({
+            isFilterExpanded: false,
+            selectedGame: undefined,
+            query: {
+                player1: undefined,
+                range1: [0, 3000],
+                player2: undefined,
+                range2: [0, 3000],
+                sides: "WhiteBlack",
+                outcome: undefined,
+                position: undefined,
+                options: {
+                    sort: "date",
+                    direction: "desc",
+                    pageSize: 25,
+                    page: 1,
+                    skipCount: false,
+                },
+            },
+        });
+        expect(state().players).toEqual({
+            activeTab: "overview",
+            query: {
+                name: undefined,
+                range: undefined,
+                options: {
+                    page: 1,
+                    pageSize: 25,
+                    sort: "name",
+                    direction: "desc",
+                    skipCount: false,
+                },
+            },
+        });
+        expect(state().tournaments).toEqual({
+            activeTab: "games",
+            query: {
+                name: "",
+                options: {
+                    page: 1,
+                    pageSize: 25,
+                    sort: "name",
+                    direction: "desc",
+                    skipCount: false,
+                },
+            },
+        });
+    });
+
     it("exposes a hook that reads the store", async () => {
         state().setActiveTab("players");
         const container = document.createElement("div");

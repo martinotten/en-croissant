@@ -50,6 +50,14 @@ describe("formatBytes", () => {
     it("treats negative decimals as none", () => {
         expect(formatBytes(1536, -1)).toBe("2 KB");
     });
+
+    it("treats a negative size as zero bytes", () => {
+        expect(formatBytes(-5)).toBe("0 Bytes");
+    });
+
+    it("clamps beyond the largest unit", () => {
+        expect(formatBytes(1024 ** 5)).toBe("1024 TB");
+    });
 });
 
 describe("capitalize", () => {
@@ -77,6 +85,14 @@ describe("formatThemeLabel", () => {
         expect(formatThemeLabel("ABCAttack")).toBe("Abc Attack");
     });
 
+    it("keeps a digit-separated word apart from its letters", () => {
+        expect(formatThemeLabel("a1b")).toBe("A 1 B");
+    });
+
+    it("does not let a double space collapse into a word", () => {
+        expect(formatThemeLabel("a  b")).toBe("A B");
+    });
+
     it("returns the original value when nothing is left to normalize", () => {
         expect(formatThemeLabel("")).toBe("");
         expect(formatThemeLabel("  ")).toBe("  ");
@@ -89,6 +105,11 @@ describe("formatNodes", () => {
         expect(formatNodes(1500, 1)).toBe("1.5k");
         expect(formatNodes(1_000_000, 2)).toBe("1.00M");
         expect(formatNodes(2_500_000_000, 1)).toBe("2.5B");
+    });
+
+    it("keeps scaling past the tera unit", () => {
+        expect(formatNodes(1_000_000_000_000)).toBe("1T");
+        expect(formatNodes(1_000_000_000_000_000)).toBe("1000T");
     });
 });
 
@@ -124,5 +145,13 @@ describe("roundKeepSum", () => {
 
     it("leaves an all-zero distribution untouched", () => {
         expect(roundKeepSum([0, 0, 0])).toEqual([0, 0, 0]);
+    });
+
+    it("distributes the remainder by the true decimal part", () => {
+        expect(roundKeepSum([0.6, 0.4, 99])).toEqual([1, 0, 99]);
+    });
+
+    it("only short-circuits when every value is zero", () => {
+        expect(roundKeepSum([0, 33.3, 33.3, 33.4])).toEqual([0, 33, 33, 34]);
     });
 });

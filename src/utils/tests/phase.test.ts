@@ -16,6 +16,18 @@ const KING_AND_PAWN = "8/5k2/8/8/8/8/4P3/4K3 w - - 0 1";
 const OPEN_BACKRANK = "rnbqkbnr/pppppppp/8/8/3QK3/R5NR/PPPPPPPP/1NB2B2 w - - 0 1";
 const MIXED_CENTRE = "3k4/8/1nbq1bnr/8/PpPpPpPp/1NBQKBNR/8/8 w - - 0 1";
 const NAKED_CENTRE = "1nb1kbn1/pppppppp/8/8/8/8/PPPPPPPP/1NB1KBN1 w - - 0 1";
+// exactly four pieces on each backrank — the < 4 boundary
+const FOUR_PER_BACKRANK = "r1kbr3/8/8/8/8/8/8/R1KBR3 w - - 0 1";
+// five white against three black on the backranks
+const FIVE_VS_THREE_BACKRANK = "r1k1r3/8/8/8/8/8/8/R1KBR2N w - - 0 1";
+// exactly ten majors and minors (the <= 10 boundary)
+const TEN_PIECES = "rrnqbk2/8/8/8/8/8/8/RRNBQK2 w - - 0 1";
+// exactly six majors and minors (the <= 6 boundary)
+const SIX_PIECES = "rrn1k3/8/8/8/8/8/8/RRN1K3 w - - 0 1";
+// full backranks, 25 majors and mixedness 165 — only mixedness can trigger
+const MIXED_165 = "rnbqkbnr/8/1nbq1bnr/8/PpPpPpPp/1NBQKBNR/8/RNBQ1BN1 w - - 0 1";
+// full backranks, 22 majors and mixedness exactly 150 (the > 150 boundary)
+const MIXED_150 = "rnbqkbnr/8/2n2b2/2N2B2/2n2b2/2N2B2/ppPp4/RNBQKBNR w - - 0 1";
 
 function board(fen: string): Chess {
     return Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
@@ -45,6 +57,14 @@ describe("backrankSparse", () => {
 
     it("is true when black has fewer than four pieces on the last rank", () => {
         expect(backrankSparse(board(KINGS_ONLY))).toBe(true);
+    });
+
+    it("is false at exactly four pieces per backrank", () => {
+        expect(backrankSparse(board(FOUR_PER_BACKRANK))).toBe(false);
+    });
+
+    it("is true when only one backrank is sparse", () => {
+        expect(backrankSparse(board(FIVE_VS_THREE_BACKRANK))).toBe(true);
     });
 });
 
@@ -119,6 +139,15 @@ describe("mixednessRegionScore", () => {
         expect(mixednessRegionScore(4, 2, 3)).toBe(0);
         expect(mixednessRegionScore(4, 4, 4)).toBe(0);
     });
+
+    it("keeps the region guards strict enough to reach later branches", () => {
+        // each of these would be swallowed by an earlier guard if the
+        // white/black counts were relaxed to <= or the && to ||
+        expect(mixednessRegionScore(4, 4, 1)).toBe(0);
+        expect(mixednessRegionScore(4, 3, 2)).toBe(0);
+        expect(mixednessRegionScore(4, 0, 5)).toBe(0);
+        expect(mixednessRegionScore(4, 1, 4)).toBe(0);
+    });
 });
 
 describe("mixedness", () => {
@@ -164,5 +193,24 @@ describe("getGamePhases", () => {
     it("detects a middlegame from a sparse backrank or a mixed position", () => {
         expect(getGamePhases([board(START), board(OPEN_BACKRANK)]).middlegamePly).toBe(1);
         expect(getGamePhases([board(START), board(MIXED_CENTRE)]).middlegamePly).toBe(1);
+    });
+
+    it("marks a board with exactly ten majors and minors as the middlegame", () => {
+        expect(getGamePhases([board(START), board(TEN_PIECES)]).middlegamePly).toBe(1);
+    });
+
+    it("marks a board with exactly six majors and minors as the endgame", () => {
+        expect(getGamePhases([board(START), board(SIX_PIECES)])).toEqual({
+            middlegamePly: 1,
+            endgamePly: 1,
+        });
+    });
+
+    it("detects a middlegame from mixedness alone", () => {
+        expect(getGamePhases([board(MIXED_165)]).middlegamePly).toBe(0);
+    });
+
+    it("does not treat a mixedness of exactly 150 as a middlegame", () => {
+        expect(getGamePhases([board(MIXED_150)]).middlegamePly).toBeNull();
     });
 });

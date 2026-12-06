@@ -105,16 +105,21 @@ assertions were added. A confirming full re-run took the logic campaign from **5
 (85.74%) to 5451 killed (86.54%)** — 50 survivors died (766 → 717). A second scoped batch
 (`explorer` / `chessdb-api` / `chessops`) killed **34 more**; a full re-run confirmed
 **5485 killed (87.08%)**. A branch-targeted `tree.ts` batch then killed **7 more**
-(subset-verified, 132 → 125 survivors), a `repertoire.ts` batch **60 more** (71 → 11) and a
-`chess.ts` batch **43 more** (61 → 20) — **192 survivors killed** in total, bringing the
-campaign to ~**88.8%** (~580 survivors).
+(subset-verified, 132 → 125 survivors), a `repertoire.ts` batch **60 more** (71 → 11), a
+`chess.ts` batch **43 more** (61 → 20) and a `clock`/`format`/`database`/`phase`/`score`
+batch **75 more** (those five files 100 → 34 survivors) — **267 survivors killed** in total,
+bringing the campaign to ~**90%** (~630 unresolved, dominated by `tree.ts`).
 
 | File | Mutants | Survivors → | Score | What the new assertions pinned down |
 | --- | --: | --: | -- | --- |
 | `utils/chess.ts` | 573 | 77 → 20 | 85% → 96.5% | `getMaterialDiff` at a full material advantage (diff 39) and the lost-piece counts; `makeLan` castling-with-check, mate SAN and the moveless fallback; hyphen-free castling; `hasMorePriority` length boundaries; the `getMoveText` markup gates (glyphs, extra markups, shapes, comments, starting-comment join, mate depth, shape separators); `getPGN`'s root defaults, blank line, root-comment and variation rendering; the anchored castling normaliser; `getMainLine`'s replay-then-normalise order; the `MAX_RATING` boundary. |
+| `utils/clock.ts` | 122 | 23 → 16 | 75% → 87% | the NaN live-clock annotation (no progress); the unparseable per-player control falling back to the shared control, including the zero-shared-control variant that pins the `seconds > 0` guard; the empty-tree first-child fallback; the root-only initial-time fallback; and the four-ply parent lookup (`slice(0, -1)` vs `slice(0, +1)`). |
+| `utils/format.ts` | 135 | 21 → 8 | 84% → 94% | the negative-size and beyond-the-largest-unit `formatBytes` guards; the digit-separated theme word (`a1b`); the double-space word that `filter(Boolean)` must drop; the tera-scale `formatNodes` overflow; `roundKeepSum`'s decimal-part sort and its all-zero short-circuit. |
+| `state/store/database.ts` | 70 | 21 → 0 | 70% → 100% | the full default query of every panel (ranges, sides, sort/direction, page size, `skipCount`) — no setter test had asserted the defaults. |
+| `utils/phase.ts` | 221 | 16 → 2 | 93% → 99% | the four-per-backrank and five-vs-three `backrankSparse` boundaries; the region guards that keep `(4,4,1)`, `(3,2)`, `(0,5)` and `(1,4)` unclassified; the ten-piece and six-piece and mixedness-150/165 `getGamePhases` boundaries. |
 | `state/atoms/engineAnalysis.ts` | 171 | 39 → 25 | 77% → 85% | `allEnabledAtom`/`enableAllAtom` seed each settings atom from that engine's own `defaultSettings` (local-with-settings, local-without, cloud). |
 | `domain/pgn/parser.ts` | 213 | 39 → 30 | 80% → 85% | a rating at `MAX_RATING`; the `0-1`/`1/2-1/2` result literals; the `Outcome`-token header branch; `halfMoves` from a later fullmove; fen trimming. |
-| `utils/score.ts` | 131 | 24 → 19 | 80% → 84% | `INITIAL_SCORE`'s literal shape; `formatScore`'s level-cp (no sign). |
+| `utils/score.ts` | 131 | 19 → 8 | 84% → 94% | `INITIAL_SCORE`'s literal shape; `formatScore`'s level-cp (no sign); the zero-mate normalisation; the best-move gate's swing condition (`&&` operand and `-`→`+`); the `prevprev \|\|` fallback under a non-null previous score and the black-colour zero fallback; the `-200` sacrifice boundary. |
 | `utils/repertoire.ts` | 285 | 77 → 11 | 72% → 96.1% | replies exactly at `minGames`; sub-threshold replies filtered before weighting; the biggest of several missing replies; a position whose total equals `minGames`; a same-fen transposition fixture (two subtrees sharing a fen, plus leaves re-entering through the cache at deep paths) pinning the cache branches, the per-fen missing counts and the deep path keys; the gap-search parity flip for black, start-node exclusion, parent-gap blocking, tie-break comparators, the missing-games fallback and the child-index loop bound. |
 | `utils/lichess/explorer.ts` | 101 | 30 → 1 | 70% → 99% | the query-param builders take a typed object and bypass the zod schemas, so parse through `lichessGamesOptionsSchema`/`masterOptionsSchema` (what `createZodStorage` persists) to pin every variant/speed/rating enum member and the `.min(0)` count bounds. |
 | `utils/chessdb/api.ts` | 124 | 28 → 25 | 74% → 77% | eval-conversion threshold boundaries — a score equal to 250_00 / 200_00 / 150_00 falls to the lower band (each threshold is `>`); the mate distance's `+1` rounding term. |
@@ -123,7 +128,7 @@ campaign to ~**88.8%** (~580 survivors).
 
 ### What is justified to survive
 
-The remaining ~681 survivors are mostly mutants with no observable effect, not weak
+The remaining ~630 unresolved mutants are mostly mutants with no observable effect, not weak
 tests. The recurring categories:
 
 | Category | Example | Why it survives |
@@ -134,8 +139,15 @@ tests. The recurring categories:
 | Mock-ignored argument | `searchPosition(..., "coverage-calc")`, `type_: "exact"` → `""` | The test mock reads only `position.fen`. |
 | Separator literal | `path.join(",")` → `join("")` | Single-segment paths ("0", "1") are identical either way. |
 | Comparator on distinct keys | `sortAnnotations` `>` → `>=` | Nags are unique, so the order is unchanged. |
-| Uncovered code (57) | — | No test loads the branch; covering it kills the mutant, not an assertion. |
-| Timeout (59) | tree.ts analysis/variation loops (L190–269) | The mutant makes a loop non-terminating under the existing fixtures. |
+| Unobservable parse field | clock `parseTimeControl`'s increment/moves blocks | `getClockInfo` only derives progress from `seconds`; the parsed increment/moves are never read. |
+| Clamping resolver | clock `getNodeAtPath(...)?.clock` → `.clock` | `getNodeAtPath` falls back to the last valid ancestor and never returns undefined, so the `?.` never short-circuits. |
+| Default-parameter coercion | score `prevprev \|\| {…}` → `true`/`false`/`&&` | `@tiptap`'s `minMax(value = 0, …)` coerces the undefined to 0, landing on the same value. |
+| Unreachable threshold | score `winChanceDiff > 20` → `>= 20` | the logistic win-chance never lands exactly on 20/10/5 for the integer centipawns the pipeline produces. |
+| Collapse-equivalent regex | format `[_-]+` → `[_-]`, `([A-Z]+)` → `([A-Z])` | the split/filter/join pipeline collapses separator runs and acronym splits identically. |
+| Boundary identity | format `decimals < 0` → `<= 0`, `value <= 0` → `value < 0` | both arms yield the same output at the boundary. |
+| Module-init mutant | phase `getMixednessRegions` loops | the region table is computed at import time, outside any test. |
+| Uncovered code | — | No test loads the branch; covering it kills the mutant, not an assertion. |
+| Timeout (60) | tree.ts analysis/variation loops (L190–269); format's `formatNodes` loop | The mutant makes a loop non-terminating under the existing fixtures. |
 
 The largest remaining block is `state/store/tree.ts` (125 survivors after the batch above,
 36 of them timeouts): a 900-line zustand/immer store tested across `store.test.ts`,
@@ -144,8 +156,8 @@ and the navigation-loop timeouts; further gains need per-action branch fixtures.
 
 ### Coverage gaps
 
-`node scripts/coverage.mjs` splits the TS half into **logic** (gate 95%; now 98.6% stmts /
-95.6% branches) and **ui** (floor 46.11% stmts). The UI floor is raised to the measured
+`node scripts/coverage.mjs` splits the TS half into **logic** (gate 95%; now 98.7% stmts /
+96.4% branches) and **ui** (floor 47.64% stmts). The UI floor is raised to the measured
 value on every campaign (`pnpm coverage:update`), so it carries no headroom. What stays
 uncovered in the UI is integration-shaped rather than unit-shaped:
 
@@ -157,7 +169,7 @@ uncovered in the UI is integration-shaped rather than unit-shaped:
   where a pure helper exists (`computePuzzleSessionTotals`, `scoutfishQuery`, `file.ts`)
   and left to e2e where the value is layout.
 - **Defensive nullish fallbacks** — `?? []`, `?? 0` and `!engines` guards no fixture
-  reaches; the logic layer's 57 NoCoverage mutants are the same story.
+  reaches; the logic layer's remaining NoCoverage mutants are the same story.
 
 Lifted from near-zero this way: `engines` 99%, `databases` 2.7% → 14%, `files` 11% → 22%,
 `puzzles` 5% → 15%, and within `panels`: `NoDatabaseWarning`, `EngineSelection`,
