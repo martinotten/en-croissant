@@ -93,9 +93,53 @@ describe("getBestMoves", () => {
         const cached = await bestMoves("tab", DEPTH, options);
 
         expect(first![1]).toHaveLength(2);
+        // the pv of the best move replaces its own uci/san, the others keep theirs
+        expect(first![1][0].uciMoves).toEqual(["e2e4"]);
+        expect(first![1][1]).toMatchObject({ uciMoves: ["d2d4"], sanMoves: ["d4"] });
         expect(cached).toEqual(first);
         // one queryall + one querypv, the second call hits the cache
         expect(mocks.fetch).toHaveBeenCalledTimes(2);
+
+        const [queryAll, queryPv] = mocks.fetch.mock.calls.map(([url]) => new URL(url));
+        expect(queryAll.searchParams.get("action")).toBe("queryall");
+        expect(queryAll.searchParams.get("json")).toBe("1");
+        expect(queryAll.searchParams.get("board")).toBe(INITIAL_FEN);
+        expect(queryPv.searchParams.get("action")).toBe("querypv");
+        expect(queryPv.searchParams.get("json")).toBe("1");
+        expect(queryPv.searchParams.get("stable")).toBe("1");
+        expect(queryPv.searchParams.get("board")).toBe(INITIAL_FEN);
+    });
+
+    it("replays the game moves before querying the position", async () => {
+        const bestMoves = await coldGetBestMoves();
+        mocks.fetch.mockResolvedValueOnce(
+            jsonResponse({ status: "ok", moves: [move(10, "d7d5", "d5")] }),
+        );
+        mocks.fetch.mockResolvedValueOnce(jsonResponse({ status: "nopv" }));
+
+        const result = await bestMoves("tab", DEPTH, engineOptions({ moves: ["e2e4", "e7e5"] }));
+
+        expect(result).not.toBeNull();
+        expect(result![1]).toHaveLength(1);
+        // the query runs on the position after both moves, not on the start
+        const board = new URL(mocks.fetch.mock.calls[0][0]).searchParams.get("board");
+        expect(board?.startsWith("rnbqkbnr/pppp1ppp/8/4p3")).toBe(true);
+    });
+
+    it("defaults to a single line when no MultiPV option is set", async () => {
+        const bestMoves = await coldGetBestMoves();
+        mocks.fetch.mockResolvedValueOnce(
+            jsonResponse({ status: "ok", moves: [move(10), move(20, "d2d4", "d4")] }),
+        );
+        mocks.fetch.mockResolvedValueOnce(jsonResponse({ status: "nopv" }));
+
+        const result = await bestMoves(
+            "tab",
+            DEPTH,
+            engineOptions({ extraOptions: [{ name: "Hash", value: "9" }] as never }),
+        );
+
+        expect(result![1]).toHaveLength(1);
     });
 
     it("returns no moves when chessdb has no data for the position", async () => {
@@ -156,6 +200,30 @@ describe("eval conversion", () => {
 
     it("negates the score when it is black to move", async () => {
         expect(await scoreFor(120, AFTER_E4)).toEqual({ type: "cp", value: -120 });
+    });
+
+    it("reads the principal variation of a black-to-move position", async () => {
+        const bestMoves = await coldGetBestMoves();
+        mocks.fetch.mockResolvedValueOnce(
+            jsonResponse({ status: "ok", moves: [move(120, "d7d5", "d5")] }),
+        );
+        mocks.fetch.mockResolvedValueOnce(
+            jsonResponse({ status: "ok", depth: 7, pv: ["d7d5"], pvSAN: ["d5"] }),
+        );
+
+        const [, moves] = (await bestMoves("tab", DEPTH, engineOptions({ fen: AFTER_E4 })))!;
+
+        expect(moves).toEqual([
+            {
+                score: { value: { type: "cp", value: -120 }, wdl: null },
+                nodes: 0,
+                depth: 7,
+                multipv: 1,
+                nps: 0,
+                sanMoves: ["d5"],
+                uciMoves: ["d7d5"],
+            },
+        ]);
     });
 
     it("treats a score exactly at a threshold as the lower band", async () => {

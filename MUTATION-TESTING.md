@@ -106,9 +106,11 @@ assertions were added. A confirming full re-run took the logic campaign from **5
 (`explorer` / `chessdb-api` / `chessops`) killed **34 more**; a full re-run confirmed
 **5485 killed (87.08%)**. A branch-targeted `tree.ts` batch then killed **7 more**
 (subset-verified, 132 → 125 survivors), a `repertoire.ts` batch **60 more** (71 → 11), a
-`chess.ts` batch **43 more** (61 → 20) and a `clock`/`format`/`database`/`phase`/`score`
-batch **75 more** (those five files 100 → 34 survivors) — **267 survivors killed** in total,
-bringing the campaign to ~**90%** (~630 unresolved, dominated by `tree.ts`).
+`chess.ts` batch **43 more** (61 → 20), a `clock`/`format`/`database`/`phase`/`score` batch
+**75 more** (those five files 100 → 34 survivors) and a `parser`/`chessops`/`engineAnalysis`/
+`chessdb-api`/`tauri-databases` batch **100 more** (those five files 130 → 42, and
+`adapters/tauri/databases.ts` to 100%) — **367 survivors killed** in total, bringing the
+campaign to ~**91%** (~530 unresolved, dominated by `tree.ts`).
 
 | File | Mutants | Survivors → | Score | What the new assertions pinned down |
 | --- | --: | --: | -- | --- |
@@ -117,18 +119,20 @@ bringing the campaign to ~**90%** (~630 unresolved, dominated by `tree.ts`).
 | `utils/format.ts` | 135 | 21 → 8 | 84% → 94% | the negative-size and beyond-the-largest-unit `formatBytes` guards; the digit-separated theme word (`a1b`); the double-space word that `filter(Boolean)` must drop; the tera-scale `formatNodes` overflow; `roundKeepSum`'s decimal-part sort and its all-zero short-circuit. |
 | `state/store/database.ts` | 70 | 21 → 0 | 70% → 100% | the full default query of every panel (ranges, sides, sort/direction, page size, `skipCount`) — no setter test had asserted the defaults. |
 | `utils/phase.ts` | 221 | 16 → 2 | 93% → 99% | the four-per-backrank and five-vs-three `backrankSparse` boundaries; the region guards that keep `(4,4,1)`, `(3,2)`, `(0,5)` and `(1,4)` unclassified; the ten-piece and six-piece and mixedness-150/165 `getGamePhases` boundaries. |
-| `state/atoms/engineAnalysis.ts` | 171 | 39 → 25 | 77% → 85% | `allEnabledAtom`/`enableAllAtom` seed each settings atom from that engine's own `defaultSettings` (local-with-settings, local-without, cloud). |
-| `domain/pgn/parser.ts` | 213 | 39 → 30 | 80% → 85% | a rating at `MAX_RATING`; the `0-1`/`1/2-1/2` result literals; the `Outcome`-token header branch; `halfMoves` from a later fullmove; fen trimming. |
+| `state/atoms/engineAnalysis.ts` | 171 | 39 → 9 | 77% → 95% | `allEnabledAtom`/`enableAllAtom` seed each settings atom from that engine's own `defaultSettings` (local-with-settings, local-without, cloud) **and** from that engine's own `go` mode; `engineMovesFamily` keyed by tab *and* engine; the fallback key joining **every** game move; an engine whose stored lines are an empty array; a line exactly ten win-chance points below the best; `firstEngineWithLinesFamily`'s atom identity and its null-engine guard. |
+| `domain/pgn/parser.ts` | 213 | 39 → 7 | 80% → 96% | a rating at `MAX_RATING`; the `0-1`/`1/2-1/2` result literals and the empty `Result`/`Orientation` tags; the `Outcome`-token header branch when another token follows it; `halfMoves` from a later fullmove; fen trimming (header *and* explicit); the uci fallback for a token `parseSan` rejects; a `null` `Start` tag; the main line resuming after a closed variation; nested-variation counting with a continuation inside the variation; an unclosed variation; and starting comments restricted to what precedes the first move. |
+| `adapters/tauri/databases.ts` | 85 | 27 → 0 | 68% → 100% | every successful query result passed through unchanged (the `convert` callback and the `"ok"` literals); the adapter's own defaults when the port is called directly (game `sort`/`direction`/`skipCount`, tournament `?.` chains); a `true` player `skipCount`; the empty fen of a position search without one; `listFiles`/`resolvePath` delegation. |
+| `utils/chessops.ts` | 174 | 30 → 12 | 81% → 92% | `forceEnPassant` keeping every entry without an ep square; `isOp1`'s four size-guard mutants per side (a king-and-many-pawns side that still qualifies, and a lone king-and-pawn side whose pawn *is* opposed); `getCastlingSquare` not offering the other side's rook. |
 | `utils/score.ts` | 131 | 19 → 8 | 84% → 94% | `INITIAL_SCORE`'s literal shape; `formatScore`'s level-cp (no sign); the zero-mate normalisation; the best-move gate's swing condition (`&&` operand and `-`→`+`); the `prevprev \|\|` fallback under a non-null previous score and the black-colour zero fallback; the `-200` sacrifice boundary. |
 | `utils/repertoire.ts` | 285 | 77 → 11 | 72% → 96.1% | replies exactly at `minGames`; sub-threshold replies filtered before weighting; the biggest of several missing replies; a position whose total equals `minGames`; a same-fen transposition fixture (two subtrees sharing a fen, plus leaves re-entering through the cache at deep paths) pinning the cache branches, the per-fen missing counts and the deep path keys; the gap-search parity flip for black, start-node exclusion, parent-gap blocking, tie-break comparators, the missing-games fallback and the child-index loop bound. |
 | `utils/lichess/explorer.ts` | 101 | 30 → 1 | 70% → 99% | the query-param builders take a typed object and bypass the zod schemas, so parse through `lichessGamesOptionsSchema`/`masterOptionsSchema` (what `createZodStorage` persists) to pin every variant/speed/rating enum member and the `.min(0)` count bounds. |
-| `utils/chessdb/api.ts` | 124 | 28 → 25 | 74% → 77% | eval-conversion threshold boundaries — a score equal to 250_00 / 200_00 / 150_00 falls to the lower band (each threshold is `>`); the mate distance's `+1` rounding term. |
-| `utils/chessops.ts` | 174 | 27 → 30ᵃ | 81% → 82% | `isOp1`'s black-side guard and no-opposition path, `getCastlingSquare` without a king, `swapMove`'s explicit colour. ᵃThe count rises only because 6 NoCoverage mutants became covered (now 1); 2 were killed outright. |
+| `utils/chessdb/api.ts` | 124 | 28 → 14 | 74% → 89% | eval-conversion threshold boundaries — a score equal to 250_00 / 200_00 / 150_00 falls to the lower band (each threshold is `>`); the mate distance's `+1` rounding term; the game moves replayed before the query; the `MultiPV` lookup ignoring a differently-named option; every query URL parameter; and the uci/san of a non-best line. |
+| `utils/chessops.ts` | 174 | 30 → 12ᵃ | 81% → 92% | `isOp1`'s black-side guard and no-opposition path, `getCastlingSquare` without a king, `swapMove`'s explicit colour. ᵃThe count rises only because 6 NoCoverage mutants became covered (now 1); 2 were killed outright. |
 | `state/store/tree.ts` | 707 | 132 → 125 | 81% → 82% | `setShapes` toggling a matching shape off vs adding an orig-match/dest-differ one (the findIndex `&&`), `goToAnnotation` skipping a wrong-colour match, and the untested `setPracticePath`. |
 
 ### What is justified to survive
 
-The remaining ~630 unresolved mutants are mostly mutants with no observable effect, not weak
+The remaining ~530 unresolved mutants are mostly mutants with no observable effect, not weak
 tests. The recurring categories:
 
 | Category | Example | Why it survives |
@@ -143,11 +147,24 @@ tests. The recurring categories:
 | Clamping resolver | clock `getNodeAtPath(...)?.clock` → `.clock` | `getNodeAtPath` falls back to the last valid ancestor and never returns undefined, so the `?.` never short-circuits. |
 | Default-parameter coercion | score `prevprev \|\| {…}` → `true`/`false`/`&&` | `@tiptap`'s `minMax(value = 0, …)` coerces the undefined to 0, landing on the same value. |
 | Unreachable threshold | score `winChanceDiff > 20` → `>= 20` | the logistic win-chance never lands exactly on 20/10/5 for the integer centipawns the pipeline produces. |
+| Sign-irrelevant comparator | chessdb `score > 0 ? 1 : -1` → `>= 0` | the branch is only reached when `abs(score)` exceeds a threshold, so the score is never 0. |
+| Unused result | chessdb `queryBest`'s `res.score *= -1` | the caller reads only `depth`, `pv` and `pvSAN`; the negated score is dropped. |
+| Redundant loop bound | chessops `i < 4 && shifted.nonEmpty()` | the ranks the guard skips are empty or hold no black pawn, so the intersection is unchanged. |
+| Occupied-square exclusion | chessops `file < squareFile(king)` → `<=` | the king's own file is added to the candidate set, but it holds the king and is never intersected with a rook. |
+| Re-normalised recursion | parser `subvariations > 0` guard | the recursive `innerParsePgn` re-parses the collected parens, and only the first child of a variation survives, so stopping early yields the same tree. |
+| Normalised-away token | parser's seed `["Stryker was here"]` in `variation` | an unknown token type matches no branch, and the comment filter drops it before it can be mapped. |
+| No-op guard | parser `comment.shapes.length > 0`, `clock !== undefined` | pushing zero shapes, or assigning the `undefined` the node already holds, changes nothing. |
+| Colour-irrelevant fallback | engineAnalysis `pos?.turn \|\| "white"` | `normalizeScore` only branches on `"black"`; `undefined` and `""` behave like `"white"`. |
+| Settings-less engine | engineAnalysis `engine.type === "local" ? engine.settings \|\| [] : undefined` | a cloud engine carries no settings, so both arms land on `[]`. |
 | Collapse-equivalent regex | format `[_-]+` → `[_-]`, `([A-Z]+)` → `([A-Z])` | the split/filter/join pipeline collapses separator runs and acronym splits identically. |
 | Boundary identity | format `decimals < 0` → `<= 0`, `value <= 0` → `value < 0` | both arms yield the same output at the boundary. |
 | Module-init mutant | phase `getMixednessRegions` loops | the region table is computed at import time, outside any test. |
 | Uncovered code | — | No test loads the branch; covering it kills the mutant, not an assertion. |
-| Timeout (60) | tree.ts analysis/variation loops (L190–269); format's `formatNodes` loop | The mutant makes a loop non-terminating under the existing fixtures. |
+| Timeout (60) | tree.ts analysis/variation loops (L190–269); parser's variation scan; format's `formatNodes` loop | The mutant makes a loop non-terminating under the existing fixtures. |
+
+`scripts/dump-survivors.mjs` reproduces the classification: it prints every unresolved mutant
+of `reports/mutation/mutation.json` together with the exact source substring Stryker mutated
+(the report ships the instrumented source, whose line numbers do not always match the file).
 
 The largest remaining block is `state/store/tree.ts` (125 survivors after the batch above,
 36 of them timeouts): a 900-line zustand/immer store tested across `store.test.ts`,
@@ -156,8 +173,8 @@ and the navigation-loop timeouts; further gains need per-action branch fixtures.
 
 ### Coverage gaps
 
-`node scripts/coverage.mjs` splits the TS half into **logic** (gate 95%; now 98.7% stmts /
-96.4% branches) and **ui** (floor 47.64% stmts). The UI floor is raised to the measured
+`node scripts/coverage.mjs` splits the TS half into **logic** (gate 95%; now 98.9% stmts /
+97.1% branches) and **ui** (floor 47.64% stmts). The UI floor is raised to the measured
 value on every campaign (`pnpm coverage:update`), so it carries no headroom. What stays
 uncovered in the UI is integration-shaped rather than unit-shaped:
 
@@ -169,7 +186,7 @@ uncovered in the UI is integration-shaped rather than unit-shaped:
   where a pure helper exists (`computePuzzleSessionTotals`, `scoutfishQuery`, `file.ts`)
   and left to e2e where the value is layout.
 - **Defensive nullish fallbacks** — `?? []`, `?? 0` and `!engines` guards no fixture
-  reaches; the logic layer's remaining NoCoverage mutants are the same story.
+  reaches; the logic layer's remaining single NoCoverage mutant is the same story.
 
 Lifted from near-zero this way: `engines` 99%, `databases` 2.7% → 14%, `files` 11% → 22%,
 `puzzles` 5% → 15%, and within `panels`: `NoDatabaseWarning`, `EngineSelection`,

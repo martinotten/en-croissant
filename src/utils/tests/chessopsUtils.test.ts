@@ -92,7 +92,13 @@ describe("forceEnPassant", () => {
             ["a2", ["a3", "a4"]],
             ["b2", ["b3"]],
         ]);
-        expect(forceEnPassant(given, position(START))).toBe(given);
+        const result = forceEnPassant(given, position(START));
+        expect(result).toBe(given);
+        // the early return must keep every entry, not just the same map object
+        expect([...result.entries()]).toEqual([
+            ["a2", ["a3", "a4"]],
+            ["b2", ["b3"]],
+        ]);
     });
 
     it("keeps only the capturing move and restricts it to the en passant square", () => {
@@ -152,6 +158,25 @@ describe("isOp1", () => {
     it("is false when the pawns never face each other", () => {
         expect(isOp1(position("r3k3/7p/8/8/8/8/P7/R3K2R w - - 0 1"))).toBe(false);
     });
+
+    it("only excludes a side that is nothing but a king and pawns", () => {
+        // White is a king and eight pawns, black a king and two pawns: both
+        // counts exceed the guard, so the facing pawns decide and the answer
+        // stays true. Relaxing either guard to `||`, `>` or an always-true
+        // test would drop the position.
+        const busySides = position("4k3/8/2pp4/8/8/8/PPPPPPPP/4K3 w - - 0 1");
+        expect(isOp1(busySides)).toBe(true);
+
+        // A lone king and pawn on white fires the white guard even though the
+        // black pawn stands on the white pawn's file, three ranks ahead.
+        const whiteKingPawn = position("4k3/2n5/4p3/8/8/8/4P3/4K3 w - - 0 1");
+        expect(isOp1(whiteKingPawn)).toBe(false);
+
+        // The mirror image for black, with a white knight keeping white itself
+        // out of the guard.
+        const blackKingPawn = position("4k3/8/3p4/8/8/8/PPPPPPPP/4K2N w - - 0 1");
+        expect(isOp1(blackKingPawn)).toBe(false);
+    });
 });
 
 describe("parseSanOrUci", () => {
@@ -199,5 +224,12 @@ describe("getCastlingSquare", () => {
         const rooks = parseFen("r3k3/8/8/8/8/8/8/4K3 b - - 0 1").unwrap();
         expect(getCastlingSquare(rooks, "b", "q")).toBe(parseSquare("a8"));
         expect(getCastlingSquare(rooks, "b", "k")).toBeUndefined();
+    });
+
+    it("does not offer the other side's rook when the asked side has none", () => {
+        // a1 is empty and only the h1 rook is left
+        const setup = parseFen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/1NBQKBNR w KQkq - 0 1").unwrap();
+        expect(getCastlingSquare(setup, "w", "q")).toBeUndefined();
+        expect(getCastlingSquare(setup, "w", "k")).toBe(parseSquare("h1"));
     });
 });

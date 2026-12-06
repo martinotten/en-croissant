@@ -104,6 +104,19 @@ describe("bestMovesFamily", () => {
         expect(result.size).toBe(0);
     });
 
+    it("ignores an engine whose stored lines are empty", async () => {
+        const store = await setup();
+        store.set(
+            engineMovesFamily({ tab: "t1", engine: "e1" }),
+            new Map([[swapMoveKey(INITIAL_FEN, []), []]]),
+        );
+
+        expect(store.get(bestMovesFamily({ fen: INITIAL_FEN, gameMoves: [] })).size).toBe(0);
+        expect(
+            store.get(firstEngineWithLinesFamily({ fen: INITIAL_FEN, gameMoves: [] })),
+        ).toBeNull();
+    });
+
     it("looks up moves by `${swapMove(finalFen)}:`", async () => {
         const store = await setup();
         const gameMoves = ["e2e4"];
@@ -142,6 +155,19 @@ describe("bestMovesFamily", () => {
         expect(entries?.[0].pv).toEqual(["e7e5"]);
     });
 
+    it("joins every game move into the fallback key", async () => {
+        const store = await setup();
+        const gameMoves = ["e2e4", "e7e5"];
+        store.set(
+            engineMovesFamily({ tab: "t1", engine: "e1" }),
+            new Map([[`${INITIAL_FEN}:e2e4,e7e5`, [bestMoves(50, ["d7d5"])]]]),
+        );
+
+        const result = store.get(bestMovesFamily({ fen: INITIAL_FEN, gameMoves }));
+
+        expect(result.get(0)?.[0].pv).toEqual(["d7d5"]);
+    });
+
     it("drops lines whose winChance is >= 10 below the best", async () => {
         const store = await setup();
         const gameMoves: string[] = [];
@@ -158,6 +184,25 @@ describe("bestMovesFamily", () => {
         // cp 50 vs cp 40 are within 10 winChance of the best; cp -500 is not
         // characterizes current behaviour: filtering uses strict `< 10`
         expect(result.get(0)?.map((e) => e.pv)).toEqual([["e7e5"], ["d7d5"]]);
+    });
+
+    it("drops a line that sits exactly ten win-chance points below the best", async () => {
+        const store = await setup();
+        const gameMoves: string[] = [];
+        // getWinChance(-317.64…) - getWinChance(-500) is exactly 10
+        store.set(
+            engineMovesFamily({ tab: "t1", engine: "e1" }),
+            new Map([
+                [
+                    swapMoveKey(INITIAL_FEN, gameMoves),
+                    [bestMoves(-317.6449759090313, ["e7e5"]), bestMoves(-500, ["d7d5"])],
+                ],
+            ]),
+        );
+
+        const result = store.get(bestMovesFamily({ fen: INITIAL_FEN, gameMoves }));
+
+        expect(result.get(0)?.map((e) => e.pv)).toEqual([["e7e5"]]);
     });
 
     it("indexes the result by loaded engines only", async () => {
@@ -192,6 +237,20 @@ describe("bestMovesFamily", () => {
         const c = bestMovesFamily({ fen: INITIAL_FEN, gameMoves: ["e2e4", "d2d4"] });
         expect(a).toBe(b);
         expect(a).not.toBe(c);
+    });
+});
+
+describe("engineMovesFamily", () => {
+    it("is keyed by tab and engine", () => {
+        const store = createStore();
+        store.set(
+            engineMovesFamily({ tab: "t1", engine: "e1" }),
+            new Map([["key", [bestMoves(10, ["e7e5"])]]]),
+        );
+
+        expect(store.get(engineMovesFamily({ tab: "t1", engine: "e1" })).size).toBe(1);
+        expect(store.get(engineMovesFamily({ tab: "t2", engine: "e1" })).size).toBe(0);
+        expect(store.get(engineMovesFamily({ tab: "t1", engine: "e2" })).size).toBe(0);
     });
 });
 
@@ -235,6 +294,37 @@ describe("firstEngineWithLinesFamily", () => {
         expect(
             store.get(firstEngineWithLinesFamily({ fen: INITIAL_FEN, gameMoves: ["e2e4"] })),
         ).toBeNull();
+    });
+
+    it("joins every game move into the fallback key", async () => {
+        const store = await setup();
+        store.set(
+            engineMovesFamily({ tab: "t1", engine: "e1" }),
+            new Map([[`${INITIAL_FEN}:e2e4,e7e5`, [bestMoves(50, ["d7d5"])]]]),
+        );
+
+        expect(
+            store.get(
+                firstEngineWithLinesFamily({ fen: INITIAL_FEN, gameMoves: ["e2e4", "e7e5"] }),
+            ),
+        ).toBe("e1");
+    });
+
+    it("returns the same atom for equal but distinct parameters", () => {
+        const a = firstEngineWithLinesFamily({ fen: INITIAL_FEN, gameMoves: ["e2e4"] });
+        const b = firstEngineWithLinesFamily({ fen: INITIAL_FEN, gameMoves: ["e2e4"] });
+        const otherFen = firstEngineWithLinesFamily({
+            fen: swapMove(INITIAL_FEN),
+            gameMoves: ["e2e4"],
+        });
+        const otherMoves = firstEngineWithLinesFamily({
+            fen: INITIAL_FEN,
+            gameMoves: ["e2e4", "d2d4"],
+        });
+
+        expect(a).toBe(b);
+        expect(a).not.toBe(otherFen);
+        expect(a).not.toBe(otherMoves);
     });
 });
 
@@ -429,6 +519,15 @@ describe("firstEngineWithLinesFamily edge cases", () => {
         ).toBeNull();
     });
 
+    it("returns null when the engine list is not ready", async () => {
+        const store = await setup();
+        store.set(enginesAtom, null as never);
+
+        expect(
+            store.get(firstEngineWithLinesFamily({ fen: INITIAL_FEN, gameMoves: [] })),
+        ).toBeNull();
+    });
+
     it("skips an unreadable fen and unparsable game moves", async () => {
         const store = await setup();
         const engineMoves = engineMovesFamily({ tab: "t1", engine: "e1" });
@@ -489,5 +588,22 @@ describe("allEnabledAtom / enableAllAtom edge cases", () => {
                 }),
             ).enabled,
         ).toBe(true);
+    });
+
+    // both readers build the settings atom from the engine's own defaults, so
+    // an engine that carries a go mode must not fall back to Infinite
+    it("seeds the go mode of every reader from the engine itself", async () => {
+        const store = await setup();
+        const go: GoMode = { t: "Depth", c: 20 };
+        store.set(enginesAtom, [
+            { type: "local", id: "goA", name: "A", version: "1", path: "/x", loaded: true, go },
+            { type: "local", id: "goB", name: "B", version: "1", path: "/x", loaded: true, go },
+        ] as Engine[]);
+
+        store.get(allEnabledAtom);
+        store.set(enableAllAtom, true);
+
+        expect(store.get(tabEngineSettingsFamily({ tab: "t1", engineId: "goA" })).go).toEqual(go);
+        expect(store.get(tabEngineSettingsFamily({ tab: "t1", engineId: "goB" })).go).toEqual(go);
     });
 });

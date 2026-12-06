@@ -303,4 +303,104 @@ describe("query defaults", () => {
             expect.objectContaining({ options: null }),
         );
     });
+
+    it("applies its own defaults when the port is called directly", async () => {
+        const api = makeApi();
+        const adapter = createTauriDatabaseAdapter(api);
+
+        await adapter.queryGames("/db.sqlite", { options: { page: 1, pageSize: 10 } } as never);
+        await adapter.queryTournaments("/db.sqlite", { name: "Event" } as never);
+        await adapter.queryTournaments("/db.sqlite", {
+            name: "Event",
+            options: { skipCount: true, page: 4, pageSize: 7, sort: "name", direction: "asc" },
+        } as never);
+
+        expect(api.getGames).toHaveBeenCalledWith(
+            "/db.sqlite",
+            expect.objectContaining({
+                position: undefined,
+                options: { skipCount: false, page: 1, pageSize: 10, sort: "id", direction: "desc" },
+            }),
+        );
+        expect(api.getTournaments).toHaveBeenNthCalledWith(1, "/db.sqlite", {
+            options: {
+                skipCount: false,
+                page: undefined,
+                pageSize: undefined,
+                sort: "games_count",
+                direction: "desc",
+            },
+            name: "Event",
+        });
+        expect(api.getTournaments).toHaveBeenNthCalledWith(2, "/db.sqlite", {
+            options: { skipCount: true, page: 4, pageSize: 7, sort: "name", direction: "asc" },
+            name: "Event",
+        });
+    });
+
+    it("forwards a true skipCount for players", async () => {
+        const api = makeApi();
+        const adapter = createTauriDatabaseAdapter(api);
+
+        await queryPlayers(adapter, "/db.sqlite", {
+            name: "Bob",
+            options: { skipCount: true, page: 1, pageSize: 10 },
+        } as never);
+
+        expect(api.getPlayers).toHaveBeenCalledWith("/db.sqlite", {
+            options: {
+                skipCount: true,
+                page: 1,
+                pageSize: 10,
+                sort: undefined,
+                direction: undefined,
+            },
+            name: "Bob",
+            range: undefined,
+        });
+    });
+
+    it("sends an empty fen when the position search has none", async () => {
+        const api = makeApi();
+        const adapter = createTauriDatabaseAdapter(api);
+
+        await adapter.searchPosition("/db.sqlite", {}, "tab-1");
+
+        expect(api.searchPosition).toHaveBeenCalledWith(
+            "/db.sqlite",
+            { position: { fen: "", type_: "exact" } },
+            "tab-1",
+        );
+    });
+
+    it("passes successful results through unchanged", async () => {
+        const adapter = createTauriDatabaseAdapter(makeApi());
+
+        await expect(adapter.queryGames("/db.sqlite", {} as never)).resolves.toEqual({
+            status: "ok",
+            data: emptyResponse,
+        });
+        await expect(adapter.queryPlayers("/db.sqlite", { options: {} } as never)).resolves.toEqual(
+            { status: "ok", data: emptyResponse },
+        );
+        await expect(adapter.queryTournaments("/db.sqlite", {} as never)).resolves.toEqual({
+            status: "ok",
+            data: emptyResponse,
+        });
+        await expect(adapter.searchPosition("/db.sqlite", {}, "tab-1")).resolves.toEqual({
+            status: "ok",
+            data: [[], []],
+        });
+    });
+
+    it("delegates the directory listing and the path resolution", async () => {
+        const api = makeApi();
+        const adapter = createTauriDatabaseAdapter(api);
+
+        await expect(adapter.listFiles("/db")).resolves.toEqual([]);
+        await expect(adapter.resolvePath("/db", "local.duckdb")).resolves.toBe("/db/local.duckdb");
+
+        expect(api.readDir).toHaveBeenCalledWith("/db");
+        expect(api.resolve).toHaveBeenCalledWith("/db", "local.duckdb");
+    });
 });

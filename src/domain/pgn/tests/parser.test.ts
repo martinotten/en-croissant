@@ -84,6 +84,21 @@ describe("parsePgnTokens headers", () => {
         expect(tree.headers.orientation).toBe("white");
     });
 
+    it("normalizes empty results and orientations", () => {
+        const tree = parsePgnTokens([header("Result", ""), header("Orientation", "")]);
+
+        expect(tree.headers.result).toBe("*");
+        expect(tree.headers.orientation).toBe("white");
+    });
+
+    it("keeps the outcome result when another token follows it", () => {
+        expect(parsePgnTokens([outcome("1-0"), comment("gg")]).headers.result).toBe("1-0");
+    });
+
+    it("treats a null Start tag as no position", () => {
+        expect(parsePgnTokens([header("Start", "null")]).position).toEqual([]);
+    });
+
     it.each([
         ["", 0],
         ["abc", 0],
@@ -164,6 +179,19 @@ describe("parsePgnTokens moves", () => {
         const tree = parsePgnTokens([header("FEN", INITIAL_FEN)], `  ${INITIAL_FEN}  `);
 
         expect(tree.root.fen).toBe(INITIAL_FEN);
+    });
+
+    it("trims surrounding whitespace from the header fen", () => {
+        const tree = parsePgnTokens([header("FEN", `  ${INITIAL_FEN}  `)]);
+
+        expect(tree.root.fen).toBe(INITIAL_FEN);
+    });
+
+    it("falls back to uci when the san parser rejects the token", () => {
+        const tree = parsePgnTokens([san("h1h5")]);
+
+        expect(tree.root.children).toHaveLength(1);
+        expect(tree.root.children[0].san).toBe("Rh5");
     });
 });
 
@@ -248,6 +276,66 @@ describe("innerParsePgn variations", () => {
 
         expect(tree.root.children).toHaveLength(1);
     });
+
+    it("resumes the main line after a closed variation", () => {
+        const tree = innerParsePgn([san("e4"), open(), san("d4"), close(), san("Nf6")]);
+
+        expect(tree.root.children.map((child) => child.san)).toEqual(["e4", "d4"]);
+        // the move that follows the variation belongs to the move before it
+        expect(tree.root.children[0].children.map((child) => child.san)).toEqual(["Nf6"]);
+        expect(tree.root.children[1].children).toEqual([]);
+    });
+
+    it("keeps counting nested variations when the main line continues", () => {
+        const tree = innerParsePgn([
+            san("e4"),
+            open(),
+            san("d4"),
+            san("c5"),
+            open(),
+            san("e5"),
+            close(),
+            san("d5"),
+            close(),
+            san("Nf6"),
+        ]);
+
+        expect(tree.root.children.map((child) => child.san)).toEqual(["e4", "d4"]);
+        expect(tree.root.children[1].children.map((child) => child.san)).toEqual(["c5", "e5"]);
+        // d5 belongs to c5, inside the variation, not to the move before it
+        expect(tree.root.children[1].children[0].children.map((child) => child.san)).toEqual([
+            "d5",
+        ]);
+        expect(tree.root.children[0].children.map((child) => child.san)).toEqual(["Nf6"]);
+    });
+
+    it("tolerates a variation that is never closed", () => {
+        const tree = innerParsePgn([san("e4"), open(), san("d4")]);
+
+        expect(tree.root.children.map((child) => child.san)).toEqual(["e4", "d4"]);
+    });
+
+    it("records only what precedes the first move of a variation", () => {
+        const trailing = innerParsePgn([
+            san("e4"),
+            open(),
+            san("d4"),
+            comment("late"),
+            san("c5"),
+            close(),
+        ]);
+        expect(trailing.root.children[1].startingComments).toEqual([]);
+
+        const withNag = innerParsePgn([
+            san("e4"),
+            open(),
+            nag("$1"),
+            comment("nice"),
+            san("d4"),
+            close(),
+        ]);
+        expect(withNag.root.children[1].startingComments).toEqual(["nice"]);
+    });
 });
 
 describe("innerParsePgn annotations", () => {
@@ -295,5 +383,12 @@ describe("innerParsePgn", () => {
         expect(tree.root.children).toEqual([]);
         expect(tree.root.fen).toBe(INITIAL_FEN);
         expect(tree.headers.white).toBe("");
+    });
+
+    it("skips moves when the root fen has no readable position", () => {
+        // a fen without kings parses but cannot become a position
+        const tree = innerParsePgn([san("e4")], "8/8/8/8/8/8/8/8 w - - 0 1");
+
+        expect(tree.root.children).toEqual([]);
     });
 });
