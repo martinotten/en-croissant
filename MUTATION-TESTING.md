@@ -109,8 +109,9 @@ assertions were added. A confirming full re-run took the logic campaign from **5
 `chess.ts` batch **43 more** (61 → 20), a `clock`/`format`/`database`/`phase`/`score` batch
 **75 more** (those five files 100 → 34 survivors) and a `parser`/`chessops`/`engineAnalysis`/
 `chessdb-api`/`tauri-databases` batch **100 more** (those five files 130 → 42, and
-`adapters/tauri/databases.ts` to 100%) — **367 survivors killed** in total, bringing the
-campaign to ~**91%** (~530 unresolved, dominated by `tree.ts`).
+`adapters/tauri/databases.ts` to 100%) and a `store/tree.ts` batch **52 more** (125 → 65
+survivors, 81.75% → 90.52%) — **419 survivors killed** in total, bringing the campaign to
+~**92%** (~480 unresolved, still dominated by `tree.ts`).
 
 | File | Mutants | Survivors → | Score | What the new assertions pinned down |
 | --- | --: | --: | -- | --- |
@@ -128,11 +129,11 @@ campaign to ~**91%** (~530 unresolved, dominated by `tree.ts`).
 | `utils/lichess/explorer.ts` | 101 | 30 → 1 | 70% → 99% | the query-param builders take a typed object and bypass the zod schemas, so parse through `lichessGamesOptionsSchema`/`masterOptionsSchema` (what `createZodStorage` persists) to pin every variant/speed/rating enum member and the `.min(0)` count bounds. |
 | `utils/chessdb/api.ts` | 124 | 28 → 14 | 74% → 89% | eval-conversion threshold boundaries — a score equal to 250_00 / 200_00 / 150_00 falls to the lower band (each threshold is `>`); the mate distance's `+1` rounding term; the game moves replayed before the query; the `MultiPV` lookup ignoring a differently-named option; every query URL parameter; and the uci/san of a non-best line. |
 | `utils/chessops.ts` | 174 | 30 → 12ᵃ | 81% → 92% | `isOp1`'s black-side guard and no-opposition path, `getCastlingSquare` without a king, `swapMove`'s explicit colour. ᵃThe count rises only because 6 NoCoverage mutants became covered (now 1); 2 were killed outright. |
-| `state/store/tree.ts` | 707 | 132 → 125 | 81% → 82% | `setShapes` toggling a matching shape off vs adding an orig-match/dest-differ one (the findIndex `&&`), `goToAnnotation` skipping a wrong-colour match, and the untested `setPracticePath`. |
+| `state/store/tree.ts` | 707 | 132 → 65 | 81% → 90.5% | the navigation guards (`goToBranchStart` stopping on the last branching move, `nextBranch` entering a move whose parent has a single child but not one whose move does not branch, `previousBranching` stopping at the first non-chain node), `appendMove` appending to the end of the main line, `makeMoves` dirtiness and its last-move-only sound, `promoteToMainline`, the capture/check sound flags, `setHeaders` keeping the tree for an unchanged fen, `clearShapes`/`setResult` dirtiness, `setShapes` told apart by origin, the PGN flags of `copyPgn`/`copyVariationPgn`, the threefold count, a black-delivered checkmate, and the analysis variation chain. |
 
 ### What is justified to survive
 
-The remaining ~530 unresolved mutants are mostly mutants with no observable effect, not weak
+The remaining ~480 unresolved mutants are mostly mutants with no observable effect, not weak
 tests. The recurring categories:
 
 | Category | Example | Why it survives |
@@ -160,16 +161,20 @@ tests. The recurring categories:
 | Boundary identity | format `decimals < 0` → `<= 0`, `value <= 0` → `value < 0` | both arms yield the same output at the boundary. |
 | Module-init mutant | phase `getMixednessRegions` loops | the region table is computed at import time, outside any test. |
 | Uncovered code | — | No test loads the branch; covering it kills the mutant, not an assertion. |
+| Conjunct dropped | tree `s.orig === shape.orig && s.dest === shape.dest` with the first conjunct → `true` | The surviving conjunct still decides, so the index is unchanged. |
+| Colour-irrelevant literal | tree `cur.halfMoves % 2 === 1 ? "white" : "black"` with `"white"` → `""` | Only `"black"` changes `normalizeScore`; `""` behaves like `"white"`. |
 | Timeout (60) | tree.ts analysis/variation loops (L190–269); parser's variation scan; format's `formatNodes` loop | The mutant makes a loop non-terminating under the existing fixtures. |
 
 `scripts/dump-survivors.mjs` reproduces the classification: it prints every unresolved mutant
 of `reports/mutation/mutation.json` together with the exact source substring Stryker mutated
 (the report ships the instrumented source, whose line numbers do not always match the file).
 
-The largest remaining block is `state/store/tree.ts` (125 survivors after the batch above,
-36 of them timeouts): a 900-line zustand/immer store tested across `store.test.ts`,
-`storeEdges.test.ts` and `deleteMove.test.ts`. What is left there is equivalent `&&`-chains
-and the navigation-loop timeouts; further gains need per-action branch fixtures.
+The largest remaining block is `state/store/tree.ts` (65 survivors and 46 timeouts after the
+batches above): a 900-line zustand/immer store tested across `store.test.ts`,
+`storeEdges.test.ts` and `deleteMove.test.ts`. What is left there is non-terminating loops,
+conjunct-dropping equivalences (`a && b` with `a` replaced by `true` keeps `b`), the clamping
+`getNodeAtPath` guards and the sign-irrelevant colour literals; further gains need per-action
+branch fixtures.
 
 ### Coverage gaps
 
