@@ -8,8 +8,11 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
 
 ## Current state
 
-- **Coverage**: logic **99.08% stmts / 97.90% branches** (gate 95). ui **62.18% stmts /
-  55.09% branches** — the floor is a ratchet, raised from 53.01% by the databases campaign.
+- **Coverage**: logic **99.08% stmts / 97.90% branches** (gate 95). ui **65.8% stmts /
+  58.72% branches** — the floor is a ratchet, raised from 62.18% by the files campaign.
+- **Files UI cluster**: 77.55% → **99.13% statements** (1144/1154, 125 tests in
+  `src/components/files/tests/`). `DirectoryTree` 56.57% → 99.71%, `FileCard` 0% → 100%,
+  `FilesPage` 98.5. Commit `21ca8e4e`, floor ratchet `78c538fb`.
 - **Databases UI cluster**: 47% → **98.04% statements** (2759/2814, 291 tests in
   `src/components/databases/tests/`). Only `useGameCollection` is below 98 (93.9, swr error
   paths). Commits `d1de43f2`, `83a6ecec`, `20b166b9`, `4c38abfa`, `37d9fa8b`, `4ac23a3f`.
@@ -23,14 +26,13 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
 
 ## Next steps
 
-1. **Coverage (ui)** — 83 files still at 0%. Biggest: `DirectoryTree` (350), `BoardsPage`
-   (339), `Puzzles` (317), `ImportModal` (225), `OverviewPanel` (218), `FilesPage` (201),
-   `Accounts` (195), `usePuzzlesSession` (193), `ReportModal` (172),
-   `PracticeSessionPanels` (165), `InfoPanel` (158), `PracticeModals` (144), `BoardTab` (136),
-   `FenSearch` (132), `ReportPanel` (130), `AnnotationEditor` (128), `TablebaseInfo` (123),
-   `LichessOptionsPanel` (121), `DetachedEval` (120), `PgnInput` (119).
-   The databases pattern applies: mock the heavy leaf components, render the real parent,
-   assert through the props/callbacks it hands down.
+1. **Coverage (ui)** — 80 files still at 0%. Biggest: `BoardsPage` (339), `Puzzles` (317),
+   `ImportModal` (225), `OverviewPanel` (218), `Accounts` (195), `usePuzzlesSession` (193),
+   `ReportModal` (172), `PracticeSessionPanels` (165), `InfoPanel` (158), `PracticeModals`
+   (144), `BoardTab` (136), `FenSearch` (132), `ReportPanel` (130), `AnnotationEditor`
+   (128), `TablebaseInfo` (123), `LichessOptionsPanel` (121), `DetachedEval` (120),
+   `PgnInput` (119). The databases/files pattern applies: mock the heavy leaf components,
+   render the real parent, assert through the props/callbacks it hands down.
 2. **Mutation long tail** — 301 survivors; `state/store/tree.ts` alone holds 65 (+37
    timeouts). Next blocks: `utils/chess.ts` (20), `utils/clock.ts` (16), `chessdb/api.ts`
    (14), `chessops.ts` (12), `repertoire.ts` (11), `application/accounts/downloadGames.ts`
@@ -49,8 +51,10 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
   `keydown`, `setInputValue`, `selectOption`, `text`, `waitFor`, `flush`, `advance`).
   Mantine portals render into `document.body`, so component tests must query the body, not
   the container, and flush dropdowns with a `setTimeout` inside `act`.
-- `src/components/databases/tests/*.test.tsx` — the ten reference ui tests (the newest
-  pattern: mocked child components capturing their props, e.g. `DatabasesPage.test.tsx`).
+- `src/components/databases/tests/*.test.tsx` and `src/components/files/tests/*.test.tsx` —
+  the reference ui tests. `DatabasesPage.test.tsx` is the plainest pattern (mocked child
+  components capturing their props); `DirectoryTree.test.tsx` adds the three stubs that make
+  a drag-and-drop tree testable (react-draggable, mantine-contextmenu, per-key jotai atoms).
 - `src/state/store/tree.ts` + `src/{utils/tests/store.test.ts,state/tests/storeEdges.test.ts,
   state/tests/deleteMove.test.ts}`.
 - `.agent/findings.md` — "Mutation testing workflow" + "Mantine 9 + jsdom gotchas".
