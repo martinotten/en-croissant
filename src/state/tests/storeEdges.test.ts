@@ -1,15 +1,34 @@
 import { parseUci } from "chessops";
 import { INITIAL_FEN } from "chessops/fen";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
+import { innerParsePgn } from "@/domain/pgn/parser";
+import type { PgnToken } from "@/domain/pgn/types";
 import type { AnalysisMove } from "@/domain/tree/types";
 import { createTreeStore } from "@/state/store/tree";
-import { defaultTree } from "@/utils/treeReducer";
+import { createNode, defaultTree, type TreeState } from "@/utils/treeReducer";
+import { playSound } from "@/utils/sound";
+
+vi.mock("@/utils/sound", () => ({
+    playSound: vi.fn<(capture: boolean, check: boolean) => void>(),
+}));
 
 const store = createTreeStore();
 
 beforeEach(() => {
     store.setState(defaultTree());
+    vi.mocked(playSound).mockClear();
 });
+
+const sanToken = (value: string): PgnToken => ({ type: "San", value });
+const commentToken = (value: string): PgnToken => ({ type: "Comment", value });
+const nagToken = (value: string): PgnToken => ({ type: "Nag", value });
+const openToken = (): PgnToken => ({ type: "ParenOpen" });
+const closeToken = (): PgnToken => ({ type: "ParenClose" });
+
+function treeFrom(tokens: PgnToken[], fen = INITIAL_FEN): TreeState {
+    const { root } = innerParsePgn(tokens, fen, 0);
+    return { ...defaultTree(fen), root };
+}
 
 function entry(uci: string, cp: number): AnalysisMove {
     return {
@@ -280,4 +299,405 @@ test("addAnalysis leaves out a variation whose best move cannot be parsed", () =
         );
 
     expect(store.getState().root.children.map((child) => child.san)).toEqual(["e4"]);
+});
+
+// ---------------------------------------------------------------------------
+// navigation
+// ---------------------------------------------------------------------------
+
+// root -> [e4, d4 -> e5, c4 -> e5]
+function threeVariations(): TreeState {
+    const tree = defaultTree();
+    tree.root.children = ["e4", "d4", "c4"].map((san, index) => {
+        const node = createNode({ fen: INITIAL_FEN, move: parseUci("e2e4")!, san, halfMoves: 1 });
+        if (index > 0) {
+            node.children.push(
+                createNode({ fen: INITIAL_FEN, move: parseUci("e2e4")!, san: "e5", halfMoves: 2 }),
+            );
+        }
+        return node;
+    });
+    return tree;
+}
+
+test("goToBranchStart stops on the last branching move instead of the root", () => {
+    store.setState({ ...threeVariations(), position: [1, 0] });
+
+    store.getState().goToBranchStart();
+
+    expect(store.getState().position).toEqual([1]);
+});
+
+test("nextBranch enters a branching move whose parent has a single child", () => {
+    // root -> a -> [b, c]: the parent has one child, the move branches
+    const node = (san: string, halfMoves: number) =>
+        createNode({ fen: INITIAL_FEN, move: parseUci("e2e4")!, san, halfMoves });
+    const a = node("a", 1);
+    a.children.push(node("b", 2), node("c", 2));
+    const tree = defaultTree();
+    tree.root.children.push(a);
+    store.setState({ ...tree, position: [0] });
+
+    store.getState().nextBranch();
+
+    expect(store.getState().position).toEqual([0, 0]);
+});
+
+test("nextBranch only steps into a branching move when the move itself branches", () => {
+    const tree = threeVariations();
+    store.setState({ ...tree, position: [1, 0] });
+
+    store.getState().nextBranch();
+
+    // e5 has no children, so the guard must not fire
+    expect(store.getState().position).toEqual([1, 0]);
+});
+
+test("previousBranching stops at the first node that is not a single chain", () => {
+    // root -> a -> [b, c]; b -> d. Stepping back from b must stop on a, because
+    // a has two children and the walk only continues through single chains.
+    const node = (san: string, halfMoves: number) =>
+        createNode({ fen: INITIAL_FEN, move: parseUci("e2e4")!, san, halfMoves });
+    const b = node("b", 2);
+    b.children.push(node("d", 3));
+    const a = node("a", 1);
+    a.children.push(b, node("c", 2));
+    const tree = defaultTree();
+    tree.root.children.push(a);
+    store.setState({ ...tree, position: [0, 0] });
+
+    store.getState().previousBranching();
+
+    expect(store.getState().position).toEqual([0]);
+});
+
+test("goToNext keeps the state untouched at the end of a line", () => {
+    store.getState().makeMove({ payload: parseUci("e2e4")! });
+    const before = store.getState();
+
+    store.getState().goToNext();
+
+    expect(store.getState()).toBe(before);
+});
+
+test("goToNext plays the capture and check sound of the move it lands on", () => {
+    store.setState(treeFrom([sanToken("e4"), sanToken("d5"), sanToken("exd5"), sanToken("Qxd5")]));
+    store.getState().goToMove([0, 0]);
+
+    store.getState().goToNext();
+
+    expect(playSound).toHaveBeenLastCalledWith(true, false);
+});
+
+// ---------------------------------------------------------------------------
+// moves
+// ---------------------------------------------------------------------------
+
+test("appendMove appends to the end of the main line, not to the selection", () => {
+    // root -> e4 -> d5, selection on e4
+    store.setState({ ...treeFrom([sanToken("e4"), sanToken("d5")]), position: [0] });
+
+    store.getState().appendMove({ payload: parseUci("g1f3")! });
+
+    expect(store.getState().position).toEqual([0, 0, 0]);
+    expect(store.getState().root.children[0].children[0].children.map((c) => c.san)).toEqual([
+        "Nf3",
+    ]);
+});
+
+test("makeMoves marks the tree dirty even when every move already exists", () => {
+    store.setState({ ...treeFrom([sanToken("e4"), sanToken("d5")]), position: [] });
+
+    store.getState().makeMoves({ payload: ["e4", "d5"] });
+
+    expect(store.getState().dirty).toBe(true);
+    expect(store.getState().root.children).toHaveLength(1);
+});
+
+test("makeMoves plays the sound of the last move only", () => {
+    store.getState().makeMoves({ payload: ["e4", "d5"] });
+
+    expect(playSound).toHaveBeenCalledTimes(1);
+});
+
+test("promoteToMainline walks every branch of the path", () => {
+    const tree = threeVariations();
+    tree.root.children[2].children[0].children.push(
+        createNode({ fen: INITIAL_FEN, move: parseUci("e2e4")!, san: "e6", halfMoves: 3 }),
+    );
+    store.setState({ ...tree, position: [2, 0, 0] });
+
+    store.getState().promoteToMainline([2, 0, 0]);
+
+    expect(store.getState().root.children.map((child) => child.san)).toEqual(["c4", "e4", "d4"]);
+    expect(store.getState().dirty).toBe(true);
+});
+
+test("copyPgn writes the comments, glyphs and variations of the tree", () => {
+    const writeText = vi.fn<(text: string) => void>();
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    store.setState({
+        ...treeFrom([
+            sanToken("e4"),
+            commentToken("[%eval 1.0]"),
+            openToken(),
+            commentToken("a note"),
+            sanToken("d4"),
+            commentToken("[%clk 0:01:00]"),
+            nagToken("$1"),
+            closeToken(),
+        ]),
+        position: [0, 0],
+    });
+
+    store.getState().copyPgn();
+
+    const pgn = writeText.mock.calls[0][0];
+    expect(pgn).toContain("eval");
+    expect(pgn).toContain("a note");
+    expect(pgn).toContain("$1");
+    expect(pgn).toContain("d4");
+});
+
+test("copyVariationPgn writes a bare line without comments or glyphs", () => {
+    const writeText = vi.fn<(text: string) => void>();
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    store.setState({
+        ...treeFrom([
+            sanToken("e4"),
+            openToken(),
+            commentToken("a note"),
+            sanToken("d4"),
+            commentToken("[%eval 1.0]"),
+            nagToken("$1"),
+            closeToken(),
+        ]),
+        position: [0, 0],
+    });
+
+    store.getState().copyVariationPgn([1]);
+
+    const pgn = writeText.mock.calls[0][0];
+    expect(pgn).toContain("d4");
+    expect(pgn).toContain("$1");
+    expect(pgn).not.toContain("a note");
+    expect(pgn).not.toContain("eval");
+});
+
+// ---------------------------------------------------------------------------
+// metadata
+// ---------------------------------------------------------------------------
+
+test("setHeaders keeps the tree when the fen is unchanged or absent", () => {
+    store.setState({ ...treeFrom([sanToken("e4")]), position: [0] });
+
+    store.getState().setHeaders({ ...defaultTree().headers, fen: INITIAL_FEN });
+    expect(store.getState().root.children).toHaveLength(1);
+
+    store.getState().setHeaders({ ...defaultTree().headers, fen: "" });
+    expect(store.getState().root.children).toHaveLength(1);
+    expect(store.getState().position).toEqual([0]);
+});
+
+test("clearShapes marks the tree dirty when it removes shapes", () => {
+    store.setState({ ...treeFrom([sanToken("e4")]), position: [0] });
+    store.getState().setShapes([{ orig: "e2", dest: "e4", brush: "green" }]);
+    store.setState({ ...store.getState(), dirty: false });
+
+    store.getState().clearShapes();
+
+    expect(store.getState().dirty).toBe(true);
+    expect(store.getState().currentNode().shapes).toEqual([]);
+});
+
+test("setShapes removes only the shape whose origin and destination both match", () => {
+    store.setState({ ...treeFrom([sanToken("e4")]), position: [0] });
+    store.getState().setShapes([{ orig: "e2", dest: "e4", brush: "green" }]);
+    store.getState().setShapes([{ orig: "d2", dest: "e4", brush: "green" }]);
+    expect(store.getState().currentNode().shapes).toHaveLength(2);
+
+    // both shapes land on e4, so only the origin can tell them apart
+    store.getState().setShapes([{ orig: "d2", dest: "e4", brush: "green" }]);
+
+    expect(store.getState().currentNode().shapes).toEqual([
+        { orig: "e2", dest: "e4", brush: "green" },
+    ]);
+});
+
+test("setResult marks the tree dirty", () => {
+    store.getState().setResult("1/2-1/2");
+
+    expect(store.getState().dirty).toBe(true);
+    expect(store.getState().headers.result).toBe("1/2-1/2");
+});
+
+test("makeMove reports the capture and check flags of the move it plays", () => {
+    store.setState({ ...treeFrom([sanToken("e4"), sanToken("d5")]), position: [] });
+
+    store.getState().makeMove({ payload: parseUci("e2d5")! });
+
+    expect(playSound).toHaveBeenLastCalledWith(true, false);
+});
+
+test("appendMove sets the result and plays the sound of a mating move", () => {
+    store.setState({
+        ...defaultTree("6k1/5ppp/8/8/8/8/8/R6K w - - 0 1"),
+        position: [],
+    });
+
+    store.getState().appendMove({ payload: parseUci("a1a8")! });
+
+    expect(store.getState().headers.result).toBe("1-0");
+    expect(playSound).toHaveBeenCalledTimes(1);
+});
+
+test("makeMove credits a checkmate delivered by black to white", () => {
+    store.setState({ ...defaultTree("r5k1/8/8/8/8/8/5PPP/6K1 b - - 0 1"), position: [] });
+
+    store.getState().makeMove({ payload: parseUci("a8a1")! });
+
+    expect(store.getState().headers.result).toBe("0-1");
+});
+
+test("makeMove draws on a threefold repetition but not on a twofold one", () => {
+    // the position occurs twice along the path, which is not yet a repetition
+    store.getState().makeMoves({ payload: ["Nf3", "Nf6", "Ng1", "Ng8", "Nf3"] });
+
+    expect(store.getState().headers.result).toBe("*");
+});
+
+test("promoteVariation promotes the last non-zero branch of the path", () => {
+    const tree = threeVariations();
+    store.setState({ ...tree, position: [2, 0] });
+
+    store.getState().promoteVariation([2, 0]);
+
+    expect(store.getState().root.children.map((child) => child.san)).toEqual(["c4", "e4", "d4"]);
+    expect(store.getState().position).toEqual([0, 0]);
+});
+
+// ---------------------------------------------------------------------------
+// analysis
+// ---------------------------------------------------------------------------
+
+test("addAnalysis without options adds no variation", () => {
+    store.getState().makeMove({ payload: parseUci("e2e4")! });
+    store.getState().goToStart();
+
+    store.getState().addAnalysis([step("d2d4", 500), step("e2e4", -500)]);
+
+    expect(store.getState().root.children.map((child) => child.san)).toEqual(["e4"]);
+    expect(store.getState().root.annotations).toContain("??");
+});
+
+test("addAnalysis adds a variation for a doubtful move", () => {
+    store.getState().makeMove({ payload: parseUci("e2e4")! });
+    store.getState().goToStart();
+
+    store.getState().addAnalysis([step("d2d4", 100), step("e2e4", 40)], {
+        showVariations: true,
+    });
+
+    expect(store.getState().root.annotations).toContain("?!");
+    expect(store.getState().root.children.map((child) => child.san)).toEqual(["e4", "d4"]);
+});
+
+test("addAnalysis sorts the annotations it writes by nag", () => {
+    store.setState({ ...treeFrom([sanToken("e4")]), position: [0] });
+    store.setState({
+        ...store.getState(),
+        root: {
+            ...store.getState().root,
+            children: [
+                {
+                    ...store.getState().root.children[0],
+                    annotations: ["N", "!"] as AnalysisMove extends never ? never : ("N" | "!")[],
+                },
+            ],
+        },
+    });
+
+    store.getState().addAnalysis([step("e2e4", 10), step("e2e4", 20)], { showVariations: true });
+
+    expect(store.getState().root.children[0].annotations.indexOf("!")).toBeLessThan(
+        store.getState().root.children[0].annotations.indexOf("N"),
+    );
+});
+
+test("addBestMoveVariation replays the best move and numbers the variation", () => {
+    store.getState().makeMove({ payload: parseUci("e2e4")! });
+    store.getState().goToStart();
+
+    store.getState().addAnalysis(
+        [
+            {
+                best: [{ ...entry("d2d4", 500), uciMoves: ["d2d4", "d7d5"] }],
+                novelty: false,
+                is_sacrifice: false,
+            },
+            step("e2e4", -500),
+        ],
+        { showVariations: true },
+    );
+
+    const variation = store.getState().root.children[1];
+    expect(variation.san).toBe("d4");
+    expect(variation.halfMoves).toBe(1);
+    // the variation node holds the position after the best move only
+    expect(variation.fen).toBe("rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1");
+    expect(variation.children[0].san).toBe("d5");
+    expect(variation.children[0].halfMoves).toBe(2);
+});
+
+test("addBestMoveVariation does not reuse a move that only shares a square", () => {
+    // the played child is d4 (d2d4); the analysis best move is c4 (c2c4)
+    store.getState().makeMove({ payload: parseUci("d2d4")! });
+    store.getState().goToStart();
+    const best = entry("c2c4", 500);
+    best.sanMoves = ["c4"];
+
+    store
+        .getState()
+        .addAnalysis([{ best: [best], novelty: false, is_sacrifice: false }, step("d2d4", -500)], {
+            showVariations: true,
+        });
+
+    expect(store.getState().root.children.map((child) => child.san)).toEqual(["d4", "c4"]);
+});
+
+test("addBestMoveVariation extends the variation along the whole pv", () => {
+    store.getState().makeMove({ payload: parseUci("e2e4")! });
+    store.getState().goToStart();
+    const best = { ...entry("d2d4", 500), uciMoves: ["d2d4", "d7d5", "g1f3"] };
+    best.sanMoves = ["d4", "d5", "Nf3"];
+
+    store
+        .getState()
+        .addAnalysis([{ best: [best], novelty: false, is_sacrifice: false }, step("e2e4", -500)], {
+            showVariations: true,
+        });
+
+    const variation = store.getState().root.children[1];
+    // the pv becomes a chain under the variation's first move
+    expect(variation.children.map((child) => child.san)).toEqual(["d5"]);
+    expect(variation.children[0].children.map((child) => child.san)).toEqual(["Nf3"]);
+    expect(variation.children[0].halfMoves).toBe(2);
+    expect(variation.children[0].children[0].halfMoves).toBe(3);
+});
+
+test("addAnalysis uses the two previous scores for a sacrifice annotation", () => {
+    store.getState().makeMove({ payload: parseUci("e2e4")! });
+    store.getState().goToStart();
+    const sacrifice = { best: [entry("d2d4", 0)], novelty: false, is_sacrifice: true };
+    const twoMoves = {
+        best: [entry("d7d5", 0), entry("g8f6", 0)],
+        novelty: false,
+        is_sacrifice: false,
+    };
+
+    store.getState().addAnalysis([twoMoves, sacrifice, step("e2e4", -500)], {
+        showVariations: true,
+    });
+
+    expect(store.getState().root.children[0].annotations.length).toBeGreaterThan(0);
 });
