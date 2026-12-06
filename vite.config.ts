@@ -51,7 +51,7 @@ export default defineConfig({
     test: {
         environment: "jsdom",
         restoreMocks: true,
-        exclude: [...configDefaults.exclude, ".worktrees/**", "e2e/**"],
+        exclude: [...configDefaults.exclude, ".worktrees/**", "e2e/**", ".stryker-tmp/**"],
         coverage: {
             provider: "v8",
             // lcov feeds repowise and other tools (see scripts/coverage.mjs).
