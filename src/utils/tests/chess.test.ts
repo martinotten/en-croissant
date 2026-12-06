@@ -72,6 +72,13 @@ test("priority comparison", () => {
     expect(hasMorePriority([0, 1], [0, 0])).toBe(false);
     expect(hasMorePriority([0, 1], [0, 2])).toBe(true);
     expect(hasMorePriority([0, 2], [0, 1])).toBe(false);
+    // A longer position1 whose shared prefix runs to the end of position2
+    // compares the next entry against undefined and therefore loses.
+    expect(hasMorePriority([0, 1, 2], [0, 1])).toBe(false);
+    expect(hasMorePriority([1, 2, 3], [1, 2])).toBe(false);
+    // Divergence right after a shared prefix is decided by that first move.
+    expect(hasMorePriority([0, 3], [0, 1, 9])).toBe(false);
+    expect(hasMorePriority([0, 1], [0, 3, 9])).toBe(true);
 });
 
 test("PGN headers preserve UTC time", () => {
@@ -372,6 +379,9 @@ test("parseKeyboardMove accepts san, uci and forgiving castling", () => {
     // chessops encodes castling as the king moving onto its rook.
     expect(makeUci(parseKeyboardMove("0-0", castlingFen)!)).toBe("e1h1");
     expect(makeUci(parseKeyboardMove("o-o-o", castlingFen)!)).toBe("e1a1");
+    // Castling typed without any hyphens normalises to the same moves.
+    expect(makeUci(parseKeyboardMove("00", castlingFen)!)).toBe("e1h1");
+    expect(makeUci(parseKeyboardMove("ooo", castlingFen)!)).toBe("e1a1");
     expect(parseKeyboardMove("Zz9", INITIAL_FEN)).toBeNull();
     expect(parseKeyboardMove("e4", "not a fen")).toBeNull();
 });
@@ -453,6 +463,18 @@ test("getMaterialDiff reports the material balance", () => {
     expect(getMaterialDiff("not a fen")).toBeNull();
 });
 
+test("getMaterialDiff scores a full material advantage", () => {
+    // White keeps every piece and black only a king, so each multiplier of the
+    // diff formula (1/3/3/5/9) and both captured-piece counts are exercised.
+    const advantage = getMaterialDiff("4k3/8/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1");
+    expect(advantage).toEqual({
+        pieces: { p: 8, n: 2, b: 2, r: 2, q: 1 },
+        whiteCaptured: { p: 8, n: 2, b: 2, r: 2, q: 1 },
+        blackCaptured: { p: 0, n: 0, b: 0, r: 0, q: 0 },
+        diff: 39,
+    });
+});
+
 test("stripClock drops the clock fields of a fen", () => {
     expect(stripClock("8/8/8/8/8/8/8/K6k w - - 12 34 1000 0")).toBe(
         "8/8/8/8/8/8/8/K6k w - - 12 34",
@@ -465,6 +487,10 @@ test("makeLan expands a move into long algebraic notation", () => {
         "d7-d8=Q+",
     );
     expect(makeLan({ move: { from: 4, to: 6 }, san: "O-O" })).toBe("O-O");
+    // Castling with a check still returns the SAN verbatim (startsWith, not endsWith).
+    expect(makeLan({ move: { from: 4, to: 6 }, san: "O-O+" })).toBe("O-O+");
+    // A mate suffix is preserved; the LAN keeps the piece letter and adds "#".
+    expect(makeLan({ move: { from: 51, to: 59 }, san: "Qd8#" })).toBe("Qd7-d8#");
     expect(makeLan({ move: null, san: null })).toBe("");
     expect(makeLan({ move: { role: "knight" } as never, san: "N@f3" })).toBe("N@f3");
 });
