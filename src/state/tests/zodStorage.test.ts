@@ -1,3 +1,4 @@
+import { warn } from "@tauri-apps/plugin-log";
 import type { AsyncStringStorage, SyncStringStorage } from "jotai/vanilla/utils/atomWithStorage";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -45,6 +46,8 @@ describe("createZodStorage", () => {
         const { storage } = syncStorage();
 
         expect(createZodStorage(schema, storage).getItem("key", fallback)).toEqual(fallback);
+        // an absent value is not a value to repair
+        expect(storage.setItem).not.toHaveBeenCalled();
     });
 
     it("parses a stored value", () => {
@@ -54,6 +57,8 @@ describe("createZodStorage", () => {
             name: "a",
             size: 1,
         });
+        // a value the schema leaves alone is never written back
+        expect(storage.setItem).not.toHaveBeenCalled();
     });
 
     it("writes back values that the schema normalized", () => {
@@ -73,6 +78,7 @@ describe("createZodStorage", () => {
 
         expect(createZodStorage(schema, storage).getItem("key", fallback)).toEqual(fallback);
         expect(JSON.parse(values.get("key") ?? "{}")).toEqual(fallback);
+        expect(warn).toHaveBeenCalledWith("Invalid value for key: {oops");
     });
 
     it("resets invalid values to the initial value", () => {
@@ -101,6 +107,7 @@ describe("createAsyncZodStorage", () => {
         await expect(
             createAsyncZodStorage(schema, storage).getItem("key", fallback),
         ).resolves.toEqual(fallback);
+        expect(storage.setItem).not.toHaveBeenCalled();
     });
 
     it("parses a stored value", async () => {
@@ -109,6 +116,7 @@ describe("createAsyncZodStorage", () => {
         await expect(
             createAsyncZodStorage(schema, storage).getItem("key", fallback),
         ).resolves.toEqual({ name: "a", size: 1 });
+        expect(storage.setItem).not.toHaveBeenCalled();
     });
 
     it("writes back values that the schema normalized", async () => {
@@ -127,6 +135,7 @@ describe("createAsyncZodStorage", () => {
             createAsyncZodStorage(schema, storage).getItem("key", fallback),
         ).resolves.toEqual(fallback);
         expect(JSON.parse(values.get("key") ?? "{}")).toEqual(fallback);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining("Invalid value for key: "));
     });
 
     it("falls back to the initial value when reading throws", async () => {
@@ -136,6 +145,7 @@ describe("createAsyncZodStorage", () => {
         await expect(
             createAsyncZodStorage(schema, storage).getItem("key", fallback),
         ).resolves.toEqual(fallback);
+        expect(warn).toHaveBeenCalledWith("Error getting key: Error: boom");
     });
 
     it("stores and removes values", async () => {

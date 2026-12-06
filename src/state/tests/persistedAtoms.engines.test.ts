@@ -137,6 +137,14 @@ describe("enginesAtom", () => {
         await vi.waitFor(() => expect(mocks.writeTextFile).toHaveBeenCalled());
         expect(localStorage.getItem("engines/engines.json")).toBeNull();
     });
+
+    it("drops the whole value when it is not an array", async () => {
+        mocks.readTextFile.mockResolvedValue('{"engine-a": 1}');
+        const store = createStore();
+        store.sub(enginesAtom, () => {});
+
+        await vi.waitFor(() => expect(store.get(enginesAtom)).toEqual([]));
+    });
 });
 
 describe("engines storage paths", () => {
@@ -149,6 +157,29 @@ describe("engines storage paths", () => {
         await vi.waitFor(() => expect(mocks.mkdir).toHaveBeenCalled());
 
         expect(mocks.mkdir).toHaveBeenCalledWith("C:\\app\\engines", { recursive: true });
+    });
+
+    it("creates the parent directory for a unix style path", async () => {
+        vi.mocked(resolve).mockResolvedValueOnce("/app/engines/engines.json");
+        mocks.exists.mockResolvedValueOnce(false);
+        const store = createStore();
+
+        store.set(enginesAtom, [makeLocalEngine()]);
+        await vi.waitFor(() => expect(mocks.mkdir).toHaveBeenCalled());
+
+        expect(mocks.mkdir).toHaveBeenCalledWith("/app/engines", { recursive: true });
+    });
+
+    it("leaves an existing parent directory alone", async () => {
+        vi.mocked(resolve).mockResolvedValueOnce("/app/engines/engines.json");
+        mocks.exists.mockResolvedValue(true);
+        const store = createStore();
+
+        store.set(enginesAtom, [makeLocalEngine()]);
+        await vi.waitFor(() => expect(mocks.writeTextFile).toHaveBeenCalled());
+
+        expect(mocks.exists).toHaveBeenCalledWith("/app/engines");
+        expect(mocks.mkdir).not.toHaveBeenCalled();
     });
 
     it("skips the parent directory when the path has no separator", async () => {

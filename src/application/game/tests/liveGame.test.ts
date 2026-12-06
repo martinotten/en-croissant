@@ -266,7 +266,7 @@ describe("startLiveGame edge cases", () => {
     });
 
     it("flushes a move batch once and disposes only once", async () => {
-        const { moves, callbacks, timers, dispose } = setup();
+        const { moves, callbacks, timers, removers, dispose } = setup();
         await Promise.resolve();
         vi.mocked(callbacks.syncMoves).mockClear();
         moves[0]({ gameId: "game-1", moves: [move("e2e4")], whiteTime: null, blackTime: null });
@@ -278,5 +278,65 @@ describe("startLiveGame edge cases", () => {
 
         await dispose();
         await expect(dispose()).resolves.toBeUndefined();
+        // the second dispose must not unlisten a second time
+        expect(removers.every((remove) => remove.mock.calls.length === 1)).toBe(true);
+    });
+
+    it("ignores move updates that belong to another game", async () => {
+        const { moves, callbacks, timers } = setup();
+        await Promise.resolve();
+        vi.mocked(callbacks.syncMoves).mockClear();
+
+        moves[0]({
+            gameId: "another-game",
+            moves: [move("a2a3")],
+            whiteTime: BigInt(1000),
+            blackTime: null,
+        });
+        timers.advance(1_000);
+
+        expect(callbacks.syncMoves).not.toHaveBeenCalled();
+        expect(timers.pendingCount()).toBe(0);
+    });
+
+    it("ignores game-over events that belong to another game", async () => {
+        const { gameOvers, callbacks, timers } = setup();
+        await Promise.resolve();
+        vi.mocked(callbacks.syncMoves).mockClear();
+
+        gameOvers[0]({
+            gameId: "another-game",
+            moves: [move("a2a3")],
+            result: { type: "draw" },
+        });
+        timers.advance(1_000);
+
+        expect(callbacks.syncMoves).not.toHaveBeenCalled();
+        expect(callbacks.finish).not.toHaveBeenCalled();
+    });
+
+    it("clears the throttled move timer when it is disposed", async () => {
+        const { moves, timers, dispose } = setup();
+        await Promise.resolve();
+        moves[0]({ gameId: "game-1", moves: [move("e2e4")], whiteTime: null, blackTime: null });
+
+        await dispose();
+
+        expect(timers.port.clear).toHaveBeenCalledWith(1);
+    });
+
+    it("clears the premove timer so a disposed game never plays it", async () => {
+        const { moves, callbacks, timers, dispose } = setup();
+        await Promise.resolve();
+        moves[0]({ gameId: "game-1", moves: [move("e2e4")], whiteTime: null, blackTime: null });
+        timers.advance(150);
+        expect(callbacks.playPremove).toHaveBeenCalledOnce();
+        vi.mocked(callbacks.playPremove).mockClear();
+
+        await dispose();
+        timers.advance(1_000);
+
+        expect(timers.port.clear).toHaveBeenCalledWith(2);
+        expect(callbacks.playPremove).not.toHaveBeenCalled();
     });
 });

@@ -1,3 +1,4 @@
+import { INITIAL_FEN } from "chessops/fen";
 import { describe, expect, it, vi } from "vitest";
 import {
     type StartGameDependencies,
@@ -112,6 +113,57 @@ describe("startGame", () => {
         );
     });
 
+    it("puts the first opponent on black when the coin does not land above a half", async () => {
+        const start = () => ({ start: vi.fn<StartGamePort["start"]>(async () => state) });
+
+        // 0.5 is not strictly greater than 0.5, so `first` goes to black
+        const coin = await startGame(input({ color: "random" }), start(), { random: () => 0.5 });
+        expect(coin.players).toEqual({ white: engine, black: human });
+
+        const low = await startGame(input({ color: "random" }), start(), { random: () => 0.25 });
+        expect(low.players).toEqual({ white: engine, black: human });
+    });
+
+    it("honours an explicit black colour", async () => {
+        const port = { start: vi.fn<StartGamePort["start"]>(async () => state) };
+
+        const result = await startGame(input({ color: "black" }), port);
+
+        expect(result.players).toEqual({ white: engine, black: human });
+    });
+
+    it("falls back to default names, an empty path and no options", async () => {
+        const port = { start: vi.fn<StartGamePort["start"]>(async () => state) };
+
+        await startGame(
+            input({
+                first: { type: "human" },
+                second: { type: "engine", elo: 2500, go: { t: "Infinite" as const } },
+            }),
+            port,
+        );
+
+        const config = vi.mocked(port.start).mock.calls[0][1];
+        expect(config.white).toEqual({ type: "human", name: "Player" });
+        expect(config.black).toMatchObject({
+            type: "engine",
+            name: "Engine",
+            path: "",
+            options: [],
+        });
+    });
+
+    it("drops the initial fen when it is the standard start", async () => {
+        const port = { start: vi.fn<StartGamePort["start"]>(async () => state) };
+
+        await startGame(input({ initialFen: INITIAL_FEN }), port);
+
+        expect(port.start).toHaveBeenCalledWith(
+            "tab-1-game",
+            expect.objectContaining({ initialFen: null }),
+        );
+    });
+
     it("rejects when the start-game port fails without fabricating a started state", async () => {
         const failure = new Error("backend unavailable");
         const port: StartGamePort = {
@@ -175,6 +227,13 @@ describe("startGame headers", () => {
         expect(headers.orientation).toBe("white");
     });
 
+    it("turns the board when the only engine plays white", async () => {
+        const headers = await run({ first: engine, second: { ...human, name: "Bob" } });
+
+        expect(headers.event).toBe("Player vs Engine");
+        expect(headers.orientation).toBe("black");
+    });
+
     it("splits differing time controls and omits a shared one", async () => {
         const headers = await run({
             first: human,
@@ -195,5 +254,7 @@ describe("startGame headers", () => {
         expect(headers.time_control).toBeUndefined();
         expect(headers.white_time_control).toBeUndefined();
         expect(headers.black_time_control).toBeUndefined();
+        // the shared "-" control still writes an explicit undefined
+        expect(Object.hasOwn(headers, "time_control")).toBe(true);
     });
 });

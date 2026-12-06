@@ -586,6 +586,31 @@ describe("deckAtomFamily", () => {
             deckAtomFamily({ file: "f.pgn", game: 2 }),
         );
     });
+
+    it("keys every deck by both its file and its game", () => {
+        const base = deckAtomFamily({ file: "f.pgn", game: 2 });
+
+        // each conjunct has to hold: relaxing either one merges two decks
+        expect(base).not.toBe(deckAtomFamily({ file: "g.pgn", game: 2 }));
+        expect(base).not.toBe(deckAtomFamily({ file: "f.pgn", game: 3 }));
+        expect(deckAtomFamily({ file: "f.pgn", game: 2 })).toBe(base);
+    });
+
+    it("resets a deck whose positions or logs do not match the schema", () => {
+        const positions = deckAtomFamily({ file: "bad-positions.pgn", game: 1 });
+        localStorage.setItem("deck-bad-positions.pgn-1", JSON.stringify({ positions: "nope" }));
+        const positionsStore = createStore();
+        expect(positionsStore.get(positions)).toEqual({ positions: [], logs: [] });
+
+        const logs = deckAtomFamily({ file: "bad-logs.pgn", game: 1 });
+        localStorage.setItem(
+            "deck-bad-logs.pgn-1",
+            JSON.stringify({ positions: [], logs: [{ state: "x" }] }),
+        );
+        const logsStore = createStore();
+        // a review log without a fen is not a log
+        expect(logsStore.get(logs)).toEqual({ positions: [], logs: [] });
+    });
 });
 
 describe("reading values stored before first use", () => {

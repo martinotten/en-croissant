@@ -164,6 +164,15 @@ test.each([
     },
 );
 
+test("openFile accepts a path without any option", async () => {
+    const id = await openFile("/docs/raw.pgn", setTabs, setActiveTab);
+
+    expect(id).toBe("00000000");
+    // no pgn and no game number: the use case reads the games from disk
+    expect(mocks.lexPgn).toHaveBeenCalled();
+    expect(mocks.readGames).toHaveBeenCalledWith("/docs/raw.pgn", 0, 0);
+});
+
 test("metadata file reads the requested game when PGN is omitted and records its recent-file metadata", async () => {
     const file = makeFile();
     await openFile(file, setTabs, setActiveTab, { gameNumber: 2 });
@@ -246,6 +255,7 @@ describe("createFile", () => {
 
         expect(mocks.exists).toHaveBeenCalledWith("/docs/new.pgn");
         expect(result.isErr).toBe(true);
+        expect((result as { error: Error }).error.message).toBe("File already exists");
         expect(mocks.writeTextFile).not.toHaveBeenCalled();
     });
 
