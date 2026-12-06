@@ -215,8 +215,8 @@ outside `utils` above 5.
 
 ### Coverage gaps
 
-`node scripts/coverage.mjs` splits the TS half into **logic** (gate 95%; now 98.9% stmts /
-97.2% branches) and **ui** (floor 53.01% stmts). The UI floor is raised to the measured
+`node scripts/coverage.mjs` splits the TS half into **logic** (gate 95%; now 99.08% stmts /
+97.90% branches) and **ui** (floor 62.18% stmts). The UI floor is raised to the measured
 value on every campaign (`pnpm coverage:update`), so it carries no headroom. What stays
 uncovered in the UI is integration-shaped rather than unit-shaped:
 
@@ -230,8 +230,22 @@ uncovered in the UI is integration-shaped rather than unit-shaped:
 - **Defensive nullish fallbacks** — `?? []`, `?? 0` and `!engines` guards no fixture
   reaches; the logic layer's remaining single NoCoverage mutant is the same story.
 
-Lifted from near-zero this way: `engines` 99%, `databases` 2.7% → 14%, `files` 11% → 22%,
-`puzzles` 5% → 15%, and within `panels`: `NoDatabaseWarning`, `EngineSelection`,
-`DatabasePanel` 0% → 90%, `AnalysisPanel` 0% → 90% and `BestMoves` 0% → 94%. The last three
-campaigns lifted `SelectedDatabasePanel` 0% → 95%, and added `GameFilters` and `Modals`,
-taking the ui floor from 47.64% to **53.01%**.
+Lifted from near-zero this way: `engines` 99%, `files` 11% → 22%, `puzzles` 5% → 15%,
+and within `panels`: `NoDatabaseWarning`, `EngineSelection`, `DatabasePanel` 0% → 90%,
+`AnalysisPanel` 0% → 90% and `BestMoves` 0% → 94%. Earlier campaigns lifted
+`SelectedDatabasePanel` 0% → 95% and added `GameFilters` and `Modals`, taking the ui floor
+from 47.64% to 53.01%.
+
+The most recent campaign took `components/databases` from 47% to **98.04% statements**
+(2759/2814, 291 tests in ten `tests/` files) and the ui floor from 53.01% to **62.18%**.
+It also disproved the "integration-shaped" excuse for the UI half: the same pattern that
+worked for the logic layer works here — mock the heavy leaf components (chessground,
+datatable previews, sub-panels), render the real parent, and assert through the props and
+callbacks the parent hands down, plus the real state it drives. Only the layout remains
+genuinely e2e-shaped.
+
+Per-file, after that campaign: `SubFenEditor`, `TournamentTable`, `GameCard`, `PlayerCard`,
+`GamePreview`, `FideInfo`, `DatabaseView` 100%; `PlayerTable` 99.4, `GameTable` 97.9,
+`TournamentCard` 99.3, `ConditionCard` 98.8, `AddDatabase` 98.6, `ScoutfishQueryModal` 99.3,
+`DatabasesPage` 98.3; `useGameCollection` 93.9 is the one file left below 98, because its
+remaining branches are error paths of the swr fetcher that no fixture reaches.
