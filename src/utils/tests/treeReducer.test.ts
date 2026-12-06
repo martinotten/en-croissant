@@ -112,6 +112,11 @@ describe("getTreeStructureHash", () => {
         );
     });
 
+    it("encodes a missing san as an empty segment", () => {
+        // the game root carries no san; the `?? ""` fallback has to render it
+        expect(getTreeStructureHash(node("fen-root", [], null))).toBe("fen-root||0|0");
+    });
+
     it("distinguishes different structures", () => {
         const left = node("fen-root", [node("fen-a"), node("fen-b")]);
         const right = node("fen-root", [node("fen-b"), node("fen-a")]);

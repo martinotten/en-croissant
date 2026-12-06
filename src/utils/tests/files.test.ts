@@ -1,4 +1,5 @@
 import type { tempDir } from "@tauri-apps/api/path";
+import { error } from "@tauri-apps/plugin-log";
 import type { commands } from "@/bindings";
 import { getDefaultStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -192,6 +193,18 @@ test("openFile reports a command error raised while opening", async () => {
     await expect(
         openFile("/docs/broken.pgn", setTabs, setActiveTab, { pgn: "1. e4 *" }),
     ).rejects.toThrow("cannot count");
+    // the CommandError arm reports through the logger instead of rethrowing raw
+    expect(error).toHaveBeenCalledWith("cannot count");
+    expect(store.get(tabsAtom)).toEqual([]);
+});
+
+test("openFile rethrows a failure that is not a command error", async () => {
+    mocks.countPgnGames.mockRejectedValue(new Error("disk offline"));
+
+    await expect(
+        openFile("/docs/raw.pgn", setTabs, setActiveTab, { pgn: "1. e4 *" }),
+    ).rejects.toThrow("disk offline");
+    expect(error).not.toHaveBeenCalled();
     expect(store.get(tabsAtom)).toEqual([]);
 });
 
@@ -265,6 +278,16 @@ describe("createFile", () => {
         await expect(
             createFile({ filename: "new", filetype: "game", pgn: "1. e4 *", dir: "/docs" }),
         ).rejects.toThrow("unreadable");
+        expect(error).toHaveBeenCalledWith("unreadable");
         expect(mocks.writeTextFile).toHaveBeenCalledTimes(2);
+    });
+
+    test("rethrows a counting failure that is not a command error", async () => {
+        mocks.countPgnGames.mockRejectedValue(new Error("disk offline"));
+
+        await expect(
+            createFile({ filename: "new", filetype: "game", pgn: "1. e4 *", dir: "/docs" }),
+        ).rejects.toThrow("disk offline");
+        expect(error).not.toHaveBeenCalled();
     });
 });

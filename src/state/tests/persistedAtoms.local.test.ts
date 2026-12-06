@@ -72,6 +72,12 @@ import {
     trackPuzzleTimeAtom,
 } from "@/state/atoms/puzzles";
 
+// `createZodStorage` warns through the tauri logger, which needs the app invoke.
+vi.mock("@tauri-apps/plugin-log", () => ({
+    warn: vi.fn<(message: string) => Promise<void>>(),
+    error: vi.fn<(message: string) => Promise<void>>(),
+}));
+
 // Mirrors `defaultPlayerSettings` in src/state/atoms/game.ts (shared by both player
 // settings atoms). Only the default is asserted for those atoms.
 const defaultPlayerSettings = {
@@ -600,6 +606,8 @@ describe("deckAtomFamily", () => {
         const positions = deckAtomFamily({ file: "bad-positions.pgn", game: 1 });
         localStorage.setItem("deck-bad-positions.pgn-1", JSON.stringify({ positions: "nope" }));
         const positionsStore = createStore();
+        // atomWithStorage only reads the storage once the atom is mounted
+        positionsStore.sub(positions, () => {});
         expect(positionsStore.get(positions)).toEqual({ positions: [], logs: [] });
 
         const logs = deckAtomFamily({ file: "bad-logs.pgn", game: 1 });
@@ -608,6 +616,7 @@ describe("deckAtomFamily", () => {
             JSON.stringify({ positions: [], logs: [{ state: "x" }] }),
         );
         const logsStore = createStore();
+        logsStore.sub(logs, () => {});
         // a review log without a fen is not a log
         expect(logsStore.get(logs)).toEqual({ positions: [], logs: [] });
     });

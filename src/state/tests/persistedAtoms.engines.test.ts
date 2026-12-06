@@ -143,7 +143,11 @@ describe("enginesAtom", () => {
         const store = createStore();
         store.sub(enginesAtom, () => {});
 
-        await vi.waitFor(() => expect(store.get(enginesAtom)).toEqual([]));
+        // the outer catch resets the whole list, so it is written back empty
+        await vi.waitFor(() =>
+            expect(mocks.writeTextFile).toHaveBeenCalledWith("/engines/engines.json", "[]"),
+        );
+        expect(store.get(enginesAtom)).toEqual([]);
     });
 });
 
@@ -200,6 +204,8 @@ describe("engines storage paths", () => {
         store.set(enginesAtom, [makeLocalEngine()]);
         await vi.waitFor(() => expect(mocks.writeTextFile).toHaveBeenCalled());
 
+        // an empty parent is skipped before it is even looked up
+        expect(mocks.exists).not.toHaveBeenCalled();
         expect(mocks.mkdir).not.toHaveBeenCalled();
     });
 });
