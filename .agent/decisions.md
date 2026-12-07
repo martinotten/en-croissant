@@ -159,13 +159,17 @@ full verification numbers: `.agent/plans/chess-module-split.md`.
   99.5% (eval/process/testutil/uci 100%, analysis 99.5%, commands 98.8%;
   the 9 remaining lines are 8 `#[tauri::command]` attribute lines and one
   closing-brace region artifact with no line mapping). 300 tests pass
-  (263 baseline + 37
-  new). Test fixtures: fake `/bin/sh` UCI engines and a mock app with
-  IPC-registered commands in `chess/testutil.rs`; `db::testutil::
-  reference_db` (file-based duckdb) reused via `pub(crate)` re-exports
-  from `db/` and `game/`.
+  (263 baseline + 37 new). Test fixtures: fake `/bin/sh` UCI engines and a
+  mock app with IPC-registered commands in `chess/testutil.rs`;
+  `db::testutil::reference_db` (file-based duckdb) reused via `pub(crate)`
+  re-exports from `db/` and `game/`.
 - rustfmt drift: `cargo fmt` with rustfmt 1.11.0 also wants to reformat
   11 pre-existing files (engine/, game/, progress.rs, sound.rs); those
   changes were reverted to keep the branch diff focused. It also
   mangles long `\`-continued string literals — the fake-engine scripts
   are built from an array of lines instead.
+- Merge state: merged into master as `3aaa5e75` (no-ff, per the db-split
+  precedent), after the review round `2d419788` applied all its findings.
+  The branch `refactor/chess-module-split` is kept; the task worktree is
+  removed. `current-task.md` keeps the coverage/mutation campaign state
+  with the split as a one-line entry, like the db merge.
