@@ -94,3 +94,49 @@ wording, so future refactors must keep the generated SQL byte-identical.
   master's newer coverage state in `current-task.md` verbatim and added the
   split as a one-line entry; MUTATION-TESTING.md auto-merged with both the
   files-campaign content and the `db/filters.rs` row intact.
+
+## chess module split (branch `refactor/chess-module-split`, worktree `350a26/chess-module-split`)
+
+Goal was to split the 964-line `src-tauri/src/chess.rs` into focused
+modules. Commits: `84493bec` (types/eval/uci/process extraction, tests
+move with code), `a6a52b75` (analysis + commands split, `build_analysis_fens`
+extraction + 5 new tests), plus this docs entry. Plan and full
+verification numbers: `.agent/plans/chess-module-split.md`.
+
+### Module map (`src-tauri/src/chess/`)
+
+- `mod.rs` — 37-line facade: module-map doc comment, `mod` declarations,
+  explicit `pub use` re-exports of exactly what `main.rs` imports
+  (`BestMovesPayload`, `EngineProcess`, the 8 commands). `main.rs` and
+  `src/bindings/generated.ts` are byte-identical to master.
+- `types.rs` — the six Tauri-boundary DTOs; derives and serde names
+  unchanged. `BestMoves`/`MoveAnalysis` fields are `pub(super)` (only the
+  chess tree touches them); `EngineOptions`/`AnalysisOptions`/`EngineConfig`
+  keep `pub` fields.
+- `eval.rs` — the naive static evaluator (`piece_value`, `count_material`,
+  `qsearch`, `naive_eval`), 100% line coverage.
+- `uci.rs` — `parse_uci_attrs` + `invert_score`, 99.2% lines.
+- `process.rs` — the `EngineProcess` wrapper. `kill_sync` stays `pub`
+  (`main.rs` shutdown calls it); everything else cross-module is
+  `pub(super)`.
+- `analysis.rs` — `analyze_game`/`cancel_analysis` (commands colocated
+  with their domain, db precedent) plus `build_analysis_fens`, the pure
+  move-list → positions expansion with sacrifice flags, extracted so it
+  gets direct tests (prefix accumulation, hanging-queen flag, mate
+  cutoff, unplayable move).
+- `commands.rs` — the six engine-session commands, colocated with the
+  `AppState.engine_processes` registry they drive.
+- `testutil.rs` — the shared `#[cfg(test)]` `pos()` fixture.
+
+### Scope notes
+
+- Behaviour-preserving: no signature or logic changes beyond the
+  `build_analysis_fens` extraction (same code, moved verbatim; the
+  `options.moves.clone().into_iter().take(i+1)` became
+  `moves.iter().take(i+1).cloned()`).
+- `cargo llvm-cov` lines: crate 74.98% → 75.41%; chess module 37.74% →
+  46.5% (commands/process stay at 0% — engine-spawn integration code,
+  as before). 268 tests pass (263 baseline + 5 new).
+- rustfmt drift: `cargo fmt` with rustfmt 1.11.0 also wants to reformat
+  11 pre-existing files (engine/, game/, progress.rs, sound.rs); those
+  changes were reverted to keep the branch diff focused.
