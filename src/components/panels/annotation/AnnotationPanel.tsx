@@ -17,7 +17,7 @@ import { useStore } from "zustand";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
 import { isBasicAnnotation, type Annotation } from "@/domain/annotation/annotation";
 import { ANNOTATION_INFO } from "@/presentation/annotation";
-import { getNodeAtPath } from "@/domain/tree/tree";
+import { getNodeAtPath } from "@/domain/tree/path";
 import AnnotationEditor from "./AnnotationEditor";
 
 const SymbolButton = memo(function SymbolButton({

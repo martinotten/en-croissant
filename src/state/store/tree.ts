@@ -12,13 +12,13 @@ import { type GameHeaders, type Outcome } from "@/domain/game/headers";
 import type { Annotation } from "@/domain/annotation/annotation";
 import type { AnalysisMove, Score } from "@/domain/score/types";
 import type { TreeNode, TreeState } from "@/domain/tree/node";
+import { getNodeAtPath, isPrefix } from "@/domain/tree/path";
 import { ANNOTATION_INFO } from "@/presentation/annotation";
 import { getPGN } from "@/utils/chess";
 import { parseSanOrUci, positionFromFen } from "@/utils/chessops";
-import { isPrefix } from "@/utils/misc";
 import { getAnnotation } from "@/utils/score";
 import { playSound } from "@/utils/sound";
-import { createNode, defaultTree, getNodeAtPath } from "@/domain/tree/tree";
+import { createNode, defaultTree } from "@/domain/tree/tree";
 import { treeIteratorMainLine } from "@/utils/treeReducer";
 
 export interface TreeStoreState extends TreeState {

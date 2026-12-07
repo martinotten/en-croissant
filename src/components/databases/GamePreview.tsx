@@ -7,7 +7,7 @@ import { Chessground } from "@/chessground/Chessground";
 import { parsePGN } from "@/utils/chess";
 import type { GameHeaders } from "@/domain/game/headers";
 import type { TreeState } from "@/domain/tree/node";
-import { getNodeAtPath } from "@/domain/tree/tree";
+import { getNodeAtPath } from "@/domain/tree/path";
 import { countMainPly } from "@/utils/treeReducer";
 import GameNotation from "../common/GameNotation";
 import MoveControls from "../common/MoveControls";

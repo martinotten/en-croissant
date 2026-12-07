@@ -2,7 +2,7 @@ import type { Chess } from "chessops";
 import { match } from "ts-pattern";
 import type { GameHeaders } from "@/domain/game/headers";
 import type { TreeNode } from "@/domain/tree/node";
-import { getNodeAtPath } from "@/domain/tree/tree";
+import { getNodeAtPath } from "@/domain/tree/path";
 
 function calculateProgress(
     root: TreeNode,

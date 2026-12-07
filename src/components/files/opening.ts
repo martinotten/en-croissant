@@ -2,8 +2,8 @@ import type { SetStateAction } from "react";
 import { type Card, createEmptyCard, fsrs, type Grade, generatorParameters } from "ts-fsrs";
 import { z } from "zod";
 import type { PracticeData } from "@/state/atoms/practice";
-import { isPrefix } from "@/utils/misc";
 import type { TreeNode } from "@/domain/tree/node";
+import { isPrefix } from "@/domain/tree/path";
 import { treeIterator } from "@/utils/treeReducer";
 
 const params = generatorParameters({ enable_fuzz: true });

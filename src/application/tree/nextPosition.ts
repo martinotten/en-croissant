@@ -1,5 +1,5 @@
 import type { TreeNode } from "@/domain/tree/node";
-import { getNodeAtPath } from "@/domain/tree/tree";
+import { getNodeAtPath } from "@/domain/tree/path";
 
 export interface NextPositionInput {
     root: TreeNode;

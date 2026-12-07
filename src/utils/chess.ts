@@ -17,7 +17,7 @@ import { tauriPgnLexer } from "@/adapters/tauri/pgnLexer";
 import { isBasicAnnotation, type Annotation } from "@/domain/annotation/annotation";
 import { ANNOTATION_INFO } from "@/presentation/annotation";
 import { parseSanOrUci, positionFromFen } from "./chessops";
-import { harmonicMean, isPrefix, mean } from "./misc";
+import { harmonicMean, mean } from "./misc";
 import { formatScore, getAccuracy, getCPLoss, INITIAL_SCORE } from "./score";
 import type { GameHeaders } from "@/domain/game/headers";
 import type { TreeNode, TreeState } from "@/domain/tree/node";
@@ -473,20 +473,6 @@ export function getMaterialDiff(fen: string) {
 
 export function stripClock(fen: string): string {
     return fen.split(" ").slice(0, -2).join(" ");
-}
-
-export function hasMorePriority(position1: number[], position2: number[]): boolean {
-    if (isPrefix(position1, position2)) {
-        return true;
-    }
-
-    // remove common beggining of the arrays
-    let i = 0;
-    while (i < position1.length && i < position2.length && position1[i] === position2[i]) {
-        i++;
-    }
-
-    return position1[i] < position2[i];
 }
 
 export function makeLan(node: Pick<TreeNode, "move" | "san">): string {

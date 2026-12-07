@@ -1,6 +1,6 @@
 import { searchPosition } from "./db";
 import type { TreeNode } from "@/domain/tree/node";
-import { getNodeAtPath } from "@/domain/tree/tree";
+import { getNodeAtPath } from "@/domain/tree/path";
 import { treeIterator } from "./treeReducer";
 import { TreeStoreState } from "@/state/store/tree";
 import { memoize } from "proxy-memoize";

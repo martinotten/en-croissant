@@ -42,7 +42,7 @@ import {
 import { keyMapAtom } from "@/state/keybinds";
 import { formatScore } from "@/utils/score";
 import type { TreeNode } from "@/domain/tree/node";
-import { getNodeAtPath } from "@/domain/tree/tree";
+import { getNodeAtPath } from "@/domain/tree/path";
 import CompleteMoveCell from "./CompleteMoveCell";
 import styles from "./GameNotation.module.css";
 import OpeningName from "./OpeningName";

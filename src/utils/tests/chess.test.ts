@@ -16,7 +16,6 @@ import {
     getMoveText,
     getPGN,
     getVariationLine,
-    hasMorePriority,
     headersToPGN,
     makeClk,
     makeLan,
@@ -64,24 +63,6 @@ test("NAGs are consistent", () => {
         const nag = ANNOTATION_INFO[k as Annotation].nag!;
         expect(NAG_INFO.get(`$${nag}`)).toBe(k);
     }
-});
-
-test("priority comparison", () => {
-    expect(hasMorePriority([0, 0], [0])).toBe(false);
-    expect(hasMorePriority([0], [0, 0])).toBe(true);
-    expect(hasMorePriority([0], [1])).toBe(true);
-    expect(hasMorePriority([1], [0])).toBe(false);
-    expect(hasMorePriority([0, 0], [0, 1])).toBe(true);
-    expect(hasMorePriority([0, 1], [0, 0])).toBe(false);
-    expect(hasMorePriority([0, 1], [0, 2])).toBe(true);
-    expect(hasMorePriority([0, 2], [0, 1])).toBe(false);
-    // A longer position1 whose shared prefix runs to the end of position2
-    // compares the next entry against undefined and therefore loses.
-    expect(hasMorePriority([0, 1, 2], [0, 1])).toBe(false);
-    expect(hasMorePriority([1, 2, 3], [1, 2])).toBe(false);
-    // Divergence right after a shared prefix is decided by that first move.
-    expect(hasMorePriority([0, 3], [0, 1, 9])).toBe(false);
-    expect(hasMorePriority([0, 1], [0, 3, 9])).toBe(true);
 });
 
 test("PGN headers preserve UTC time", () => {
