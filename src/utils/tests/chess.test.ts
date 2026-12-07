@@ -9,16 +9,13 @@ import { NAG_INFO } from "@/domain/pgn/nag";
 import {
     defaultPGN,
     getGameStats,
-    getMaterialDiff,
     getMoveDestination,
     getMoveText,
     getPGN,
     headersToPGN,
     makeClk,
-    makeLan,
     parseKeyboardMove,
     parsePGN,
-    stripClock,
 } from "../chess";
 import type { GameHeaders } from "@/domain/game/headers";
 
@@ -374,55 +371,6 @@ test("getGameStats averages the centipawn losses of the main line", () => {
     expect(stats.blackAccuracy).toBeGreaterThan(0);
 });
 
-test("getMaterialDiff reports the material balance", () => {
-    expect(getMaterialDiff(INITIAL_FEN)).toEqual({
-        pieces: { p: 0, n: 0, b: 0, r: 0, q: 0 },
-        whiteCaptured: { p: 0, n: 0, b: 0, r: 0, q: 0 },
-        blackCaptured: { p: 0, n: 0, b: 0, r: 0, q: 0 },
-        diff: 0,
-    });
-
-    const afterCaptures = getMaterialDiff(
-        "rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNB1KBNR w KQkq - 0 1",
-    );
-    expect(afterCaptures?.pieces.q).toBe(0);
-    expect(afterCaptures?.diff).toBe(0);
-
-    expect(getMaterialDiff("not a fen")).toBeNull();
-});
-
-test("getMaterialDiff scores a full material advantage", () => {
-    // White keeps every piece and black only a king, so each multiplier of the
-    // diff formula (1/3/3/5/9) and both captured-piece counts are exercised.
-    const advantage = getMaterialDiff("4k3/8/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1");
-    expect(advantage).toEqual({
-        pieces: { p: 8, n: 2, b: 2, r: 2, q: 1 },
-        whiteCaptured: { p: 8, n: 2, b: 2, r: 2, q: 1 },
-        blackCaptured: { p: 0, n: 0, b: 0, r: 0, q: 0 },
-        diff: 39,
-    });
-});
-
-test("stripClock drops the clock fields of a fen", () => {
-    expect(stripClock("8/8/8/8/8/8/8/K6k w - - 12 34 1000 0")).toBe(
-        "8/8/8/8/8/8/8/K6k w - - 12 34",
-    );
-});
-
-test("makeLan expands a move into long algebraic notation", () => {
-    expect(makeLan({ move: { from: 27, to: 36 }, san: "dxe5" })).toBe("d4xe5");
-    expect(makeLan({ move: { from: 51, to: 59, promotion: "queen" }, san: "d8=Q+" })).toBe(
-        "d7-d8=Q+",
-    );
-    expect(makeLan({ move: { from: 4, to: 6 }, san: "O-O" })).toBe("O-O");
-    // Castling with a check still returns the SAN verbatim (startsWith, not endsWith).
-    expect(makeLan({ move: { from: 4, to: 6 }, san: "O-O+" })).toBe("O-O+");
-    // A mate suffix is preserved; the LAN keeps the piece letter and adds "#".
-    expect(makeLan({ move: { from: 51, to: 59 }, san: "Qd8#" })).toBe("Qd7-d8#");
-    expect(makeLan({ move: null, san: null })).toBe("");
-    expect(makeLan({ move: { role: "knight" } as never, san: "N@f3" })).toBe("N@f3");
-});
-
 test("getMoveText skips empty annotations and depth-less scores", () => {
     const node = tree("e4").root.children[0];
     node.annotations = ["", "!"];
@@ -467,10 +415,6 @@ test("parsePGN rethrows errors that are not command failures", async () => {
     lexPgn.mockRejectedValueOnce(new TypeError("boom"));
 
     await expect(parsePGN("1. e4")).rejects.toThrow("boom");
-});
-
-test("makeLan drops the promotion marker when there is none", () => {
-    expect(makeLan({ move: { from: 27, to: 36, promotion: undefined }, san: "e5" })).toBe("d4-e5");
 });
 
 test("maps castling to the king destination for both colors", () => {
@@ -664,15 +608,4 @@ test("getGameStats counts only basic annotations", () => {
         "!": 0,
         "!?": 0,
     });
-});
-
-test("getMaterialDiff counts the pieces each side lost", () => {
-    const afterCaptures = getMaterialDiff(
-        "rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNB1KBNR w KQkq - 0 1",
-    );
-    expect(afterCaptures?.blackCaptured).toEqual({ p: 0, n: 0, b: 0, r: 0, q: 1 });
-});
-
-test("makeLan falls back to the san for a moveless node", () => {
-    expect(makeLan({ move: null, san: "e4" })).toBe("e4");
 });

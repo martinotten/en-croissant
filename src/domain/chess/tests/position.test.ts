@@ -1,6 +1,6 @@
 import { Chess, IllegalSetup, parseSquare } from "chessops";
-import { describe, expect, it } from "vitest";
-import { positionFromFen } from "../position";
+import { describe, expect, it, test } from "vitest";
+import { positionFromFen, stripClock } from "../position";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -48,4 +48,10 @@ describe("positionFromFen", () => {
 
         expect(error).not.toBeNull();
     });
+});
+
+test("stripClock drops the clock fields of a fen", () => {
+    expect(stripClock("8/8/8/8/8/8/8/K6k w - - 12 34 1000 0")).toBe(
+        "8/8/8/8/8/8/8/K6k w - - 12 34",
+    );
 });

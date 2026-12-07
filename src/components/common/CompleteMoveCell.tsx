@@ -19,7 +19,7 @@ import { useDeleteMove } from "@/hooks/useDeleteMove";
 import { currentTabAtom } from "@/state/atoms/tabs";
 import type { Annotation } from "@/domain/annotation/annotation";
 import { hasMorePriority } from "@/domain/tree/path";
-import { stripClock } from "@/utils/chess";
+import { stripClock } from "@/domain/chess/position";
 import { getTabFile } from "@/utils/tabs";
 import type { TreeNode } from "@/domain/tree/node";
 import { treeIterator } from "@/utils/treeReducer";

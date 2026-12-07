@@ -15,3 +15,7 @@ export function positionFromFen(fen: string): [Chess, null] | [null, ChessopsErr
         (cause) => [null, cause],
     );
 }
+
+export function stripClock(fen: string): string {
+    return fen.split(" ").slice(0, -2).join(" ");
+}

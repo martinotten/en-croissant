@@ -10,7 +10,7 @@ import type { Opening } from "@/utils/db";
 import { formatNumber } from "@/utils/format";
 import classes from "./OpeningsTable.module.css";
 import { parseSan } from "chessops/san";
-import { makeLan } from "@/utils/chess";
+import { makeLan } from "@/domain/chess/lan";
 import { positionFromFen } from "@/utils/chessops";
 
 function OpeningsTable({

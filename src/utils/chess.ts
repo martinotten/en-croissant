@@ -1,5 +1,5 @@
-import { type Color, makeSquare, parseSquare, type Role, roleToChar, type Square } from "chessops";
-import { INITIAL_FEN, parseFen } from "chessops/fen";
+import { type Color, parseSquare, type Square } from "chessops";
+import { INITIAL_FEN } from "chessops/fen";
 import { CommandError } from "@/application/errors";
 import { parseSanOrUci } from "@/domain/chess/san";
 import { parsePgnTokens } from "@/domain/pgn/parser";
@@ -373,67 +373,4 @@ export function getGameStats(root: TreeNode) {
         whiteAnnotations,
         blackAnnotations,
     };
-}
-
-export type PiecesCount = {
-    p: number;
-    n: number;
-    b: number;
-    r: number;
-    q: number;
-};
-
-export function getMaterialDiff(fen: string) {
-    const res = parseFen(fen);
-    if (res.isErr) {
-        return null;
-    }
-    const board = res.unwrap().board;
-    const { white, black } = board;
-
-    const startingCounts = { p: 8, n: 2, b: 2, r: 2, q: 1 };
-    const roles: { key: keyof PiecesCount; role: Role }[] = [
-        { key: "p", role: "pawn" },
-        { key: "n", role: "knight" },
-        { key: "b", role: "bishop" },
-        { key: "r", role: "rook" },
-        { key: "q", role: "queen" },
-    ];
-
-    const pieces: PiecesCount = { p: 0, n: 0, b: 0, r: 0, q: 0 };
-    const whiteCaptured: PiecesCount = { p: 0, n: 0, b: 0, r: 0, q: 0 };
-    const blackCaptured: PiecesCount = { p: 0, n: 0, b: 0, r: 0, q: 0 };
-
-    for (const { key, role } of roles) {
-        const whiteCount = white.intersect(board[role]).size();
-        const blackCount = black.intersect(board[role]).size();
-        pieces[key] = whiteCount - blackCount;
-        whiteCaptured[key] = Math.max(0, startingCounts[key] - blackCount);
-        blackCaptured[key] = Math.max(0, startingCounts[key] - whiteCount);
-    }
-
-    const diff = pieces.p * 1 + pieces.n * 3 + pieces.b * 3 + pieces.r * 5 + pieces.q * 9;
-
-    return { pieces, whiteCaptured, blackCaptured, diff };
-}
-
-export function stripClock(fen: string): string {
-    return fen.split(" ").slice(0, -2).join(" ");
-}
-
-export function makeLan(node: Pick<TreeNode, "move" | "san">): string {
-    const { move, san } = node;
-    if (!move || !san) return san ?? "";
-    if (san.startsWith("O-O")) return san; // castling notation is the same in LAN
-
-    if (!("from" in move)) return san; // drops (variants) — fall back
-
-    const from = makeSquare(move.from);
-    const to = makeSquare(move.to);
-    const isCapture = san.includes("x");
-    const pieceLetter = san.match(/^[NBRQK]/)?.[0] ?? "";
-    const promotion = move.promotion ? `=${roleToChar(move.promotion).toUpperCase()}` : "";
-    const suffix = san.endsWith("#") ? "#" : san.endsWith("+") ? "+" : "";
-
-    return `${pieceLetter}${from}${isCapture ? "x" : "-"}${to}${promotion}${suffix}`;
 }

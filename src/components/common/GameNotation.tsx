@@ -46,7 +46,7 @@ import { getNodeAtPath } from "@/domain/tree/path";
 import CompleteMoveCell from "./CompleteMoveCell";
 import styles from "./GameNotation.module.css";
 import OpeningName from "./OpeningName";
-import { makeLan } from "@/utils/chess";
+import { makeLan } from "@/domain/chess/lan";
 
 function GameNotation({ topBar, controls }: { topBar?: boolean; controls?: React.ReactNode }) {
   const store = useContext(TreeStateContext)!;

@@ -19,7 +19,7 @@ import ScoreBubble from "./ScoreBubble";
 import { moveHighlightAtom, previewBoardOnHoverAtom } from "@/state/atoms/preferences/board";
 import { moveNotationTypeAtom } from "@/state/atoms/preferences/notation";
 import { scoreTypeFamily } from "@/state/atoms/boardView";
-import { makeLan } from "@/utils/chess";
+import { makeLan } from "@/domain/chess/lan";
 import type { Move } from "chessops";
 
 function AnalysisRow({
@@ -195,8 +195,7 @@ function BoardPopover({
   const moveNotationType = useAtomValue(moveNotationTypeAtom);
 
   const [hovering, setHovering] = useState(false);
-  const displayMove =
-    moveNotationType === "lan" ? makeLan({ move, san } as Parameters<typeof makeLan>[0]) : san;
+  const displayMove = moveNotationType === "lan" ? makeLan({ move, san }) : san;
 
   return (
     <>

@@ -8,7 +8,7 @@ import {
 } from "@tabler/icons-react";
 import type { Color } from "chessops";
 import { match } from "ts-pattern";
-import { getMaterialDiff } from "@/utils/chess";
+import { getMaterialDiff } from "@/domain/chess/material";
 
 export default function ShowMaterial({
   fen,
