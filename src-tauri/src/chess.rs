@@ -1,255 +1,40 @@
 use std::{
-    fmt::Display,
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
     },
-    time::Instant,
 };
 
-use derivative::Derivative;
 use governor::{Quota, RateLimiter};
 use log::{info, warn};
 use nonzero_ext::*;
-use serde::{Deserialize, Serialize};
-use shakmaty::{
-    fen::Fen, san::SanPlus, uci::UciMove, ByColor, CastlingMode, Chess, Color, EnPassantMode,
-    Position, Role,
-};
-use specta::Type;
+use shakmaty::{fen::Fen, uci::UciMove, CastlingMode, Chess, EnPassantMode, Position};
 use tauri_specta::Event;
 use tokio::sync::Mutex;
-use vampirc_uci::{
-    parse_one,
-    uci::{Score, ScoreValue},
-    UciInfoAttribute, UciMessage, UciOptionConfig,
-};
+use vampirc_uci::{parse_one, UciMessage};
 
 use crate::{
     db::{is_position_in_db, GameQuery, PositionQueryJs},
-    engine::{
-        parse_fen_and_apply_moves, BaseEngine, EngineLog, EngineOption, EngineReader, GoMode,
-    },
+    engine::{parse_fen_and_apply_moves, BaseEngine, EngineLog, EngineOption, GoMode},
     error::Error,
     progress::update_progress,
     AppState,
 };
 
-pub struct EngineProcess {
-    base: BaseEngine,
-    last_depth: u32,
-    best_moves: Vec<BestMoves>,
-    last_best_moves: Vec<BestMoves>,
-    last_progress: f32,
-    options: EngineOptions,
-    go_mode: GoMode,
-    running: bool,
-    real_multipv: u16,
-    start: Instant,
-}
+use eval::naive_eval;
+use types::{AnalysisOptions, BestMoves, EngineConfig, EngineOptions, MoveAnalysis};
+use uci::parse_uci_attrs;
 
-impl EngineProcess {
-    async fn new(path: PathBuf) -> Result<(Self, EngineReader), Error> {
-        let mut base = BaseEngine::spawn(path).await?;
-        base.init_uci().await?;
-        let reader = base.take_reader().ok_or(Error::EngineDisconnected)?;
+mod eval;
+mod process;
+#[cfg(test)]
+mod testutil;
+mod types;
+mod uci;
 
-        Ok((
-            Self {
-                base,
-                last_depth: 0,
-                best_moves: Vec::new(),
-                last_best_moves: Vec::new(),
-                last_progress: 0.0,
-                options: EngineOptions::default(),
-                real_multipv: 0,
-                go_mode: GoMode::Infinite,
-                running: false,
-                start: Instant::now(),
-            },
-            reader,
-        ))
-    }
-
-    async fn set_option<T>(&mut self, name: &str, value: T) -> Result<(), Error>
-    where
-        T: Display,
-    {
-        self.base.set_option(name, value).await
-    }
-
-    async fn set_options(&mut self, options: EngineOptions) -> Result<(), Error> {
-        let fen_changed = options.fen != self.options.fen;
-        let fen: Fen = options.fen.parse()?;
-        let setup = fen.as_setup();
-        let castling_mode = CastlingMode::detect(setup);
-        let pos = parse_fen_and_apply_moves(&options.fen, &options.moves)?;
-
-        if fen_changed {
-            if castling_mode.is_chess960() {
-                self.set_option("UCI_Chess960", "true").await?;
-            } else {
-                self.set_option("UCI_Chess960", "false").await?;
-            }
-        }
-
-        let multipv = options
-            .extra_options
-            .iter()
-            .find(|x| x.name == "MultiPV")
-            .map(|x| x.value.parse().unwrap_or(1))
-            .unwrap_or(1);
-
-        self.real_multipv = multipv.min(pos.legal_moves().len() as u16);
-
-        for option in &options.extra_options {
-            if !self.options.extra_options.contains(option) && option.name != "UCI_Chess960" {
-                self.set_option(&option.name, &option.value).await?;
-            }
-        }
-
-        if fen_changed || options.moves != self.options.moves {
-            self.set_position(&options.fen, &options.moves).await?;
-        }
-        self.last_depth = 0;
-        self.options = options.clone();
-        self.best_moves.clear();
-        self.last_best_moves.clear();
-        self.last_progress = 0.0;
-        Ok(())
-    }
-
-    async fn set_position(&mut self, fen: &str, moves: &[String]) -> Result<(), Error> {
-        self.base.set_position(fen, moves).await?;
-        self.options.fen = fen.to_string();
-        self.options.moves = moves.to_owned();
-        Ok(())
-    }
-
-    async fn go(&mut self, mode: &GoMode) -> Result<(), Error> {
-        self.go_mode = mode.clone();
-        self.base.go(mode).await?;
-        self.running = true;
-        self.start = Instant::now();
-        Ok(())
-    }
-
-    async fn stop(&mut self) -> Result<(), Error> {
-        self.base.stop().await?;
-        self.running = false;
-        Ok(())
-    }
-
-    async fn kill(&mut self) -> Result<(), Error> {
-        self.base.quit().await?;
-        self.running = false;
-        Ok(())
-    }
-
-    pub fn kill_sync(&mut self) {
-        self.base.kill_sync();
-    }
-}
-
-#[derive(Clone, Serialize, Debug, Derivative, Type)]
-#[derivative(Default)]
-pub struct BestMoves {
-    nodes: u32,
-    depth: u32,
-    score: Score,
-    #[serde(rename = "uciMoves")]
-    uci_moves: Vec<String>,
-    #[serde(rename = "sanMoves")]
-    san_moves: Vec<String>,
-    #[derivative(Default(value = "1"))]
-    multipv: u16,
-    nps: u32,
-}
-
-#[derive(Serialize, Debug, Clone, Type, Event)]
-#[serde(rename_all = "camelCase")]
-pub struct BestMovesPayload {
-    pub best_lines: Vec<BestMoves>,
-    pub engine: String,
-    pub tab: String,
-    pub fen: String,
-    pub moves: Vec<String>,
-    pub progress: f64,
-}
-
-fn invert_score(score: Score) -> Score {
-    let new_value = match score.value {
-        ScoreValue::Cp(x) => ScoreValue::Cp(-x),
-        ScoreValue::Mate(x) => ScoreValue::Mate(-x),
-    };
-    let new_wdl = score.wdl.map(|(w, d, l)| (l, d, w));
-    Score {
-        value: new_value,
-        wdl: new_wdl,
-        ..score
-    }
-}
-
-fn parse_uci_attrs(
-    attrs: Vec<UciInfoAttribute>,
-    fen: &Fen,
-    moves: &[String],
-) -> Result<BestMoves, Error> {
-    let mut best_moves = BestMoves::default();
-
-    let mut pos = parse_fen_and_apply_moves(&fen.to_string(), moves)?;
-    let turn = pos.turn();
-
-    for a in attrs {
-        match a {
-            UciInfoAttribute::Pv(m) => {
-                for mv in m {
-                    let uci: UciMove = mv.to_string().parse()?;
-                    let m = uci.to_move(&pos)?;
-                    let san = SanPlus::from_move_and_play_unchecked(&mut pos, m);
-                    best_moves.san_moves.push(san.to_string());
-                    best_moves.uci_moves.push(uci.to_string());
-                }
-            }
-            UciInfoAttribute::Nps(nps) => {
-                best_moves.nps = nps as u32;
-            }
-            UciInfoAttribute::Nodes(nodes) => {
-                best_moves.nodes = nodes as u32;
-            }
-            UciInfoAttribute::Depth(depth) => {
-                best_moves.depth = depth;
-            }
-            UciInfoAttribute::MultiPv(multipv) => {
-                best_moves.multipv = multipv;
-            }
-            UciInfoAttribute::Score(score) => {
-                best_moves.score = score;
-            }
-            _ => (),
-        }
-    }
-
-    if best_moves.san_moves.is_empty() {
-        return Err(Error::NoMovesFound);
-    }
-
-    if turn == Color::Black {
-        best_moves.score = invert_score(best_moves.score);
-    }
-
-    Ok(best_moves)
-}
-
-#[derive(Deserialize, Debug, Clone, Type, Derivative, Eq, PartialEq)]
-#[serde(rename_all = "camelCase")]
-#[derivative(Default)]
-pub struct EngineOptions {
-    pub fen: String,
-    pub moves: Vec<String>,
-    pub extra_options: Vec<EngineOption>,
-}
+pub use process::EngineProcess;
+pub use types::BestMovesPayload;
 
 #[tauri::command]
 #[specta::specta]
@@ -286,6 +71,7 @@ pub async fn kill_engine(
     }
     Ok(())
 }
+
 #[tauri::command]
 #[specta::specta]
 pub async fn stop_engine(
@@ -457,23 +243,6 @@ pub async fn get_best_moves(
     Ok(None)
 }
 
-#[derive(Serialize, Debug, Default, Type)]
-pub struct MoveAnalysis {
-    best: Vec<BestMoves>,
-    novelty: bool,
-    is_sacrifice: bool,
-}
-
-#[derive(Deserialize, Debug, Default, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct AnalysisOptions {
-    pub fen: String,
-    pub moves: Vec<String>,
-    pub annotate_novelties: bool,
-    pub reference_db: Option<PathBuf>,
-    pub reversed: bool,
-}
-
 #[tauri::command]
 #[specta::specta]
 pub async fn cancel_analysis(id: String, state: tauri::State<'_, AppState>) -> Result<(), Error> {
@@ -643,294 +412,6 @@ pub async fn analyze_game(
     update_progress(&state.progress_state, &app, id.clone(), 100.0, true)?;
     state.analysis_cancel_flags.remove(&id);
     Ok(analysis)
-}
-
-fn count_material(position: &Chess) -> i32 {
-    if position.is_checkmate() {
-        return -10000;
-    }
-    let material: ByColor<i32> = position.board().material().map(|p| {
-        p.pawn as i32 * piece_value(Role::Pawn)
-            + p.knight as i32 * piece_value(Role::Knight)
-            + p.bishop as i32 * piece_value(Role::Bishop)
-            + p.rook as i32 * piece_value(Role::Rook)
-            + p.queen as i32 * piece_value(Role::Queen)
-    });
-    if position.turn() == Color::White {
-        material.white - material.black
-    } else {
-        material.black - material.white
-    }
-}
-
-fn piece_value(role: Role) -> i32 {
-    match role {
-        Role::Pawn => 90,
-        Role::Knight => 300,
-        Role::Bishop => 300,
-        Role::Rook => 500,
-        Role::Queen => 1000,
-        _ => 0,
-    }
-}
-
-fn qsearch(position: &Chess, mut alpha: i32, beta: i32) -> i32 {
-    let stand_pat = count_material(position);
-
-    if stand_pat >= beta {
-        return beta;
-    }
-    if alpha < stand_pat {
-        alpha = stand_pat;
-    }
-    let legal_moves = position.legal_moves();
-    let mut captures: Vec<_> = legal_moves.iter().filter(|m| m.is_capture()).collect();
-
-    captures.sort_by(|a, b| {
-        let a_value = piece_value(a.capture().unwrap());
-        let b_value = piece_value(b.capture().unwrap());
-        b_value.cmp(&a_value)
-    });
-
-    for capture in captures {
-        let mut new_position = position.clone();
-        new_position.play_unchecked(*capture);
-        let score = -qsearch(&new_position, -beta, -alpha);
-        if score >= beta {
-            return beta;
-        }
-        if score > alpha {
-            alpha = score;
-        }
-    }
-
-    alpha
-}
-
-fn naive_eval(pos: &Chess) -> i32 {
-    pos.legal_moves()
-        .iter()
-        .map(|mv| {
-            let mut new_position = pos.clone();
-            new_position.play_unchecked(*mv);
-            -qsearch(&new_position, i32::MIN, i32::MAX)
-        })
-        .max()
-        .unwrap_or(i32::MIN)
-}
-
-#[cfg(test)]
-mod tests {
-    use shakmaty::FromSetup;
-
-    use super::*;
-
-    fn pos(fen: &str) -> Chess {
-        let fen: Fen = fen.parse().unwrap();
-        Chess::from_setup(fen.into_setup(), CastlingMode::Chess960).unwrap()
-    }
-
-    #[test]
-    fn eval_start_pos() {
-        assert_eq!(naive_eval(&Chess::default()), 0);
-    }
-
-    #[test]
-    fn eval_scandi() {
-        let position = pos("rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2");
-        assert_eq!(naive_eval(&position), 0);
-    }
-
-    #[test]
-    fn eval_hanging_pawn() {
-        let position = pos("r1bqkbnr/ppp1pppp/2n5/1B1p4/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3");
-        assert_eq!(naive_eval(&position), 90);
-    }
-
-    #[test]
-    fn eval_complex_center() {
-        let position = pos("r1bqkbnr/ppp2ppp/2n5/1B1pp3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4");
-        assert_eq!(naive_eval(&position), 90);
-    }
-
-    #[test]
-    fn eval_in_check() {
-        let position = pos("r1bqkbnr/ppp2ppp/2B5/3pp3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 0 4");
-        assert_eq!(naive_eval(&position), -90);
-    }
-
-    #[test]
-    fn eval_rook_stack() {
-        let position = pos("rnrq4/8/8/1R6/1R6/1R5K/1Q6/7k w - - 0 1");
-        assert_eq!(naive_eval(&position), 10000);
-    }
-
-    #[test]
-    fn eval_rook_stack2() {
-        let position = pos("rnrq4/8/8/1R6/1Q6/1R5K/1R6/7k w - - 0 1");
-        assert_eq!(naive_eval(&position), 10000);
-    }
-
-    #[test]
-    fn eval_opera_game1() {
-        let position = pos("4kb1r/p2rqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2K4R w k - 0 14");
-        assert_eq!(naive_eval(&position), -120);
-    }
-
-    #[test]
-    fn eval_opera_game2() {
-        let position = pos("4kb1r/p2rqppp/5n2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 b k - 1 14");
-        assert_eq!(naive_eval(&position), 20);
-    }
-
-    #[test]
-    fn piece_value_maps_all_roles() {
-        assert_eq!(piece_value(Role::Pawn), 90);
-        assert_eq!(piece_value(Role::Knight), 300);
-        assert_eq!(piece_value(Role::Bishop), 300);
-        assert_eq!(piece_value(Role::Rook), 500);
-        assert_eq!(piece_value(Role::Queen), 1000);
-        assert_eq!(piece_value(Role::King), 0);
-    }
-
-    #[test]
-    fn count_material_start_pos_is_zero() {
-        assert_eq!(count_material(&Chess::default()), 0);
-    }
-
-    #[test]
-    fn count_material_checkmate_returns_minus_10000() {
-        // Fool's mate: black delivers mate; side to move (white) is checkmated
-        let position = pos("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3");
-        assert_eq!(count_material(&position), -10000);
-    }
-
-    #[test]
-    fn invert_score_negates_cp_value() {
-        let score = Score {
-            value: ScoreValue::Cp(120),
-            wdl: None,
-            lower_bound: None,
-            upper_bound: None,
-        };
-        let inverted = invert_score(score);
-        assert_eq!(inverted.value, ScoreValue::Cp(-120));
-    }
-
-    #[test]
-    fn invert_score_negates_mate_value() {
-        let score = Score {
-            value: ScoreValue::Mate(3),
-            wdl: None,
-            lower_bound: None,
-            upper_bound: None,
-        };
-        let inverted = invert_score(score);
-        assert_eq!(inverted.value, ScoreValue::Mate(-3));
-    }
-
-    #[test]
-    fn invert_score_swaps_win_loss_wdl() {
-        let score = Score {
-            value: ScoreValue::Cp(0),
-            wdl: Some((60, 30, 10)),
-            lower_bound: None,
-            upper_bound: None,
-        };
-        let inverted = invert_score(score);
-        assert_eq!(inverted.wdl, Some((10, 30, 60)));
-    }
-
-    #[test]
-    fn qsearch_start_pos_is_zero() {
-        assert_eq!(qsearch(&Chess::default(), i32::MIN, i32::MAX), 0);
-    }
-
-    #[test]
-    fn parse_uci_attrs_maps_pv_nps_nodes_depth_multipv_score() {
-        let fen: Fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".parse().unwrap();
-        let uci = vampirc_uci::UciMove::from_to(
-            vampirc_uci::UciSquare::from('e', 2),
-            vampirc_uci::UciSquare::from('e', 4),
-        );
-        let attrs = vec![
-            UciInfoAttribute::Depth(12),
-            UciInfoAttribute::Nodes(1_234_567),
-            UciInfoAttribute::Nps(99_000),
-            UciInfoAttribute::MultiPv(2),
-            UciInfoAttribute::Score(Score {
-                value: ScoreValue::Cp(35),
-                wdl: None,
-                lower_bound: None,
-                upper_bound: None,
-            }),
-            UciInfoAttribute::Pv(vec![uci]),
-        ];
-        let best = parse_uci_attrs(attrs, &fen, &[]).unwrap();
-        assert_eq!(best.depth, 12);
-        assert_eq!(best.nodes, 1_234_567);
-        assert_eq!(best.nps, 99_000);
-        assert_eq!(best.multipv, 2);
-        assert_eq!(best.score.value, ScoreValue::Cp(35));
-        assert_eq!(best.uci_moves, vec!["e2e4".to_string()]);
-        assert!(!best.san_moves.is_empty());
-    }
-
-    #[test]
-    fn parse_uci_attrs_errors_without_pv_moves() {
-        let fen: Fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".parse().unwrap();
-        let attrs = vec![UciInfoAttribute::Depth(1)];
-        let result = parse_uci_attrs(attrs, &fen, &[]);
-        assert!(matches!(result, Err(Error::NoMovesFound)));
-    }
-
-    #[test]
-    fn qsearch_with_alpha_equal_to_stand_pat() {
-        // alpha == stand_pat: the `alpha < stand_pat` guard must not fire,
-        // so the stand_pat value is returned unchanged.
-        let position = pos("rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2");
-        let material = count_material(&position);
-        let result = qsearch(&position, material, i32::MAX);
-        assert_eq!(result, material);
-    }
-
-    #[test]
-    fn qsearch_with_score_equal_to_alpha_keeps_alpha() {
-        // When the best capture line returns exactly alpha, the `score > alpha`
-        // guard must not advance alpha, and alpha is returned.
-        let position = pos("rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2");
-        let stand_pat = count_material(&position);
-        let result = qsearch(&position, stand_pat, i32::MAX);
-        assert_eq!(result, stand_pat);
-    }
-
-    #[test]
-    fn parse_uci_attrs_inverts_score_for_black_to_move() {
-        let fen: Fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1".parse().unwrap();
-        let uci = vampirc_uci::UciMove::from_to(
-            vampirc_uci::UciSquare::from('e', 7),
-            vampirc_uci::UciSquare::from('e', 5),
-        );
-        let attrs = vec![
-            UciInfoAttribute::Score(Score {
-                value: ScoreValue::Cp(50),
-                wdl: None,
-                lower_bound: None,
-                upper_bound: None,
-            }),
-            UciInfoAttribute::Pv(vec![uci]),
-        ];
-        let best = parse_uci_attrs(attrs, &fen, &[]).unwrap();
-        // Black to move: the engine scores are from black's perspective, so the
-        // score is inverted back to white's perspective.
-        assert_eq!(best.score.value, ScoreValue::Cp(-50));
-    }
-}
-
-#[derive(Type, Default, Serialize, Debug)]
-pub struct EngineConfig {
-    pub name: String,
-    pub options: Vec<UciOptionConfig>,
 }
 
 #[tauri::command]
