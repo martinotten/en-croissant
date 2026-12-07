@@ -1,8 +1,8 @@
 # Split `src-tauri/src/chess.rs` into `src-tauri/src/chess/`
 
 Status: **complete** (branch `refactor/chess-module-split`, commits `84493bec` +
-`a6a52b75` + `b8ecefbe` coverage push + docs; plan written 2026-12-06,
-executed 2026-12-07)
+`a6a52b75` + `b8ecefbe` coverage push + `2d419788` review fixes + docs;
+plan written 2026-12-06, executed 2026-12-07)
 
 Precedents: `game/` split (`GAME-MODULE-SPLIT.md`, branch `refactor/game-module-split`),
 `db/` split (`.agent/decisions.md`, branch `refactor/db-module-split`). Same rules:
@@ -116,6 +116,12 @@ shared leaf.
    Done as `a6a52b75`.
 3. `docs(agent): record the chess module split` — plan status, `decisions.md` entry,
    coverage/mutation verification notes.
+4. `test(chess): cover the engine process, commands and analysis end to end` —
+   coverage push `b8ecefbe` (fake UCI engines, +32 tests, chess 46.5% → 99.2%).
+5. `docs(agent): record the chess coverage push` — `ba23643c`.
+6. `test(chess): close the review findings on visibility, fixtures and coverage` —
+   review round `2d419788`: visibility tightening, the four uncovered branches,
+   MultiPV=2 spawn test (chess → 99.5%).
 
 ## Verification (2026-12-07, rustc 1.100.1 / rustfmt 1.11.0, Homebrew)
 
@@ -127,9 +133,15 @@ shared leaf.
 - `cargo clippy --all-targets`: no new warnings (the 4 remaining are pre-existing:
   `sound.rs` dead code, `fs.rs` too-many-arguments, `db/collection.rs` field
   assignment, unused deps).
-- `git diff` empty for `src/bindings/generated.ts`
-  (specta export re-ran during the debug test build and produced identical
-  output). `main.rs` gained a 5-line turbofish registration
+- `git diff` empty for `src/bindings/generated.ts`. Note: an empty diff alone
+  proves nothing — the specta export lives in `main()` under
+  `#[cfg(debug_assertions)]` and `cargo test` never runs `main()`, so the
+  checked-in file was simply never regenerated. The real evidence: exporting
+  the bindings from scratch copies of master and of the branch (each with a
+  probe test that runs `tauri_specta::Builder::<Wry>` over the real commands,
+  the branch copy through the `::<tauri::Wry>` turbofish) produced
+  byte-identical 116-line outputs. `main.rs` gained a 5-line turbofish
+  registration
   (`get_best_moves::<tauri::Wry>`, `analyze_game::<tauri::Wry>`) because both
   commands are now generic over `tauri::Runtime` so the mock-runtime tests can
   call them; tauri-specta strips the turbofish for `generate_handler!`.
@@ -138,10 +150,27 @@ shared leaf.
   - coverage push `b8ecefbe`: chess module **46.5% → 99.2%** lines —
     eval.rs / process.rs / testutil.rs / uci.rs **100%**, analysis.rs 99.3%,
     commands.rs 98.3%; crate lines **74.98% → 81.74%**.
-    The 13 remaining uncovered lines are `#[tauri::command]`/`#[specta::specta]`
-    attribute lines (8) and closing-brace region-end artifacts (5) — the
-    attribute lines stay 0 even through the IPC test, they map to the
-    generated wrapper, not the function body.
+  - review round `2d419788`: chess module **99.2% → 99.5%** lines —
+    analysis.rs 99.53%, commands.rs 98.83%, everything else **100%**; crate
+    81.7% (±0.05 wobble outside chess from timing-dependent tests). The four
+    non-attribute branches the review found are now covered (out-of-order
+    multipv skip, rate-limiter suppression, stale-batch skip, non-MultiPV
+    option pass-through), plus the inner-batch skip — which needed MultiPV=2
+    in the spawn test, because without it `real_multipv` is 1 and every
+    passing line completes its batch immediately. The 9 remaining uncovered
+    lines: 8 `#[tauri::command]` attribute lines (they map to the generated
+    IPC wrapper, not the function body, and stay 0 even through the IPC
+    test) and 1 closing-brace region artifact with no line mapping.
+- Review round `2d419788` beyond coverage: `piece_value`/`count_material`/
+  `qsearch`/`invert_score` back to module-private (only `naive_eval`/
+  `parse_uci_attrs` stay `pub(super)`); `process.rs` imports via `super::`;
+  the `db/mod.rs` test re-export below the alphabetical `pub use` block;
+  `MoveAnalysis` derives in master's order; `config_engine_script` deduped
+  through `write_engine_script` and now really writes its log path.
+  Observed once: the full suite hung ~20 min in
+  `get_best_moves_spawns_reads_the_search_and_cleans_up` with the fake
+  engine already exited (tokio park, no pending timers); every rerun
+  passed (22 s / 25 s) — treated as a one-off load flake.
 - Test infrastructure (`b8ecefbe`): fake `/bin/sh` UCI engines in
   `chess/testutil.rs` (search/analysis/slow/config variants), mock app with
   `AppState` + events + IPC-registered commands; `db::testutil::reference_db`
@@ -153,9 +182,9 @@ shared leaf.
     (`tauri://localhost`, not `http://tauri.localhost`) or the ACL rejects.
   - `cargo fmt` (1.11) mangles long `\`-continued string literals — build the
     fake-engine scripts from an array of lines instead.
-- Final module sizes (incl. in-module tests): mod.rs 37, types.rs 67,
-  eval.rs 183, uci.rs 194, process.rs 421, analysis.rs 570, commands.rs 719,
-  testutil.rs 151. Production code per module: 37–292 lines, vs the original
+- Final module sizes (incl. in-module tests): mod.rs 40, types.rs 67,
+  eval.rs 183, uci.rs 194, process.rs 422, analysis.rs 582, commands.rs 731,
+  testutil.rs 173. Production code per module: 40–292 lines, vs the original
   single 964-line file.
 - Note: a crate-wide `cargo fmt` with rustfmt 1.11.0 also wants to reformat 11
   pre-existing files (rustfmt drift vs master); reverted to keep the branch

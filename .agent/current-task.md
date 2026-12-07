@@ -9,21 +9,23 @@ raised to full where possible.
 ## Current state
 
 - **Done.** Branch `refactor/chess-module-split` (worktree
-  `350a26/chess-module-split`), 4 commits on top of master `f85894c2`:
+  `350a26/chess-module-split`), 7 commits on top of master `f85894c2`:
   `84493bec` (types/eval/uci/process extraction), `a6a52b75` (analysis +
   commands split, `build_analysis_fens` + 5 tests), `b8ecefbe` (coverage
-  push: fake UCI engines, +32 tests), `3010f320`→docs. Not yet merged.
+  push: fake UCI engines, +32 tests), `3010f320`/`ba23643c` (docs),
+  `2d419788` (review fixes: visibility tightening, the four uncovered
+  branches, MultiPV=2 spawn test) + docs. Reviewed; not yet merged.
 - `chess.rs` → `chess/{mod,types,eval,uci,process,analysis,commands,testutil}.rs`;
-  production code per module 37–292 lines. Facade re-exports keep
+  production code per module 40–292 lines. Facade re-exports keep
   `main.rs` import paths and `src/bindings/generated.ts` byte-identical
   (main.rs gained a 5-line `::<tauri::Wry>` turbofish: the two commands that
   take an `AppHandle` are now generic over `tauri::Runtime` for tests).
 - Tests: **300 pass** (263 baseline + 37 new). Clippy clean (no new warnings).
 - Coverage (cargo llvm-cov, same tooling before/after): crate lines
-  **74.98% → 81.74%**; chess module **37.74% → 99.2%** lines — eval/process/
-  testutil/uci at **100%**, analysis 99.3%, commands 98.3%. The 13 remaining
-  lines are `#[tauri::command]`/`#[specta::specta]` attribute lines and
-  closing-brace region artifacts (uncoverable even via the IPC test).
+  **74.98% → 81.7%**; chess module **37.74% → 99.5%** lines — eval/process/
+  testutil/uci at **100%**, analysis 99.5%, commands 98.8%. The 9 remaining
+  lines are 8 `#[tauri::command]` attribute lines (uncoverable even via the
+  IPC test) and 1 closing-brace region artifact with no line mapping.
 - Plan + verification: `.agent/plans/chess-module-split.md`; module map,
   visibility contract and scope notes in `.agent/decisions.md`
   ("chess module split").
@@ -31,7 +33,8 @@ raised to full where possible.
 ## Next steps
 
 1. Review/merge `refactor/chess-module-split` into master (human merges, per
-   the db-split precedent).
+   the db-split precedent). The review round is done and its findings are
+   applied (`2d419788`).
 2. If a confirming run is wanted: cargo-mutants on the chess modules
    (`scripts/mutate-rust.mjs`) — the split is behaviour-preserving and the
    coverage push added strong behavioural assertions, so this is optional.
