@@ -1,7 +1,8 @@
 import { Box } from "@mantine/core";
 import type { Color, Square } from "chessops";
 import type { ReactNode } from "react";
-import { ANNOTATION_INFO, type Annotation } from "@/utils/annotation";
+import type { Annotation } from "@/domain/annotation/annotation";
+import { ANNOTATION_INFO } from "@/presentation/annotation";
 import { squareToCoordinates } from "@/utils/chessops";
 
 export default function AnnotationHint({

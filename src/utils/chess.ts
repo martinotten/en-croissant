@@ -14,14 +14,17 @@ import { INITIAL_FEN, makeFen, parseFen } from "chessops/fen";
 import { makeSan } from "chessops/san";
 import { commands } from "@/bindings";
 import { CommandError } from "@/application/errors";
-import { parsePgnTokens } from "@/domain/pgn";
+import { parsePgnTokens } from "@/domain/pgn/parser";
 import type { Score } from "@/domain/score/types";
 import { tauriPgnLexer } from "@/adapters/tauri/pgnLexer";
-import { ANNOTATION_INFO, isBasicAnnotation, NAG_INFO } from "./annotation";
+import { isBasicAnnotation, type Annotation } from "@/domain/annotation/annotation";
+import { NAG_INFO } from "@/domain/pgn/nag";
+import { ANNOTATION_INFO } from "@/presentation/annotation";
 import { parseSanOrUci, positionFromFen } from "./chessops";
 import { harmonicMean, isPrefix, mean } from "./misc";
 import { formatScore, getAccuracy, getCPLoss, INITIAL_SCORE } from "./score";
-import type { GameHeaders, TreeNode, TreeState } from "./treeReducer";
+import type { GameHeaders } from "@/domain/game/headers";
+import type { TreeNode, TreeState } from "@/domain/tree/node";
 import { unwrap } from "./unwrap";
 
 export interface BestMoves {

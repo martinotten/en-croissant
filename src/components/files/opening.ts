@@ -3,7 +3,8 @@ import { type Card, createEmptyCard, fsrs, type Grade, generatorParameters } fro
 import { z } from "zod";
 import type { PracticeData } from "@/state/atoms/practice";
 import { isPrefix } from "@/utils/misc";
-import { type TreeNode, treeIterator } from "@/utils/treeReducer";
+import type { TreeNode } from "@/domain/tree/node";
+import { treeIterator } from "@/utils/treeReducer";
 
 const params = generatorParameters({ enable_fuzz: true });
 

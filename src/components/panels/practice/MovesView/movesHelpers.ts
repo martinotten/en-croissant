@@ -1,6 +1,7 @@
 import type { Opening } from "@/utils/db";
 import type { PositionMove } from "@/utils/repertoire";
-import { getNodeAtPath, type TreeNode } from "@/utils/treeReducer";
+import type { TreeNode } from "@/domain/tree/node";
+import { getNodeAtPath } from "@/domain/tree/tree";
 
 export function formatMoveNotation(halfMoves: number, san: string): string {
     const moveNum = Math.ceil(halfMoves / 2);

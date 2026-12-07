@@ -11,7 +11,7 @@ import {
 } from "@/state/atoms/game";
 import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { createTreeStore } from "@/state/store/tree";
-import { defaultTree } from "@/domain/tree";
+import { defaultTree } from "@/domain/tree/tree";
 import { click, render, waitFor } from "@/tests/harness";
 import { INITIAL_FEN } from "chessops/fen";
 import type { Tab } from "@/utils/tabs";

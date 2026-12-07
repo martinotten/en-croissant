@@ -6,7 +6,7 @@ import { TreeStateContext } from "@/components/common/TreeStateContext";
 import { flipBoardAfterMoveAtom } from "@/state/atoms/preferences/board";
 import { currentGameIdAtom, currentGameStateAtom, currentPlayersAtom } from "@/state/atoms/game";
 import { createTreeStore } from "@/state/store/tree";
-import { defaultTree } from "@/domain/tree";
+import { defaultTree } from "@/domain/tree/tree";
 import { act, render } from "@/tests/harness";
 import { INITIAL_FEN } from "chessops/fen";
 

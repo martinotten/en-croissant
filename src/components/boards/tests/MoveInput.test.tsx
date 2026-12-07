@@ -3,7 +3,7 @@ import { MantineProvider } from "@mantine/core";
 import { expect, test, vi } from "vitest";
 import MoveInput from "@/components/boards/MoveInput";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
-import { defaultTree } from "@/domain/tree";
+import { defaultTree } from "@/domain/tree/tree";
 import { createTreeStore } from "@/state/store/tree";
 import { keydown, render, setInputValue } from "@/tests/harness";
 

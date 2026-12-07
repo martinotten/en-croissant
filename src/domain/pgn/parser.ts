@@ -7,7 +7,7 @@ import type { GameHeaders } from "@/domain/game/headers";
 import { createNode, defaultTree } from "@/domain/tree/tree";
 import type { TreeState } from "@/domain/tree/node";
 import type { PgnToken } from "./types";
-import { positionFromFen } from "@/domain/chess";
+import { positionFromFen } from "@/domain/chess/position";
 
 const MAX_RATING = 32767;
 

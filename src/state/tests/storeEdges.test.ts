@@ -5,7 +5,8 @@ import { innerParsePgn } from "@/domain/pgn/parser";
 import type { PgnToken } from "@/domain/pgn/types";
 import type { AnalysisMove } from "@/domain/score/types";
 import { createTreeStore } from "@/state/store/tree";
-import { createNode, defaultTree, type TreeState } from "@/utils/treeReducer";
+import type { TreeState } from "@/domain/tree/node";
+import { createNode, defaultTree } from "@/domain/tree/tree";
 import { playSound } from "@/utils/sound";
 
 vi.mock("@/utils/sound", () => ({

@@ -41,7 +41,8 @@ import {
 } from "@/state/atoms/notationView";
 import { keyMapAtom } from "@/state/keybinds";
 import { formatScore } from "@/utils/score";
-import { getNodeAtPath, type TreeNode } from "@/utils/treeReducer";
+import type { TreeNode } from "@/domain/tree/node";
+import { getNodeAtPath } from "@/domain/tree/tree";
 import CompleteMoveCell from "./CompleteMoveCell";
 import styles from "./GameNotation.module.css";
 import OpeningName from "./OpeningName";

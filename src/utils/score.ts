@@ -3,7 +3,7 @@ import type { Color } from "chessops";
 import { match } from "ts-pattern";
 import type { Score, ScoreValue } from "@/bindings";
 import type { AnalysisMove } from "@/domain/score/types";
-import type { Annotation } from "./annotation";
+import type { Annotation } from "@/domain/annotation/annotation";
 
 export const INITIAL_SCORE: Score = {
     value: {

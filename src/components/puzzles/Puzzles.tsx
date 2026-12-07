@@ -37,7 +37,7 @@ import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { formatThemeLabel } from "@/utils/format";
 import type { Puzzle } from "@/utils/puzzles";
 import { createTab } from "@/utils/tabs";
-import { defaultTree } from "@/utils/treeReducer";
+import { defaultTree } from "@/domain/tree/tree";
 import ChallengeHistory from "../common/ChallengeHistory";
 import ConfirmModal from "../common/ConfirmModal";
 import GameNotation from "../common/GameNotation";

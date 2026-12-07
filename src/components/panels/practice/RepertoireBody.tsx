@@ -1,7 +1,7 @@
 import { Divider, Loader, Stack, Text } from "@mantine/core";
 import type { useTranslation } from "react-i18next";
 import type { PositionMove } from "@/utils/repertoire";
-import type { TreeNode } from "@/utils/treeReducer";
+import type { TreeNode } from "@/domain/tree/node";
 import { MovesView } from "./MovesView/MovesView";
 import { TreeStatsBar } from "./MovesView/TreeStatsBar";
 import { BeforeStartPaper, MarkStartPaper, PresetsPaper } from "./papers";

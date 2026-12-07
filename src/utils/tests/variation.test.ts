@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
-import type { Annotation } from "../annotation";
+import type { Annotation } from "@/domain/annotation/annotation";
 import { getVariationLine } from "../chess";
-import { defaultTree, type TreeNode } from "../treeReducer";
+import type { TreeNode } from "@/domain/tree/node";
+import { defaultTree } from "@/domain/tree/tree";
 
 function moveNode(annotations: Annotation[] = []): TreeNode {
     return {

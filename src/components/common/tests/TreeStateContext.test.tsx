@@ -2,7 +2,7 @@ import { useContext } from "react";
 import { useStore } from "zustand";
 import { expect, test } from "vitest";
 import { TreeStateContext, TreeStateProvider } from "@/components/common/TreeStateContext";
-import { defaultTree } from "@/domain/tree";
+import { defaultTree } from "@/domain/tree/tree";
 import { render } from "@/tests/harness";
 
 function Probe() {

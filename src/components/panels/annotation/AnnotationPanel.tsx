@@ -15,8 +15,9 @@ import { memo, useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
-import { ANNOTATION_INFO, type Annotation, isBasicAnnotation } from "@/utils/annotation";
-import { getNodeAtPath } from "@/utils/treeReducer";
+import { isBasicAnnotation, type Annotation } from "@/domain/annotation/annotation";
+import { ANNOTATION_INFO } from "@/presentation/annotation";
+import { getNodeAtPath } from "@/domain/tree/tree";
 import AnnotationEditor from "./AnnotationEditor";
 
 const SymbolButton = memo(function SymbolButton({

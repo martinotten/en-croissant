@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Opening } from "@/utils/db";
-import type { TreeNode } from "@/utils/treeReducer";
+import type { TreeNode } from "@/domain/tree/node";
 import {
     buildPositionMoves,
     buildResponses,

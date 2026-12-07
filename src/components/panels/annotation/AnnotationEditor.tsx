@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 import { useStore } from "zustand";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
 import { spellCheckAtom } from "@/state/atoms/preferences/notation";
-import { getNodeAtPath } from "@/utils/treeReducer";
+import { getNodeAtPath } from "@/domain/tree/tree";
 
 type EditorMode = "rich" | "source";
 

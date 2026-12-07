@@ -2,10 +2,11 @@ import { Chess, parseUci } from "chessops";
 import { INITIAL_FEN, makeFen } from "chessops/fen";
 import { parseSan } from "chessops/san";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { type PgnToken } from "@/domain/pgn";
+import { type PgnToken } from "@/domain/pgn/types";
 import { innerParsePgn } from "@/domain/pgn/parser";
 import { createTreeStore } from "@/state/store/tree";
-import { createNode, defaultTree, type TreeState } from "@/utils/treeReducer";
+import type { TreeState } from "@/domain/tree/node";
+import { createNode, defaultTree } from "@/domain/tree/tree";
 
 const store = createTreeStore();
 

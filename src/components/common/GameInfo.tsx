@@ -6,7 +6,7 @@ import { memo, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { createStore, useStore } from "zustand";
 import type { Outcome } from "@/bindings";
-import type { GameHeaders } from "@/utils/treeReducer";
+import type { GameHeaders } from "@/domain/game/headers";
 import FideInfo from "../databases/FideInfo";
 import classes from "./GameInfo.module.css";
 import { TreeStateContext } from "./TreeStateContext";

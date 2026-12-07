@@ -20,7 +20,7 @@ import {
     type Tab,
     tabSchema,
 } from "@/utils/tabs";
-import { defaultTree } from "@/utils/treeReducer";
+import { defaultTree } from "@/domain/tree/tree";
 
 type SetTabs = Parameters<typeof createTab>[0]["setTabs"];
 type SetActiveTab = Parameters<typeof createTab>[0]["setActiveTab"];

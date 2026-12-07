@@ -3,7 +3,7 @@ import { SWRConfig } from "swr";
 import { expect, test, vi } from "vitest";
 import OpeningName from "@/components/common/OpeningName";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
-import { defaultTree } from "@/domain/tree";
+import { defaultTree } from "@/domain/tree/tree";
 import { createTreeStore } from "@/state/store/tree";
 import { flush, render, waitFor } from "@/tests/harness";
 

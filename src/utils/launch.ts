@@ -8,7 +8,7 @@ import { parsePGN } from "./chess";
 import { openFileCommandLine } from "./files";
 import { getGameFromUrl } from "./import";
 import { createTab, type Tab } from "./tabs";
-import { getGameName } from "./treeReducer";
+import { getGameName } from "@/domain/game/headers";
 
 export async function openCommandLineFile(
     file: string,

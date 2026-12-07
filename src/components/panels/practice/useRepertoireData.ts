@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { searchPosition, type Opening } from "@/utils/db";
 import { computeTreeCoverage } from "@/utils/repertoire";
-import type { TreeNode } from "@/utils/treeReducer";
+import type { TreeNode } from "@/domain/tree/node";
 
 export function useOpenings(fen: string, referenceDb: string | null) {
     const [rawOpenings, setRawOpenings] = useState<Opening[]>([]);

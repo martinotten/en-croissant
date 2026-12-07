@@ -17,10 +17,11 @@ import { useStoreWithEqualityFn } from "zustand/traditional";
 import Comment from "@/components/common/Comment";
 import { useDeleteMove } from "@/hooks/useDeleteMove";
 import { currentTabAtom } from "@/state/atoms/tabs";
-import type { Annotation } from "@/utils/annotation";
+import type { Annotation } from "@/domain/annotation/annotation";
 import { hasMorePriority, stripClock } from "@/utils/chess";
 import { getTabFile } from "@/utils/tabs";
-import { type TreeNode, treeIterator } from "@/utils/treeReducer";
+import type { TreeNode } from "@/domain/tree/node";
+import { treeIterator } from "@/utils/treeReducer";
 import MoveCell from "./MoveCell";
 import { TreeStateContext } from "./TreeStateContext";
 

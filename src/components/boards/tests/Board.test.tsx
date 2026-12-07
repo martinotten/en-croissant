@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { NormalMove } from "chessops";
 import Board from "@/components/boards/Board";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
-import { defaultTree } from "@/domain/tree";
+import { defaultTree } from "@/domain/tree/tree";
 import { createTreeStore } from "@/state/store/tree";
 import {
   autoPromoteAtom,

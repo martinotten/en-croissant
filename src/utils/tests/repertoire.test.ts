@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PositionStats } from "@/application/databases/types";
-import type { TreeNode } from "../treeReducer";
+import type { TreeNode } from "@/domain/tree/node";
 
 const mocks = vi.hoisted(() => ({
     searchPosition:

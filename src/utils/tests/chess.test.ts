@@ -1,9 +1,11 @@
 import { makeUci, parseSquare, parseUci } from "chessops";
 import { INITIAL_FEN } from "chessops/fen";
 import { expect, test, vi } from "vitest";
-import { parsePgnTokens } from "@/domain/pgn";
+import { parsePgnTokens } from "@/domain/pgn/parser";
 import { CommandError } from "@/application/errors";
-import { ANNOTATION_INFO, type Annotation, NAG_INFO } from "../annotation";
+import { ANNOTATION_INFO } from "@/presentation/annotation";
+import { type Annotation, isBasicAnnotation } from "@/domain/annotation/annotation";
+import { NAG_INFO } from "@/domain/pgn/nag";
 import {
     defaultPGN,
     getGameStats,
@@ -25,7 +27,8 @@ import {
     uciNormalize,
 } from "../chess";
 import { positionFromFen } from "../chessops";
-import type { GameHeaders, TreeNode } from "../treeReducer";
+import type { GameHeaders } from "@/domain/game/headers";
+import type { TreeNode } from "@/domain/tree/node";
 
 const { lexPgn, getOpeningFromFens } = vi.hoisted(() => ({
     lexPgn: vi.fn<(pgn: string) => Promise<{ status: "ok"; data: unknown[] }>>(),

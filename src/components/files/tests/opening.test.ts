@@ -10,11 +10,11 @@ import {
     syncDeck,
     updateCardPerformance,
 } from "@/components/files/opening";
-import { type PgnToken } from "@/domain/pgn";
+import { type PgnToken } from "@/domain/pgn/types";
 import type { PracticeData } from "@/state/atoms/practice";
 import { innerParsePgn } from "@/domain/pgn/parser";
 import { INITIAL_FEN } from "chessops/fen";
-import type { TreeNode } from "@/utils/treeReducer";
+import type { TreeNode } from "@/domain/tree/node";
 
 const san = (value: string): PgnToken => ({ type: "San", value });
 

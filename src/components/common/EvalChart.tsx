@@ -16,12 +16,14 @@ import { useTranslation } from "react-i18next";
 import type { CategoricalChartFunc } from "recharts/types/chart/types";
 import { useStore } from "zustand";
 import { reportTypeAtom } from "@/state/atoms/boardView";
-import { ANNOTATION_INFO, isBasicAnnotation } from "@/utils/annotation";
+import { isBasicAnnotation } from "@/domain/annotation/annotation";
+import { ANNOTATION_INFO } from "@/presentation/annotation";
 import { positionFromFen } from "@/utils/chessops";
 import { skipWhile, takeWhile } from "@/utils/misc";
 import { getGamePhases } from "@/utils/phase";
 import { formatScore } from "@/utils/score";
-import { type ListNode, type TreeNode, treeIteratorMainLine } from "@/utils/treeReducer";
+import type { TreeNode } from "@/domain/tree/node";
+import { type ListNode, treeIteratorMainLine } from "@/utils/treeReducer";
 import classes from "./EvalChart.module.css";
 import { TreeStateContext } from "./TreeStateContext";
 

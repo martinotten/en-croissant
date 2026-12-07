@@ -4,7 +4,9 @@ import { useAtom } from "jotai";
 import type { ReactNode, RefObject } from "react";
 import { moveNotationTypeAtom } from "@/state/atoms/preferences/notation";
 import { currentShowCommentsAtom } from "@/state/atoms/notationView";
-import { ANNOTATION_INFO, type Annotation, addPieceSymbol } from "@/utils/annotation";
+import { addPieceSymbol } from "@/domain/chess/figurine";
+import { type Annotation } from "@/domain/annotation/annotation";
+import { ANNOTATION_INFO } from "@/presentation/annotation";
 import classes from "./MoveCell.module.css";
 
 interface MoveCellProps {

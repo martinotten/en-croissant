@@ -8,23 +8,18 @@ import { persist } from "zustand/middleware";
 import { toBoardShapes } from "@/adapters/chessground/shapes";
 import { treeSessionStorage } from "@/adapters/session/treeSessionStorage";
 import { nextPosition } from "@/application/tree/nextPosition";
-import type { Outcome } from "@/domain/game/headers";
+import { type GameHeaders, type Outcome } from "@/domain/game/headers";
+import type { Annotation } from "@/domain/annotation/annotation";
 import type { AnalysisMove, Score } from "@/domain/score/types";
-import { ANNOTATION_INFO, type Annotation } from "@/utils/annotation";
+import type { TreeNode, TreeState } from "@/domain/tree/node";
+import { ANNOTATION_INFO } from "@/presentation/annotation";
 import { getPGN } from "@/utils/chess";
 import { parseSanOrUci, positionFromFen } from "@/utils/chessops";
 import { isPrefix } from "@/utils/misc";
 import { getAnnotation } from "@/utils/score";
 import { playSound } from "@/utils/sound";
-import {
-    createNode,
-    defaultTree,
-    type GameHeaders,
-    getNodeAtPath,
-    type TreeNode,
-    type TreeState,
-    treeIteratorMainLine,
-} from "@/utils/treeReducer";
+import { createNode, defaultTree, getNodeAtPath } from "@/domain/tree/tree";
+import { treeIteratorMainLine } from "@/utils/treeReducer";
 
 export interface TreeStoreState extends TreeState {
     currentNode: () => TreeNode;

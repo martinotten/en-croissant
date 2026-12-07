@@ -2,7 +2,7 @@ import { parseUci } from "chessops";
 import { expect, test } from "vitest";
 import { positionFromFen } from "../chessops";
 import { getClockInfo } from "../clock";
-import { createNode, defaultTree } from "../treeReducer";
+import { createNode, defaultTree } from "@/domain/tree/tree";
 
 test("a NaN live clock annotation yields no progress", () => {
     const input = clockFixture();

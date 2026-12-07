@@ -1,6 +1,8 @@
 import type { Chess } from "chessops";
 import { match } from "ts-pattern";
-import { type GameHeaders, getNodeAtPath, type TreeNode } from "./treeReducer";
+import type { GameHeaders } from "@/domain/game/headers";
+import type { TreeNode } from "@/domain/tree/node";
+import { getNodeAtPath } from "@/domain/tree/tree";
 
 function calculateProgress(
     root: TreeNode,

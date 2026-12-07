@@ -2,7 +2,7 @@ import { ScrollArea, Stack, Text } from "@mantine/core";
 import { useMemo } from "react";
 import type { useTranslation } from "react-i18next";
 import type { PositionMove } from "@/utils/repertoire";
-import type { TreeNode } from "@/utils/treeReducer";
+import type { TreeNode } from "@/domain/tree/node";
 import { GapPanel } from "./GapPanel";
 import { MoveRows } from "./MoveRows";
 import { MovesHeader } from "./MovesHeader";

@@ -1,15 +1,5 @@
 import type { Move } from "chessops";
-import {
-    createNode,
-    defaultTree,
-    getGameName,
-    getNodeAtPath,
-    type GameHeaders,
-    type TreeNode,
-    type TreeState,
-} from "@/domain/tree";
-export { createNode, defaultTree, getGameName, getNodeAtPath } from "@/domain/tree";
-export type { GameHeaders, ReportState, TreeNode, TreeState } from "@/domain/tree";
+import type { TreeNode } from "@/domain/tree/node";
 
 export type ListNode = {
     position: number[];

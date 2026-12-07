@@ -3,7 +3,7 @@ import { expect, test, vi } from "vitest";
 import { MovesView } from "../MovesView";
 import { click, render, text } from "@/tests/harness";
 import type { PositionMove } from "@/utils/repertoire";
-import type { TreeNode } from "@/utils/treeReducer";
+import type { TreeNode } from "@/domain/tree/node";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),

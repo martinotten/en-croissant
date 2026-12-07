@@ -1,6 +1,6 @@
 import type { RecentFilesPort } from "@/application/recent-files/RecentFilesPort";
 import type { PgnLexer } from "@/application/pgn/types";
-import { parsePgnTokens } from "@/domain/pgn";
+import { parsePgnTokens } from "@/domain/pgn/parser";
 import { getGameName } from "@/domain/game/headers";
 import type { FileMetadata } from "./types";
 import type { TabPublicationPort, TabSessionStore } from "@/application/tabs/ports";

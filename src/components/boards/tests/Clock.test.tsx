@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import Clock from "@/components/boards/Clock";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
 import { createTreeStore } from "@/state/store/tree";
-import { defaultTree } from "@/domain/tree";
+import { defaultTree } from "@/domain/tree/tree";
 import { render } from "@/tests/harness";
 import { INITIAL_FEN } from "chessops/fen";
 

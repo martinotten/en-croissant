@@ -1,7 +1,7 @@
 import { parseUci } from "chessops";
 import { beforeEach, expect, test } from "vitest";
 import { createTreeStore } from "@/state/store/tree";
-import { defaultTree } from "@/utils/treeReducer";
+import { defaultTree } from "@/domain/tree/tree";
 
 const store = createTreeStore();
 

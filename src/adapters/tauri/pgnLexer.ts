@@ -1,6 +1,6 @@
 import { commands, type Token } from "@/bindings";
 import type { PgnLexer } from "@/application/pgn/types";
-import type { PgnToken } from "@/domain/pgn";
+import type { PgnToken } from "@/domain/pgn/types";
 import { commandData } from "./commandResult";
 
 function toDomainToken(token: Token): PgnToken {

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { findBiggestGap, findNextGap } from "@/utils/repertoire";
-import type { TreeNode } from "@/utils/treeReducer";
+import type { TreeNode } from "@/domain/tree/node";
 
 export function useRepertoireGaps({
     root,
