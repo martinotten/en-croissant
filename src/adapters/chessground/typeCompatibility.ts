@@ -1,5 +1,5 @@
 import type { DrawShape } from "@lichess-org/chessground/draw";
-import type { BoardShape } from "@/domain/tree";
+import type { BoardShape } from "@/domain/tree/shape";
 
 type Assert<T extends true> = T;
 type Extends<From, To> = [From] extends [To] ? true : false;

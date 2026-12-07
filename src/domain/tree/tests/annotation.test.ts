@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-    addPieceSymbol,
-    ANNOTATION_GROUPS,
-    ANNOTATION_NAGS,
-    isBasicAnnotation,
-    NAG_INFO,
-} from "../annotation";
+import { ANNOTATION_GROUPS, isBasicAnnotation } from "@/domain/annotation/annotation";
+import { addPieceSymbol, ANNOTATION_NAGS, NAG_INFO } from "../annotation";
 
 describe("NAG_INFO", () => {
     it("maps the common nags to their annotation symbols", () => {

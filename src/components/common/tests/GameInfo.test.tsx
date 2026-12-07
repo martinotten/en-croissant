@@ -2,7 +2,7 @@ import { MantineProvider } from "@mantine/core";
 import { expect, test, vi } from "vitest";
 import GameInfo from "@/components/common/GameInfo";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
-import type { GameHeaders } from "@/domain/tree/types";
+import type { GameHeaders } from "@/domain/game/headers";
 import { createTreeStore, type TreeStore } from "@/state/store/tree";
 import { click, render, setInputValue, text } from "@/tests/harness";
 

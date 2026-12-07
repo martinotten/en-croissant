@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { AnalysisMove } from "@/domain/tree";
+import type { AnalysisMove } from "@/domain/score/types";
 import {
     formatScore,
     getAccuracy,

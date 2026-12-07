@@ -1,6 +1,6 @@
 import type { DrawShape } from "@lichess-org/chessground/draw";
 import { describe, expect, it } from "vitest";
-import type { BoardShape } from "@/domain/tree";
+import type { BoardShape } from "@/domain/tree/shape";
 import shapeFixture from "./fixtures/legacy-shape-a0.json";
 import { toBoardShape, toBoardShapes, toChessgroundShape, toChessgroundShapes } from "./shapes";
 

@@ -15,7 +15,7 @@ import { makeSan } from "chessops/san";
 import { commands } from "@/bindings";
 import { CommandError } from "@/application/errors";
 import { parsePgnTokens } from "@/domain/pgn";
-import type { Score } from "@/domain/tree";
+import type { Score } from "@/domain/score/types";
 import { tauriPgnLexer } from "@/adapters/tauri/pgnLexer";
 import { ANNOTATION_INFO, isBasicAnnotation, NAG_INFO } from "./annotation";
 import { parseSanOrUci, positionFromFen } from "./chessops";

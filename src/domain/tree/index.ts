@@ -1,23 +1,10 @@
-export type {
-    Annotation,
-    AnalysisMove,
-    BoardKey,
-    BoardShape,
-    GameHeaders,
-    Outcome,
-    ReportState,
-    Score,
-    ScoreValue,
-    TreeNode,
-    TreeState,
-} from "./types";
-export {
-    ANNOTATION_GROUPS,
-    ANNOTATION_NAGS,
-    NAG_INFO,
-    addPieceSymbol,
-    isBasicAnnotation,
-} from "./annotation";
+export type { Annotation } from "@/domain/annotation/annotation";
+export { ANNOTATION_GROUPS, isBasicAnnotation } from "@/domain/annotation/annotation";
+export { ANNOTATION_NAGS, NAG_INFO, addPieceSymbol } from "./annotation";
+export type { BoardKey, BoardShape } from "./shape";
 export { getGameName } from "./gameName";
+export type { GameHeaders, Outcome } from "@/domain/game/headers";
+export type { AnalysisMove, Score, ScoreValue } from "@/domain/score/types";
+export type { ReportState, TreeNode, TreeState } from "./node";
 export { createNode, defaultTree, getNodeAtPath } from "./tree";
 export type { PgnToken } from "@/domain/pgn/types";

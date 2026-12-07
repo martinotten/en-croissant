@@ -1,4 +1,4 @@
-import type { TreeState } from "@/domain/tree";
+import type { TreeState } from "@/domain/tree/node";
 import type { Tab } from "./types";
 
 export interface TabSessionStore {

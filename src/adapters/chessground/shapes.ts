@@ -1,5 +1,5 @@
 import type { DrawShape } from "@lichess-org/chessground/draw";
-import type { BoardShape } from "@/domain/tree";
+import type { BoardShape } from "@/domain/tree/shape";
 
 export function toBoardShape(shape: DrawShape): BoardShape {
     return {

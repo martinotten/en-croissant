@@ -35,7 +35,10 @@ import { useShallow } from "zustand/react/shallow";
 import { toChessgroundShapes } from "@/adapters/chessground/shapes";
 import type { Position } from "@/components/files/opening";
 import { Chessground, type ChessgroundRef } from "@/chessground/Chessground";
-import type { Annotation, GameHeaders, Score, TreeNode } from "@/domain/tree";
+import type { Annotation } from "@/domain/annotation/annotation";
+import type { GameHeaders } from "@/domain/game/headers";
+import type { Score } from "@/domain/score/types";
+import type { TreeNode } from "@/domain/tree/node";
 import {
   autoPromoteAtom,
   enableBoardScrollAtom,

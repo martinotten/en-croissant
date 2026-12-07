@@ -1,6 +1,6 @@
 import { createStore } from "jotai/vanilla";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { TreeState } from "@/domain/tree";
+import type { TreeState } from "@/domain/tree/node";
 import persistedTree from "@/domain/tree/fixtures/tree-session-v0.json";
 import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { createTreeStore } from "@/state/store/tree";

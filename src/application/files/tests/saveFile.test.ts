@@ -3,7 +3,7 @@ import { CommandError } from "@/application/errors";
 import type { SaveFilePort, SaveFileStatePort } from "../saveFile";
 import { getDefaultGameFilename, saveFile } from "../saveFile";
 import type { FileMetadata } from "../types";
-import type { GameHeaders } from "@/domain/tree";
+import type { GameHeaders } from "@/domain/game/headers";
 import type { Tab } from "@/application/tabs/types";
 
 const headers: GameHeaders = {

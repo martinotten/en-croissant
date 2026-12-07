@@ -1,4 +1,4 @@
-import type { Annotation } from "./types";
+import type { Annotation } from "@/domain/annotation/annotation";
 
 export const NAG_INFO = new Map<string, Annotation>([
     ["$1", "!"],
@@ -63,29 +63,6 @@ export const ANNOTATION_NAGS: Record<Annotation, number> = {
     "⨀": 22,
     "⊗": 9,
 };
-
-export const ANNOTATION_GROUPS: Partial<Record<Annotation, "basic" | "advantage">> = {
-    "!!": "basic",
-    "!": "basic",
-    "!?": "basic",
-    "?!": "basic",
-    "?": "basic",
-    "??": "basic",
-    "+-": "advantage",
-    "±": "advantage",
-    "⩲": "advantage",
-    "=": "advantage",
-    "∞": "advantage",
-    "⩱": "advantage",
-    "∓": "advantage",
-    "-+": "advantage",
-};
-
-export function isBasicAnnotation(
-    annotation: string,
-): annotation is "!" | "!!" | "?" | "??" | "!?" | "?!" {
-    return ["!", "!!", "?", "??", "!?", "?!"].includes(annotation);
-}
 
 const pieceChars = { K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘" };
 

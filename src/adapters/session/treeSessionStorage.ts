@@ -1,4 +1,4 @@
-import type { TreeState } from "@/domain/tree";
+import type { TreeState } from "@/domain/tree/node";
 
 const DEBOUNCE_MS = 300;
 type StoredTreeState = TreeState & { practicePath?: number[] | null };

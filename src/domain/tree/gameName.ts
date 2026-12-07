@@ -1,4 +1,4 @@
-import type { GameHeaders } from "./types";
+import type { GameHeaders } from "@/domain/game/headers";
 
 export function getGameName(headers: GameHeaders) {
     if ((headers.white && headers.white !== "?") || (headers.black && headers.black !== "?")) {

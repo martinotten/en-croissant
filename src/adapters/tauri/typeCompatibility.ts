@@ -1,4 +1,5 @@
-import type { Outcome, Score, ScoreValue, AnalysisMove } from "@/domain/tree";
+import type { Outcome } from "@/domain/game/headers";
+import type { AnalysisMove, Score, ScoreValue } from "@/domain/score/types";
 import type {
     BestMoves as GeneratedBestMoves,
     Outcome as GeneratedOutcome,

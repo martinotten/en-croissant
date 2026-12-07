@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import type { NormalMove } from "chessops";
 import { variationArrowsShapes } from "@/components/boards/Board";
-import type { TreeNode } from "@/domain/tree";
+import type { TreeNode } from "@/domain/tree/node";
 
 // The native board is an external widget; the helpers under test never render it.
 vi.mock("@/chessground/Chessground", () => ({

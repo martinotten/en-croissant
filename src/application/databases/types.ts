@@ -1,4 +1,4 @@
-import type { Outcome } from "@/domain/tree";
+import type { Outcome } from "@/domain/game/headers";
 import type { CommandError } from "@/application/errors";
 
 export type SortDirection = "asc" | "desc";

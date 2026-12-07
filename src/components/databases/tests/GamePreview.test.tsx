@@ -2,7 +2,8 @@ import { MantineProvider } from "@mantine/core";
 import { SWRConfig } from "swr";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import GamePreview from "../GamePreview";
-import type { GameHeaders, TreeState } from "@/domain/tree/types";
+import type { GameHeaders } from "@/domain/game/headers";
+import type { TreeState } from "@/domain/tree/node";
 import { act, render } from "@/tests/harness";
 
 const mocks = vi.hoisted(() => ({

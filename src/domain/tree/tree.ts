@@ -1,7 +1,7 @@
 import type { Move } from "chessops";
 import { INITIAL_FEN } from "chessops/fen";
 import { positionFromFen } from "@/domain/chess";
-import type { TreeNode, TreeState } from "./types";
+import type { TreeNode, TreeState } from "./node";
 
 export function defaultTree(fen?: string): TreeState {
     const [position] = positionFromFen(fen ?? INITIAL_FEN);

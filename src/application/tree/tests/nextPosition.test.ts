@@ -1,6 +1,6 @@
 import type { Move } from "chessops";
 import { describe, expect, it } from "vitest";
-import type { TreeNode } from "@/domain/tree";
+import type { TreeNode } from "@/domain/tree/node";
 import { nextPosition } from "../nextPosition";
 
 function node(children: TreeNode[] = [], san: string | null = null, hasMove = false): TreeNode {

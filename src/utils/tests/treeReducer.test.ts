@@ -1,6 +1,7 @@
 import type { Move } from "chessops";
 import { describe, expect, it } from "vitest";
-import { createNode, type TreeNode } from "@/domain/tree";
+import type { TreeNode } from "@/domain/tree/node";
+import { createNode } from "@/domain/tree/tree";
 import {
     countMainPly,
     findFen,

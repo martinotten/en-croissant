@@ -19,7 +19,7 @@ import dayjs from "dayjs";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { DatabaseGameQuery, Sides } from "@/application/databases/types";
-import type { Outcome } from "@/domain/tree";
+import type { Outcome } from "@/domain/game/headers";
 import { EventSearchInput } from "./EventSearchInput";
 import { PlayerSearchInput } from "./PlayerSearchInput";
 import { ScoutfishQueryModal } from "./ScoutfishQueryModal";

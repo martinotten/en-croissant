@@ -3,7 +3,7 @@ import { INITIAL_FEN } from "chessops/fen";
 import { beforeEach, expect, test, vi } from "vitest";
 import { innerParsePgn } from "@/domain/pgn/parser";
 import type { PgnToken } from "@/domain/pgn/types";
-import type { AnalysisMove } from "@/domain/tree/types";
+import type { AnalysisMove } from "@/domain/score/types";
 import { createTreeStore } from "@/state/store/tree";
 import { createNode, defaultTree, type TreeState } from "@/utils/treeReducer";
 import { playSound } from "@/utils/sound";
