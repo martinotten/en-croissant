@@ -3,7 +3,7 @@ import { useContext } from "react";
 import useSWRImmutable from "swr/immutable";
 import { useStore } from "zustand";
 import { getOpening } from "@/adapters/tauri/openingLookup";
-import { getVariationLine } from "@/utils/chess";
+import { getVariationLine } from "@/domain/tree/line";
 import { TreeStateContext } from "./TreeStateContext";
 
 function OpeningName() {

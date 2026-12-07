@@ -30,7 +30,7 @@ import { currentAnalysisTabAtom, currentExpandedEnginesAtom } from "@/state/atom
 import { allEnabledAtom, enableAllAtom, engineMovesFamily } from "@/state/atoms/engineAnalysis";
 import { enginesAtom } from "@/state/atoms/engines";
 import { activeTabAtom } from "@/state/atoms/tabs";
-import { getVariationLine } from "@/utils/chess";
+import { getVariationLine } from "@/domain/tree/line";
 import { getPiecesCount, hasCaptures, isOp1, positionFromFen } from "@/utils/chessops";
 import type { Engine } from "@/utils/engines";
 import { getInitials } from "@/utils/format";

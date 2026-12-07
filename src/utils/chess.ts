@@ -1,14 +1,4 @@
-import {
-    type Color,
-    type Move,
-    makeSquare,
-    makeUci,
-    parseSquare,
-    type Role,
-    roleToChar,
-    type Square,
-} from "chessops";
-import { type Chess, normalizeMove } from "chessops/chess";
+import { type Color, makeSquare, parseSquare, type Role, roleToChar, type Square } from "chessops";
 import { INITIAL_FEN, parseFen } from "chessops/fen";
 import { CommandError } from "@/application/errors";
 import { parseSanOrUci } from "@/domain/chess/san";
@@ -124,16 +114,6 @@ export function getMoveText(
     return moveText;
 }
 
-export function getLastMainlinePosition(root: TreeNode): number[] {
-    const position = [];
-    for (let node = root; node.children.length > 0; node = node.children[0]) {
-        if (node.move) {
-            position.push(0);
-        }
-    }
-    return position;
-}
-
 // The square a move lands on, as shown on the board. chessops records castling
 // as the king moving onto its rook, so castling (with or without a check or
 // mate suffix) is mapped to the king's destination instead.
@@ -144,41 +124,6 @@ export function getMoveDestination(
     if (san === "O-O") return parseSquare(node.halfMoves % 2 === 1 ? "g1" : "g8");
     if (san === "O-O-O") return parseSquare(node.halfMoves % 2 === 1 ? "c1" : "c8");
     return node.move?.to;
-}
-
-export function getMainLine(root: TreeNode): string[] {
-    return getVariationLine(root, getLastMainlinePosition(root), true);
-}
-
-export function uciNormalize(chess: Chess, move: Move) {
-    const frcMove = normalizeMove(chess, move);
-    return makeUci(frcMove);
-}
-
-export function getVariationLine(
-    root: TreeNode,
-    position: number[],
-    includeLastMove = false,
-): string[] {
-    const moves = [];
-    let node = root;
-    const [chess] = positionFromFen(root.fen);
-    if (!chess) {
-        return [];
-    }
-    for (const pos of position) {
-        const child = node.children[pos];
-        if (!child) break;
-        node = child;
-        if (node.move) {
-            moves.push(uciNormalize(chess, node.move));
-            chess.play(node.move);
-        }
-    }
-    if (includeLastMove && node.children.length > 0) {
-        moves.push(uciNormalize(chess, node.children[0].move!));
-    }
-    return moves;
 }
 
 /** Highest rating representable by the database `SMALLINT` rating columns. */

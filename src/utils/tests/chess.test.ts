@@ -1,4 +1,4 @@
-import { makeUci, parseSquare, parseUci } from "chessops";
+import { makeUci, parseSquare } from "chessops";
 import { INITIAL_FEN } from "chessops/fen";
 import { expect, test, vi } from "vitest";
 import { parsePgnTokens } from "@/domain/pgn/parser";
@@ -9,24 +9,18 @@ import { NAG_INFO } from "@/domain/pgn/nag";
 import {
     defaultPGN,
     getGameStats,
-    getLastMainlinePosition,
-    getMainLine,
     getMaterialDiff,
     getMoveDestination,
     getMoveText,
     getPGN,
-    getVariationLine,
     headersToPGN,
     makeClk,
     makeLan,
     parseKeyboardMove,
     parsePGN,
     stripClock,
-    uciNormalize,
 } from "../chess";
-import { positionFromFen } from "../chessops";
 import type { GameHeaders } from "@/domain/game/headers";
-import type { TreeNode } from "@/domain/tree/node";
 
 const { lexPgn } = vi.hoisted(() => ({
     lexPgn: vi.fn<(pgn: string) => Promise<{ status: "ok"; data: unknown[] }>>(),
@@ -168,46 +162,6 @@ test("makeClk formats seconds as clock time", () => {
     expect(makeClk(-5)).toBe("0:00:00");
     expect(makeClk(59.1234)).toBe("0:00:59.123");
     expect(makeClk(3661.5)).toBe("1:01:01.5");
-});
-
-test("getLastMainlinePosition follows the first child of the main line", () => {
-    expect(getLastMainlinePosition(tree().root)).toEqual([]);
-    expect(getLastMainlinePosition(tree("e4").root)).toEqual([]);
-    expect(getLastMainlinePosition(tree("e4", "e5", "Nf3").root)).toEqual([0, 0]);
-});
-
-test("getMainLine returns the whole main line in uci", () => {
-    expect(getMainLine(tree().root)).toEqual([]);
-    expect(getMainLine(tree("e4").root)).toEqual(["e2e4"]);
-    expect(getMainLine(tree("e4", "e5", "Nf3").root)).toEqual(["e2e4", "e7e5", "g1f3"]);
-});
-
-test("getMainLine tolerates a tree without a position", () => {
-    const broken = tree("e4");
-    broken.root.fen = "not a fen";
-
-    expect(getMainLine(broken.root)).toEqual([]);
-});
-
-test("getVariationLine resolves a variation path", () => {
-    const parsed = parsePgnTokens([
-        san("e4"),
-        { type: "ParenOpen" },
-        san("d4"),
-        san("d5"),
-        { type: "ParenClose" },
-    ]);
-
-    expect(getVariationLine(parsed.root, [1])).toEqual(["d2d4"]);
-    expect(getVariationLine(parsed.root, [1], true)).toEqual(["d2d4", "d7d5"]);
-    expect(getVariationLine(parsed.root, [5])).toEqual([]);
-});
-
-test("uciNormalize keeps ordinary moves untouched", () => {
-    const [position] = positionFromFen(INITIAL_FEN);
-    const move = parseUci("e2e4")!;
-
-    expect(uciNormalize(position!, move)).toBe("e2e4");
 });
 
 test("defaultPGN is a bare game", () => {
@@ -531,27 +485,6 @@ test("maps castling to the king destination for both colors", () => {
     expect(getMoveDestination({ san: "O-O-O", halfMoves: 3, move: null })).toBe(parseSquare("c1"));
 });
 
-function treeNode(partial: {
-    fen: string;
-    halfMoves: number;
-    move?: TreeNode["move"];
-    san?: string | null;
-    children?: TreeNode[];
-}): TreeNode {
-    return {
-        fen: partial.fen,
-        move: partial.move ?? null,
-        san: partial.san ?? null,
-        children: partial.children ?? [],
-        score: null,
-        depth: null,
-        halfMoves: partial.halfMoves,
-        shapes: [],
-        annotations: [],
-        comment: "",
-    };
-}
-
 test("getMoveText renders starting comments before the move", () => {
     const node = tree("e4").root.children[0];
     node.startingComments = ["intro", "second"];
@@ -636,34 +569,6 @@ test("getMoveDestination strips a doubled check-mate suffix", () => {
     expect(getMoveDestination({ san: "O-O+#", halfMoves: 1, move: { from: 4, to: 0 } })).toBe(
         parseSquare("g1"),
     );
-});
-
-test("getVariationLine skips a child without a move", () => {
-    const ghost = treeNode({ fen: "ghost", halfMoves: 1 });
-    const root = treeNode({ fen: INITIAL_FEN, halfMoves: 0, children: [ghost] });
-
-    expect(getVariationLine(root, [0])).toEqual([]);
-});
-
-test("getMainLine normalises castling against the played-from position", () => {
-    const castle = treeNode({
-        fen: "after-castle",
-        halfMoves: 2,
-        move: { from: 60, to: 62 },
-        san: "O-O",
-    });
-    const e4 = treeNode({
-        fen: "after-e4",
-        halfMoves: 1,
-        move: { from: 12, to: 28 },
-        san: "e4",
-        children: [castle],
-    });
-    const root = treeNode({ fen: INITIAL_FEN, halfMoves: 0, children: [e4] });
-
-    // Without replaying e4 first, the castling rook would be normalised
-    // against white's h1 rook instead of black's h8.
-    expect(getMainLine(root)).toEqual(["e2e4", "e8h8"]);
 });
 
 test("getPGN defaults to the root for setup, blank line and result", () => {
