@@ -53,3 +53,7 @@ pub use stats::get_players_game_info;
 pub use tournaments::get_tournaments;
 
 pub(crate) use search::PositionCache;
+
+// Test fixture reused by the chess module's novelty annotation test.
+#[cfg(test)]
+pub(crate) use testutil::reference_db;
