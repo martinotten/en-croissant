@@ -2,9 +2,7 @@ import {
     Chess,
     type Color,
     IllegalSetup,
-    type Move,
     makeSquare,
-    parseUci,
     type PositionError,
     type Setup,
     type Square,
@@ -14,7 +12,6 @@ import {
     squareRank,
 } from "chessops";
 import { type FenError, InvalidFen, makeFen, parseFen } from "chessops/fen";
-import { parseSan } from "chessops/san";
 import { squareFromCoords } from "chessops/util";
 import { match } from "ts-pattern";
 import { positionFromFen } from "@/domain/chess/position";
@@ -119,20 +116,6 @@ export function isOp1(pos: Chess) {
         squaresInFront = squaresInFront.union(shifted);
     }
     return squaresInFront.intersects(blackPawns);
-}
-
-export function parseSanOrUci(pos: Chess, sanOrUci: string): Move | null {
-    const sanParsed = parseSan(pos, sanOrUci);
-    if (sanParsed) {
-        return sanParsed;
-    }
-
-    const uciParsed = parseUci(sanOrUci);
-    if (uciParsed) {
-        return uciParsed;
-    }
-
-    return null;
 }
 
 export function getCastlingSquare(setup: Setup, color: "w" | "b", side: "q" | "k") {

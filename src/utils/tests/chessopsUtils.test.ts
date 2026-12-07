@@ -1,11 +1,4 @@
-import {
-    Chess,
-    IllegalSetup,
-    parseSquare,
-    parseUci,
-    type PositionError,
-    type SquareName,
-} from "chessops";
+import { Chess, IllegalSetup, parseSquare, type PositionError, type SquareName } from "chessops";
 import { InvalidFen, parseFen } from "chessops/fen";
 import { describe, expect, it } from "vitest";
 import {
@@ -15,7 +8,6 @@ import {
     getPiecesCount,
     hasCaptures,
     isOp1,
-    parseSanOrUci,
     squareToCoordinates,
     swapMove,
 } from "../chessops";
@@ -176,27 +168,6 @@ describe("isOp1", () => {
         // out of the guard.
         const blackKingPawn = position("4k3/8/3p4/8/8/8/PPPPPPPP/4K2N w - - 0 1");
         expect(isOp1(blackKingPawn)).toBe(false);
-    });
-});
-
-describe("parseSanOrUci", () => {
-    const pos = position(START);
-
-    it("parses standard algebraic notation", () => {
-        expect(parseSanOrUci(pos, "e4")).toEqual({
-            from: parseSquare("e2"),
-            to: parseSquare("e4"),
-        });
-        expect(parseSanOrUci(pos, "Nf3")?.to).toBe(parseSquare("f3"));
-    });
-
-    it("falls back to uci notation", () => {
-        expect(parseSanOrUci(pos, "e2e4")).toEqual(parseUci("e2e4"));
-    });
-
-    it("returns null when neither notation matches", () => {
-        expect(parseSanOrUci(pos, "not a move")).toBeNull();
-        expect(parseSanOrUci(pos, "")).toBeNull();
     });
 });
 

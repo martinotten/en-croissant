@@ -11,12 +11,13 @@ import {
 import { type Chess, normalizeMove } from "chessops/chess";
 import { INITIAL_FEN, parseFen } from "chessops/fen";
 import { CommandError } from "@/application/errors";
+import { parseSanOrUci } from "@/domain/chess/san";
 import { parsePgnTokens } from "@/domain/pgn/parser";
 import type { Score } from "@/domain/score/types";
 import { tauriPgnLexer } from "@/adapters/tauri/pgnLexer";
 import { isBasicAnnotation, type Annotation } from "@/domain/annotation/annotation";
 import { ANNOTATION_INFO } from "@/presentation/annotation";
-import { parseSanOrUci, positionFromFen } from "./chessops";
+import { positionFromFen } from "./chessops";
 import { harmonicMean, mean } from "./misc";
 import { formatScore, getAccuracy, getCPLoss, INITIAL_SCORE } from "./score";
 import type { GameHeaders } from "@/domain/game/headers";
