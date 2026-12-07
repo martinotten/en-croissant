@@ -98,10 +98,12 @@ wording, so future refactors must keep the generated SQL byte-identical.
 ## chess module split (branch `refactor/chess-module-split`, worktree `350a26/chess-module-split`)
 
 Goal was to split the 964-line `src-tauri/src/chess.rs` into focused
-modules. Commits: `84493bec` (types/eval/uci/process extraction, tests
-move with code), `a6a52b75` (analysis + commands split, `build_analysis_fens`
-extraction + 5 new tests), plus this docs entry. Plan and full
-verification numbers: `.agent/plans/chess-module-split.md`.
+modules, then raise the new modules to full coverage. Commits:
+`84493bec` (types/eval/uci/process extraction, tests move with code),
+`a6a52b75` (analysis + commands split, `build_analysis_fens`
+extraction + 5 new tests), `b8ecefbe` (coverage push: fake UCI engines,
+300 tests, chess 46.5% → 99.2% lines), plus this docs entry. Plan and
+full verification numbers: `.agent/plans/chess-module-split.md`.
 
 ### Module map (`src-tauri/src/chess/`)
 
@@ -134,9 +136,22 @@ verification numbers: `.agent/plans/chess-module-split.md`.
   `build_analysis_fens` extraction (same code, moved verbatim; the
   `options.moves.clone().into_iter().take(i+1)` became
   `moves.iter().take(i+1).cloned()`).
-- `cargo llvm-cov` lines: crate 74.98% → 75.41%; chess module 37.74% →
-  46.5% (commands/process stay at 0% — engine-spawn integration code,
-  as before). 268 tests pass (263 baseline + 5 new).
+- `src/bindings/generated.ts` is byte-identical to master. `main.rs`
+  changed by 5 lines: `get_best_moves`/`analyze_game` became generic
+  over `tauri::Runtime` so the mock-runtime tests can call them with
+  `AppHandle<MockRuntime>`, and `collect_commands!` registers them as
+  `::<tauri::Wry>` (tauri-specta strips the turbofish for
+  `generate_handler!`, so the IPC surface is unchanged).
+- `cargo llvm-cov` lines: crate 74.98% → 81.74%; chess module 37.74% →
+  99.2% (eval/process/testutil/uci 100%; the 13 remaining lines are
+  `#[tauri::command]`/`#[specta::specta]` attribute lines and
+  closing-brace region artifacts). 300 tests pass (263 baseline + 37
+  new). Test fixtures: fake `/bin/sh` UCI engines and a mock app with
+  IPC-registered commands in `chess/testutil.rs`; `db::testutil::
+  reference_db` (file-based duckdb) reused via `pub(crate)` re-exports
+  from `db/` and `game/`.
 - rustfmt drift: `cargo fmt` with rustfmt 1.11.0 also wants to reformat
   11 pre-existing files (engine/, game/, progress.rs, sound.rs); those
-  changes were reverted to keep the branch diff focused.
+  changes were reverted to keep the branch diff focused. It also
+  mangles long `\`-continued string literals — the fake-engine scripts
+  are built from an array of lines instead.

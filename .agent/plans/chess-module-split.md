@@ -1,7 +1,8 @@
 # Split `src-tauri/src/chess.rs` into `src-tauri/src/chess/`
 
 Status: **complete** (branch `refactor/chess-module-split`, commits `84493bec` +
-`a6a52b75`; plan written 2026-12-06, executed 2026-12-07)
+`a6a52b75` + `b8ecefbe` coverage push + docs; plan written 2026-12-06,
+executed 2026-12-07)
 
 Precedents: `game/` split (`GAME-MODULE-SPLIT.md`, branch `refactor/game-module-split`),
 `db/` split (`.agent/decisions.md`, branch `refactor/db-module-split`). Same rules:
@@ -30,8 +31,8 @@ place and reviewers scroll through unrelated concerns. The crate already uses th
 
 ```
 src-tauri/src/chess/
-├── mod.rs        (~35)  facade: module-map doc comment, mod declarations,
-│                                  pub-use re-exports → main.rs untouched
+├── mod.rs        (~40)  facade: module-map doc comment, mod declarations,
+│                                  pub-use re-exports → main.rs import paths kept
 ├── types.rs      (~80)  BestMoves, BestMovesPayload, EngineOptions, MoveAnalysis,
 │                                  AnalysisOptions, EngineConfig (all #[derive]s unchanged)
 ├── eval.rs       (~90)  piece_value, count_material, qsearch, naive_eval + tests
@@ -94,10 +95,12 @@ shared leaf.
 - All 21 existing tests move with their subject: 15 → `eval.rs`, 6 → `uci.rs`
   (3 `invert_score`, 3 `parse_uci_attrs`). Shared `pos()` fixture → `testutil.rs`.
 - New tests for `build_analysis_fens`: starting position expansion, sacrifice detection
-  (a losing move sets the flag), prefix accumulation, `reversed` ordering.
-- Commands and `EngineProcess` stay integration-shaped (they need a spawned engine);
-  their coverage story is unchanged from today (mutation-verified via the existing
-  cargo-mutants runs, not new unit tests).
+  (a losing move sets the flag), prefix accumulation, mate cutoff, unplayable move.
+- **Coverage push (`b8ecefbe`)** drove the engine-spawn code to near-100% with fake
+  `/bin/sh` UCI engines (see Verification): every `EngineProcess` transition, all six
+  engine-session commands, the full `analyze_game` pipeline (incl. novelty annotation
+  against a real duckdb and mid-analysis cancellation), and an IPC smoke test for all
+  eight `#[tauri::command]` wrappers. Chess module 46.5% → **99.2%** lines.
 - Gates per phase: `cargo fmt --check`, `cargo clippy`, `cargo test` in `src-tauri`;
   at the end `cargo llvm-cov` line coverage ≥ the pre-split baseline
   (`coverage/rust/summary.json`), and `git diff --stat src/bindings/generated.ts` empty.
@@ -116,21 +119,44 @@ shared leaf.
 
 ## Verification (2026-12-07, rustc 1.100.1 / rustfmt 1.11.0, Homebrew)
 
-- `cargo test`: **268 passed, 0 failed** (263 baseline + 5 new
-  `build_analysis_fens` tests); all 21 pre-existing chess tests pass under their
-  new homes (`chess::eval::tests`, `chess::uci::tests`, `chess::analysis::tests`).
+- `cargo test`: **300 passed, 0 failed** (263 baseline + 5
+  `build_analysis_fens` + 32 engine/IPC tests from the coverage push
+  `b8ecefbe`); all 21 pre-existing chess tests pass under their
+  new homes (`chess::eval::tests`, `chess::uci::tests`,
+  `chess::analysis::tests`).
 - `cargo clippy --all-targets`: no new warnings (the 4 remaining are pre-existing:
   `sound.rs` dead code, `fs.rs` too-many-arguments, `db/collection.rs` field
   assignment, unused deps).
-- `git diff` empty for `src-tauri/src/main.rs` and `src/bindings/generated.ts`
-  (specta export re-ran during the debug test build and produced identical output).
+- `git diff` empty for `src/bindings/generated.ts`
+  (specta export re-ran during the debug test build and produced identical
+  output). `main.rs` gained a 5-line turbofish registration
+  (`get_best_moves::<tauri::Wry>`, `analyze_game::<tauri::Wry>`) because both
+  commands are now generic over `tauri::Runtime` so the mock-runtime tests can
+  call them; tauri-specta strips the turbofish for `generate_handler!`.
 - `cargo llvm-cov --summary-only` (same tooling before/after):
-  crate lines **74.98% → 75.41%**; chess module lines **37.74% → 46.5%**
-  (eval.rs 100%, uci.rs 99.2%, testutil.rs 100%; commands.rs/process.rs 0% —
-  engine-spawn integration code, same as pre-split `chess.rs`).
-- Final module sizes: mod.rs 37, types.rs 67, eval.rs 183, uci.rs 178,
-  process.rs 125, analysis.rs 292, commands.rs 257, testutil.rs 9 (max 292 vs
-  the original 964-line file).
+  - phase 1+2: crate lines **74.98% → 75.41%**; chess module 37.74% → 46.5%.
+  - coverage push `b8ecefbe`: chess module **46.5% → 99.2%** lines —
+    eval.rs / process.rs / testutil.rs / uci.rs **100%**, analysis.rs 99.3%,
+    commands.rs 98.3%; crate lines **74.98% → 81.74%**.
+    The 13 remaining uncovered lines are `#[tauri::command]`/`#[specta::specta]`
+    attribute lines (8) and closing-brace region-end artifacts (5) — the
+    attribute lines stay 0 even through the IPC test, they map to the
+    generated wrapper, not the function body.
+- Test infrastructure (`b8ecefbe`): fake `/bin/sh` UCI engines in
+  `chess/testutil.rs` (search/analysis/slow/config variants), mock app with
+  `AppState` + events + IPC-registered commands; `db::testutil::reference_db`
+  (file-based duckdb with one game, reused via `pub(crate)` re-exports from
+  `db/` and `game/`). Gotchas learned:
+  - `kill_engines` drops the registry entry → `BaseEngine::drop` SIGKILLs the
+    shell; hold an extra `Arc` when asserting on the engine log.
+  - the mock app has no capabilities: invoke requests must use a local URL
+    (`tauri://localhost`, not `http://tauri.localhost`) or the ACL rejects.
+  - `cargo fmt` (1.11) mangles long `\`-continued string literals — build the
+    fake-engine scripts from an array of lines instead.
+- Final module sizes (incl. in-module tests): mod.rs 37, types.rs 67,
+  eval.rs 183, uci.rs 194, process.rs 421, analysis.rs 570, commands.rs 719,
+  testutil.rs 151. Production code per module: 37–292 lines, vs the original
+  single 964-line file.
 - Note: a crate-wide `cargo fmt` with rustfmt 1.11.0 also wants to reformat 11
   pre-existing files (rustfmt drift vs master); reverted to keep the branch
   diff focused — not a regression introduced here.
