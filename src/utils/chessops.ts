@@ -2,11 +2,9 @@ import {
     Chess,
     type Color,
     IllegalSetup,
-    makeSquare,
     type PositionError,
     type Setup,
     type Square,
-    type SquareName,
     SquareSet,
     squareFile,
     squareRank,
@@ -55,24 +53,6 @@ export function chessopsError(error: PositionError | FenError) {
         .with({ message: InvalidFen.RemainingChecks }, () => "Errors.InvalidRemainingChecks")
         .with({ message: InvalidFen.Turn }, () => "Errors.InvalidTurn")
         .otherwise(() => "Errors.Unknown");
-}
-
-export function forceEnPassant(dests: Map<SquareName, SquareName[]>, pos: Chess) {
-    const epSquare = pos.epSquare ? makeSquare(pos.epSquare) : undefined;
-    if (!epSquare) {
-        return dests;
-    }
-    for (const [from, to] of dests.entries()) {
-        let seen = false;
-        if (to.includes(epSquare)) {
-            seen = true;
-            dests.set(from, [epSquare]);
-        }
-        if (!seen) {
-            dests.delete(from);
-        }
-    }
-    return dests;
 }
 
 export function getPiecesCount(pos: Chess) {

@@ -1,7 +1,7 @@
 import { Input } from "@mantine/core";
 import { useContext, useState } from "react";
 import { useStore } from "zustand";
-import { parseKeyboardMove } from "@/utils/chess";
+import { parseKeyboardMove } from "./parseKeyboardMove";
 import type { TreeNode } from "@/domain/tree/node";
 import { TreeStateContext } from "../common/TreeStateContext";
 

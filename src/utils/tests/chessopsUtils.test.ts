@@ -1,9 +1,8 @@
-import { Chess, IllegalSetup, parseSquare, type PositionError, type SquareName } from "chessops";
+import { Chess, IllegalSetup, parseSquare, type PositionError } from "chessops";
 import { InvalidFen, parseFen } from "chessops/fen";
 import { describe, expect, it } from "vitest";
 import {
     chessopsError,
-    forceEnPassant,
     getCastlingSquare,
     getPiecesCount,
     hasCaptures,
@@ -71,46 +70,6 @@ describe("chessopsError", () => {
 
     it("maps unknown errors to Errors.Unknown", () => {
         expect(chessopsError(positionError("Something else"))).toBe("Errors.Unknown");
-    });
-});
-
-describe("forceEnPassant", () => {
-    function dests(entries: [SquareName, SquareName[]][]) {
-        return new Map<SquareName, SquareName[]>(entries);
-    }
-
-    it("leaves destinations untouched without an en passant square", () => {
-        const given = dests([
-            ["a2", ["a3", "a4"]],
-            ["b2", ["b3"]],
-        ]);
-        const result = forceEnPassant(given, position(START));
-        expect(result).toBe(given);
-        // the early return must keep every entry, not just the same map object
-        expect([...result.entries()]).toEqual([
-            ["a2", ["a3", "a4"]],
-            ["b2", ["b3"]],
-        ]);
-    });
-
-    it("keeps only the capturing move and restricts it to the en passant square", () => {
-        const pos = position("8/8/8/3pP3/8/8/8/4K2k w - d6 0 2");
-        const given = dests([
-            ["e5", ["d6", "e6"]],
-            ["e1", ["d1", "f1"]],
-        ]);
-
-        const result = forceEnPassant(given, pos);
-
-        expect([...result.entries()]).toEqual([["e5", ["d6"]]]);
-        expect(result).toBe(given);
-    });
-
-    it("removes every move when none of them captures en passant", () => {
-        const pos = position("8/8/8/3pP3/8/8/8/4K2k w - d6 0 2");
-        const given = dests([["e1", ["d1"]]]);
-
-        expect([...forceEnPassant(given, pos).entries()]).toEqual([]);
     });
 });
 

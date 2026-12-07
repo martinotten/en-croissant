@@ -1,13 +1,11 @@
-import { type Color, parseSquare, type Square } from "chessops";
+import { type Color } from "chessops";
 import { INITIAL_FEN } from "chessops/fen";
 import { CommandError } from "@/application/errors";
-import { parseSanOrUci } from "@/domain/chess/san";
 import { parsePgnTokens } from "@/domain/pgn/parser";
 import type { Score } from "@/domain/score/types";
 import { tauriPgnLexer } from "@/adapters/tauri/pgnLexer";
 import { isBasicAnnotation, type Annotation } from "@/domain/annotation/annotation";
 import { ANNOTATION_INFO } from "@/presentation/annotation";
-import { positionFromFen } from "./chessops";
 import { harmonicMean, mean } from "./misc";
 import { formatScore, getAccuracy, getCPLoss, INITIAL_SCORE } from "./score";
 import type { GameHeaders } from "@/domain/game/headers";
@@ -112,18 +110,6 @@ export function getMoveText(
         }
     }
     return moveText;
-}
-
-// The square a move lands on, as shown on the board. chessops records castling
-// as the king moving onto its rook, so castling (with or without a check or
-// mate suffix) is mapped to the king's destination instead.
-export function getMoveDestination(
-    node: Pick<TreeNode, "san" | "halfMoves" | "move">,
-): Square | undefined {
-    const san = node.san?.replace(/[+#]+$/, "");
-    if (san === "O-O") return parseSquare(node.halfMoves % 2 === 1 ? "g1" : "g8");
-    if (san === "O-O-O") return parseSquare(node.halfMoves % 2 === 1 ? "c1" : "c8");
-    return node.move?.to;
 }
 
 /** Highest rating representable by the database `SMALLINT` rating columns. */
@@ -260,31 +246,6 @@ export function getPGN(
         pgn += ` ${headers.result}`;
     }
     return pgn.trim();
-}
-
-export function parseKeyboardMove(san: string, fen: string) {
-    function cleanSan(san: string) {
-        // Normalize castling: O, o, or 0 with optional hyphens
-        if (/^[oO0]-?[oO0]-?[oO0]$/.test(san)) return "O-O-O";
-        if (/^[oO0]-?[oO0]$/.test(san)) return "O-O";
-        // Uppercase piece letters for non-castling moves
-        return san.replace(/^([kqbnr])/i, (_, match) => match.toUpperCase());
-    }
-
-    const [pos] = positionFromFen(fen);
-    if (!pos) {
-        return null;
-    }
-    const move = parseSanOrUci(pos, san);
-    if (move) {
-        return move;
-    }
-    const newSan = cleanSan(san);
-    const newMove = parseSanOrUci(pos, newSan);
-    if (newMove) {
-        return newMove;
-    }
-    return null;
 }
 
 export async function parsePGN(pgn: string, initialFen?: string): Promise<TreeState> {

@@ -1,5 +1,3 @@
-import { makeUci, parseSquare } from "chessops";
-import { INITIAL_FEN } from "chessops/fen";
 import { expect, test, vi } from "vitest";
 import { parsePgnTokens } from "@/domain/pgn/parser";
 import { CommandError } from "@/application/errors";
@@ -9,12 +7,10 @@ import { NAG_INFO } from "@/domain/pgn/nag";
 import {
     defaultPGN,
     getGameStats,
-    getMoveDestination,
     getMoveText,
     getPGN,
     headersToPGN,
     makeClk,
-    parseKeyboardMove,
     parsePGN,
 } from "../chess";
 import type { GameHeaders } from "@/domain/game/headers";
@@ -71,19 +67,6 @@ test("PGN headers preserve UTC time", () => {
     });
 
     expect(pgn).toContain('[UTCTime "12:34:56"]');
-});
-
-test("castling destination ignores a check or mate suffix", () => {
-    const white = (san: string) =>
-        getMoveDestination({ san, halfMoves: 1, move: { from: 4, to: 0 } });
-    const black = (san: string) =>
-        getMoveDestination({ san, halfMoves: 2, move: { from: 60, to: 63 } });
-    expect(white("O-O-O")).toBe(parseSquare("c1"));
-    expect(white("O-O-O+")).toBe(parseSquare("c1"));
-    expect(white("O-O-O#")).toBe(parseSquare("c1"));
-    expect(black("O-O")).toBe(parseSquare("g8"));
-    expect(black("O-O+")).toBe(parseSquare("g8"));
-    expect(getMoveDestination({ san: "Nf3+", halfMoves: 1, move: { from: 6, to: 21 } })).toBe(21);
 });
 
 test("unusable PGN rating tags become unrated", async () => {
@@ -315,22 +298,6 @@ test("getMoveText renders mate evaluations and skips empty markup", () => {
     ).toBe("1... e5 ");
 });
 
-test("parseKeyboardMove accepts san, uci and forgiving castling", () => {
-    expect(makeUci(parseKeyboardMove("e4", INITIAL_FEN)!)).toBe("e2e4");
-    expect(makeUci(parseKeyboardMove("e2e4", INITIAL_FEN)!)).toBe("e2e4");
-    expect(makeUci(parseKeyboardMove("nf3", INITIAL_FEN)!)).toBe("g1f3");
-    expect(makeUci(parseKeyboardMove("kf1", "8/8/8/8/8/8/8/4K2k w - - 0 1")!)).toBe("e1f1");
-    const castlingFen = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1";
-    // chessops encodes castling as the king moving onto its rook.
-    expect(makeUci(parseKeyboardMove("0-0", castlingFen)!)).toBe("e1h1");
-    expect(makeUci(parseKeyboardMove("o-o-o", castlingFen)!)).toBe("e1a1");
-    // Castling typed without any hyphens normalises to the same moves.
-    expect(makeUci(parseKeyboardMove("00", castlingFen)!)).toBe("e1h1");
-    expect(makeUci(parseKeyboardMove("ooo", castlingFen)!)).toBe("e1a1");
-    expect(parseKeyboardMove("Zz9", INITIAL_FEN)).toBeNull();
-    expect(parseKeyboardMove("e4", "not a fen")).toBeNull();
-});
-
 test("getGameStats returns zeros for an empty game", () => {
     expect(getGameStats(tree().root)).toEqual({
         whiteCPL: 0,
@@ -417,18 +384,6 @@ test("parsePGN rethrows errors that are not command failures", async () => {
     await expect(parsePGN("1. e4")).rejects.toThrow("boom");
 });
 
-test("maps castling to the king destination for both colors", () => {
-    expect(getMoveDestination({ san: "O-O", halfMoves: 1, move: { from: 4, to: 7 } })).toBe(6);
-    expect(getMoveDestination({ san: "O-O", halfMoves: 2, move: { from: 60, to: 63 } })).toBe(62);
-    expect(getMoveDestination({ san: "O-O-O+", halfMoves: 1, move: { from: 4, to: 0 } })).toBe(2);
-    expect(getMoveDestination({ san: "O-O-O#", halfMoves: 2, move: { from: 60, to: 56 } })).toBe(
-        58,
-    );
-    expect(getMoveDestination({ san: "e4", halfMoves: 1, move: null })).toBeUndefined();
-    expect(getMoveDestination({ san: "O-O", halfMoves: 2, move: null })).toBe(parseSquare("g8"));
-    expect(getMoveDestination({ san: "O-O-O", halfMoves: 3, move: null })).toBe(parseSquare("c1"));
-});
-
 test("getMoveText renders starting comments before the move", () => {
     const node = tree("e4").root.children[0];
     node.startingComments = ["intro", "second"];
@@ -509,12 +464,6 @@ test("getMoveText hides the comment when comments are off", () => {
     expect(text).not.toContain("hidden");
 });
 
-test("getMoveDestination strips a doubled check-mate suffix", () => {
-    expect(getMoveDestination({ san: "O-O+#", halfMoves: 1, move: { from: 4, to: 0 } })).toBe(
-        parseSquare("g1"),
-    );
-});
-
 test("getPGN defaults to the root for setup, blank line and result", () => {
     const parsed = tree("e4", "e5");
     parsed.root.fen = parsed.root.children[0].fen;
@@ -569,20 +518,6 @@ test("getPGN omits variations when following an export path", () => {
     expect(getPGN(parsed.root, { ...EXPORT_OPTIONS, variations: true, path: [1, 0] })).toBe(
         "1. d4 d5",
     );
-});
-
-test("parseKeyboardMove anchors the castling normaliser", () => {
-    const castlingFen = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1";
-    // A stray leading space or trailing check defeats the anchored patterns.
-    expect(parseKeyboardMove(" 0-0", castlingFen)).toBeNull();
-    expect(parseKeyboardMove("0-0+", castlingFen)).toBeNull();
-    expect(parseKeyboardMove(" 0-0-0", castlingFen)).toBeNull();
-    expect(parseKeyboardMove("0-0-0+", castlingFen)).toBeNull();
-});
-
-test("parseKeyboardMove keeps a directly parsed pawn move", () => {
-    // cleanSan would uppercase the leading "b" of "b4" into "B4" and lose it.
-    expect(makeUci(parseKeyboardMove("b4", INITIAL_FEN)!)).toBe("b2b4");
 });
 
 test("parsePGN maps command failures to an error result", async () => {
