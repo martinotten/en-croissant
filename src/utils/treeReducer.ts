@@ -1,4 +1,3 @@
-import type { Move } from "chessops";
 import type { TreeNode } from "@/domain/tree/node";
 
 export type ListNode = {
