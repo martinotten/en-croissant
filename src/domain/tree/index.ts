@@ -1,8 +1,9 @@
 export type { Annotation } from "@/domain/annotation/annotation";
 export { ANNOTATION_GROUPS, isBasicAnnotation } from "@/domain/annotation/annotation";
-export { ANNOTATION_NAGS, NAG_INFO, addPieceSymbol } from "./annotation";
+export { ANNOTATION_NAGS, NAG_INFO } from "@/domain/pgn/nag";
+export { addPieceSymbol } from "@/domain/chess/figurine";
 export type { BoardKey, BoardShape } from "./shape";
-export { getGameName } from "./gameName";
+export { getGameName } from "@/domain/game/headers";
 export type { GameHeaders, Outcome } from "@/domain/game/headers";
 export type { AnalysisMove, Score, ScoreValue } from "@/domain/score/types";
 export type { ReportState, TreeNode, TreeState } from "./node";

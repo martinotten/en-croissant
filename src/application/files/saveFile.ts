@@ -1,8 +1,7 @@
 import type { CommandError } from "@/application/errors";
 import type { FileMetadata } from "@/application/files/types";
 import type { GameOrigin, Tab } from "@/application/tabs/types";
-import type { GameHeaders } from "@/domain/game/headers";
-import { getGameName } from "@/domain/tree";
+import { getGameName, type GameHeaders } from "@/domain/game/headers";
 
 export type SaveFileCommandResult = { status: "ok" } | { status: "error"; error: CommandError };
 

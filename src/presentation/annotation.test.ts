@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ANNOTATION_GROUPS, ANNOTATION_NAGS } from "@/domain/tree";
+import { ANNOTATION_GROUPS } from "@/domain/annotation/annotation";
+import { ANNOTATION_NAGS } from "@/domain/pgn/nag";
 import { ANNOTATION_INFO } from "./annotation";
 
 const expectedDisplayInfo: Record<

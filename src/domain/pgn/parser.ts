@@ -2,7 +2,7 @@ import { makeSquare, parseUci } from "chessops";
 import { INITIAL_FEN, makeFen, parseFen } from "chessops/fen";
 import { isPawns, parseComment } from "chessops/pgn";
 import { makeSan, parseSan } from "chessops/san";
-import { ANNOTATION_NAGS, NAG_INFO } from "@/domain/tree/annotation";
+import { ANNOTATION_NAGS, NAG_INFO } from "./nag";
 import type { GameHeaders } from "@/domain/game/headers";
 import { createNode, defaultTree } from "@/domain/tree/tree";
 import type { TreeState } from "@/domain/tree/node";

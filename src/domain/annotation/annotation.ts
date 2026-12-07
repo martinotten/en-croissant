@@ -46,5 +46,5 @@ export const ANNOTATION_GROUPS: Partial<Record<Annotation, "basic" | "advantage"
 export function isBasicAnnotation(
     annotation: string,
 ): annotation is "!" | "!!" | "?" | "??" | "!?" | "?!" {
-    return ["!", "!!", "?", "??", "!?", "?!"].includes(annotation);
+    return ANNOTATION_GROUPS[annotation as Annotation] === "basic";
 }

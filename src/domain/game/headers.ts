@@ -1,5 +1,13 @@
 export type Outcome = "1-0" | "0-1" | "1/2-1/2" | "*";
 
+export function getGameName(headers: GameHeaders) {
+    if ((headers.white && headers.white !== "?") || (headers.black && headers.black !== "?")) {
+        return `${headers.white} - ${headers.black}`;
+    }
+    if (headers.event) return headers.event;
+    return "Unknown";
+}
+
 export type GameHeaders = {
     id: number;
     fen: string;

@@ -1,5 +1,6 @@
 import type { MantineColor } from "@mantine/core";
-import { ANNOTATION_GROUPS, ANNOTATION_NAGS, type Annotation } from "@/domain/tree";
+import { ANNOTATION_GROUPS, type Annotation } from "@/domain/annotation/annotation";
+import { ANNOTATION_NAGS } from "@/domain/pgn/nag";
 export type { Annotation } from "@/domain/tree";
 
 export interface AnnotationInfo {
