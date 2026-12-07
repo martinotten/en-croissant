@@ -2,7 +2,8 @@ import { Text } from "@mantine/core";
 import { useContext } from "react";
 import useSWRImmutable from "swr/immutable";
 import { useStore } from "zustand";
-import { getOpening, getVariationLine } from "@/utils/chess";
+import { getOpening } from "@/adapters/tauri/openingLookup";
+import { getVariationLine } from "@/utils/chess";
 import { TreeStateContext } from "./TreeStateContext";
 
 function OpeningName() {

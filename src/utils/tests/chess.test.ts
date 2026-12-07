@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 import { parsePgnTokens } from "@/domain/pgn/parser";
 import { CommandError } from "@/application/errors";
 import { ANNOTATION_INFO } from "@/presentation/annotation";
-import { type Annotation, isBasicAnnotation } from "@/domain/annotation/annotation";
+import type { Annotation } from "@/domain/annotation/annotation";
 import { NAG_INFO } from "@/domain/pgn/nag";
 import {
     defaultPGN,
@@ -14,7 +14,6 @@ import {
     getMaterialDiff,
     getMoveDestination,
     getMoveText,
-    getOpening,
     getPGN,
     getVariationLine,
     hasMorePriority,
@@ -30,17 +29,11 @@ import { positionFromFen } from "../chessops";
 import type { GameHeaders } from "@/domain/game/headers";
 import type { TreeNode } from "@/domain/tree/node";
 
-const { lexPgn, getOpeningFromFens } = vi.hoisted(() => ({
+const { lexPgn } = vi.hoisted(() => ({
     lexPgn: vi.fn<(pgn: string) => Promise<{ status: "ok"; data: unknown[] }>>(),
-    getOpeningFromFens:
-        vi.fn<
-            (
-                fens: string[],
-            ) => Promise<{ status: "ok"; data: string } | { status: "error"; error: string }>
-        >(),
 }));
 
-vi.mock("@/bindings", () => ({ commands: { lexPgn, getOpeningFromFens } }));
+vi.mock("@/bindings", () => ({ commands: { lexPgn } }));
 vi.mock("@tauri-apps/plugin-log", () => ({
     error: vi.fn<(message: string) => Promise<void>>(),
 }));
@@ -406,26 +399,6 @@ test("parseKeyboardMove accepts san, uci and forgiving castling", () => {
     expect(parseKeyboardMove("e4", "not a fen")).toBeNull();
 });
 
-test("getOpening collects the fens along the position", async () => {
-    getOpeningFromFens.mockResolvedValue({ status: "ok", data: "Sicilian Defense" });
-    const parsed = tree("e4", "e5", "Nf3");
-
-    await expect(getOpening(parsed.root, [0, 0])).resolves.toBe("Sicilian Defense");
-    expect(getOpeningFromFens).toHaveBeenCalledWith([
-        parsed.root.fen,
-        parsed.root.children[0].fen,
-        parsed.root.children[0].children[0].fen,
-    ]);
-});
-
-test("getOpening stops at a missing child and reports failures", async () => {
-    getOpeningFromFens.mockResolvedValue({ status: "error", error: "boom" });
-    const parsed = tree("e4");
-
-    await expect(getOpening(parsed.root, [3, 4])).resolves.toBe("");
-    expect(getOpeningFromFens).toHaveBeenCalledWith([parsed.root.fen]);
-});
-
 test("getGameStats returns zeros for an empty game", () => {
     expect(getGameStats(tree().root)).toEqual({
         whiteCPL: 0,
@@ -780,15 +753,6 @@ test("parseKeyboardMove anchors the castling normaliser", () => {
 test("parseKeyboardMove keeps a directly parsed pawn move", () => {
     // cleanSan would uppercase the leading "b" of "b4" into "B4" and lose it.
     expect(makeUci(parseKeyboardMove("b4", INITIAL_FEN)!)).toBe("b2b4");
-});
-
-test("getOpening over-reads a child index past the last child", async () => {
-    getOpeningFromFens.mockResolvedValue({ status: "error", error: "boom" });
-    const parsed = tree("e4", "e5");
-
-    // Position [0, 1]: the second index is past e4's only child (e5).
-    await expect(getOpening(parsed.root, [0, 1])).resolves.toBe("");
-    expect(getOpeningFromFens).toHaveBeenCalledWith([parsed.root.fen, parsed.root.children[0].fen]);
 });
 
 test("parsePGN maps command failures to an error result", async () => {

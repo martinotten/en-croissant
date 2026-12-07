@@ -44,7 +44,6 @@
   "legacy-src-bindings|src/hooks/useGameTimer.ts|src/bindings/index.ts",
   "legacy-src-bindings|src/hooks/useProgress.ts|src/bindings/index.ts",
   "legacy-src-bindings|src/state/store/database.ts|src/bindings/index.ts",
-  "legacy-src-bindings|src/utils/chess.ts|src/bindings/index.ts",
   "legacy-src-bindings|src/utils/chessdb/api.ts|src/bindings/index.ts",
   "legacy-src-bindings|src/utils/engines.ts|src/bindings/index.ts",
   "legacy-src-bindings|src/utils/lichess/api.tsx|src/bindings/index.ts",

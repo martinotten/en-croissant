@@ -10,7 +10,6 @@ import {
 } from "chessops";
 import { type Chess, normalizeMove } from "chessops/chess";
 import { INITIAL_FEN, parseFen } from "chessops/fen";
-import { commands } from "@/bindings";
 import { CommandError } from "@/application/errors";
 import { parsePgnTokens } from "@/domain/pgn/parser";
 import type { Score } from "@/domain/score/types";
@@ -340,26 +339,6 @@ export function parseKeyboardMove(san: string, fen: string) {
         return newMove;
     }
     return null;
-}
-
-export async function getOpening(root: TreeNode, position: number[]): Promise<string> {
-    const fens: string[] = [root.fen];
-    let currentNode = root;
-
-    for (const index of position) {
-        if (!currentNode.children || index >= currentNode.children.length) {
-            break;
-        }
-        currentNode = currentNode.children[index];
-        fens.push(currentNode.fen);
-    }
-
-    const res = await commands.getOpeningFromFens(fens);
-    if (res.status !== "error") {
-        return res.data;
-    }
-
-    return "";
 }
 
 export async function parsePGN(pgn: string, initialFen?: string): Promise<TreeState> {
