@@ -2,13 +2,7 @@ import type { Move } from "chessops";
 import { describe, expect, it } from "vitest";
 import type { TreeNode } from "@/domain/tree/node";
 import { createNode } from "@/domain/tree/tree";
-import {
-    countMainPly,
-    findFen,
-    getTreeStructureHash,
-    treeIterator,
-    treeIteratorMainLine,
-} from "../treeReducer";
+import { countMainPly, findFen, treeIterator, treeIteratorMainLine } from "../treeReducer";
 
 const MOVE: Move = { from: 12, to: 28 };
 
@@ -99,6 +93,21 @@ describe("countMainPly", () => {
         ).toBe(3);
     });
 });
+
+// Test-only helper: getTreeStructureHash has no production caller, so it lives
+// next to its only user.
+function getTreeStructureHash(node: TreeNode): string {
+    const parts: string[] = [];
+    const stack: TreeNode[] = [node];
+    while (stack.length > 0) {
+        const n = stack.pop()!;
+        parts.push(`${n.fen}|${n.san ?? ""}|${n.halfMoves}|${n.children.length}`);
+        for (let i = n.children.length - 1; i >= 0; i--) {
+            stack.push(n.children[i]);
+        }
+    }
+    return parts.join(";");
+}
 
 describe("getTreeStructureHash", () => {
     it("is stable for identical structures", () => {
