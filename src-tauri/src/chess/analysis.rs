@@ -369,23 +369,35 @@ mod tests {
     #[tokio::test]
     async fn analyze_game_covers_every_position_and_finishes() {
         let dir = tempfile::tempdir().unwrap();
-        let (script, _log) = analysis_engine_script(dir.path());
+        let (script, log) = analysis_engine_script(dir.path());
         let app = mock_app();
 
-        // pass an existing MultiPV option: the analysis must overwrite its
-        // value with 2 (the else branch of the option adjustment)
+        // pass an existing MultiPV option plus a foreign one: the analysis
+        // must overwrite MultiPV's value with 2 (the else branch of the
+        // option adjustment) and forward the non-MultiPV entry unchanged
         let result = analyze_with_uci_options(
             &app,
             script.to_str().unwrap(),
             GoMode::Depth(1),
             analysis_options(START_FEN, &["e2e4"], false, None, false),
-            vec![EngineOption {
-                name: "MultiPV".to_string(),
-                value: "5".to_string(),
-            }],
+            vec![
+                EngineOption {
+                    name: "MultiPV".to_string(),
+                    value: "5".to_string(),
+                },
+                EngineOption {
+                    name: "Hash".to_string(),
+                    value: "128".to_string(),
+                },
+            ],
         )
         .await
         .unwrap();
+
+        // the option adjustment reached the engine: MultiPV forced to 2,
+        // Hash passed through untouched
+        engine_log_containing(&log, "setoption name MultiPV value 2").await;
+        engine_log_containing(&log, "setoption name Hash value 128").await;
 
         // one analysis per position: the start position and after 1.e4
         assert_eq!(result.len(), 2);

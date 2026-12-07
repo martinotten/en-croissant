@@ -1,6 +1,6 @@
 use shakmaty::{ByColor, Chess, Color, Position, Role};
 
-pub(super) fn piece_value(role: Role) -> i32 {
+fn piece_value(role: Role) -> i32 {
     match role {
         Role::Pawn => 90,
         Role::Knight => 300,
@@ -11,7 +11,7 @@ pub(super) fn piece_value(role: Role) -> i32 {
     }
 }
 
-pub(super) fn count_material(position: &Chess) -> i32 {
+fn count_material(position: &Chess) -> i32 {
     if position.is_checkmate() {
         return -10000;
     }
@@ -29,7 +29,7 @@ pub(super) fn count_material(position: &Chess) -> i32 {
     }
 }
 
-pub(super) fn qsearch(position: &Chess, mut alpha: i32, beta: i32) -> i32 {
+fn qsearch(position: &Chess, mut alpha: i32, beta: i32) -> i32 {
     let stand_pat = count_material(position);
 
     if stand_pat >= beta {

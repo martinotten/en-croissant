@@ -287,12 +287,24 @@ mod tests {
         let app = mock_app();
         let state = app.state::<crate::AppState>();
 
+        // MultiPV=2 makes real_multipv 2: multipv-1 lines then accumulate
+        // the batch instead of completing it, which exercises the loop's
+        // inner skip, and each pair's second line is what completes the
+        // batches the emit rate limiter counts. (Without the option
+        // real_multipv is 1 and every passing line completes immediately,
+        // so the skip path never runs.)
         let result = get_best_moves(
             "eng".to_string(),
             script.to_str().unwrap().to_string(),
             "tab".to_string(),
             GoMode::Depth(1),
-            options(START_FEN, &[]),
+            EngineOptions {
+                extra_options: vec![EngineOption {
+                    name: "MultiPV".to_string(),
+                    value: "2".to_string(),
+                }],
+                ..options(START_FEN, &[])
+            },
             app.handle().clone(),
             state.clone(),
         )

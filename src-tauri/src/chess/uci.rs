@@ -6,7 +6,7 @@ use vampirc_uci::{
 
 use crate::{chess::types::BestMoves, engine::parse_fen_and_apply_moves, error::Error};
 
-pub(super) fn invert_score(score: Score) -> Score {
+fn invert_score(score: Score) -> Score {
     let new_value = match score.value {
         ScoreValue::Cp(x) => ScoreValue::Cp(-x),
         ScoreValue::Mate(x) => ScoreValue::Mate(-x),

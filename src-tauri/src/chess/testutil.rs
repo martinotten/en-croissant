@@ -44,21 +44,43 @@ pub(super) fn mock_app() -> tauri::App<tauri::test::MockRuntime> {
 }
 
 /// The info/bestmove block every fake `go` answer prints. Two complete
-/// MultiPV batches (depth 1 and 2) so `real_multipv = 2` completes, a
+/// MultiPV batches (depth 1 and 2) so `real_multipv = 2` completes, an
+/// out-of-order `multipv 2` line (skipped: the batch expects 1), a
 /// lowerbound line (skipped by the caller), an illegal-pv line (parse
-/// error -> `warn!`), and a pv-less line (`NoMovesFound`). `e2e4` is only
+/// error -> `warn!`), four more depth-2 batches (the 5/second emit rate
+/// limiter passes the first five batch emits and suppresses the sixth), a
+/// stale depth-1 batch after them (shallower than the last one, skipped
+/// without emitting) and a pv-less line (`NoMovesFound`). `e2e4` is only
 /// legal from the start position, which is what the per-position
 /// assertions rely on.
 #[cfg(unix)]
-const INFO_LINES: [&str; 9] = [
+const INFO_LINES: [&str; 20] = [
     // a stray non-Info line: covers the `_ => {}` arm of both search loops
     "readyok",
+    // out of order: multipv 2 arrives while the batch is empty
+    "info depth 1 nodes 90 nps 900 multipv 2 score cp 15 pv e2e4 d7d5",
     "info depth 1 nodes 100 nps 1000 multipv 1 score cp 20 pv e2e4",
     "info depth 1 nodes 200 nps 1000 multipv 2 score cp 10 pv e2e4 d7d5",
     "info depth 1 nodes 50 nps 500 multipv 1 score cp 5 lowerbound pv e2e4",
     "info depth 1 nodes 60 nps 600 multipv 1 score cp 6 pv e1g3",
     "info depth 2 nodes 300 nps 1000 multipv 1 score cp 30 pv e2e4",
     "info depth 2 nodes 400 nps 1000 multipv 2 score cp 25 pv e2e4 d7d5",
+    // four further depth-2 batches: equal depth still passes the
+    // `cur_depth >= last_depth` gate, so batches 3-6 emit — and the
+    // rate limiter (5/second) suppresses the sixth
+    "info depth 2 nodes 310 nps 1000 multipv 1 score cp 31 pv e2e4",
+    "info depth 2 nodes 410 nps 1000 multipv 2 score cp 26 pv e2e4 d7d5",
+    "info depth 2 nodes 320 nps 1000 multipv 1 score cp 32 pv e2e4",
+    "info depth 2 nodes 420 nps 1000 multipv 2 score cp 27 pv e2e4 d7d5",
+    "info depth 2 nodes 330 nps 1000 multipv 1 score cp 33 pv e2e4",
+    "info depth 2 nodes 430 nps 1000 multipv 2 score cp 28 pv e2e4 d7d5",
+    "info depth 2 nodes 340 nps 1000 multipv 1 score cp 34 pv e2e4",
+    "info depth 2 nodes 440 nps 1000 multipv 2 score cp 29 pv e2e4 d7d5",
+    // a stale depth-1 batch after the depth-2 ones: shallower than the
+    // last completed batch, so it completes without emitting
+    "info depth 1 nodes 110 nps 1000 multipv 1 score cp 21 pv e2e4",
+    "info depth 1 nodes 210 nps 1000 multipv 2 score cp 11 pv e2e4 d7d5",
+    // a pv-less line: `NoMovesFound`, ignored
     "info depth 2 nodes 9 nps 90 multipv 1 score cp 7",
     "bestmove e2e4",
 ];
@@ -137,15 +159,15 @@ pub(super) fn slow_analysis_engine_script(dir: &Path) -> (PathBuf, PathBuf) {
 pub(super) fn config_engine_script(dir: &Path) -> (PathBuf, PathBuf) {
     let script = dir.join("config-engine.sh");
     let body = "#!/bin/sh\n\
+         LOG=\"$(dirname \"$0\")/engine.log\"\n\
          while read -r cmd; do\n\
+         \tprintf '%s\\n' \"$cmd\" >> \"$LOG\"\n\
          \tcase \"$cmd\" in\n\
          \tuci) printf 'id name FakeEngine 1.0\\noption name Hash type spin default 16 min 4 max 1024\\nuciok\\n' ;;\n\
          \tisready) printf 'readyok\\n' ;;\n\
          \tquit) exit 0 ;;\n\
          \tesac\n\
          \tdone\n";
-    std::fs::write(&script, body).unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    (script, dir.join("engine.log"))
+    let log = write_engine_script(&script, body);
+    (script, log)
 }

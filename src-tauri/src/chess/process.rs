@@ -3,10 +3,11 @@ use std::{fmt::Display, path::PathBuf, time::Instant};
 use shakmaty::{fen::Fen, CastlingMode, Position};
 
 use crate::{
-    chess::types::{BestMoves, EngineOptions},
     engine::{parse_fen_and_apply_moves, BaseEngine, EngineReader, GoMode},
     error::Error,
 };
+
+use super::types::{BestMoves, EngineOptions};
 
 pub struct EngineProcess {
     pub(super) base: BaseEngine,

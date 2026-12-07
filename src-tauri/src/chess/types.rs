@@ -43,7 +43,7 @@ pub struct EngineOptions {
     pub extra_options: Vec<EngineOption>,
 }
 
-#[derive(Type, Default, Serialize, Debug)]
+#[derive(Serialize, Debug, Default, Type)]
 pub struct MoveAnalysis {
     pub(super) best: Vec<BestMoves>,
     pub(super) novelty: bool,
