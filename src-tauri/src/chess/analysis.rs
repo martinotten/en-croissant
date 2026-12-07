@@ -76,14 +76,14 @@ pub async fn cancel_analysis(id: String, state: tauri::State<'_, AppState>) -> R
 
 #[tauri::command]
 #[specta::specta]
-pub async fn analyze_game(
+pub async fn analyze_game<R: tauri::Runtime>(
     id: String,
     engine: String,
     go_mode: GoMode,
     options: AnalysisOptions,
     uci_options: Vec<EngineOption>,
     state: tauri::State<'_, AppState>,
-    app: tauri::AppHandle,
+    app: tauri::AppHandle<R>,
 ) -> Result<Vec<MoveAnalysis>, Error> {
     let cancel_flag = Arc::new(AtomicBool::new(false));
     state
@@ -212,12 +212,87 @@ pub async fn analyze_game(
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use shakmaty::fen::Fen;
+    use tauri::Manager;
 
     use super::*;
+    use crate::{
+        chess::testutil::{analysis_engine_script, mock_app, slow_analysis_engine_script},
+        db::reference_db,
+        engine::EngineOption,
+        game::engine_log_containing,
+    };
+
+    const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    // 1.e4 e5 2.Qh5 Nc6 3.Qxf7?? — the last position hangs the queen.
+    const QUEEN_LINE: [&str; 5] = ["e2e4", "e7e5", "d1h5", "b8c6", "h5f7"];
 
     fn s(moves: &[&str]) -> Vec<String> {
         moves.iter().map(|m| m.to_string()).collect()
+    }
+
+    fn analysis_options(
+        fen: &str,
+        moves: &[&str],
+        annotate: bool,
+        reference: Option<PathBuf>,
+        reversed: bool,
+    ) -> AnalysisOptions {
+        AnalysisOptions {
+            fen: fen.to_string(),
+            moves: s(moves),
+            annotate_novelties: annotate,
+            reference_db: reference,
+            reversed,
+        }
+    }
+
+    async fn analyze(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        engine: &str,
+        go_mode: GoMode,
+        options: AnalysisOptions,
+    ) -> Result<Vec<MoveAnalysis>, Error> {
+        analyze_with_uci_options(app, engine, go_mode, options, Vec::new()).await
+    }
+
+    async fn analyze_with_uci_options(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        engine: &str,
+        go_mode: GoMode,
+        options: AnalysisOptions,
+        uci_options: Vec<EngineOption>,
+    ) -> Result<Vec<MoveAnalysis>, Error> {
+        analyze_game(
+            "a1".to_string(),
+            engine.to_string(),
+            go_mode,
+            options,
+            uci_options,
+            app.state(),
+            app.handle().clone(),
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn cancel_analysis_stores_the_flag_and_tolerates_missing_ids() {
+        let app = mock_app();
+        let state = app.state::<crate::AppState>();
+        let flag = Arc::new(AtomicBool::new(false));
+        state
+            .analysis_cancel_flags
+            .insert("a1".to_string(), flag.clone());
+
+        cancel_analysis("a1".to_string(), state.clone())
+            .await
+            .unwrap();
+        assert!(flag.load(Ordering::SeqCst));
+
+        // an unknown id is a no-op, not an error
+        cancel_analysis("missing".to_string(), state).await.unwrap();
     }
 
     #[test]
@@ -288,5 +363,208 @@ mod tests {
             .unwrap();
         let result = build_analysis_fens(&fen, &s(&["e2e9"]));
         assert!(result.is_err());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn analyze_game_covers_every_position_and_finishes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, _log) = analysis_engine_script(dir.path());
+        let app = mock_app();
+
+        // pass an existing MultiPV option: the analysis must overwrite its
+        // value with 2 (the else branch of the option adjustment)
+        let result = analyze_with_uci_options(
+            &app,
+            script.to_str().unwrap(),
+            GoMode::Depth(1),
+            analysis_options(START_FEN, &["e2e4"], false, None, false),
+            vec![EngineOption {
+                name: "MultiPV".to_string(),
+                value: "5".to_string(),
+            }],
+        )
+        .await
+        .unwrap();
+
+        // one analysis per position: the start position and after 1.e4
+        assert_eq!(result.len(), 2);
+        // the engine's `pv e2e4` is legal only from the start position, so
+        // only the first analysis collects lines
+        assert!(!result[0].best.is_empty());
+        assert!(result[1].best.is_empty());
+        assert!(!result[0].is_sacrifice && !result[1].is_sacrifice);
+
+        // progress finished and the cancel flag was cleaned up
+        let state = app.state::<crate::AppState>();
+        let progress = state.progress_state.get("a1").unwrap();
+        assert_eq!(progress.progress, 100.0);
+        assert!(progress.finished);
+        assert!(!state.analysis_cancel_flags.contains_key("a1"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn analyze_game_reversed_searches_the_positions_backwards() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, log) = analysis_engine_script(dir.path());
+        let app = mock_app();
+
+        let result = analyze(
+            &app,
+            script.to_str().unwrap(),
+            GoMode::Depth(1),
+            analysis_options(START_FEN, &QUEEN_LINE, false, None, true),
+        )
+        .await
+        .unwrap();
+        assert_eq!(result.len(), 6);
+        // the double reversal (fens + analysis) keeps the results in natural
+        // order: only the last position (3.Qxf7??) is the sacrifice
+        assert!(result[5].is_sacrifice);
+        assert!(!result[0].is_sacrifice);
+
+        // ... but the search itself ran backwards: the queen-hanging
+        // position was sent to the engine first.
+        let queen_prefix = "moves e2e4 e7e5 d1h5 b8c6 h5f7";
+        let log = engine_log_containing(&log, queen_prefix).await;
+        let first = log
+            .lines()
+            .position(|l| l.starts_with("position fen"))
+            .unwrap();
+        assert!(log.lines().nth(first).unwrap().contains(queen_prefix));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn analyze_game_requires_a_reference_database_for_novelty_annotation() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, _log) = analysis_engine_script(dir.path());
+        let app = mock_app();
+
+        let err = analyze(
+            &app,
+            script.to_str().unwrap(),
+            GoMode::Depth(1),
+            analysis_options(START_FEN, &[], true, None, false),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, Error::MissingReferenceDatabase));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn analyze_game_annotates_novelty_against_the_reference_db() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, _log) = analysis_engine_script(dir.path());
+        let app = mock_app();
+        let db_path = dir.path().join("ref.duckdb");
+        reference_db(&app.state::<crate::AppState>(), &db_path);
+
+        let result = analyze(
+            &app,
+            script.to_str().unwrap(),
+            GoMode::Depth(1),
+            analysis_options(START_FEN, &["d2d4"], true, Some(db_path), false),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(result.len(), 2);
+        // the start position is in the reference game (1. e4 e5 ...), so it
+        // is not a novelty; 1.d4 is not, so it is
+        assert!(!result[0].novelty);
+        assert!(result[1].novelty);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn analyze_game_returns_cancelled_when_the_flag_is_set() {
+        let dir = tempfile::tempdir().unwrap();
+        // the slow script delays every `go` answer by a second, so the
+        // cancel lands while the first position is still being searched
+        let (script, _log) = slow_analysis_engine_script(dir.path());
+        let app = mock_app();
+        let handle = app.handle().clone();
+        let engine = script.to_str().unwrap().to_string();
+
+        let task = tokio::spawn(async move {
+            let state = handle.state::<crate::AppState>();
+            analyze_game(
+                "a1".to_string(),
+                engine,
+                GoMode::Depth(1),
+                analysis_options(START_FEN, &["e2e4"], false, None, false),
+                Vec::new(),
+                state,
+                handle.clone(),
+            )
+            .await
+        });
+
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let state = app.state::<crate::AppState>();
+        cancel_analysis("a1".to_string(), state).await.unwrap();
+
+        let result = tokio::time::timeout(Duration::from_secs(10), task)
+            .await
+            .expect("analyze_game did not end within 10s")
+            .unwrap();
+        assert!(matches!(result, Err(Error::AnalysisCancelled)));
+
+        // cancellation removes the flag
+        let state = app.state::<crate::AppState>();
+        assert!(!state.analysis_cancel_flags.contains_key("a1"));
+    }
+
+    #[tokio::test]
+    async fn analyze_game_propagates_engine_spawn_errors() {
+        let app = mock_app();
+        let err = analyze(
+            &app,
+            "/nonexistent/engine",
+            GoMode::Infinite,
+            analysis_options(START_FEN, &[], false, None, false),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, Error::Io(_)));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn analyze_game_errors_on_an_unparsable_fen() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, _log) = analysis_engine_script(dir.path());
+        let app = mock_app();
+
+        let err = analyze(
+            &app,
+            script.to_str().unwrap(),
+            GoMode::Infinite,
+            analysis_options("not-a-fen", &[], false, None, false),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, Error::Fen(_)));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn analyze_game_errors_on_an_unplayable_move() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, _log) = analysis_engine_script(dir.path());
+        let app = mock_app();
+
+        let err = analyze(
+            &app,
+            script.to_str().unwrap(),
+            GoMode::Infinite,
+            analysis_options(START_FEN, &["e2e9"], false, None, false),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, Error::ParseUciMove(_)));
     }
 }

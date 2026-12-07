@@ -126,8 +126,11 @@ fn main() {
         .commands(tauri_specta::collect_commands!(
             close_splashscreen,
             vision::recognize_chess_image,
-            get_best_moves,
-            analyze_game,
+            // generic over the tauri Runtime so the mock-runtime tests can
+            // call them with AppHandle<MockRuntime>; tauri-specta strips the
+            // turbofish for the handler and uses it for type collection
+            get_best_moves::<tauri::Wry>,
+            analyze_game::<tauri::Wry>,
             cancel_analysis,
             stop_engine,
             kill_engine,

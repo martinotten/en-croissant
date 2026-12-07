@@ -175,4 +175,20 @@ mod tests {
         // score is inverted back to white's perspective.
         assert_eq!(best.score.value, ScoreValue::Cp(-50));
     }
+
+    #[test]
+    fn parse_uci_attrs_ignores_attributes_it_does_not_map() {
+        // SelDepth and friends fall through the catch-all arm.
+        let fen: Fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+            .parse()
+            .unwrap();
+        let uci = UciMove::from_to(UciSquare::from('e', 2), UciSquare::from('e', 4));
+        let attrs = vec![
+            UciInfoAttribute::SelDepth(12),
+            UciInfoAttribute::Pv(vec![uci]),
+        ];
+        let best = parse_uci_attrs(attrs, &fen, &[]).unwrap();
+        assert_eq!(best.uci_moves, vec!["e2e4".to_string()]);
+        assert_eq!(best.depth, 0);
+    }
 }

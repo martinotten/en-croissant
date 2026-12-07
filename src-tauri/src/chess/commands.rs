@@ -88,13 +88,13 @@ pub async fn get_engine_logs(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn get_best_moves(
+pub async fn get_best_moves<R: tauri::Runtime>(
     id: String,
     engine: String,
     tab: String,
     go_mode: GoMode,
     options: EngineOptions,
-    app: tauri::AppHandle,
+    app: tauri::AppHandle<R>,
     state: tauri::State<'_, AppState>,
 ) -> Result<Option<(f32, Vec<BestMoves>)>, Error> {
     let path = PathBuf::from(&engine);
@@ -254,4 +254,466 @@ pub async fn get_engine_config(path: PathBuf) -> Result<EngineConfig, Error> {
     println!("{:?}", config);
     base.quit().await?;
     Ok(config)
+}
+
+#[cfg(test)]
+mod tests {
+    use tauri::Manager;
+
+    use super::*;
+    use crate::{
+        chess::testutil::{
+            analysis_engine_script, config_engine_script, mock_app, search_engine_script,
+        },
+        engine::{EngineOption, PlayersTime},
+        game::engine_log_containing,
+    };
+
+    const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+    fn options(fen: &str, moves: &[&str]) -> EngineOptions {
+        EngineOptions {
+            fen: fen.to_string(),
+            moves: moves.iter().map(|m| m.to_string()).collect(),
+            extra_options: Vec::new(),
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn get_best_moves_spawns_reads_the_search_and_cleans_up() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, log) = search_engine_script(dir.path());
+        let app = mock_app();
+        let state = app.state::<crate::AppState>();
+
+        let result = get_best_moves(
+            "eng".to_string(),
+            script.to_str().unwrap().to_string(),
+            "tab".to_string(),
+            GoMode::Depth(1),
+            options(START_FEN, &[]),
+            app.handle().clone(),
+            state.clone(),
+        )
+        .await
+        .unwrap();
+
+        // the search ran to EOF (bestmove + engine exit): no cached result
+        assert!(result.is_none());
+        assert!(state.engine_processes.is_empty());
+        let log = engine_log_containing(&log, "go depth 1").await;
+        assert!(log.contains(&format!("position fen {START_FEN}")));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn get_best_moves_computes_progress_for_the_remaining_go_modes() {
+        // Time/Nodes/PlayersTime/Infinite each drive a different progress
+        // branch of the search loop; all must finish and clean up.
+        for go_mode in [
+            GoMode::Time(50),
+            GoMode::Nodes(1000),
+            GoMode::PlayersTime(PlayersTime::new(60_000, 60_000, 0, 0)),
+            GoMode::Infinite,
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let (script, _log) = search_engine_script(dir.path());
+            let app = mock_app();
+            let state = app.state::<crate::AppState>();
+            get_best_moves(
+                "e".to_string(),
+                script.to_str().unwrap().to_string(),
+                "t".to_string(),
+                go_mode.clone(),
+                options(START_FEN, &[]),
+                app.handle().clone(),
+                state.clone(),
+            )
+            .await
+            .unwrap();
+            assert!(state.engine_processes.is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn get_best_moves_rejects_an_invalid_position_without_spawning() {
+        let app = mock_app();
+        let result = get_best_moves(
+            "e".to_string(),
+            "/nonexistent/engine".to_string(),
+            "t".to_string(),
+            GoMode::Infinite,
+            options("not-a-fen", &[]),
+            app.handle().clone(),
+            app.state(),
+        )
+        .await
+        .unwrap();
+        assert!(result.is_none());
+        assert!(app.state::<crate::AppState>().engine_processes.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn get_best_moves_stops_a_live_process_on_an_invalid_position() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, log) = analysis_engine_script(dir.path());
+        let (process, _reader) = EngineProcess::new(script).await.unwrap();
+        let app = mock_app();
+        let state = app.state::<crate::AppState>();
+        state.engine_processes.insert(
+            ("t".to_string(), "e".to_string()),
+            Arc::new(Mutex::new(process)),
+        );
+
+        get_best_moves(
+            "e".to_string(),
+            "unused".to_string(),
+            "t".to_string(),
+            GoMode::Infinite,
+            options("not-a-fen", &[]),
+            app.handle().clone(),
+            state.clone(),
+        )
+        .await
+        .unwrap();
+
+        let process = state
+            .engine_processes
+            .get(&("t".to_string(), "e".to_string()))
+            .unwrap();
+        assert!(!process.lock().await.running);
+        engine_log_containing(&log, "\nstop\n").await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn get_best_moves_returns_the_cached_lines_of_a_matching_running_search() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, _log) = analysis_engine_script(dir.path());
+        let (mut process, _reader) = EngineProcess::new(script).await.unwrap();
+        let cached = options(START_FEN, &[]);
+        process.options = cached.clone();
+        process.go_mode = GoMode::Depth(1);
+        process.running = true;
+        process.last_progress = 42.0;
+        process.last_best_moves.push(BestMoves::default());
+        let app = mock_app();
+        let state = app.state::<crate::AppState>();
+        state.engine_processes.insert(
+            ("t".to_string(), "e".to_string()),
+            Arc::new(Mutex::new(process)),
+        );
+
+        let result = get_best_moves(
+            "e".to_string(),
+            "unused".to_string(),
+            "t".to_string(),
+            GoMode::Depth(1),
+            cached,
+            app.handle().clone(),
+            state.clone(),
+        )
+        .await
+        .unwrap();
+
+        let (progress, lines) = result.expect("a running matching search caches its lines");
+        assert_eq!(progress, 42.0);
+        assert_eq!(lines.len(), 1);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn get_best_moves_restarts_a_process_whose_options_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, log) = analysis_engine_script(dir.path());
+        let (mut process, _reader) = EngineProcess::new(script).await.unwrap();
+        process.options = options(START_FEN, &[]);
+        process.go_mode = GoMode::Depth(1);
+        process.running = true;
+        let app = mock_app();
+        let state = app.state::<crate::AppState>();
+        state.engine_processes.insert(
+            ("t".to_string(), "e".to_string()),
+            Arc::new(Mutex::new(process)),
+        );
+
+        let changed = EngineOptions {
+            fen: START_FEN.to_string(),
+            moves: Vec::new(),
+            extra_options: vec![EngineOption {
+                name: "MultiPV".to_string(),
+                value: "2".to_string(),
+            }],
+        };
+        let result = get_best_moves(
+            "e".to_string(),
+            "unused".to_string(),
+            "t".to_string(),
+            GoMode::Depth(1),
+            changed.clone(),
+            app.handle().clone(),
+            state.clone(),
+        )
+        .await
+        .unwrap();
+        assert!(result.is_none());
+
+        let process = state
+            .engine_processes
+            .get(&("t".to_string(), "e".to_string()))
+            .unwrap();
+        let process = process.lock().await;
+        // stopped, reconfigured and searching again
+        assert!(process.running);
+        assert_eq!(process.options, changed);
+        drop(process);
+        engine_log_containing(&log, "setoption name MultiPV value 2").await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn kill_engines_stops_every_process_of_the_tab() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = mock_app();
+        let state = app.state::<crate::AppState>();
+        // one sub-directory per engine so the command logs never interleave
+        let mut logs = Vec::new();
+        // kill_engines removes the registry entry, which drops the
+        // EngineProcess and SIGKILLs the shell; hold an extra Arc across the
+        // t1 engines so each shell survives long enough to log its `quit`.
+        let mut kept = Vec::new();
+        for (i, (tab, engine)) in [("t1", "a"), ("t1", "b"), ("t2", "c")]
+            .into_iter()
+            .enumerate()
+        {
+            let sub = dir.path().join(format!("p{i}"));
+            std::fs::create_dir(&sub).unwrap();
+            let (script, log) = analysis_engine_script(&sub);
+            let (process, _reader) = EngineProcess::new(script).await.unwrap();
+            state.engine_processes.insert(
+                (tab.to_string(), engine.to_string()),
+                Arc::new(Mutex::new(process)),
+            );
+            if tab == "t1" {
+                kept.push(
+                    state
+                        .engine_processes
+                        .get(&(tab.to_string(), engine.to_string()))
+                        .unwrap()
+                        .value()
+                        .clone(),
+                );
+            }
+            logs.push(log);
+        }
+        assert_eq!(kept.len(), 2);
+
+        kill_engines("t1".to_string(), state.clone()).await.unwrap();
+        assert_eq!(state.engine_processes.len(), 1);
+        assert!(state
+            .engine_processes
+            .contains_key(&("t2".to_string(), "c".to_string())));
+        // both t1 engines were asked to quit; the t2 engine was not
+        engine_log_containing(&logs[0], "quit\n").await;
+        engine_log_containing(&logs[1], "quit\n").await;
+        let untouched = std::fs::read_to_string(&logs[2]).unwrap();
+        assert!(!untouched.contains("quit"));
+        drop(kept);
+
+        // a tab without processes is a no-op
+        kill_engines("nope".to_string(), state.clone())
+            .await
+            .unwrap();
+        assert_eq!(state.engine_processes.len(), 1);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn kill_engine_stops_one_process_and_tolerates_missing_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, log) = analysis_engine_script(dir.path());
+        let (process, _reader) = EngineProcess::new(script).await.unwrap();
+        let app = mock_app();
+        let state = app.state::<crate::AppState>();
+        state.engine_processes.insert(
+            ("t".to_string(), "e".to_string()),
+            Arc::new(Mutex::new(process)),
+        );
+
+        kill_engine("e".to_string(), "t".to_string(), state.clone())
+            .await
+            .unwrap();
+        let process = state
+            .engine_processes
+            .get(&("t".to_string(), "e".to_string()))
+            .unwrap();
+        assert!(!process.lock().await.running);
+        engine_log_containing(&log, "\nquit\n").await;
+
+        kill_engine("missing".to_string(), "t".to_string(), state.clone())
+            .await
+            .unwrap();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn stop_engine_stops_one_process_and_tolerates_missing_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, log) = analysis_engine_script(dir.path());
+        let (mut process, _reader) = EngineProcess::new(script).await.unwrap();
+        process.go(&GoMode::Infinite).await.unwrap();
+        let app = mock_app();
+        let state = app.state::<crate::AppState>();
+        state.engine_processes.insert(
+            ("t".to_string(), "e".to_string()),
+            Arc::new(Mutex::new(process)),
+        );
+
+        stop_engine("e".to_string(), "t".to_string(), state.clone())
+            .await
+            .unwrap();
+        let process = state
+            .engine_processes
+            .get(&("t".to_string(), "e".to_string()))
+            .unwrap();
+        assert!(!process.lock().await.running);
+        engine_log_containing(&log, "\nstop\n").await;
+
+        stop_engine("missing".to_string(), "t".to_string(), state.clone())
+            .await
+            .unwrap();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn get_engine_logs_returns_the_process_logs_and_an_empty_list_for_missing_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, _log) = analysis_engine_script(dir.path());
+        let (process, _reader) = EngineProcess::new(script).await.unwrap();
+        let app = mock_app();
+        let state = app.state::<crate::AppState>();
+        state.engine_processes.insert(
+            ("t".to_string(), "e".to_string()),
+            Arc::new(Mutex::new(process)),
+        );
+
+        let logs = get_engine_logs("e".to_string(), "t".to_string(), state.clone())
+            .await
+            .unwrap();
+        assert!(logs
+            .iter()
+            .any(|l| matches!(l, EngineLog::Gui(g) if g == "uci\n")));
+
+        let missing = get_engine_logs("missing".to_string(), "t".to_string(), state.clone())
+            .await
+            .unwrap();
+        assert!(missing.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn get_engine_config_reads_the_id_and_the_options() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, _log) = config_engine_script(dir.path());
+        let config = get_engine_config(script).await.unwrap();
+        assert_eq!(config.name, "FakeEngine 1.0");
+        assert_eq!(config.options.len(), 1);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn every_chess_command_answers_tauri_ipc() {
+        // the direct-call tests never run the #[tauri::command] wrappers;
+        // this exercises all eight through the IPC layer, which also proves
+        // the camelCase wire format the generated bindings describe
+        let dir = tempfile::tempdir().unwrap();
+        let (search_script, _log) = search_engine_script(dir.path());
+        let (analysis_script, _log2) = analysis_engine_script(dir.path());
+        let (config_script, _log3) = config_engine_script(dir.path());
+        let app = mock_app();
+        let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+
+        let ipc = |cmd: &str, args: serde_json::Value| -> serde_json::Value {
+            let body = tauri::test::get_ipc_response(
+                &webview,
+                tauri::webview::InvokeRequest {
+                    cmd: cmd.into(),
+                    callback: tauri::ipc::CallbackFn(0),
+                    error: tauri::ipc::CallbackFn(1),
+                    url: "tauri://localhost".parse().unwrap(),
+                    body: tauri::ipc::InvokeBody::Json(args),
+                    headers: Default::default(),
+                    invoke_key: tauri::test::INVOKE_KEY.to_string(),
+                },
+            )
+            .unwrap();
+            body.deserialize().unwrap()
+        };
+
+        let go_mode = serde_json::json!({ "t": "Depth", "c": 1 });
+        let engine_opts = serde_json::json!({
+            "fen": START_FEN,
+            "moves": [],
+            "extraOptions": [],
+        });
+
+        ipc("kill_engines", serde_json::json!({ "tab": "t1" }));
+        ipc(
+            "kill_engine",
+            serde_json::json!({ "engine": "x", "tab": "t1" }),
+        );
+        ipc(
+            "stop_engine",
+            serde_json::json!({ "engine": "x", "tab": "t1" }),
+        );
+        let logs: Vec<serde_json::Value> = serde_json::from_value(ipc(
+            "get_engine_logs",
+            serde_json::json!({ "engine": "x", "tab": "t1" }),
+        ))
+        .unwrap();
+        assert!(logs.is_empty());
+        ipc("cancel_analysis", serde_json::json!({ "id": "a1" }));
+
+        let config: serde_json::Value = ipc(
+            "get_engine_config",
+            serde_json::json!({ "path": config_script }),
+        );
+        assert_eq!(config["name"], "FakeEngine 1.0");
+
+        let search: Option<serde_json::Value> = serde_json::from_value(ipc(
+            "get_best_moves",
+            serde_json::json!({
+                "id": "e",
+                "engine": search_script,
+                "tab": "t",
+                "goMode": go_mode,
+                "options": engine_opts,
+            }),
+        ))
+        .unwrap();
+        assert!(search.is_none());
+
+        let analyses: Vec<serde_json::Value> = serde_json::from_value(ipc(
+            "analyze_game",
+            serde_json::json!({
+                "id": "a1",
+                "engine": analysis_script,
+                "goMode": go_mode,
+                "options": {
+                    "fen": START_FEN,
+                    "moves": ["e2e4"],
+                    "annotateNovelties": false,
+                    "referenceDb": null,
+                    "reversed": false,
+                },
+                "uciOptions": [],
+            }),
+        ))
+        .unwrap();
+        assert_eq!(analyses.len(), 2);
+    }
 }

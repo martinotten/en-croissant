@@ -24,6 +24,31 @@ pub(super) fn catalog_fixture() -> Connection {
     db
 }
 
+/// A file-based reference database containing one game (`1. e4 e5 1/2-1/2`),
+/// built through the connection pool so tests outside `db` (the chess
+/// novelty annotation) can query it via [`super::search::is_position_in_db`].
+/// Sets the aixchess extension path on `state` and leaves the pool cached
+/// there; keep the `TempDir` of `path`'s directory alive for the call.
+pub(crate) fn reference_db(state: &crate::AppState, path: &std::path::Path) {
+    let extension = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("aixchess.duckdb_extension");
+    *state.aixchess_extension_path.lock().unwrap() = Some(extension);
+    let pool = super::pool::get_duckdb_pool(state, path).unwrap();
+    let db = pool.get().unwrap();
+    db.execute_batch(include_str!("init-database.sql")).unwrap();
+    let game = super::parse::parse_single_game(
+        "[Event \"Test\"]\n[White \"Alice\"]\n[Black \"Bob\"]\n[Result \"1/2-1/2\"]\n\n1. e4 e5 1/2-1/2",
+    )
+    .unwrap();
+    let mut appender = super::schema::game_appender(&db).unwrap();
+    appender
+        .append_row(duckdb::appender_params_from_iter(game.database_values()))
+        .unwrap();
+    appender.flush().unwrap();
+}
+
 /// An in-memory database with three canonical games, appended through the
 /// PGN pipeline.
 pub(super) fn games_fixture() -> Connection {

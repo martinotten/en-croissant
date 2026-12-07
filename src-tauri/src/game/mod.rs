@@ -13,3 +13,8 @@ pub use commands::{
 };
 pub use manager::GameManager;
 pub use types::*;
+
+// Test fixtures reused by the chess module's tests (the engine-script and
+// AppState helpers are generic, game-specific ones are not).
+#[cfg(test)]
+pub(crate) use testutil::{engine_log, engine_log_containing, game_manager_app_state};

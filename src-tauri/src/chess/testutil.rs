@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 use shakmaty::{fen::Fen, CastlingMode, Chess, FromSetup};
 
 /// Build a `Chess` position from a FEN string, always through the Chess960
@@ -6,4 +8,144 @@ use shakmaty::{fen::Fen, CastlingMode, Chess, FromSetup};
 pub(super) fn pos(fen: &str) -> Chess {
     let fen: Fen = fen.parse().unwrap();
     Chess::from_setup(fen.into_setup(), CastlingMode::Chess960).unwrap()
+}
+
+/// The shared `AppState` builder (same fixture the `game` tests use: every
+/// field set explicitly, OAuth built without binding a socket).
+pub(super) fn app_state() -> crate::AppState {
+    crate::game::game_manager_app_state()
+}
+
+/// Mock Tauri app with an `AppState` managed, the chess events mounted and
+/// every chess command registered for IPC — the command tests call the
+/// functions directly, the IPC test exercises the tauri wrappers.
+pub(super) fn mock_app() -> tauri::App<tauri::test::MockRuntime> {
+    let app = tauri::test::mock_builder()
+        .manage(app_state())
+        .invoke_handler(tauri::generate_handler![
+            super::analysis::analyze_game,
+            super::analysis::cancel_analysis,
+            super::commands::get_best_moves,
+            super::commands::get_engine_config,
+            super::commands::get_engine_logs,
+            super::commands::kill_engine,
+            super::commands::kill_engines,
+            super::commands::stop_engine,
+        ])
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .unwrap();
+    tauri_specta::Builder::<tauri::test::MockRuntime>::new()
+        .events(tauri_specta::collect_events![
+            super::types::BestMovesPayload,
+            crate::progress::ProgressEvent
+        ])
+        .mount_events(app.handle());
+    app
+}
+
+/// The info/bestmove block every fake `go` answer prints. Two complete
+/// MultiPV batches (depth 1 and 2) so `real_multipv = 2` completes, a
+/// lowerbound line (skipped by the caller), an illegal-pv line (parse
+/// error -> `warn!`), and a pv-less line (`NoMovesFound`). `e2e4` is only
+/// legal from the start position, which is what the per-position
+/// assertions rely on.
+#[cfg(unix)]
+const INFO_LINES: [&str; 9] = [
+    // a stray non-Info line: covers the `_ => {}` arm of both search loops
+    "readyok",
+    "info depth 1 nodes 100 nps 1000 multipv 1 score cp 20 pv e2e4",
+    "info depth 1 nodes 200 nps 1000 multipv 2 score cp 10 pv e2e4 d7d5",
+    "info depth 1 nodes 50 nps 500 multipv 1 score cp 5 lowerbound pv e2e4",
+    "info depth 1 nodes 60 nps 600 multipv 1 score cp 6 pv e1g3",
+    "info depth 2 nodes 300 nps 1000 multipv 1 score cp 30 pv e2e4",
+    "info depth 2 nodes 400 nps 1000 multipv 2 score cp 25 pv e2e4 d7d5",
+    "info depth 2 nodes 9 nps 90 multipv 1 score cp 7",
+    "bestmove e2e4",
+];
+
+#[cfg(unix)]
+fn info_block() -> String {
+    INFO_LINES
+        .iter()
+        .map(|line| format!("\t\tprintf '{line}\\n'\n"))
+        .collect()
+}
+
+#[cfg(unix)]
+fn write_engine_script(path: &Path, body: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::write(path, body).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path.with_file_name("engine.log")
+}
+
+/// A UCI engine script whose `go` case is `go_body`, used by the fixtures
+/// below. Logs every command to `engine.log` beside itself.
+#[cfg(unix)]
+fn script_with_go_case(dir: &Path, name: &str, go_body: &str) -> (PathBuf, PathBuf) {
+    let script = dir.join(format!("{name}.sh"));
+    let body = format!(
+        "#!/bin/sh\n\
+         LOG=\"$(dirname \"$0\")/engine.log\"\n\
+         while read -r cmd; do\n\
+         \tprintf '%s\\n' \"$cmd\" >> \"$LOG\"\n\
+         \tcase \"$cmd\" in\n\
+         \tuci) printf 'id name FakeEngine\\nuciok\\n' ;;\n\
+         \tisready) printf 'readyok\\n' ;;\n\
+         \tgo*)\n{go}\n\
+         \tesac\n\
+         \tdone\n",
+        go = go_body,
+    );
+    let log = write_engine_script(&script, &body);
+    (script, log)
+}
+
+/// Search engine for `get_best_moves`: answers `go` with the info block and
+/// `bestmove e2e4`, then exits — the EOF ends the command's read loop and
+/// the process is cleaned up.
+#[cfg(unix)]
+pub(super) fn search_engine_script(dir: &Path) -> (PathBuf, PathBuf) {
+    script_with_go_case(
+        dir,
+        "search-engine",
+        &format!("{}\n\t\texit 0\n\t\t;;", info_block()),
+    )
+}
+
+/// Analysis engine for `analyze_game`: same answers, but stays alive until
+/// `quit` so the single process can serve every position of the analysis.
+#[cfg(unix)]
+pub(super) fn analysis_engine_script(dir: &Path) -> (PathBuf, PathBuf) {
+    script_with_go_case(dir, "analysis-engine", &format!("{}\n\t\t;;", info_block()))
+}
+
+/// Same, but the `go` answer is delayed by a second so a concurrent
+/// `cancel_analysis` lands while the first position is being searched.
+#[cfg(unix)]
+pub(super) fn slow_analysis_engine_script(dir: &Path) -> (PathBuf, PathBuf) {
+    script_with_go_case(
+        dir,
+        "slow-analysis-engine",
+        &format!("\t\tsleep 1\n{}\n\t\t;;", info_block()),
+    )
+}
+
+/// Config engine for `get_engine_config`: announces an id and one option,
+/// then `uciok`.
+#[cfg(unix)]
+pub(super) fn config_engine_script(dir: &Path) -> (PathBuf, PathBuf) {
+    let script = dir.join("config-engine.sh");
+    let body = "#!/bin/sh\n\
+         while read -r cmd; do\n\
+         \tcase \"$cmd\" in\n\
+         \tuci) printf 'id name FakeEngine 1.0\\noption name Hash type spin default 16 min 4 max 1024\\nuciok\\n' ;;\n\
+         \tisready) printf 'readyok\\n' ;;\n\
+         \tquit) exit 0 ;;\n\
+         \tesac\n\
+         \tdone\n";
+    std::fs::write(&script, body).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    (script, dir.join("engine.log"))
 }
