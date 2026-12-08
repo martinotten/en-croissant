@@ -26,7 +26,7 @@ import {
 import { allEnabledAtom, enableAllAtom } from "@/state/atoms/engineAnalysis";
 import { currentTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { keyMapAtom } from "@/state/keybinds";
-import { defaultPGN } from "@/utils/chess";
+import { defaultPGN } from "@/domain/pgn/export";
 import { getTabFile, saveToFile } from "@/utils/tabs";
 import DetachedEval from "../common/DetachedEval";
 import GameNotation from "../common/GameNotation";

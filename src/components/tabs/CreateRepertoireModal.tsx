@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { addRecentFileAtom } from "@/adapters/session/recentFiles";
 import { tabFamily } from "@/state/atoms/boardView";
 import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
-import { headersToPGN } from "@/utils/chess";
+import { headersToPGN } from "@/domain/pgn/export";
 import { createFile } from "@/utils/files";
 import { createTab } from "@/utils/tabs";
 

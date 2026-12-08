@@ -9,7 +9,8 @@ import { tabSchema } from "@/adapters/session/tabSchema";
 import { isInTempDir } from "@/adapters/tauri/fileReader";
 import { tabSessionStore } from "@/adapters/session/tabSessionStore";
 import type { TreeStoreState } from "@/state/store/tree";
-import { getPGN, parsePGN } from "./chess";
+import { getPGN } from "@/domain/pgn/export";
+import { parsePGN } from "./chess";
 import type { GameHeaders } from "@/domain/game/headers";
 import { unwrap } from "./unwrap";
 

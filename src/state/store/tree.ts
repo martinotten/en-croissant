@@ -15,7 +15,7 @@ import type { TreeNode, TreeState } from "@/domain/tree/node";
 import { getNodeAtPath, isPrefix } from "@/domain/tree/path";
 import { parseSanOrUci } from "@/domain/chess/san";
 import { ANNOTATION_INFO } from "@/presentation/annotation";
-import { getPGN } from "@/utils/chess";
+import { getPGN } from "@/domain/pgn/export";
 import { positionFromFen } from "@/utils/chessops";
 import { getAnnotation } from "@/domain/score/evaluation";
 import { playSound } from "@/utils/sound";
