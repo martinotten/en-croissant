@@ -21,7 +21,7 @@ import { ANNOTATION_INFO } from "@/presentation/annotation";
 import { positionFromFen } from "@/utils/chessops";
 import { skipWhile, takeWhile } from "@/utils/misc";
 import { getGamePhases } from "@/utils/phase";
-import { formatScore } from "@/utils/score";
+import { formatScore } from "@/domain/score/format";
 import type { TreeNode } from "@/domain/tree/node";
 import { type ListNode, treeIteratorMainLine } from "@/utils/treeReducer";
 import classes from "./EvalChart.module.css";

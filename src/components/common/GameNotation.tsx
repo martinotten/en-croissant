@@ -40,7 +40,7 @@ import {
   currentShowVariationsAtom,
 } from "@/state/atoms/notationView";
 import { keyMapAtom } from "@/state/keybinds";
-import { formatScore } from "@/utils/score";
+import { formatScore } from "@/domain/score/format";
 import type { TreeNode } from "@/domain/tree/node";
 import { getNodeAtPath } from "@/domain/tree/path";
 import CompleteMoveCell from "./CompleteMoveCell";

@@ -21,7 +21,7 @@ import { engineMovesFamily, engineProgressFamily } from "@/state/atoms/engineAna
 import { activeTabAtom } from "@/state/atoms/tabs";
 import type { Engine } from "@/utils/engines";
 import { formatNodes } from "@/utils/format";
-import { formatScore } from "@/utils/score";
+import { formatScore } from "@/domain/score/format";
 import { arrowColors } from "../../boards/evalArrows";
 import classes from "./BestMoves.module.css";
 import EngineSettingsForm from "./EngineSettingsForm";

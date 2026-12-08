@@ -6,7 +6,7 @@ import { atomFamily } from "jotai/utils";
 import type { BestMoves, GoMode } from "@/adapters/tauri/engineTypes";
 import { positionFromFen, swapMove } from "@/utils/chessops";
 import { type EngineSettings } from "@/utils/engines";
-import { getWinChance, normalizeScore } from "@/utils/score";
+import { getWinChance, normalizeScore } from "@/domain/score/evaluation";
 import { enginesAtom } from "./engines";
 import { activeTabAtom } from "./tabs";
 

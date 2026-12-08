@@ -3,7 +3,8 @@ import { Box, Text, Tooltip, useMantineTheme } from "@mantine/core";
 import { useAtom } from "jotai";
 import type { Score } from "@/bindings";
 import { currentEvalBarDisplayAtom, currentEvalOpenAtom } from "@/state/atoms/boardView";
-import { formatScore, getWinChance } from "@/utils/score";
+import { formatScore } from "@/domain/score/format";
+import { getWinChance } from "@/domain/score/evaluation";
 
 function EvalBar({ score, orientation }: { score: Score | null; orientation: Color }) {
   const theme = useMantineTheme();

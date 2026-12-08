@@ -17,7 +17,7 @@ import { parseSanOrUci } from "@/domain/chess/san";
 import { ANNOTATION_INFO } from "@/presentation/annotation";
 import { getPGN } from "@/utils/chess";
 import { positionFromFen } from "@/utils/chessops";
-import { getAnnotation } from "@/utils/score";
+import { getAnnotation } from "@/domain/score/evaluation";
 import { playSound } from "@/utils/sound";
 import { createNode, defaultTree } from "@/domain/tree/tree";
 import { treeIteratorMainLine } from "@/utils/treeReducer";
