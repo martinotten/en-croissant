@@ -1,5 +1,6 @@
 import { atom } from "jotai";
 import { atomFamily, atomWithStorage } from "jotai/utils";
+import { INITIAL_GAME_PHASE, type GamePhase } from "@/application/game/lifecycle";
 import type { TimeControlField } from "@/utils/clock";
 import type { TimeType } from "@/components/common/TimeInput";
 import type { GoMode } from "@/adapters/tauri/engineTypes";
@@ -64,8 +65,7 @@ export const gameOpeningBookEnabledAtom = atomWithStorage<boolean>(
 
 export const gameOpeningBookMaxPlyAtom = atomWithStorage<number>("game-opening-book-max-ply", 40);
 
-type GameState = "settingUp" | "playing" | "gameOver";
-const gameStateFamily = atomFamily((_tab: string) => atom<GameState>("settingUp"));
+const gameStateFamily = atomFamily((_tab: string) => atom<GamePhase>(INITIAL_GAME_PHASE));
 export const currentGameStateAtom = tabValue(gameStateFamily);
 
 const playersFamily = atomFamily((_tab: string) =>

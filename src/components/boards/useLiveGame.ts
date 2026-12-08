@@ -1,5 +1,6 @@
 import { useAtom, useAtomValue } from "jotai";
 import { type RefObject, useEffect, useState } from "react";
+import { nextGamePhase } from "@/application/game/lifecycle";
 import { startLiveGame } from "@/application/game/liveGame";
 import { tauriLiveGameEvents } from "@/adapters/tauri/liveGameEvents";
 import { browserTimerPort } from "@/adapters/browser/timers";
@@ -33,7 +34,7 @@ export function useLiveGame(store: TreeStore, cgRef: RefObject<ChessgroundRef | 
                 syncMoves: (moves) => syncGameMoves(store, moves),
                 playPremove: () => cgRef.current?.playPremove(),
                 finish: (outcome) => {
-                    setGameState("gameOver");
+                    setGameState((prev) => nextGamePhase(prev, { type: "gameOver" }));
                     if (outcome) store.getState().setResult(outcome);
                 },
             },

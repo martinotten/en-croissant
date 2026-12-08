@@ -24,6 +24,7 @@ import {
     puzzleOrientation,
     toSessionPuzzle,
 } from "./puzzleSessionHelpers";
+import { hintSquaresFor, nextHintShapes, SOLUTION_STEP_DELAY_MS } from "./puzzleSolution";
 
 const TIMER_TICK_MS = 100;
 const NO_SUCH_TABLE = "no such table";
@@ -196,6 +197,7 @@ export function usePuzzlesSession(id: string) {
 
     function abortSolution() {
         solutionAbortRef.current?.abort();
+        solutionAbortRef.current = null;
         setIsPlayingSolution(false);
     }
 
@@ -260,6 +262,48 @@ export function usePuzzlesSession(id: string) {
         });
     }
 
+    /**
+     * The solution runner lives here so every playback transition goes
+     * through the session: `abortSolution` stops the actual async loop
+     * (clear, delete, select and load all call it), and a restarted solution
+     * owns the playback flag exclusively — an aborted loop returns instead of
+     * clearing a newer run's flag.
+     */
+    function showHint() {
+        abortSolution();
+        if (!activePuzzle) return;
+
+        if (activePuzzle.completion === "incomplete") {
+            void changeCompletion("incorrect");
+        }
+
+        const node = store.getState().currentNode();
+        const squares = hintSquaresFor(activePuzzle, node.move);
+        if (!squares) return;
+
+        store.getState().setShapes(nextHintShapes(node.shapes, squares.from, squares.to));
+    }
+
+    async function playSolution() {
+        if (!activePuzzle) return;
+        abortSolution();
+
+        const abortController = new AbortController();
+        solutionAbortRef.current = abortController;
+
+        if (activePuzzle.completion === "incomplete") {
+            void changeCompletion("incorrect");
+        }
+        setIsPlayingSolution(true);
+        store.getState().goToStart();
+        for (const move of activePuzzle.moves) {
+            if (abortController.signal.aborted) return;
+            makeMove({ payload: parseUci(move)!, mainline: true });
+            await new Promise((resolve) => setTimeout(resolve, SOLUTION_STEP_DELAY_MS));
+        }
+        setIsPlayingSolution(false);
+    }
+
     function selectPuzzle(index: number) {
         if (index === currentPuzzle) return;
         abortSolution();
@@ -273,10 +317,10 @@ export function usePuzzlesSession(id: string) {
     }
 
     function clearSession() {
+        abortSolution();
         setPuzzles([]);
         reset();
         setTimerStart(null);
-        setIsPlayingSolution(false);
     }
 
     async function confirmDelete() {
@@ -285,10 +329,10 @@ export function usePuzzlesSession(id: string) {
             await puzzleCommands.deletePuzzleDatabase(selectedDb);
             setPuzzleDbs((dbs) => dbs.filter((db) => db.path !== selectedDb));
             setSelectedDb(null);
+            abortSolution();
             setPuzzles([]);
             reset();
             setTimerStart(null);
-            setIsPlayingSolution(false);
         } finally {
             setDeleteModalOpened(false);
         }
@@ -319,7 +363,8 @@ export function usePuzzlesSession(id: string) {
         deleteModalOpened,
         setDeleteModalOpened,
         isPlayingSolution,
-        setIsPlayingSolution,
+        showHint,
+        playSolution,
         trackTime,
         setTrackTime,
         timerStart,
@@ -328,7 +373,6 @@ export function usePuzzlesSession(id: string) {
         isPuzzleIncomplete,
         elapsedTime,
         turnToMove,
-        solutionAbortRef,
         generatePuzzle,
         changeCompletion,
         selectPuzzle,

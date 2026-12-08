@@ -190,16 +190,19 @@ it("marks the game over without a result update", async () => {
   await unmount();
 });
 
-it("stores the outcome when the game finishes", async () => {
-  const { render, jotaiStore, tree, unmount } = renderLiveGame("game-1", "playing");
-  await render();
+it.each([["1-0"], ["0-1"], ["1/2-1/2"]] as const)(
+  "marks the game over and stores the %s outcome for a live subscription",
+  async (outcome) => {
+    const { render, jotaiStore, tree, unmount } = renderLiveGame("game-1", "playing");
+    await render();
 
-  await act(async () => callbacksOf().finish("1-0"));
+    await act(async () => callbacksOf().finish(outcome));
 
-  expect(jotaiStore.get(currentGameStateAtom)).toBe("gameOver");
-  expect(tree.getState().headers.result).toBe("1-0");
-  await unmount();
-});
+    expect(jotaiStore.get(currentGameStateAtom)).toBe("gameOver");
+    expect(tree.getState().headers.result).toBe(outcome);
+    await unmount();
+  },
+);
 
 it("disposes the game on unmount", async () => {
   const dispose = vi.fn<() => Promise<void>>().mockResolvedValue();

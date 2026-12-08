@@ -31,7 +31,7 @@ import {
   storedEnginesDirAtom,
   storedPuzzlesDirAtom,
 } from "@/state/atoms/directories";
-import { databaseConversionStateAtom } from "@/state/atoms/databases";
+import { databaseConversionStateAtom, recoverConversionState } from "@/state/atoms/databases";
 import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 
 import "@/styles/chessgroundBaseOverride.css";
@@ -138,10 +138,20 @@ function useAppStartup() {
   const initialized = useRef(false);
   const [, setTabs] = useAtom(tabsAtom);
   const [, setActiveTab] = useAtom(activeTabAtom);
+  // Subscribe (not merely set) so the storage atom mounts: atomWithStorage's
+  // onMount reads the persisted conversion state synchronously, which is what
+  // lets the recovery below see a flag left by a previous session. The
+  // subscription effect is declared before the recovery effect, so React runs
+  // it first.
+  const [, setDatabaseConversionState] = useAtom(databaseConversionStateAtom);
 
   useEffect(() => {
     if (initialized.current) return;
     initialized.current = true;
+
+    // Conversion recovery contract: the import job runs inside the command
+    // call, so a reload orphans it; a persisted in-progress flag is stale.
+    setDatabaseConversionState((prev) => recoverConversionState(prev));
 
     const startupSequence = async () => {
       await commands.closeSplashscreen();
@@ -216,7 +226,7 @@ function useAppStartup() {
     return () => {
       if (detachFn) detachFn();
     };
-  }, [setTabs, setActiveTab]);
+  }, [setTabs, setActiveTab, setDatabaseConversionState]);
 }
 
 export default function App() {

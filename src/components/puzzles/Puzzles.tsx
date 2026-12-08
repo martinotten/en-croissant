@@ -133,10 +133,9 @@ function Puzzles({ id }: { id: string }) {
           />
           <PuzzleSolutionControls
             puzzle={puzzles[currentPuzzle]}
-            solutionAbortRef={session.solutionAbortRef}
             isPlayingSolution={session.isPlayingSolution}
-            setIsPlayingSolution={session.setIsPlayingSolution}
-            changeCompletion={session.changeCompletion}
+            showHint={session.showHint}
+            playSolution={session.playSolution}
           />
         </Paper>
       </Portal>

@@ -457,6 +457,31 @@ test("should track database conversion progress and preserve a source filename",
   expect(state.sourceFileName).toBe("games.pgn");
 });
 
+test("should reset a stale in-progress conversion flag at startup", async () => {
+  sessionStorage.setItem(
+    "database-conversion-state",
+    JSON.stringify({
+      inProgress: true,
+      totalGames: 1200,
+      elapsedSeconds: 5.75,
+      targetDatabasePath: null,
+      targetDatabaseTitle: null,
+      sourceFileName: "games.pgn",
+    }),
+  );
+
+  await mountApp();
+
+  expect(store.get(databaseConversionStateAtom)).toEqual({
+    inProgress: false,
+    totalGames: 1200,
+    elapsedSeconds: 5.75,
+    targetDatabasePath: null,
+    targetDatabaseTitle: null,
+    sourceFileName: "games.pgn",
+  });
+});
+
 test("should update the document font size when the preference changes", async () => {
   store.set(fontSizeAtom, 90);
   await mountApp();

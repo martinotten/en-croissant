@@ -6,6 +6,7 @@ import { useCallback, useContext, useEffect, useState } from "react";
 import { useStore } from "zustand";
 import { tauriGameCommands } from "@/adapters/tauri/gameCommands";
 import { getGameEngineLogs, type EngineLog } from "@/adapters/tauri/engineCompatibility";
+import { nextGamePhase } from "@/application/game/lifecycle";
 import { currentGameIdAtom, currentGameStateAtom, currentPlayersAtom } from "@/state/atoms/game";
 import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import EngineLogsView from "../common/EngineLogsView";
@@ -87,7 +88,7 @@ function useGameActions(turn: Color | undefined, resetClocks: () => void) {
   async function abort() {
     if (!gameId) return;
     await tauriGameCommands.abort(gameId);
-    setGameState("gameOver");
+    setGameState((prev) => nextGamePhase(prev, { type: "aborted" }));
     store.getState().setResult("*");
   }
 
@@ -104,7 +105,7 @@ function useGameActions(turn: Color | undefined, resetClocks: () => void) {
 
   function newGame() {
     setGameId(null);
-    setGameState("settingUp");
+    setGameState((prev) => nextGamePhase(prev, { type: "newGame" }));
     resetClocks();
     store.getState().reset();
   }

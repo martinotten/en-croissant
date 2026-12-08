@@ -30,6 +30,18 @@ export type DatabaseConversionState = {
     sourceFileName: string | null;
 };
 
+/**
+ * Recovery contract for the conversion lifecycle: the Rust import runs inside
+ * the command call and only emits progress — there is no job id, checkpoint
+ * or reattachment mechanism, so an in-flight job does not survive a reload.
+ * A persisted `inProgress` at startup is therefore stale and is reset to
+ * idle; the display metadata is kept so the user still sees what was
+ * converted. (Invariant S-22, reports/invariant-audit.md.)
+ */
+export function recoverConversionState(state: DatabaseConversionState): DatabaseConversionState {
+    return state.inProgress ? { ...state, inProgress: false } : state;
+}
+
 export const databaseConversionStateAtom = atomWithStorage<DatabaseConversionState>(
     "database-conversion-state",
     {
@@ -41,4 +53,8 @@ export const databaseConversionStateAtom = atomWithStorage<DatabaseConversionSta
         sourceFileName: null,
     },
     createJSONStorage(() => sessionStorage),
+    // Session storage is the source of truth for the recovery contract:
+    // readers (including the startup reset) must see a persisted in-progress
+    // flag on their first read, not only after a component subscribes.
+    { getOnInit: true },
 );

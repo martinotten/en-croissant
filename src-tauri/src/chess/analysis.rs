@@ -90,124 +90,131 @@ pub async fn analyze_game<R: tauri::Runtime>(
         .analysis_cancel_flags
         .insert(id.clone(), cancel_flag.clone());
 
-    let path = PathBuf::from(&engine);
-    let mut analysis: Vec<MoveAnalysis> = Vec::new();
+    // The registry entry must not outlive the analysis: every exit path —
+    // cancellation, spawn, FEN, engine I/O and novelty-lookup errors, and
+    // success — removes the flag exactly once after this block.
+    let result = async {
+        let path = PathBuf::from(&engine);
+        let mut analysis: Vec<MoveAnalysis> = Vec::new();
 
-    let (mut proc, mut reader) = EngineProcess::new(path).await?;
+        let (mut proc, mut reader) = EngineProcess::new(path).await?;
 
-    let fen = Fen::from_ascii(options.fen.as_bytes())?;
-    let mut fens = build_analysis_fens(&fen, &options.moves)?;
+        let fen = Fen::from_ascii(options.fen.as_bytes())?;
+        let mut fens = build_analysis_fens(&fen, &options.moves)?;
 
-    if options.reversed {
-        fens.reverse();
-    }
-
-    let mut novelty_found = false;
-
-    for (i, (_, moves, _)) in fens.iter().enumerate() {
-        if cancel_flag.load(Ordering::SeqCst) {
-            proc.kill().await?;
-            state.analysis_cancel_flags.remove(&id);
-            return Err(Error::AnalysisCancelled);
+        if options.reversed {
+            fens.reverse();
         }
 
-        update_progress(
-            &state.progress_state,
-            &app,
-            id.clone(),
-            (i as f32 / fens.len() as f32) * 100.0,
-            false,
-        )?;
+        let mut novelty_found = false;
 
-        let mut extra_options = uci_options.clone();
-        if !extra_options.iter().any(|x| x.name == "MultiPV") {
-            extra_options.push(EngineOption {
-                name: "MultiPV".to_string(),
-                value: "2".to_string(),
-            });
-        } else {
-            extra_options.iter_mut().for_each(|x| {
-                if x.name == "MultiPV" {
-                    x.value = "2".to_string();
-                }
-            });
-        }
+        for (i, (_, moves, _)) in fens.iter().enumerate() {
+            if cancel_flag.load(Ordering::SeqCst) {
+                proc.kill().await?;
+                return Err(Error::AnalysisCancelled);
+            }
 
-        proc.set_options(EngineOptions {
-            fen: options.fen.clone(),
-            moves: moves.clone(),
-            extra_options,
-        })
-        .await?;
+            update_progress(
+                &state.progress_state,
+                &app,
+                id.clone(),
+                (i as f32 / fens.len() as f32) * 100.0,
+                false,
+            )?;
 
-        proc.go(&go_mode).await?;
+            let mut extra_options = uci_options.clone();
+            if !extra_options.iter().any(|x| x.name == "MultiPV") {
+                extra_options.push(EngineOption {
+                    name: "MultiPV".to_string(),
+                    value: "2".to_string(),
+                });
+            } else {
+                extra_options.iter_mut().for_each(|x| {
+                    if x.name == "MultiPV" {
+                        x.value = "2".to_string();
+                    }
+                });
+            }
 
-        let mut current_analysis = MoveAnalysis::default();
-        while let Ok(Some(line)) = reader.next_line().await {
-            match parse_one(&line) {
-                UciMessage::Info(attrs) => {
-                    if let Ok(best_moves) =
-                        parse_uci_attrs(attrs, &proc.options.fen.parse()?, moves)
-                    {
-                        let multipv = best_moves.multipv;
-                        let cur_depth = best_moves.depth;
-                        if multipv as usize == proc.best_moves.len() + 1 {
-                            proc.best_moves.push(best_moves);
-                            if multipv == proc.real_multipv {
-                                if proc.best_moves.iter().all(|x| x.depth == cur_depth)
-                                    && cur_depth >= proc.last_depth
-                                {
-                                    current_analysis.best = proc.best_moves.clone();
-                                    proc.last_depth = cur_depth;
+            proc.set_options(EngineOptions {
+                fen: options.fen.clone(),
+                moves: moves.clone(),
+                extra_options,
+            })
+            .await?;
+
+            proc.go(&go_mode).await?;
+
+            let mut current_analysis = MoveAnalysis::default();
+            while let Ok(Some(line)) = reader.next_line().await {
+                match parse_one(&line) {
+                    UciMessage::Info(attrs) => {
+                        if let Ok(best_moves) =
+                            parse_uci_attrs(attrs, &proc.options.fen.parse()?, moves)
+                        {
+                            let multipv = best_moves.multipv;
+                            let cur_depth = best_moves.depth;
+                            if multipv as usize == proc.best_moves.len() + 1 {
+                                proc.best_moves.push(best_moves);
+                                if multipv == proc.real_multipv {
+                                    if proc.best_moves.iter().all(|x| x.depth == cur_depth)
+                                        && cur_depth >= proc.last_depth
+                                    {
+                                        current_analysis.best = proc.best_moves.clone();
+                                        proc.last_depth = cur_depth;
+                                    }
+                                    assert_eq!(proc.best_moves.len(), proc.real_multipv as usize);
+                                    proc.best_moves.clear();
                                 }
-                                assert_eq!(proc.best_moves.len(), proc.real_multipv as usize);
-                                proc.best_moves.clear();
                             }
                         }
                     }
+                    UciMessage::BestMove { .. } => {
+                        break;
+                    }
+                    _ => {}
                 }
-                UciMessage::BestMove { .. } => {
-                    break;
+            }
+            analysis.push(current_analysis);
+        }
+
+        if options.reversed {
+            analysis.reverse();
+            fens.reverse();
+        }
+
+        for (i, analysis) in analysis.iter_mut().enumerate() {
+            let fen = &fens[i].0;
+            // let query = PositionQuery::exact_from_fen(&fen.to_string())?;
+            let query = PositionQueryJs {
+                fen: fen.to_string(),
+                type_: "exact".to_string(),
+            };
+
+            analysis.is_sacrifice = fens[i].2;
+            if options.annotate_novelties && !novelty_found {
+                if let Some(reference) = options.reference_db.clone() {
+                    analysis.novelty = !is_position_in_db(
+                        reference,
+                        GameQuery::new().position(query.clone()).clone(),
+                        state.clone(),
+                    )
+                    .await?;
+                    if analysis.novelty {
+                        novelty_found = true;
+                    }
+                } else {
+                    return Err(Error::MissingReferenceDatabase);
                 }
-                _ => {}
             }
         }
-        analysis.push(current_analysis);
+        update_progress(&state.progress_state, &app, id.clone(), 100.0, true)?;
+        Ok(analysis)
     }
+    .await;
 
-    if options.reversed {
-        analysis.reverse();
-        fens.reverse();
-    }
-
-    for (i, analysis) in analysis.iter_mut().enumerate() {
-        let fen = &fens[i].0;
-        // let query = PositionQuery::exact_from_fen(&fen.to_string())?;
-        let query = PositionQueryJs {
-            fen: fen.to_string(),
-            type_: "exact".to_string(),
-        };
-
-        analysis.is_sacrifice = fens[i].2;
-        if options.annotate_novelties && !novelty_found {
-            if let Some(reference) = options.reference_db.clone() {
-                analysis.novelty = !is_position_in_db(
-                    reference,
-                    GameQuery::new().position(query.clone()).clone(),
-                    state.clone(),
-                )
-                .await?;
-                if analysis.novelty {
-                    novelty_found = true;
-                }
-            } else {
-                return Err(Error::MissingReferenceDatabase);
-            }
-        }
-    }
-    update_progress(&state.progress_state, &app, id.clone(), 100.0, true)?;
     state.analysis_cancel_flags.remove(&id);
-    Ok(analysis)
+    result
 }
 
 #[cfg(test)]
@@ -463,6 +470,11 @@ mod tests {
         .await
         .unwrap_err();
         assert!(matches!(err, Error::MissingReferenceDatabase));
+        // the novelty-lookup error still removes the registry entry
+        assert!(!app
+            .state::<crate::AppState>()
+            .analysis_cancel_flags
+            .contains_key("a1"));
     }
 
     #[cfg(unix)]
@@ -542,6 +554,11 @@ mod tests {
         .await
         .unwrap_err();
         assert!(matches!(err, Error::Io(_)));
+        // the spawn failure still removes the registry entry
+        assert!(!app
+            .state::<crate::AppState>()
+            .analysis_cancel_flags
+            .contains_key("a1"));
     }
 
     #[cfg(unix)]
@@ -560,6 +577,11 @@ mod tests {
         .await
         .unwrap_err();
         assert!(matches!(err, Error::Fen(_)));
+        // the FEN error still removes the registry entry
+        assert!(!app
+            .state::<crate::AppState>()
+            .analysis_cancel_flags
+            .contains_key("a1"));
     }
 
     #[cfg(unix)]
@@ -578,5 +600,10 @@ mod tests {
         .await
         .unwrap_err();
         assert!(matches!(err, Error::ParseUciMove(_)));
+        // the unplayable move still removes the registry entry
+        assert!(!app
+            .state::<crate::AppState>()
+            .analysis_cancel_flags
+            .contains_key("a1"));
     }
 }
