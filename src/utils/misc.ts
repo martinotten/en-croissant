@@ -22,12 +22,3 @@ export function* skipWhile<T>(
         }
     }
 }
-
-export function mean(arr: number[]): number {
-    return arr.reduce((a, b) => a + b, 0) / arr.length;
-}
-
-export function harmonicMean(arr: number[]): number {
-    const sum = arr.reduce((a, b) => a + 1 / Math.max(1, b), 0);
-    return arr.length / sum;
-}

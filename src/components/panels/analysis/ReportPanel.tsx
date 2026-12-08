@@ -14,7 +14,7 @@ import { currentReportModalOpenAtom } from "@/state/atoms/boardView";
 import { activeTabAtom } from "@/state/atoms/tabs";
 import { isBasicAnnotation } from "@/domain/annotation/annotation";
 import { ANNOTATION_INFO } from "@/presentation/annotation";
-import { getGameStats } from "@/utils/chess";
+import { getGameStats } from "@/domain/tree/gameStats";
 import { getMainLine } from "@/domain/tree/line";
 import classes from "./AnalysisPanel.module.css";
 import ReportModal from "./ReportModal";

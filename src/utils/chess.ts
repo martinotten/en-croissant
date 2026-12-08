@@ -1,15 +1,9 @@
-import { type Color } from "chessops";
 import { INITIAL_FEN } from "chessops/fen";
 import { CommandError } from "@/application/errors";
 import { parsePgnTokens } from "@/domain/pgn/parser";
-import type { Score } from "@/domain/score/types";
 import { tauriPgnLexer } from "@/adapters/tauri/pgnLexer";
-import { isBasicAnnotation, type Annotation } from "@/domain/annotation/annotation";
 import { ANNOTATION_INFO } from "@/presentation/annotation";
-import { harmonicMean, mean } from "./misc";
 import { formatScore } from "@/domain/score/format";
-import { getAccuracy, getCPLoss } from "@/domain/score/evaluation";
-import { INITIAL_SCORE } from "./score";
 import type { GameHeaders } from "@/domain/game/headers";
 import type { TreeNode, TreeState } from "@/domain/tree/node";
 import { unwrap } from "./unwrap";
@@ -259,81 +253,4 @@ export async function parsePGN(pgn: string, initialFen?: string): Promise<TreeSt
         }
         throw cause;
     }
-}
-
-type ColorMap<T> = {
-    [key in Color]: T;
-};
-
-export function getGameStats(root: TreeNode) {
-    const whiteAnnotations = {
-        "??": 0,
-        "?": 0,
-        "?!": 0,
-        "!!": 0,
-        "!": 0,
-        "!?": 0,
-    };
-
-    const blackAnnotations = {
-        "??": 0,
-        "?": 0,
-        "?!": 0,
-        "!!": 0,
-        "!": 0,
-        "!?": 0,
-    };
-
-    if (root.children.length === 0) {
-        return {
-            whiteCPL: 0,
-            blackCPL: 0,
-            whiteAccuracy: 0,
-            blackAccuracy: 0,
-            whiteAnnotations,
-            blackAnnotations,
-        };
-    }
-
-    let prevScore: Score = root.score ?? INITIAL_SCORE;
-    const cplosses: ColorMap<number[]> = {
-        white: [],
-        black: [],
-    };
-    const accuracies: ColorMap<number[]> = {
-        white: [],
-        black: [],
-    };
-    let node = root;
-    while (node.children.length > 0) {
-        node = node.children[0];
-        for (const annotation of node.annotations) {
-            if (isBasicAnnotation(annotation)) {
-                if (node.halfMoves % 2 === 1) {
-                    whiteAnnotations[annotation]++;
-                } else {
-                    blackAnnotations[annotation]++;
-                }
-            }
-        }
-        const color = node.halfMoves % 2 === 1 ? "white" : "black";
-        if (node.score) {
-            cplosses[color].push(getCPLoss(prevScore.value, node.score.value, color));
-            accuracies[color].push(getAccuracy(prevScore.value, node.score.value, color));
-            prevScore = node.score;
-        }
-    }
-    const whiteCPL = mean(cplosses.white);
-    const blackCPL = mean(cplosses.black);
-    const whiteAccuracy = harmonicMean(accuracies.white);
-    const blackAccuracy = harmonicMean(accuracies.black);
-
-    return {
-        whiteCPL,
-        blackCPL,
-        whiteAccuracy,
-        blackAccuracy,
-        whiteAnnotations,
-        blackAnnotations,
-    };
 }

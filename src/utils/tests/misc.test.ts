@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { harmonicMean, mean, skipWhile, takeWhile } from "../misc";
+import { skipWhile, takeWhile } from "../misc";
 
 describe("takeWhile", () => {
     it("yields the leading items that satisfy the condition", () => {
@@ -28,33 +28,5 @@ describe("skipWhile", () => {
     it("yields every item when the condition never holds", () => {
         expect([...skipWhile([5, 6], (n) => n < 3)]).toEqual([5, 6]);
         expect([...skipWhile([], () => true)]).toEqual([]);
-    });
-});
-
-describe("mean", () => {
-    it("averages the numbers", () => {
-        expect(mean([1, 2, 3, 4])).toBe(2.5);
-        expect(mean([7])).toBe(7);
-    });
-
-    it("is NaN for an empty array", () => {
-        expect(mean([])).toBeNaN();
-    });
-});
-
-describe("harmonicMean", () => {
-    it("averages the reciprocal of the numbers", () => {
-        expect(harmonicMean([1, 2, 4])).toBeCloseTo(3 / 1.75, 10);
-        expect(harmonicMean([2, 2])).toBe(2);
-    });
-
-    it("treats numbers below one as one", () => {
-        expect(harmonicMean([0, 0])).toBe(1);
-        expect(harmonicMean([0, 1])).toBe(1);
-        expect(harmonicMean([-5, 1])).toBe(1);
-    });
-
-    it("is NaN for an empty array", () => {
-        expect(harmonicMean([])).toBeNaN();
     });
 });

@@ -4,15 +4,7 @@ import { CommandError } from "@/application/errors";
 import { ANNOTATION_INFO } from "@/presentation/annotation";
 import type { Annotation } from "@/domain/annotation/annotation";
 import { NAG_INFO } from "@/domain/pgn/nag";
-import {
-    defaultPGN,
-    getGameStats,
-    getMoveText,
-    getPGN,
-    headersToPGN,
-    makeClk,
-    parsePGN,
-} from "../chess";
+import { defaultPGN, getMoveText, getPGN, headersToPGN, makeClk, parsePGN } from "../chess";
 import type { GameHeaders } from "@/domain/game/headers";
 
 const { lexPgn } = vi.hoisted(() => ({
@@ -298,46 +290,6 @@ test("getMoveText renders mate evaluations and skips empty markup", () => {
     ).toBe("1... e5 ");
 });
 
-test("getGameStats returns zeros for an empty game", () => {
-    expect(getGameStats(tree().root)).toEqual({
-        whiteCPL: 0,
-        blackCPL: 0,
-        whiteAccuracy: 0,
-        blackAccuracy: 0,
-        whiteAnnotations: { "??": 0, "?": 0, "?!": 0, "!!": 0, "!": 0, "!?": 0 },
-        blackAnnotations: { "??": 0, "?": 0, "?!": 0, "!!": 0, "!": 0, "!?": 0 },
-    });
-});
-
-test("getGameStats counts annotations per colour", () => {
-    const parsed = tree("e4", "e5", "Nf3");
-    const white = parsed.root.children[0];
-    const black = white.children[0];
-
-    white.annotations = ["!!", "N"];
-    black.annotations = ["??"];
-
-    const stats = getGameStats(parsed.root);
-    expect(stats.whiteAnnotations["!!"]).toBe(1);
-    expect(stats.blackAnnotations["??"]).toBe(1);
-});
-
-test("getGameStats averages the centipawn losses of the main line", () => {
-    const parsed = tree("e4", "e5");
-    const white = parsed.root.children[0];
-    const black = white.children[0];
-
-    parsed.root.score = { value: { type: "cp", value: 20 }, wdl: null };
-    white.score = { value: { type: "cp", value: 0 }, wdl: null };
-    black.score = { value: { type: "cp", value: 100 }, wdl: null };
-
-    const stats = getGameStats(parsed.root);
-    expect(stats.whiteCPL).toBe(20);
-    expect(stats.blackCPL).toBe(100);
-    expect(stats.whiteAccuracy).toBeGreaterThan(0);
-    expect(stats.blackAccuracy).toBeGreaterThan(0);
-});
-
 test("getMoveText skips empty annotations and depth-less scores", () => {
     const node = tree("e4").root.children[0];
     node.annotations = ["", "!"];
@@ -527,20 +479,4 @@ test("parsePGN maps command failures to an error result", async () => {
     expect(err).toBeInstanceOf(Error);
     // unwrap rethrows a plain Error, not the CommandError itself
     expect((err as Error).name).toBe("Error");
-});
-
-test("getGameStats counts only basic annotations", () => {
-    const parsed = tree("e4", "e5", "Nf3");
-    const white = parsed.root.children[0];
-    white.annotations = ["!!", "N"];
-
-    const stats = getGameStats(parsed.root);
-    expect(stats.whiteAnnotations).toEqual({
-        "??": 0,
-        "?": 0,
-        "?!": 0,
-        "!!": 1,
-        "!": 0,
-        "!?": 0,
-    });
 });
