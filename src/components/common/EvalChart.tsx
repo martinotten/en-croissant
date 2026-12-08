@@ -18,7 +18,7 @@ import { useStore } from "zustand";
 import { reportTypeAtom } from "@/state/atoms/boardView";
 import { isBasicAnnotation } from "@/domain/annotation/annotation";
 import { ANNOTATION_INFO } from "@/presentation/annotation";
-import { positionFromFen } from "@/utils/chessops";
+import { positionFromFen } from "@/domain/chess/position";
 import { skipWhile, takeWhile } from "./evalChartRange";
 import { getGamePhases } from "@/utils/phase";
 import { formatScore } from "@/domain/score/format";

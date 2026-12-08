@@ -18,7 +18,8 @@ import { enginesAtom } from "@/state/atoms/engines";
 import { activeTabAtom } from "@/state/atoms/tabs";
 import { getVariationLine } from "@/domain/tree/line";
 import { getBestMoves as chessdbGetBestMoves } from "@/utils/chessdb/api";
-import { positionFromFen, swapMove } from "@/utils/chessops";
+import { positionFromFen } from "@/domain/chess/position";
+import { swapMove } from "@/utils/chessops";
 import {
   type Engine,
   type LocalEngine,

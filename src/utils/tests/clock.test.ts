@@ -1,6 +1,6 @@
 import { parseUci } from "chessops";
 import { expect, test } from "vitest";
-import { positionFromFen } from "../chessops";
+import { positionFromFen } from "@/domain/chess/position";
 import { getClockInfo } from "../clock";
 import { createNode, defaultTree } from "@/domain/tree/tree";
 

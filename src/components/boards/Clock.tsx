@@ -2,7 +2,7 @@ import { Paper, Progress, Text } from "@mantine/core";
 import { useContext } from "react";
 import { match } from "ts-pattern";
 import { useStore } from "zustand";
-import { positionFromFen } from "@/utils/chessops";
+import { positionFromFen } from "@/domain/chess/position";
 import { getClockInfo } from "@/utils/clock";
 import { TreeStateContext } from "../common/TreeStateContext";
 import classes from "./Clock.module.css";

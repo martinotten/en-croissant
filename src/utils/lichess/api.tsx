@@ -6,7 +6,7 @@ import { match, P } from "ts-pattern";
 import { type BestMoves, type EngineOptions, type GoMode, type NormalizedGame } from "@/bindings";
 import { parsePGN } from "@/utils/pgnImport";
 import { uciNormalize } from "@/domain/tree/line";
-import { positionFromFen } from "@/utils/chessops";
+import { positionFromFen } from "@/domain/chess/position";
 import { apiHeaders } from "@/utils/http";
 import {
   getLichessGamesQueryParams,

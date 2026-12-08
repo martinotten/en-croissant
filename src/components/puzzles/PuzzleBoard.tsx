@@ -16,7 +16,7 @@ import {
 } from "@/state/atoms/preferences/board";
 import { jumpToNextPuzzleAtom } from "@/state/atoms/puzzles";
 import classes from "@/styles/Chessboard.module.css";
-import { positionFromFen } from "@/utils/chessops";
+import { positionFromFen } from "@/domain/chess/position";
 import type { Completion, Puzzle } from "@/utils/puzzles";
 import { getNodeAtPath } from "@/domain/tree/path";
 import { treeIteratorMainLine } from "@/utils/treeReducer";

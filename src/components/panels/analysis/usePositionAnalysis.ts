@@ -2,8 +2,9 @@ import { parseUci } from "chessops";
 import { INITIAL_FEN, makeFen } from "chessops/fen";
 import { useMemo } from "react";
 import { match } from "ts-pattern";
-import type { ChessopsError } from "@/utils/chessops";
-import { positionFromFen, swapMove } from "@/utils/chessops";
+import type { ChessopsError } from "@/domain/chess/position";
+import { positionFromFen } from "@/domain/chess/position";
+import { swapMove } from "@/utils/chessops";
 
 export interface PositionAnalysis {
     error: ChessopsError | null;

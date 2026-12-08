@@ -14,7 +14,7 @@ import {
     selectedPuzzleDbAtom,
     trackPuzzleTimeAtom,
 } from "@/state/atoms/puzzles";
-import { positionFromFen } from "@/utils/chessops";
+import { positionFromFen } from "@/domain/chess/position";
 import { getPuzzleDatabases, type Completion, type Puzzle } from "@/utils/puzzles";
 import { unwrap } from "@/utils/unwrap";
 import { TreeStateContext } from "../common/TreeStateContext";

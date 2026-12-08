@@ -12,9 +12,6 @@ import {
 import { type FenError, InvalidFen, makeFen, parseFen } from "chessops/fen";
 import { squareFromCoords } from "chessops/util";
 import { match } from "ts-pattern";
-import { positionFromFen } from "@/domain/chess/position";
-export { positionFromFen } from "@/domain/chess/position";
-export type { ChessopsError } from "@/domain/chess/position";
 
 export function swapMove(fen: string, color?: Color) {
     const setup = parseFen(fen).unwrap();

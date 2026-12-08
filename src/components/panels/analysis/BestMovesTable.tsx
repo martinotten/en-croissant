@@ -1,7 +1,7 @@
 import { Skeleton, Table, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import type { AnalysisMove } from "@/domain/score/types";
-import type { ChessopsError } from "@/utils/chessops";
+import type { ChessopsError } from "@/domain/chess/position";
 import { chessopsError, swapMove } from "@/utils/chessops";
 import AnalysisRow from "./AnalysisRow";
 

@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { BestMoves, GoMode } from "@/bindings";
 import type { Tab } from "@/utils/tabs";
 import { getWinChance, normalizeScore } from "@/domain/score/evaluation";
-import { positionFromFen, swapMove } from "@/utils/chessops";
+import { positionFromFen } from "@/domain/chess/position";
+import { swapMove } from "@/utils/chessops";
 import type { Engine, EngineSettings } from "@/utils/engines";
 import {
     allEnabledAtom,

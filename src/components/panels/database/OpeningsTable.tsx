@@ -11,7 +11,7 @@ import { formatNumber } from "@/utils/format";
 import classes from "./OpeningsTable.module.css";
 import { parseSan } from "chessops/san";
 import { makeLan } from "@/domain/chess/lan";
-import { positionFromFen } from "@/utils/chessops";
+import { positionFromFen } from "@/domain/chess/position";
 
 function OpeningsTable({
   openings,

@@ -16,7 +16,7 @@ import { getNodeAtPath, isPrefix } from "@/domain/tree/path";
 import { parseSanOrUci } from "@/domain/chess/san";
 import { ANNOTATION_INFO } from "@/presentation/annotation";
 import { getPGN } from "@/domain/pgn/export";
-import { positionFromFen } from "@/utils/chessops";
+import { positionFromFen } from "@/domain/chess/position";
 import { getAnnotation } from "@/domain/score/evaluation";
 import { playSound } from "@/utils/sound";
 import { createNode, defaultTree } from "@/domain/tree/tree";

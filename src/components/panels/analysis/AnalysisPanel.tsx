@@ -31,7 +31,8 @@ import { allEnabledAtom, enableAllAtom, engineMovesFamily } from "@/state/atoms/
 import { enginesAtom } from "@/state/atoms/engines";
 import { activeTabAtom } from "@/state/atoms/tabs";
 import { getVariationLine } from "@/domain/tree/line";
-import { getPiecesCount, hasCaptures, isOp1, positionFromFen } from "@/utils/chessops";
+import { positionFromFen } from "@/domain/chess/position";
+import { getPiecesCount, hasCaptures, isOp1 } from "@/utils/chessops";
 import type { Engine } from "@/utils/engines";
 import { getInitials } from "@/utils/format";
 import { arrowColors } from "../../boards/evalArrows";

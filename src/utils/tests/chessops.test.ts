@@ -1,7 +1,8 @@
 import { parseSquare } from "chessops";
 import { parseFen } from "chessops/fen";
 import { expect, test } from "vitest";
-import { getCastlingSquare, isOp1, positionFromFen, swapMove } from "../chessops";
+import { positionFromFen } from "@/domain/chess/position";
+import { getCastlingSquare, isOp1, swapMove } from "../chessops";
 
 test("should get the correct castling square in the starting position", () => {
     const setup = parseFen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1").unwrap();

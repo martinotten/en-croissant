@@ -13,7 +13,7 @@ import type { Score } from "@/bindings";
 import { Chessground } from "@/chessground/Chessground";
 import MoveCell from "@/components/common/MoveCell";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
-import { positionFromFen } from "@/utils/chessops";
+import { positionFromFen } from "@/domain/chess/position";
 import { formatScore } from "@/domain/score/format";
 import ScoreBubble from "./ScoreBubble";
 import { moveHighlightAtom, previewBoardOnHoverAtom } from "@/state/atoms/preferences/board";

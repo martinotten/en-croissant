@@ -8,7 +8,7 @@ import { tauriGameCommands } from "@/adapters/tauri/gameCommands";
 import type { ChessgroundRef } from "@/chessground/Chessground";
 import { flipBoardAfterMoveAtom } from "@/state/atoms/preferences/board";
 import { currentGameIdAtom, currentGameStateAtom, currentPlayersAtom } from "@/state/atoms/game";
-import { positionFromFen } from "@/utils/chessops";
+import { positionFromFen } from "@/domain/chess/position";
 import { TreeStateContext } from "../common/TreeStateContext";
 import Board from "./Board";
 import GameBoardControls from "./GameBoardControls";
