@@ -234,7 +234,7 @@ pub async fn analyze_game<R: tauri::Runtime>(
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use shakmaty::fen::Fen;
     use tauri::Manager;
@@ -645,23 +645,31 @@ mod tests {
             .await
         });
 
-        // A exits on its own while B keeps running; the overlap assertion
-        // waits for the milestones instead of sleeping through them
+        // B reaches its own `go` while A still runs: the registry insert
+        // precedes the engine work, so B's flag is installed before A exits —
+        // the overlap is observed, not inferred
+        let deadline = Duration::from_secs(10);
+        let started = Instant::now();
+        loop {
+            let content = tokio::fs::read_to_string(&log).await.unwrap_or_default();
+            if content.matches("go depth 1").count() >= 2 {
+                break;
+            }
+            if started.elapsed() > deadline {
+                panic!("run B never reached its go command; last log:\n{content}");
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        // A exits on its own while B keeps running; A's ownership-checked
+        // removal must keep B's entry
         let a = tokio::time::timeout(Duration::from_secs(10), &mut run_a)
             .await
             .expect("run A did not end within 10s")
             .unwrap();
         assert!(a.is_ok(), "the replaced run still completes: {:?}", a.err());
 
-        // B holds the registry slot now; give its task a moment to publish
-        // the entry in case the runtime had not polled it yet
         let state = app.state::<crate::AppState>();
-        for _ in 0..200 {
-            if state.analysis_cancel_flags.contains_key("a1") {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
         assert!(state.analysis_cancel_flags.contains_key("a1"));
 
         cancel_analysis("a1".to_string(), state).await.unwrap();

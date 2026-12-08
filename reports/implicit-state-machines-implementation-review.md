@@ -51,3 +51,5 @@ Reviewed `8c81d1a9..a7d5c77c` on `master` (implementation `63ad0a95`) against th
 
 1. **Use the transport type in the event-chain test.** The cases are now typed with `GameOverEvent["result"]` and the original typed listener is invoked with a full tauri `Event`, so the fixture is checked against the generated type instead of a cast (`liveGameChain.test.tsx`).
 2. **Synchronize the Rust cancellation tests with engine milestones.** Both tests now wait for the engine's `go` log line (`engine_log_containing`) and, for the overlap test, for run A to exit (`&mut run_a` under a timeout) while run B holds the registry slot, instead of inferring milestones from fixed sleeps.
+
+**Post-approval nit (applied):** the overlap test now waits for run B's own `go` in the shared engine log before awaiting run A's exit — B's registry insert precedes its engine work, so the overlap is observed directly instead of being inferred from a post-exit registry check (`analysis.rs`, `a_replacement_run_stays_cancellable_after_an_older_one_exits`).
