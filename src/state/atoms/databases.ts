@@ -42,11 +42,11 @@ export const IDLE_CONVERSION_STATE: DatabaseConversionState = {
 /**
  * Recovery contract for the conversion lifecycle: the Rust import runs inside
  * the command call and only emits progress — there is no job id, checkpoint
- * or reattachment mechanism, so an in-flight job does not survive a reload.
- * A persisted `inProgress` at startup is therefore stale: reset the whole
- * state to idle, because the display metadata describes work no caller owns
- * anymore and the progress view is gated on the busy flag. (Invariant S-22,
- * reports/invariant-audit.md.)
+ * or reattachment mechanism, so a reload loses the frontend caller even
+ * though the native job can continue. A persisted `inProgress` at startup is
+ * therefore stale: reset the whole state to idle, because the display
+ * metadata describes work no caller owns anymore and the progress view is
+ * gated on the busy flag. (Invariant S-22, reports/invariant-audit.md.)
  */
 export function recoverConversionState(state: DatabaseConversionState): DatabaseConversionState {
     return state.inProgress ? IDLE_CONVERSION_STATE : state;

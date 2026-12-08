@@ -513,14 +513,8 @@ test("late conversion progress after recovery cannot re-open the flag", async ()
     });
   });
 
-  expect(store.get(databaseConversionStateAtom)).toEqual({
-    inProgress: false,
-    totalGames: 7,
-    elapsedSeconds: 3.5,
-    targetDatabasePath: null,
-    targetDatabaseTitle: null,
-    sourceFileName: "late.pgn",
-  });
+  // the orphaned job's event is ignored entirely: idle keeps its full state
+  expect(store.get(databaseConversionStateAtom)).toEqual(IDLE_CONVERSION_STATE);
 });
 
 test("should update the document font size when the preference changes", async () => {

@@ -250,6 +250,49 @@ test("a replay started while a generation request is pending is replaced and abo
   await unmount();
 });
 
+test("a cleared session discards a pending generation", async () => {
+  let resolveGeneration:
+    | ((value: Awaited<ReturnType<typeof commands.getPuzzle>>) => void)
+    | undefined;
+  vi.mocked(puzzleCommands.getPuzzle).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveGeneration = resolve;
+      }),
+  );
+
+  const { result, tree, unmount } = mountSession();
+  await flush();
+
+  const generation = result.current.generatePuzzle("puzzle-db", true);
+
+  act(() => result.current.clearSession());
+  expect(result.current.puzzles).toHaveLength(0);
+
+  await act(async () => {
+    resolveGeneration!({
+      status: "ok",
+      data: {
+        id: 1,
+        fen: START_FEN,
+        moves: "d2d4 d7d5",
+        rating: 1500,
+        rating_deviation: 80,
+        popularity: 90,
+        nb_plays: 100,
+      },
+    });
+  });
+  await generation;
+
+  // the response is dropped: the board stays cleared instead of reappearing
+  // with a stale selection
+  expect(result.current.puzzles).toHaveLength(0);
+  expect(tree.getState().position).toHaveLength(0);
+
+  await unmount();
+});
+
 test("confirmDelete aborts playback and clears the session on success", async () => {
   vi.mocked(puzzleCommands.deletePuzzleDatabase).mockResolvedValue({ status: "ok", data: null });
   const { result, store, tree, unmount } = mountSession();

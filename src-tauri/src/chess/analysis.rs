@@ -563,7 +563,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         // one position only: the cancel lands during the single search, so
         // only the post-search check can honour it
-        let (script, _log) = slow_analysis_engine_script(dir.path());
+        let (script, log) = slow_analysis_engine_script(dir.path());
         let app = mock_app();
         let engine = script.to_str().unwrap().to_string();
         let handle = app.handle().clone();
@@ -582,7 +582,10 @@ mod tests {
             .await
         });
 
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        // cancel once the engine has actually received the single `go` — the
+        // slow script answers it a second later, so the cancel lands inside
+        // the search regardless of CI timing
+        let _ = engine_log_containing(&log, "go depth 1").await;
         let state = app.state::<crate::AppState>();
         cancel_analysis("a1".to_string(), state).await.unwrap();
 
@@ -601,13 +604,13 @@ mod tests {
     #[tokio::test]
     async fn a_replacement_run_stays_cancellable_after_an_older_one_exits() {
         let dir = tempfile::tempdir().unwrap();
-        let (script, _log) = slow_analysis_engine_script(dir.path());
+        let (script, log) = slow_analysis_engine_script(dir.path());
         let app = mock_app();
         let engine = script.to_str().unwrap().to_string();
         let handle = app.handle().clone();
 
         // run A analyses a single position (~1s with the slow script)
-        let run_a = tokio::spawn({
+        let mut run_a = tokio::spawn({
             let (engine, handle) = (engine.clone(), handle.clone());
             async move {
                 let state = handle.state::<crate::AppState>();
@@ -624,7 +627,8 @@ mod tests {
             }
         });
 
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        // overlap B only once A's engine search has actually started
+        let _ = engine_log_containing(&log, "go depth 1").await;
 
         // run B replaces A's registry slot before A settles
         let run_b = tokio::spawn(async move {
@@ -641,19 +645,27 @@ mod tests {
             .await
         });
 
-        // A has exited by now (its ownership-checked removal must have kept
-        // B's entry); B is inside its second search
-        tokio::time::sleep(Duration::from_millis(1800)).await;
-        let state = app.state::<crate::AppState>();
-        assert!(state.analysis_cancel_flags.contains_key("a1"));
-
-        cancel_analysis("a1".to_string(), state).await.unwrap();
-
-        let a = tokio::time::timeout(Duration::from_secs(10), run_a)
+        // A exits on its own while B keeps running; the overlap assertion
+        // waits for the milestones instead of sleeping through them
+        let a = tokio::time::timeout(Duration::from_secs(10), &mut run_a)
             .await
             .expect("run A did not end within 10s")
             .unwrap();
         assert!(a.is_ok(), "the replaced run still completes: {:?}", a.err());
+
+        // B holds the registry slot now; give its task a moment to publish
+        // the entry in case the runtime had not polled it yet
+        let state = app.state::<crate::AppState>();
+        for _ in 0..200 {
+            if state.analysis_cancel_flags.contains_key("a1") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(state.analysis_cancel_flags.contains_key("a1"));
+
+        cancel_analysis("a1".to_string(), state).await.unwrap();
+
         let b = tokio::time::timeout(Duration::from_secs(10), run_b)
             .await
             .expect("run B did not end within 10s")

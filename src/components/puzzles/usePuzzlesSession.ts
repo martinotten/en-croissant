@@ -177,7 +177,10 @@ export function usePuzzlesSession(id: string) {
 
     const solutionAbortRef = useRef<AbortController | null>(null);
     // Identifies the latest generation request: a response from a superseded
-    // request must not replace the board.
+    // request must not replace the board. Actions that replace or discard the
+    // session (clear, delete, select, cached load, unmount) bump the ticket
+    // too, so their pending response is dropped instead of landing on the
+    // new session.
     const generationRef = useRef(0);
 
     // Changing tabs can unmount the panel while the runner is mid-delay; stop
@@ -186,6 +189,7 @@ export function usePuzzlesSession(id: string) {
         return () => {
             solutionAbortRef.current?.abort();
             solutionAbortRef.current = null;
+            generationRef.current += 1;
         };
     }, []);
 
@@ -220,6 +224,7 @@ export function usePuzzlesSession(id: string) {
 
     function loadPuzzleAt(index: number) {
         abortSolution();
+        generationRef.current += 1;
         setCurrentPuzzle(index);
         setPuzzle(puzzles[index]);
         if (trackTime) {
@@ -332,6 +337,7 @@ export function usePuzzlesSession(id: string) {
     function selectPuzzle(index: number) {
         if (index === currentPuzzle) return;
         abortSolution();
+        generationRef.current += 1;
         setCurrentPuzzle(index);
         setPuzzle(puzzles[index]);
         setTimerStart(
@@ -343,6 +349,7 @@ export function usePuzzlesSession(id: string) {
 
     function clearSession() {
         abortSolution();
+        generationRef.current += 1;
         setPuzzles([]);
         reset();
         setTimerStart(null);
@@ -353,6 +360,7 @@ export function usePuzzlesSession(id: string) {
             if (!selectedDb) return;
             const res = await puzzleCommands.deletePuzzleDatabase(selectedDb);
             if (res.status !== "ok") return;
+            generationRef.current += 1;
             setPuzzleDbs((dbs) => dbs.filter((db) => db.path !== selectedDb));
             setSelectedDb(null);
             abortSolution();

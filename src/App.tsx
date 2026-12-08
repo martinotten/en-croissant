@@ -250,13 +250,19 @@ export default function App() {
       const [totalGames, elapsedMs, sourceFileName] = event.payload;
       // The explicit starts own the busy flag (each conversion path sets it
       // before invoking the command); progress events only refresh display
-      // data, so a late event after a reload cannot re-open the orphaned job.
-      setDatabaseConversionState((prev) => ({
-        ...prev,
-        totalGames,
-        elapsedSeconds: elapsedMs / 1000,
-        sourceFileName: sourceFileName ?? prev.sourceFileName,
-      }));
+      // data while a job is busy, so a late event from an orphaned job after
+      // a reload can neither re-open the conversion nor repopulate stale
+      // counts.
+      setDatabaseConversionState((prev) =>
+        prev.inProgress
+          ? {
+              ...prev,
+              totalGames,
+              elapsedSeconds: elapsedMs / 1000,
+              sourceFileName: sourceFileName ?? prev.sourceFileName,
+            }
+          : prev,
+      );
     }).then((fn) => {
       unlisten = fn;
     });
