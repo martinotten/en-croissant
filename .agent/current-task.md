@@ -8,6 +8,40 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
 
 ## Current state
 
+- **TS chess helpers split (planned, not started)**: target, phases and gates in
+  `.agent/plans/chess-ts-split-target.md`; decision in `.agent/decisions.md`
+  ("TS chess helpers"). Implementation goes to an OpenCode sub-agent on
+  Qwen4-35B-A3B-oQ6e, one phase per run, in worktree `.worktrees/chess-ts-split`
+  (branch `refactor/chess-ts-split`, node_modules symlinked). Phase 0 done and
+  verified: `.agent/plans/chess-ts-split-baseline.md` (all gates green; 611 cases;
+  mutation 1177 mutants, 1112 killed / 50 survived / 14 timeout / 1 no-cov, raw JSON
+  `chess-ts-split-baseline-mutation.json`). Phase 1 (split domain/tree types, NAG →
+  pgn/nag, figurine, game/headers, drop tree/chess/pgn barrels + utils/annotation.ts)
+  done and verified at `f7c4bdf4` (3 commits; 208 files, 2229 passed + 2 xfail; lint,
+  lint:deps, oxfmt green). Phases 1b + 2 done and verified at `14a1088f` (getOpening
+  byte-identical in adapters/tauri/openingLookup.ts; waiver deleted, 51 legacy edges;
+  209 files, 2229 + 2 xfail; 239 oxlint warnings). Phase 3 done and verified at
+  `b0800814` (tree/path; getNodeAtPath has no direct unit test — watch in phase 9
+  mutation). Phases 4+5 (chess/san, tree/line, chess/lan, chess/material, stripClock,
+  boards helpers, getTreeStructureHash → test) done and verified at `aa4b61bb`
+  (bodies unchanged; 215 files, 2229 + 2 xfail; 239 warnings; 51 legacy edges).
+  Open, outside plan: `utils/chessops.ts:16–17` still re-exports positionFromFen
+  (20 callers) — raise with user. Phase 6 (score/format + evaluation, tree/gameStats,
+  evalChartRange, delete score.ts/misc.ts + waiver) done and verified at `1a234df5`
+  (217 files, 2229 + 2 xfail; 238 warnings; 50 legacy edges). Phases 7 (pgn/export with
+  ANNOTATION_NAGS) + 8 (application/pgn/importPgn, utils/pgnImport, mocks, delete
+  chess.ts) done and verified at `8d2e952b` (utils/chess.ts deleted; 220 files,
+  2232 + 2 xfail; 238 warnings; 50 legacy edges; build-vite ok). Phase 9 (merge
+  presentation NAG test file, coverage, scoped Stryker reconciled vs baseline,
+  MUTATION-TESTING.md) launched; report `chess-ts-split-phase9.md`, after-JSON
+  `chess-ts-split-after-mutation.json`. Phase 9 done: 0 mutation regressions (matched
+  scope K 1061→1059 + T 11→10, S 50→50), coverage 100% on 26/28 modules, build ok;
+  HEAD `dab8cb32` (docs commit amended to drop worktree .agent edits).
+  GPT-6.2 Sol review (`chess-ts-split-final-review.md`): request-changes — 2 blockers
+  (PGN export unknown annotation, clamp default), 3 should-fix (formatScore never-check,
+  isBasicAnnotation own-keys set, positionFromFen re-export), 2 nits. Fix run launched;
+  report `chess-ts-split-review-fixes.md`. Next: verify fixes, optional re-review, then ask
+  user to merge into master.
 - **chess module split**: merged into master (`3aaa5e75`); `chess.rs` →
   `chess/{mod,types,eval,uci,process,analysis,commands,testutil}.rs`,
   rust crate lines 74.98% → 81.7%, chess module 37.74% → 99.5%, 300 rust
@@ -32,9 +66,51 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
 - Full suite: **203 files, 2165 passed + 2 expected fail**; tsc/oxlint/oxfmt clean.
 - **Justified-gaps report**: `MUTATION-TESTING.md` — per-file kill table, totals, the
   category table and the coverage section are up to date through the databases campaign.
+- **Implicit state machines (2026-12-08, rev. 3)**: inventory of 20 entries (14 frontend,
+  3 cross-boundary, 3 backend) at `0edb953d` — `reports/implicit-state-machines.md`;
+  GPT-6.2 Sol review applied (rev. 2, `reports/implicit-state-machines-review.md`);
+  five recommendations implemented (rev. 3, decisions in `.agent/decisions.md`):
+  game-lifecycle reducer `src/application/game/lifecycle.ts` (all four writers go
+  through `nextGamePhase`; `useGameTimer` deleted — flag fall is Rust `tick_clock`),
+  exhaustive `gameResultOutcome` switch (a new result variant fails tsc), puzzle
+  playback coordinated in `usePuzzlesSession` (clear/delete/select abort the real
+  runner), conversion recovery = accept-idle-after-reload (`recoverConversionState`,
+  closes invariant S-22), analysis cancel-registry cleanup on every exit path.
+  Gates: 2239 passed + 2 xfail in 207 TS files, 300 Rust tests, tsc/oxlint/oxfmt/
+  dep-lint green. Page:
+  `.archify/explainer-implicit-state-machines-20261208-121256/implicit-state-machines.html`.
+- **Invariant audit + six-reviewer validation** (`reports/invariant-audit.md`, 2026-12-08):
+  249 numbered entries → **248 valid (244 distinct) / 226 unenforced (91%) / 22 guarded**.
+  Six GPT-6.2-Sol reviewers re-read every entry against the source
+  (`reports/validation/{T,C,P,R,S,U,themes}.md`): **66 confirmed / 176 revised / 7 refuted**
+  (T-10, T-22, C-16, R-13, S-33, U-23, U-59) / 0 doubtful — overstatements, not inventions.
+  Audit amended inline (validation notes on T-2, T-10, T-22, T-23, C-13, C-16, C-34, R-13,
+  R-52, S-22, S-32, S-33, S-35, P-27, P-28, U-23, U-51, U-56, U-59, plus themes C/F/G and
+  the enforcement list). Key corrections: T-23's blast radius is parity-safe (only the
+  exported move number breaks); T-10's `!node` guards are live (`getNodeAtPath` is partial —
+  negative/fractional indices); T-22's `"--"` = missing origin piece, not illegality; S-22's
+  lockout is recoverable (and closed by rev. 3's `recoverConversionState`); C-34 needs a
+  repeated-FEN leaf; R-52 has no frontend caller; S-14's start-game race sharpened.
+  Graphical report:
+  `.archify/explainer-invariant-audit-20261208-155039/invariant-audit.html`.
 
 ## Next steps
 
+0. **After the TS chess split is merged: reorganize the callers (UI).**
+   `components/common` (26 files) is the UI's misc grab-bag: 11 files have a single
+   using folder (AccountCards, ChallengeHistory, DetachedEval, ShowMaterial, EvalChart,
+   MoveCell, OpeningName, ToggleButtonGroup, InlineInput, Comment, CompleteMoveCell —
+   verify), 5 are generic widgets (ConfirmModal, GenericCard, FileInput, ProgressButton,
+   OpenFolderButton), GameNotation/MoveControls/GameInfo form a game-display group,
+   TreeStateContext is the UI hub (12 folders). `boards` (27) and `panels/*` unchecked.
+   Method: same as the chess split — graph over `src/components` + `hooks` + `state`
+   (imports, co-usage, shared jotai atoms), clustering with the method in
+   `.agent/plans/chess-ts-split-clustering-report.md` (its ts-morph + networkx scripts
+   were in the session scratchpad and may be gone — rebuild or move them to
+   `scripts/` if kept), feature-folder target with
+   archify diagrams for user validation, then phases via the Qwen sub-agent.
+   Not in parallel with the chess split (same 30 callers; would blur mutation parity).
+   UI coverage is ~66% stmts, so moves need test care.
 1. **Coverage (ui)** — 80 files still at 0%. Biggest: `BoardsPage` (339), `Puzzles` (317),
    `ImportModal` (225), `OverviewPanel` (218), `Accounts` (195), `usePuzzlesSession` (193),
    `ReportModal` (172), `PracticeSessionPanels` (165), `InfoPanel` (158), `PracticeModals`
@@ -49,9 +125,26 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
    `node scripts/dump-survivors.mjs`.
 3. Re-run `node scripts/coverage.mjs --ts --update-floor` after coverage climbs; commit.
 4. Optionally one confirming full Stryker run (~37 min) after further kills.
+5. **Invariant follow-ups (optional, user picks)** — first commit the audit artifacts (one
+   `docs` commit: amended audit, `reports/validation/*`, the explainer page). Then the
+   validated enforcement wins: T-23 (parser formula for `defaultTree`), T-10 (make
+   `getNodeAtPath` total or widen its return type), C-4 (rename/brand
+   `TimeControlField.seconds`), T-2 (bound the annotation scan), T-22 (real legality gate on
+   `makeMove`), S-14 (start-game race), U-7 (sidecar helper), R-52 (pgn-less fallback);
+   then theme work (C-34 in-flight-FEN guard, R-31/R-32 single lookups, U-47 awaited
+   writes, theme-A key helpers, theme-G zod rehydration). S-22 is done — the conversion
+   recovery contract resets `databaseConversionState` at startup (rev. 3).
 
 ## Relevant files
 
+- `reports/implicit-state-machines.md` — implicit state machine inventory, transition
+  sites per machine, near misses and recommendations (2026-12-08).
+- `reports/invariant-audit.md` — the invariant audit (amended with inline validation notes):
+  unenforced invariants with file:line evidence, categories, failure modes, themes (2026-12-08).
+- `reports/validation/` — per-section validation verdicts (`T/C/P/R/S/U.md`, `themes.md`) by
+  six GPT-6.2-Sol reviewers (2026-12-08).
+- `.archify/explainer-invariant-audit-20261208-155039/invariant-audit.html` — the graphical
+  invariant-audit report (charts, T-23 diagram, next-steps checklist).
 - `MUTATION-TESTING.md` — the justified-gap budget. `scripts/coverage.mjs`,
   `scripts/dump-survivors.mjs` (survivor classifier), `coverage-thresholds.json`,
   `vite.config.ts`, `stryker.config.logic.json`.
