@@ -32,7 +32,7 @@ describe("nextGamePhase", () => {
         expect(nextGamePhase("settingUp", { type: "newGame" })).toBe("settingUp");
     });
 
-    it("defaults the per-tab atom to the setup phase", () => {
+    it("starts the lifecycle at the setup phase", () => {
         expect(INITIAL_GAME_PHASE).toBe("settingUp");
     });
 });

@@ -90,9 +90,13 @@ pub async fn analyze_game<R: tauri::Runtime>(
         .analysis_cancel_flags
         .insert(id.clone(), cancel_flag.clone());
 
-    // The registry entry must not outlive the analysis: every exit path —
-    // cancellation, spawn, FEN, engine I/O and novelty-lookup errors, and
-    // success — removes the flag exactly once after this block.
+    // The registry entry must not outlive the analysis: when this block
+    // completes, every exit path — cancellation, spawn, FEN, engine I/O and
+    // novelty-lookup errors, and success — removes the flag exactly once.
+    // The removal is ownership-checked, so an overlapping same-id run that
+    // replaced this flag keeps its own entry. A dropped outer future (task
+    // abort) skips the cleanup, and cancellation is only honoured between
+    // searches and before the final processing.
     let result = async {
         let path = PathBuf::from(&engine);
         let mut analysis: Vec<MoveAnalysis> = Vec::new();
@@ -178,6 +182,13 @@ pub async fn analyze_game<R: tauri::Runtime>(
             analysis.push(current_analysis);
         }
 
+        // Cancellation is cooperative between searches: honour a cancel that
+        // landed during the final search instead of returning success.
+        if cancel_flag.load(Ordering::SeqCst) {
+            proc.kill().await?;
+            return Err(Error::AnalysisCancelled);
+        }
+
         if options.reversed {
             analysis.reverse();
             fens.reverse();
@@ -213,7 +224,11 @@ pub async fn analyze_game<R: tauri::Runtime>(
     }
     .await;
 
-    state.analysis_cancel_flags.remove(&id);
+    // Remove only this run's entry: an overlapping same-id run that replaced
+    // the flag keeps its own until it exits.
+    state
+        .analysis_cancel_flags
+        .remove_if(&id, |_, stored| Arc::ptr_eq(stored, &cancel_flag));
     result
 }
 
@@ -538,6 +553,113 @@ mod tests {
         assert!(matches!(result, Err(Error::AnalysisCancelled)));
 
         // cancellation removes the flag
+        let state = app.state::<crate::AppState>();
+        assert!(!state.analysis_cancel_flags.contains_key("a1"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn analyze_game_honours_a_cancel_during_the_final_search() {
+        let dir = tempfile::tempdir().unwrap();
+        // one position only: the cancel lands during the single search, so
+        // only the post-search check can honour it
+        let (script, _log) = slow_analysis_engine_script(dir.path());
+        let app = mock_app();
+        let engine = script.to_str().unwrap().to_string();
+        let handle = app.handle().clone();
+
+        let task = tokio::spawn(async move {
+            let state = handle.state::<crate::AppState>();
+            analyze_game(
+                "a1".to_string(),
+                engine,
+                GoMode::Depth(1),
+                analysis_options(START_FEN, &[], false, None, false),
+                Vec::new(),
+                state,
+                handle.clone(),
+            )
+            .await
+        });
+
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let state = app.state::<crate::AppState>();
+        cancel_analysis("a1".to_string(), state).await.unwrap();
+
+        let result = tokio::time::timeout(Duration::from_secs(10), task)
+            .await
+            .expect("analyze_game did not end within 10s")
+            .unwrap();
+        assert!(matches!(result, Err(Error::AnalysisCancelled)));
+        assert!(!app
+            .state::<crate::AppState>()
+            .analysis_cancel_flags
+            .contains_key("a1"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_replacement_run_stays_cancellable_after_an_older_one_exits() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, _log) = slow_analysis_engine_script(dir.path());
+        let app = mock_app();
+        let engine = script.to_str().unwrap().to_string();
+        let handle = app.handle().clone();
+
+        // run A analyses a single position (~1s with the slow script)
+        let run_a = tokio::spawn({
+            let (engine, handle) = (engine.clone(), handle.clone());
+            async move {
+                let state = handle.state::<crate::AppState>();
+                analyze_game(
+                    "a1".to_string(),
+                    engine,
+                    GoMode::Depth(1),
+                    analysis_options(START_FEN, &[], false, None, false),
+                    Vec::new(),
+                    state,
+                    handle.clone(),
+                )
+                .await
+            }
+        });
+
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        // run B replaces A's registry slot before A settles
+        let run_b = tokio::spawn(async move {
+            let state = handle.state::<crate::AppState>();
+            analyze_game(
+                "a1".to_string(),
+                engine,
+                GoMode::Depth(1),
+                analysis_options(START_FEN, &["e2e4"], false, None, false),
+                Vec::new(),
+                state,
+                handle.clone(),
+            )
+            .await
+        });
+
+        // A has exited by now (its ownership-checked removal must have kept
+        // B's entry); B is inside its second search
+        tokio::time::sleep(Duration::from_millis(1800)).await;
+        let state = app.state::<crate::AppState>();
+        assert!(state.analysis_cancel_flags.contains_key("a1"));
+
+        cancel_analysis("a1".to_string(), state).await.unwrap();
+
+        let a = tokio::time::timeout(Duration::from_secs(10), run_a)
+            .await
+            .expect("run A did not end within 10s")
+            .unwrap();
+        assert!(a.is_ok(), "the replaced run still completes: {:?}", a.err());
+        let b = tokio::time::timeout(Duration::from_secs(10), run_b)
+            .await
+            .expect("run B did not end within 10s")
+            .unwrap();
+        assert!(matches!(b, Err(Error::AnalysisCancelled)));
+
         let state = app.state::<crate::AppState>();
         assert!(!state.analysis_cancel_flags.contains_key("a1"));
     }

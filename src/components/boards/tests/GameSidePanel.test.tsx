@@ -12,7 +12,7 @@ import {
 import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { createTreeStore } from "@/state/store/tree";
 import { defaultTree } from "@/domain/tree";
-import { click, render, waitFor } from "@/tests/harness";
+import { click, render, waitFor, act } from "@/tests/harness";
 import { INITIAL_FEN } from "chessops/fen";
 import type { Tab } from "@/utils/tabs";
 import type { EngineLog } from "@/bindings";
@@ -350,4 +350,74 @@ test("abort without a game id is a no-op", async () => {
 
   await new Promise((r) => setTimeout(r, 20));
   expect(abortMock).not.toHaveBeenCalled();
+});
+
+test("a deferred abort that resolves after a tab switch hits the new tab's guard", async () => {
+  let resolveAbort: (() => void) | undefined;
+  abortMock.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        resolveAbort = resolve;
+      }),
+  );
+
+  const gameTab: Tab = {
+    name: "Game",
+    value: "t1",
+    type: "play",
+    gameOrigin: { kind: "none" },
+  } as Tab;
+  const setupTab: Tab = {
+    name: "Setup",
+    value: "t2",
+    type: "analysis",
+    gameOrigin: { kind: "none" },
+  } as Tab;
+  const jotai = createStore();
+  jotai.set(tabsAtom, [gameTab, setupTab]);
+  // give the setup tab its own phase before the game tab starts playing
+  jotai.set(activeTabAtom, setupTab.value);
+  jotai.set(currentGameStateAtom, "settingUp");
+  jotai.set(activeTabAtom, gameTab.value);
+  jotai.set(currentGameStateAtom, "playing");
+  jotai.set(currentGameIdAtom, "g1");
+  jotai.set(currentPlayersAtom, { white: engineOpponent(), black: engineOpponent() });
+
+  const base = defaultTree();
+  const tree = createTreeStore(undefined, {
+    ...base,
+    root: { ...base.root, fen: INITIAL_FEN },
+    headers: { ...base.headers, fen: INITIAL_FEN },
+  });
+
+  const { container } = render(
+    <MantineProvider>
+      <Provider store={jotai}>
+        <TreeStateContext.Provider value={tree}>
+          <GameSidePanel
+            startGame={vi.fn()}
+            invalidPosition={false}
+            turn={"white"}
+            resetClocks={vi.fn()}
+          />
+        </TreeStateContext.Provider>
+      </Provider>
+    </MantineProvider>,
+  );
+
+  click(buttonByText(container, "Abort"));
+  expect(abortMock).toHaveBeenCalledWith("g1");
+
+  // the user switches to the setup tab while the abort command is in flight
+  act(() => jotai.set(activeTabAtom, setupTab.value));
+
+  await act(async () => resolveAbort!());
+
+  // the phase write resolved on the setup tab, where `aborted` is a no-op
+  expect(jotai.get(currentGameStateAtom)).toBe("settingUp");
+  // the game tab keeps its playing phase: the guard is not an identity check
+  act(() => jotai.set(activeTabAtom, gameTab.value));
+  expect(jotai.get(currentGameStateAtom)).toBe("playing");
+  // the result write is not tab-scoped, so the stray result lands on the tree
+  expect(tree.getState().headers.result).toBe("*");
 });

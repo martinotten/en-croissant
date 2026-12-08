@@ -14,7 +14,7 @@ import {
   storedEnginesDirAtom,
   storedPuzzlesDirAtom,
 } from "@/state/atoms/directories";
-import { databaseConversionStateAtom } from "@/state/atoms/databases";
+import { IDLE_CONVERSION_STATE, databaseConversionStateAtom } from "@/state/atoms/databases";
 import { getDatabasesDir, getDocumentDir, getEnginesDir, getPuzzlesDir } from "@/utils/directories";
 import { initUserAgent } from "@/utils/http";
 import { handleDeepLink, openCommandLineFile } from "@/utils/launch";
@@ -427,6 +427,16 @@ test("should track database conversion progress and preserve a source filename",
   await mountApp();
   expect(convertHandler).toBeDefined();
 
+  // an explicit start owns the busy flag; progress events only refresh data
+  store.set(databaseConversionStateAtom, {
+    inProgress: true,
+    totalGames: 0,
+    elapsedSeconds: 0,
+    targetDatabasePath: null,
+    targetDatabaseTitle: null,
+    sourceFileName: null,
+  });
+
   await act(async () => {
     convertHandler!({
       event: "convert_progress",
@@ -457,7 +467,7 @@ test("should track database conversion progress and preserve a source filename",
   expect(state.sourceFileName).toBe("games.pgn");
 });
 
-test("should reset a stale in-progress conversion flag at startup", async () => {
+test("should reset a stale in-progress conversion at startup", async () => {
   sessionStorage.setItem(
     "database-conversion-state",
     JSON.stringify({
@@ -472,13 +482,44 @@ test("should reset a stale in-progress conversion flag at startup", async () => 
 
   await mountApp();
 
+  // the orphaned job's flag and display metadata are both dropped
+  expect(store.get(databaseConversionStateAtom)).toEqual(IDLE_CONVERSION_STATE);
+  expect(JSON.parse(sessionStorage.getItem("database-conversion-state")!)).toEqual(
+    IDLE_CONVERSION_STATE,
+  );
+});
+
+test("late conversion progress after recovery cannot re-open the flag", async () => {
+  sessionStorage.setItem(
+    "database-conversion-state",
+    JSON.stringify({
+      inProgress: true,
+      totalGames: 5,
+      elapsedSeconds: 2,
+      targetDatabasePath: null,
+      targetDatabaseTitle: null,
+      sourceFileName: null,
+    }),
+  );
+
+  await mountApp();
+  expect(store.get(databaseConversionStateAtom)).toEqual(IDLE_CONVERSION_STATE);
+
+  await act(async () => {
+    convertHandler!({
+      event: "convert_progress",
+      id: 1,
+      payload: [7, 3500, "late.pgn"],
+    });
+  });
+
   expect(store.get(databaseConversionStateAtom)).toEqual({
     inProgress: false,
-    totalGames: 1200,
-    elapsedSeconds: 5.75,
+    totalGames: 7,
+    elapsedSeconds: 3.5,
     targetDatabasePath: null,
     targetDatabaseTitle: null,
-    sourceFileName: "games.pgn",
+    sourceFileName: "late.pgn",
   });
 });
 

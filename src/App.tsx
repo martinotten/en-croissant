@@ -248,9 +248,11 @@ export default function App() {
 
     void listen<[number, number, string | null]>("convert_progress", (event) => {
       const [totalGames, elapsedMs, sourceFileName] = event.payload;
+      // The explicit starts own the busy flag (each conversion path sets it
+      // before invoking the command); progress events only refresh display
+      // data, so a late event after a reload cannot re-open the orphaned job.
       setDatabaseConversionState((prev) => ({
         ...prev,
-        inProgress: true,
         totalGames,
         elapsedSeconds: elapsedMs / 1000,
         sourceFileName: sourceFileName ?? prev.sourceFileName,

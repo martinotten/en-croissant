@@ -4,7 +4,9 @@
 
 **Rev. 2** applies the GPT-6.2 Sol review (`reports/implicit-state-machines-review.md`: request-changes — 13 blockers, 8 should-fix, 2 nits). Every claim below was re-verified against source; the review's findings are folded in, including six machines the first pass missed.
 
-**Rev. 3** (2026-12-08) implements the five recommendations in code — see the Recommendations section for the pointers. The inventory itself still describes `0edb953d`; the deltas are `useGameTimer` (deleted) and the lifecycle writers' indirection through the new reducer.
+**Rev. 3** (2026-12-08) implements the five recommendations in code — see the Recommendations section for the pointers. The inventory itself still describes `0edb953d`; the deltas are: the game reducer (`application/game/lifecycle.ts` owns the pure transition table, all four live writes go through it, and `useGameTimer` is deleted), the exhaustive result-variant mapping contract, the puzzle session object (`usePuzzlesSession` owns playback and its runner), the conversion recovery contract (accept-idle-after-reload), and the analysis cancel cleanup (`analysis.rs` removes the registry entry after the body).
+
+**Rev. 4** (2026-12-08) applies the GPT-6.2 Sol implementation review (`reports/implicit-state-machines-implementation-review.md`: request-changes — 4 blockers, 5 should-fix, 2 nits): puzzle playback and generation ownership, explicit-start-owned conversion busy flag, a committed-bindings freshness gate plus an end-to-end typed event-chain test, ownership-checked cancel-registry removal with a post-search cancel check, delete-result handling and unmount teardown for the puzzle session, wholesale hint-shape replacement, full idle reset on conversion recovery, and characterization tests for tab-retargeted deferred writes. The recommendation texts below reflect the current state.
 
 **Method:** Repowise index queries + targeted grep for `Status`/`State`/`Phase` unions, boolean and nullable fields, then every transition site read in source.
 
@@ -12,7 +14,7 @@
 
 ## Counting rules
 
-- **Entry** = one named lifecycle. Tightly coupled mechanisms that change together count as one entry (a *cluster*); its mechanisms are listed inside.
+- **Entry** = one named lifecycle. Tightly coupled mechanisms that change together count as one entry (a _cluster_); its mechanisms are listed inside.
 - **Representation** = the same machine written in two codebases. The game lifecycle is **one entry** with a frontend and a Rust representation, not two.
 - **Write site** = a production-code expression that assigns the entry's state (atom `set`, field assignment, `setState`). Tests, initializers and reads are excluded.
 - **Side** = frontend-only, cross-boundary, or backend-only.
@@ -22,28 +24,28 @@
 
 **20 entries: 14 frontend, 3 cross-boundary, 3 backend.** Encoding: 2 union/enum, 10 boolean, 1 nullable, 7 mixed.
 
-| # | Entry | Side | Encoding | Write sites (production) |
-|---|-------|------|----------|--------------------------|
-| 1 | Practice phase | FE | union | 6 / 2 files |
-| 2 | Puzzle session cluster | FE | mixed | per mechanism (see §2) |
-| 3 | Tree `dirty` flag | FE | boolean | 15 / 1 file |
-| 4 | Tree report flag | FE | boolean | 1 setter / 3 callers |
-| 5 | Live-game port state | FE | mixed | 9 updates / 1 file |
-| 6 | Database conversion | FE | boolean | 10 / 5 files |
-| 7 | App updater | FE | boolean | 2 / 1 file |
-| 8 | Promotion pending move | FE | nullable | 7 / 2 files |
-| 9 | Engine settings sync | FE | boolean | 2 runtime / 2 files |
-| 10 | Engine analysis activation | FE | boolean | bulk setter + per-engine toggles |
-| 11 | Board editing session | FE | boolean | mode toggles, 4+ sites |
-| 12 | Dirty-tab close | FE | mixed | 3 fields, gated callbacks |
-| 13 | Import modal guard | FE | boolean | `loading`, several reset paths |
-| 14 | Collection copy/delete | FE | mixed | `busy` + nullable `pending` |
-| 15 | Game lifecycle (FE + Rust) | cross | union | FE 4 / 3 files; Rust 7 / 1 file |
-| 16 | Progress and downloads | cross | mixed | FE 3; BE 2 |
-| 17 | Compaction and pool availability | cross | mixed | FE 2; Rust entry states |
-| 18 | Engine turn / thinking | BE | boolean | 5 / 2 files |
-| 19 | `EngineProcess` running | BE | boolean | 4 / 2 files |
-| 20 | Analysis cancel registry | BE | boolean | 4 / 1 file |
+| #   | Entry                            | Side  | Encoding | Write sites (production)         |
+| --- | -------------------------------- | ----- | -------- | -------------------------------- |
+| 1   | Practice phase                   | FE    | union    | 6 / 2 files                      |
+| 2   | Puzzle session cluster           | FE    | mixed    | per mechanism (see §2)           |
+| 3   | Tree `dirty` flag                | FE    | boolean  | 15 / 1 file                      |
+| 4   | Tree report flag                 | FE    | boolean  | 1 setter / 3 callers             |
+| 5   | Live-game port state             | FE    | mixed    | 9 updates / 1 file               |
+| 6   | Database conversion              | FE    | boolean  | 10 / 5 files                     |
+| 7   | App updater                      | FE    | boolean  | 2 / 1 file                       |
+| 8   | Promotion pending move           | FE    | nullable | 7 / 2 files                      |
+| 9   | Engine settings sync             | FE    | boolean  | 2 runtime / 2 files              |
+| 10  | Engine analysis activation       | FE    | boolean  | bulk setter + per-engine toggles |
+| 11  | Board editing session            | FE    | boolean  | mode toggles, 4+ sites           |
+| 12  | Dirty-tab close                  | FE    | mixed    | 3 fields, gated callbacks        |
+| 13  | Import modal guard               | FE    | boolean  | `loading`, several reset paths   |
+| 14  | Collection copy/delete           | FE    | mixed    | `busy` + nullable `pending`      |
+| 15  | Game lifecycle (FE + Rust)       | cross | union    | FE 4 / 3 files; Rust 7 / 1 file  |
+| 16  | Progress and downloads           | cross | mixed    | FE 3; BE 2                       |
+| 17  | Compaction and pool availability | cross | mixed    | FE 2; Rust entry states          |
+| 18  | Engine turn / thinking           | BE    | boolean  | 5 / 2 files                      |
+| 19  | `EngineProcess` running          | BE    | boolean  | 4 / 2 files                      |
+| 20  | Analysis cancel registry         | BE    | boolean  | 4 / 1 file                       |
 
 ## Frontend entries
 
@@ -51,12 +53,12 @@
 
 `PracticePhase = "idle" | "waiting" | "correct" | "incorrect"` in `PracticeState` (`:52`). Writers: `PracticePanel.tsx:99,135,149,418` and `Board.tsx:416,574` — **6 sites / 2 files**.
 
-| Transition | Trigger | Writer |
-|------------|---------|--------|
-| → waiting | start, rating, skip and correct auto-advance share this writer | `PracticePanel.tsx:149` (`newPractice`; shared paths at `:218-247,261-290,383-385`) |
-| waiting → correct | correct move played; may auto-advance without a manual rating | `Board.tsx:574` |
-| waiting → incorrect | wrong move played; notification, 500 ms pause, then tree navigation to the next node (`Board.tsx:429-435,686` → `tree.ts:296`); "Next" on `IncorrectPanel` selects the next card | `Board.tsx:416` |
-| → idle | reset / no card left / stop | `PracticePanel.tsx:99,135,418` |
+| Transition          | Trigger                                                                                                                                                                          | Writer                                                                              |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| → waiting           | start, rating, skip and correct auto-advance share this writer                                                                                                                   | `PracticePanel.tsx:149` (`newPractice`; shared paths at `:218-247,261-290,383-385`) |
+| waiting → correct   | correct move played; may auto-advance without a manual rating                                                                                                                    | `Board.tsx:574`                                                                     |
+| waiting → incorrect | wrong move played; notification, 500 ms pause, then tree navigation to the next node (`Board.tsx:429-435,686` → `tree.ts:296`); "Next" on `IncorrectPanel` selects the next card | `Board.tsx:416`                                                                     |
+| → idle              | reset / no card left / stop                                                                                                                                                      | `PracticePanel.tsx:99,135,418`                                                      |
 
 `PracticeState` carries optional fields on one object rather than per-phase type guarantees. `PracticeSessionStats` (`practice.ts:64`) is an accumulator riding the machine, not a machine.
 
@@ -67,7 +69,7 @@ One entry, five mechanisms — **not all inside one hook**, so no single compara
 - **Completion** — `Completion = "correct" | "incorrect" | "incomplete"` (`src/utils/puzzles.ts:7`); written by `changeCompletion` (`usePuzzlesSession.ts:244`) and by `PuzzleBoard.checkMove` (`:95-96,118-121`), which also guards re-marking with the `ended` latch (below).
 - **Playback** — `isPlayingSolution` + `solutionAbortRef` (`usePuzzlesSession.ts:170,177`); `abortSolution` (`:197`) is one off-switch, but `clearSession`/`confirmDelete` set playback false without aborting; `PuzzleSolutionControls.tsx:26-59` aborts, replaces the controller, and writes both playback and completion.
 - **Timer** — `currentPuzzleTimerAtom: number | null` (`src/state/atoms/puzzles.ts:18`); `usePuzzleClock` derives `running` (`usePuzzlesSession.ts:138-145`); **8 setter expressions**: 7 in the hook (`:143,212,240,251,268,278,290`) + 1 in `Puzzles.tsx:103-105`. Elapsed time persists on change/unmount (`:95-119`).
-- **Hints** — `nextHintShapes` (`puzzleSolution.ts:45`): none → circle → arrow → none. The *most explicit* machine in the cluster: a central transition helper with the state inferred from shape contents.
+- **Hints** — `nextHintShapes` (`puzzleSolution.ts:45`): none → circle → arrow → none. The _most explicit_ machine in the cluster: a central transition helper with the state inferred from shape contents.
 - **`ended` latch** — `PuzzleBoard.tsx:58` suppresses repeat failure marking (`:118-121`), reset on success (`:98`) and on remount via the component key (`Puzzles.tsx:62-66`).
 
 ### 3. Tree `dirty` flag — `src/domain/tree/types.ts:88`
@@ -80,7 +82,7 @@ Clean ↔ dirty. **15 direct `dirty = true` expressions**, all in `src/state/sto
 
 ### 5. Live-game port — `src/application/game/liveGame.ts`
 
-The frontend session that subscribes to game events. `LiveGameSnapshot.status` (`:14-17`) is a *representation* of entry 15's Rust status, not a second machine. Inside `startLiveGame` (`:64-123`): **9 post-declaration updates** to `active`, `pendingMove`, `moveTimer`, `premoveTimer` (`:70-90,113-116`), implementing *move received → 150 ms coalesced flush → premove*; game-over cancels the batch (`:95-100`); the start-of-game snapshot read can finish the session immediately (`:102-110`).
+The frontend session that subscribes to game events. `LiveGameSnapshot.status` (`:14-17`) is a _representation_ of entry 15's Rust status, not a second machine. Inside `startLiveGame` (`:64-123`): **9 post-declaration updates** to `active`, `pendingMove`, `moveTimer`, `premoveTimer` (`:70-90,113-116`), implementing _move received → 150 ms coalesced flush → premove_; game-over cancels the batch (`:95-100`); the start-of-game snapshot read can finish the session immediately (`:102-110`).
 
 ### 6. Database conversion — `src/state/atoms/databases.ts:24`
 
@@ -126,12 +128,12 @@ Nullable `pending` request `{ file, ids, action: "copy" | "delete" }` (`:64-68`)
 
 **Frontend representation** — `GameState = "settingUp" | "playing" | "gameOver"` (`src/state/atoms/game.ts:67`, private to the module, per-tab atom). **Live write sites: 4, in 3 files**:
 
-| Transition | Trigger | Writer |
-|------------|---------|--------|
-| settingUp → playing | game started (command response carries state) | `useStartGame.ts:84` |
-| playing → gameOver | Rust `GameOverEvent` (checkmate, timeout, resignation, abandonment) | `useLiveGame.ts:36` |
-| playing → gameOver | game aborted | `GameSidePanel.tsx:90` (after `tauriGameCommands.abort`; result `"*"` set locally) |
-| gameOver → settingUp | new game | `GameSidePanel.tsx:107` (clears game id, clocks, tree) |
+| Transition           | Trigger                                                             | Writer                                                                             |
+| -------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| settingUp → playing  | game started (command response carries state)                       | `useStartGame.ts:84`                                                               |
+| playing → gameOver   | Rust `GameOverEvent` (checkmate, timeout, resignation, abandonment) | `useLiveGame.ts:36`                                                                |
+| playing → gameOver   | game aborted                                                        | `GameSidePanel.tsx:90` (after `tauriGameCommands.abort`; result `"*"` set locally) |
+| gameOver → settingUp | new game                                                            | `GameSidePanel.tsx:107` (clears game id, clocks, tree)                             |
 
 A fifth textual writer, `useGameTimer.ts:32,48`, **has no production caller** — its only callers are tests (deleted in rev. 3). Production flag fall is handled by Rust (`src-tauri/src/game/engine.rs:115-146` `tick_clock` → `GameOverEvent`). Readers: `useDeleteMove.ts:11`, `GameBoardControls.tsx:30`, `BoardGame.tsx:64`.
 
@@ -139,7 +141,7 @@ A fifth textual writer, `useGameTimer.ts:32,48`, **has no production caller** �
 
 Lifecycle details the first pass missed:
 
-- **Registry**: the manager holds registered games and *removes* them — `abort_game` removes the entry, signals shutdown and quits engines without writing `Finished` (`manager.rs:232-248`); `start_game` replaces a same-id game (`:33-38`).
+- **Registry**: the manager holds registered games and _removes_ them — `abort_game` removes the entry, signals shutdown and quits engines without writing `Finished` (`manager.rs:232-248`); `start_game` replaces a same-id game (`:33-38`).
 - **Resignation** is wired: `manager.resign` → `end_game` → `GameOverEvent` (`:197-230`). **`DrawReason::Agreement` has no production path** (`types.rs:86` is its only occurrence).
 - **Take-back** reopens a finished game (`controller.rs:273`) but then rechecks end conditions (`:276`) — it does not guarantee a final `Playing`.
 - **Start rides a command response**, not events (`src/adapters/tauri/startGame.ts:16`).
@@ -185,16 +187,16 @@ Applying the same leeway as entries 5 and 16 would also surface: **app startup/t
 
 ## Observations
 
-1. **One machine, two representations, partial synchronization.** Start rides a command response; moves ride commands plus `GameMoveEvent`; finish rides `GameOverEvent`; abort is a registry removal plus a local UI write; the snapshot read reconciles at subscription start (`liveGame.ts:102-110`). The adapter retains only `result.type` (`src/adapters/tauri/liveGameEvents.ts:15-17`) and the application maps winner/draw **variants** (`liveGame.ts:58-62`) — Rust end *reasons* already cross IPC inside `GameResult` (`bindings/generated.ts:521,529,533-535`). A new reason on an existing variant maps automatically; a new **variant** would need a frontend change. Existing coverage includes event and finished-snapshot cases (`useLiveGame.test.tsx:188,199`).
+1. **One machine, two representations, partial synchronization.** Start rides a command response; moves ride commands plus `GameMoveEvent`; finish rides `GameOverEvent`; abort is a registry removal plus a local UI write; the snapshot read reconciles at subscription start (`liveGame.ts:102-110`). The adapter retains only `result.type` (`src/adapters/tauri/liveGameEvents.ts:15-17`) and the application maps winner/draw **variants** (`liveGame.ts:58-62`) — Rust end _reasons_ already cross IPC inside `GameResult` (`bindings/generated.ts:521,529,533-535`). A new reason on an existing variant maps automatically; a new **variant** would need a frontend change. Existing coverage includes event and finished-snapshot cases (`useLiveGame.test.tsx:188,199`).
 2. **Write counts alone mislead.** Tree `dirty` has 15 writes — all inside one store module; `GameController` has 7 — all inside one file. Risk concentrates where writes scatter across files and must agree: the frontend game atom (4 sites / 3 files), conversion (10 / 5), the puzzle cluster (mechanisms across 4 files).
 3. **Boolean-heavy encoding.** 10 of 20 entries are flag-based; the only two unions are the most-trafficked lifecycles (practice, game). Flags are sound for two-state, single-module flows and wrong where phases must agree or survive reloads (conversion).
 4. **Per-tab, mostly.** Most frontend machines are per-tab (`tabValue`/`atomFamily`); conversion uses one unkeyed atom and the updater one `RootLayout` ref (`RootLayout.tsx:60`) — cross-tab invariants are unchecked for those.
 5. **Dead path inside a live machine.** `useGameTimer` has no production caller; the frontend flag-fall path exists only in tests. A test-only writer invites a false sense of coverage. Deleted in rev. 3.
 
-## Recommendations — implemented (rev. 3)
+## Recommendations — implemented (rev. 3–4)
 
 1. **Game reducer (frontend atom).** Done: `src/application/game/lifecycle.ts` owns the pure transition table (`nextGamePhase`; unreachable cells are no-ops); the four live writes go through it via functional sets (`useStartGame.ts`, `useLiveGame.ts`, `GameSidePanel.tsx` abort/newGame), and `currentGameStateAtom` is typed by `GamePhase`/`INITIAL_GAME_PHASE`. The Tauri adapter boundary is untouched. `useGameTimer` is deleted — flag fall is Rust's `tick_clock`. The full 3×4 table is pinned by `src/application/game/tests/lifecycle.test.ts`.
-2. **Contract test on result variants, not end reasons.** Done: `gameResultOutcome` is an exhaustive switch over `LiveGameResult` — a new Rust result *variant* fails the build (verified with a temporary fourth variant, TS2366); a new end *reason* maps automatically. `useLiveGame.test.tsx` asserts the atom lands in `"gameOver"` and the tree stores the outcome for all three variants.
-3. **Puzzle session object.** Done: playback (`isPlayingSolution` + the abort controller) and the actual runner (`showHint`, `playSolution`) live in `usePuzzlesSession`; `clearSession`, `confirmDelete`, `selectPuzzle`, `loadPuzzleAt` and `generatePuzzle` all abort the running loop, and an aborted runner returns instead of clearing a newer run's playback flag. `PuzzleSolutionControls` is presentation-only. Per-puzzle sessionStorage data, per-tab timer atoms, per-position hint shapes and the `ended` latch are preserved. Pinned by `src/components/puzzles/tests/usePuzzlesSession.test.tsx`.
-4. **Conversion recovery contract.** Decided: **accept-idle-after-reload**. The Rust import runs inside the command call with no job id, checkpoint or reattachment, so a reload orphans the job; `recoverConversionState` resets a persisted `inProgress` at startup and the conversion atom reads sessionStorage on mount (closes invariant S-22). A persisted phase becomes worth designing only when Rust exposes a resumable job.
-5. **Cancel cleanup.** Done: `analyze_game` removes the cancel-registry entry after the analysis body on every exit path (async-block extraction); the four error-path tests assert the removal, and the cancel branch no longer double-removes. The local two-state encodings (updater, `dirty`, cancel flags) stay as they are.
+2. **Contract test on result variants, not end reasons.** Done: `gameResultOutcome` is an exhaustive switch over `LiveGameResult` — a new Rust result _variant_ fails the build (verified with a temporary fourth variant, TS2366); a new end _reason_ maps automatically. `useLiveGame.test.tsx` asserts the atom lands in `"gameOver"` and the tree stores the outcome for all three variants. Rev. 4: the tripwire starts at the committed bindings, and a Rust-only change can leave them stale, so `cargo test` regenerates them and compares (`build_specta` freshness gate in `main.rs`), and `liveGameChain.test.tsx` drives typed `GameOverEvent`s through the real adapter, use case and hook.
+3. **Puzzle session object.** Done: playback (`isPlayingSolution` + the abort controller) and the actual runner (`showHint`, `playSolution`) live in `usePuzzlesSession`; `clearSession`, `confirmDelete`, `selectPuzzle`, `loadPuzzleAt` and `generatePuzzle` all abort the running loop, and an aborted runner returns instead of clearing a newer run's playback flag. `PuzzleSolutionControls` is presentation-only. Per-puzzle sessionStorage data, per-tab timer atoms, per-position hint shapes and the `ended` latch are preserved. Pinned by `src/components/puzzles/tests/usePuzzlesSession.test.tsx`. Rev. 4: only the controller that owns the abort ref clears the playback flag — including after the final delay — superseded generation requests are invalidated by a ticket, an accepted replacement aborts any playback started on the old board, unmount aborts the runner, `confirmDelete` checks the command result before clearing the session, and hints replace the node's shapes wholesale through a dedicated `replaceShapes` action.
+4. **Conversion recovery contract.** Decided: **accept-idle-after-reload**. The Rust import runs inside the command call with no job id, checkpoint or reattachment, so a reload orphans the job; `recoverConversionState` resets a persisted `inProgress` at startup and the conversion atom reads sessionStorage on mount (closes invariant S-22). A persisted phase becomes worth designing only when Rust exposes a resumable job. Rev. 4: explicit starts own the busy flag — `convert_progress` events only refresh display data, so a late event after recovery cannot re-open the orphaned job — and recovery resets the whole state to `IDLE_CONVERSION_STATE`, because the retained metadata describes work no caller owns.
+5. **Cancel cleanup.** Done: `analyze_game` removes the cancel-registry entry after the analysis body (async-block extraction); the four error-path tests assert the removal. The two pre-refactor removal expressions were on disjoint normal paths — the old cancel branch returned immediately after its removal, the success tail had its own — so the extraction consolidated them into one removal rather than fixing a same-invocation double removal. Rev. 4 made that removal ownership-checked (`remove_if` with `Arc::ptr_eq`, so a replaced same-id run keeps its own entry) and added a cancel check after the final search; the cleanup claim is scoped to completed futures — a dropped outer future skips the cleanup. The local two-state encodings (updater, `dirty`, cancel flags) stay as they are.

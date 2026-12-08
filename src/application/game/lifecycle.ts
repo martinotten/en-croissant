@@ -19,6 +19,11 @@
  * Each event only fires from the phase its UI path renders (the start panel
  * in `settingUp`, abort/resign while `playing`, New Game while `gameOver`),
  * so the unreachable cells are no-ops rather than silent corrections.
+ *
+ * The guards describe the phase each writer's UI path renders; they are not
+ * an async identity check. `currentGameStateAtom` is tab-scoped, so a write
+ * that resolves after a tab switch lands on the newly selected tab (existing
+ * targeting behaviour, pinned by the deferred start/abort tests).
  */
 export type GamePhase = "settingUp" | "playing" | "gameOver";
 

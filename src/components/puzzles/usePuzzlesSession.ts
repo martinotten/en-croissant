@@ -176,6 +176,18 @@ export function usePuzzlesSession(id: string) {
     const [timerStart, setTimerStart] = useAtom(currentPuzzleTimerAtom);
 
     const solutionAbortRef = useRef<AbortController | null>(null);
+    // Identifies the latest generation request: a response from a superseded
+    // request must not replace the board.
+    const generationRef = useRef(0);
+
+    // Changing tabs can unmount the panel while the runner is mid-delay; stop
+    // the loop so it stops touching the tree.
+    useEffect(() => {
+        return () => {
+            solutionAbortRef.current?.abort();
+            solutionAbortRef.current = null;
+        };
+    }, []);
 
     const { puzzleDbs, setPuzzleDbs } = usePuzzleCatalog(setSelectedDb);
     const themes = usePuzzleThemes(selectedDb);
@@ -224,6 +236,7 @@ export function usePuzzlesSession(id: string) {
 
         abortSolution();
 
+        const ticket = ++generationRef.current;
         const range = nextRatingRange(ratingRange, progressive, activePuzzle?.rating);
         if (range !== ratingRange) setRatingRange(range);
 
@@ -233,7 +246,12 @@ export function usePuzzlesSession(id: string) {
             range[1],
             themes.effectiveSelectedTheme,
         );
+        if (ticket !== generationRef.current) return;
+
         const newPuzzle = toSessionPuzzle(unwrap(res));
+        // Playback may have started on the old board while the request was
+        // pending; the replacement owns the board from here on.
+        abortSolution();
 
         setPuzzles((prev) => [...prev, newPuzzle]);
         setCurrentPuzzle(puzzles.length);
@@ -281,7 +299,9 @@ export function usePuzzlesSession(id: string) {
         const squares = hintSquaresFor(activePuzzle, node.move);
         if (!squares) return;
 
-        store.getState().setShapes(nextHintShapes(node.shapes, squares.from, squares.to));
+        // Replace the node's shapes wholesale: the board's setShapes action
+        // toggles a single shape and would drop the computed hint cycle.
+        store.getState().replaceShapes(nextHintShapes(node.shapes, squares.from, squares.to));
     }
 
     async function playSolution() {
@@ -301,7 +321,12 @@ export function usePuzzlesSession(id: string) {
             makeMove({ payload: parseUci(move)!, mainline: true });
             await new Promise((resolve) => setTimeout(resolve, SOLUTION_STEP_DELAY_MS));
         }
-        setIsPlayingSolution(false);
+        // Only the run that still owns the ref clears the flag: a superseded
+        // run wakes after its final delay and must not end a newer playback.
+        if (solutionAbortRef.current === abortController) {
+            solutionAbortRef.current = null;
+            setIsPlayingSolution(false);
+        }
     }
 
     function selectPuzzle(index: number) {
@@ -326,7 +351,8 @@ export function usePuzzlesSession(id: string) {
     async function confirmDelete() {
         try {
             if (!selectedDb) return;
-            await puzzleCommands.deletePuzzleDatabase(selectedDb);
+            const res = await puzzleCommands.deletePuzzleDatabase(selectedDb);
+            if (res.status !== "ok") return;
             setPuzzleDbs((dbs) => dbs.filter((db) => db.path !== selectedDb));
             setSelectedDb(null);
             abortSolution();
