@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { parsePgnTokens } from "@/domain/pgn/parser";
 import type { GameHeaders } from "@/domain/game/headers";
+import type { Annotation } from "@/domain/annotation/annotation";
 import { defaultPGN, getMoveText, getPGN, headersToPGN, makeClk } from "../export";
 
 const san = (value: string) => ({ type: "San" as const, value });
@@ -198,6 +199,29 @@ test("getMoveText renders glyphs, markups, clocks and comments", () => {
     expect(text).toContain("[%cal Bh1h8]");
     expect(text).toContain("{");
     expect(text).toContain("nice");
+});
+
+test("getMoveText rejects annotations missing from the glyph table", () => {
+    const node = tree("e4").root.children[0];
+    const glyphsOnly = { glyphs: true, comments: false, extraMarkups: false };
+
+    // An annotation from older metadata can reach the exporter unvalidated.
+    node.annotations = ["old-metadata" as unknown as Annotation];
+    expect(() => getMoveText(node, glyphsOnly)).toThrow(
+        'Unknown annotation in PGN export: "old-metadata"',
+    );
+
+    // "constructor" is inherited on the table's prototype, not an own key.
+    // The old ANNOTATION_INFO[annotation].nag lookup emitted "$undefined"
+    // for it; the own-key check now rejects it like any unknown name.
+    node.annotations = ["constructor" as unknown as Annotation];
+    expect(() => getMoveText(node, glyphsOnly)).toThrow(
+        'Unknown annotation in PGN export: "constructor"',
+    );
+
+    // Valid annotations still produce their numbers.
+    node.annotations = ["!", "!!"];
+    expect(getMoveText(node, glyphsOnly)).toBe("1. e4 $1 $3 ");
 });
 
 test("getMoveText renders mate evaluations and skips empty markup", () => {

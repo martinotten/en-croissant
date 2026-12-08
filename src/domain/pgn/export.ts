@@ -43,6 +43,14 @@ export function getMoveText(
         if (opt.glyphs) {
             for (const annotation of tree.annotations) {
                 if (annotation === "") continue;
+                // Session data is JSON.parse'd without runtime validation, so an
+                // unknown or inherited name must fail loudly instead of emitting
+                // an invalid glyph.
+                if (!Object.hasOwn(ANNOTATION_NAGS, annotation)) {
+                    throw new Error(
+                        `Unknown annotation in PGN export: ${JSON.stringify(annotation)}`,
+                    );
+                }
                 // Numeric glyphs remain unambiguous when a move has several.
                 moveText += ` $${ANNOTATION_NAGS[annotation]}`;
             }
