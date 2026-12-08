@@ -4,7 +4,7 @@ import { makeFen } from "chessops/fen";
 import { makeSan } from "chessops/san";
 import { match, P } from "ts-pattern";
 import { type BestMoves, type EngineOptions, type GoMode, type NormalizedGame } from "@/bindings";
-import { parsePGN } from "@/utils/chess";
+import { parsePGN } from "@/utils/pgnImport";
 import { uciNormalize } from "@/domain/tree/line";
 import { positionFromFen } from "@/utils/chessops";
 import { apiHeaders } from "@/utils/http";

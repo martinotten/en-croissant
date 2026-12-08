@@ -20,7 +20,7 @@ import { useStore } from "zustand";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
 import { currentPgnOptionsAtom } from "@/state/atoms/notationView";
 import { getPGN } from "@/domain/pgn/export";
-import { parsePGN } from "@/utils/chess";
+import { parsePGN } from "@/utils/pgnImport";
 
 function PgnInput() {
   const store = useContext(TreeStateContext)!;

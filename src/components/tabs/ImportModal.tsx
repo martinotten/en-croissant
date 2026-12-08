@@ -24,7 +24,7 @@ import { commands } from "@/bindings";
 import { addRecentFileAtom } from "@/adapters/session/recentFiles";
 import { boardEditingFamily } from "@/state/atoms/boardView";
 import { currentTabAtom, tabsAtom } from "@/state/atoms/tabs";
-import { parsePGN } from "@/utils/chess";
+import { parsePGN } from "@/utils/pgnImport";
 import { chessopsError } from "@/utils/chessops";
 import { createFile, openFile } from "@/utils/files";
 import { getGameFromUrl } from "@/utils/import";

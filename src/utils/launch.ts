@@ -4,7 +4,7 @@ import { CommandError } from "@/application/errors";
 import { feedback } from "@/application/feedback/feedback";
 import { importDeepLink } from "@/application/feedback/importDeepLink";
 import { mantineFeedback } from "@/adapters/feedback/mantineFeedback";
-import { parsePGN } from "./chess";
+import { parsePGN } from "./pgnImport";
 import { openFileCommandLine } from "./files";
 import { getGameFromUrl } from "./import";
 import { createTab, type Tab } from "./tabs";

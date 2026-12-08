@@ -1,6 +1,6 @@
 import type { RecentFilesPort } from "@/application/recent-files/RecentFilesPort";
 import type { PgnLexer } from "@/application/pgn/types";
-import { parsePgnTokens } from "@/domain/pgn/parser";
+import { importPgn } from "@/application/pgn/importPgn";
 import { getGameName } from "@/domain/game/headers";
 import type { FileMetadata } from "./types";
 import type { TabPublicationPort, TabSessionStore } from "@/application/tabs/ports";
@@ -48,8 +48,7 @@ export async function openFile(input: OpenFileInput, deps: OpenFileDependencies)
             lastModified: Date.now(),
         };
         if (pgn) {
-            const tokens = await deps.lexer.lex(pgn);
-            const namedTree = parsePgnTokens(tokens);
+            const namedTree = await importPgn(pgn, deps.lexer);
             tabName = getGameName(namedTree.headers);
             recentName = tabName;
         } else {
@@ -66,7 +65,7 @@ export async function openFile(input: OpenFileInput, deps: OpenFileDependencies)
     }
 
     const id = deps.newId();
-    const tree = parsePgnTokens(await deps.lexer.lex(pgn || ""));
+    const tree = await importPgn(pgn || "", deps.lexer);
     deps.sessions.seed(id, tree);
     const tab = {
         name: tabName,

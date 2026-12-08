@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { commands } from "@/bindings";
 import ConfirmModal from "@/components/common/ConfirmModal";
 import { fontSizeAtom } from "@/state/atoms/preferences/notation";
-import { parsePGN } from "@/utils/chess";
+import { parsePGN } from "@/utils/pgnImport";
 import { formatNumber } from "@/utils/format";
 import { getGameName } from "@/domain/game/headers";
 import { unwrap } from "@/utils/unwrap";

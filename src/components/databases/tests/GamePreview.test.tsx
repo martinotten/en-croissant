@@ -14,8 +14,8 @@ const mocks = vi.hoisted(() => ({
   openings: 0,
 }));
 
-vi.mock("@/utils/chess", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/utils/chess")>()),
+vi.mock("@/utils/pgnImport", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/pgnImport")>()),
   parsePGN: mocks.parsePGN,
 }));
 vi.mock("@/chessground/Chessground", () => ({

@@ -4,7 +4,7 @@ import { useContext, useMemo } from "react";
 import useSWRImmutable from "swr/immutable";
 import { useStore } from "zustand";
 import { Chessground } from "@/chessground/Chessground";
-import { parsePGN } from "@/utils/chess";
+import { parsePGN } from "@/utils/pgnImport";
 import type { GameHeaders } from "@/domain/game/headers";
 import type { TreeState } from "@/domain/tree/node";
 import { getNodeAtPath } from "@/domain/tree/path";

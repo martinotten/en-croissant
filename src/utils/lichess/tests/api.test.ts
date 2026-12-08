@@ -20,8 +20,8 @@ vi.mock("@/presentation/gameImports", () => ({
         getLichessGame: mocks.getLichessGame,
     },
 }));
-vi.mock("@/utils/chess", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/utils/chess")>();
+vi.mock("@/utils/pgnImport", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/utils/pgnImport")>();
     return { ...actual, parsePGN: mocks.parsePGN };
 });
 

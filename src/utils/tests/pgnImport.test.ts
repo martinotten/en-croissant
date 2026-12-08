@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { CommandError } from "@/application/errors";
-import { parsePGN } from "../chess";
+import { parsePGN } from "../pgnImport";
 
 const { lexPgn } = vi.hoisted(() => ({
     lexPgn: vi.fn<(pgn: string) => Promise<{ status: "ok"; data: unknown[] }>>(),
