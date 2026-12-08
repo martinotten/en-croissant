@@ -19,7 +19,7 @@ import { reportTypeAtom } from "@/state/atoms/boardView";
 import { isBasicAnnotation } from "@/domain/annotation/annotation";
 import { ANNOTATION_INFO } from "@/presentation/annotation";
 import { positionFromFen } from "@/utils/chessops";
-import { skipWhile, takeWhile } from "@/utils/misc";
+import { skipWhile, takeWhile } from "./evalChartRange";
 import { getGamePhases } from "@/utils/phase";
 import { formatScore } from "@/domain/score/format";
 import type { TreeNode } from "@/domain/tree/node";

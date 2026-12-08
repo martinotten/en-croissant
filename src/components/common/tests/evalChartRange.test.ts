@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { skipWhile, takeWhile } from "../misc";
+import { skipWhile, takeWhile } from "../evalChartRange";
 
 describe("takeWhile", () => {
     it("yields the leading items that satisfy the condition", () => {
