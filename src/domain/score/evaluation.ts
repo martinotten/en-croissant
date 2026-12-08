@@ -7,10 +7,12 @@ const CP_CEILING = 1000;
 /**
  * Same as @tiptap/core's minMax
  * (node_modules/@tiptap/core/src/utilities/minMax.ts:
+ * `minMax(value = 0, min = 0, max = 0)` applying
  * `Math.min(Math.max(value, min), max)`), inlined so the domain needs no
- * @tiptap dependency.
+ * @tiptap dependency. The defaults matter: a stored score can lack `value`
+ * (JSON.parse without runtime validation) and must normalize to 0.
  */
-function clamp(value: number, min: number, max: number): number {
+function clamp(value = 0, min = 0, max = 0): number {
     return Math.min(Math.max(value, min), max);
 }
 

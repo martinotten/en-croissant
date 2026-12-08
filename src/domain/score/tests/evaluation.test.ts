@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { AnalysisMove } from "@/domain/score/types";
+import type { AnalysisMove, ScoreValue } from "@/domain/score/types";
 import { getAccuracy, getAnnotation, getCPLoss, getWinChance, normalizeScore } from "../evaluation";
 
 test("should calculate the win chance correctly", () => {
@@ -108,6 +108,14 @@ test("should not annotate without best moves", () => {
 
 test("normalises a zero mate to zero, not to the ceiling", () => {
     expect(normalizeScore({ type: "mate", value: 0 }, "white")).toBe(0);
+});
+
+test("normalizeScore treats a missing value as zero, like @tiptap's minMax", () => {
+    // Stored scores can lack `value` (JSON.parse without runtime validation);
+    // the baseline minMax(value = 0, ...) defaulted it to 0.
+    expect(normalizeScore({ type: "cp" } as unknown as ScoreValue, "white")).toBe(0);
+    // An explicit NaN is not a missing value and stays NaN.
+    expect(normalizeScore({ type: "cp", value: Number.NaN }, "white")).toBeNaN();
 });
 
 test("the best-move gate only opens on a real swing", () => {
