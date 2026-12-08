@@ -173,3 +173,79 @@ full verification numbers: `.agent/plans/chess-module-split.md`.
   The branch `refactor/chess-module-split` is kept; the task worktree is
   removed. `current-task.md` keeps the coverage/mutation campaign state
   with the split as a one-line entry, like the db merge.
+
+## TS chess helpers: concept modules, no barrel (planned 2026-12-07)
+
+`src/utils/chess.ts`, `misc.ts` and `score.ts` are dissolved into modules that
+each hold one concept; plan and module table in
+`.agent/plans/chess-ts-split-target.md`, diagrams in
+`.archify/architecture-chess-split-20261207-135629/chess-target-*.html`.
+
+- **No `index.ts`/facade.** Callers import the module they use (house style:
+  `no-state-atoms-barrel`). The facade plan in `chess-ts-split-review.md` is superseded.
+- **No misc/utility grab-bags.** A helper with one caller moves to that caller;
+  a shared helper gets a module named for its concept. Test: a module's
+  functions must form one call-graph group, or share one narrow, nameable concept.
+  The earlier `notation.ts` (4 groups) and `stats.ts` (2 groups) failed this.
+- **Strict move notation:** `domain/chess/san.ts` (parseSanOrUci) and
+  `domain/chess/lan.ts` (makeLan) are separate; uciNormalize lives in
+  `tree/line.ts` (clustering: no link to parseSanOrUci); parseKeyboardMove lives
+  beside MoveInput (input leniency is a UI rule).
+- **Pure logic goes to `src/domain`** (tree, chess, pgn, score); `score.ts` is
+  split into format / evaluation / gameStats so PGN export and game stats can
+  move to the domain in one step. `getOpening` goes to `src/adapters/tauri`.
+- **PGN import = port + use case + adapter:** `application/pgn/importPgn.ts`
+  (lex via the injected `PgnLexer` port, parse via `domain/pgn`) is shared by
+  `openFile` and `parsePGN`; `utils/pgnImport.ts` only wires the Tauri lexer
+  and `unwrap` feedback. The parser stays pure in `domain/pgn` — moving it to
+  the adapter would make `application` depend on `adapters` (forbidden).
+- **NAG tables are PGN rules:** `NAG_INFO`/`ANNOTATION_NAGS` move from
+  `domain/tree/annotation.ts` to `domain/pgn/nag.ts`. Score stays its own
+  package; merging it into pgn/tree would rebuild a hub.
+- **No shared type file:** `domain/tree/types.ts` is split by concept —
+  `tree/node.ts` (TreeNode, TreeState, ReportState), `tree/shape.ts`,
+  `game/headers.ts` (+ getGameName), `score/types.ts`, `annotation/annotation.ts`.
+  Package order stays acyclic: pgn → tree → score → annotation; game, chess
+  are bases. Hence `gameStats` lives in `domain/tree`, not `domain/score`.
+  `addPieceSymbol` (figurine display) moves to `domain/chess/figurine.ts`.
+- **Clustering-backed adjustments** (`.agent/plans/chess-ts-split-clustering-report.md`):
+  getNodeAtPath → tree/path; isBasicAnnotation derived from ANNOTATION_GROUPS;
+  forceEnPassant beside Board; lan and figurine stay separate despite shared UI callers.
+
+## Implicit state machine recommendations (2026-12-08, rev. 3)
+
+The five recommendations from `reports/implicit-state-machines.md` (Sol-review
+derived) are implemented. Durable choices:
+
+- **Game lifecycle reducer** — `src/application/game/lifecycle.ts` owns the
+  frontend representation of Rust's `GameStatus`: a pure `nextGamePhase(phase,
+  event)` table where unreachable cells are no-ops (each event only fires from
+  the phase its UI path renders). All four production writers (`useStartGame`,
+  `useLiveGame` finish, `GameSidePanel` abort/newGame) write through it with
+  functional sets; `currentGameStateAtom` is typed by `GamePhase` /
+  `INITIAL_GAME_PHASE`. The Tauri adapter boundary is untouched. `useGameTimer`
+  was deleted instead of wired up — flag fall is Rust's `tick_clock`, and the
+  hook's only callers were tests.
+- **Result-variant contract** — `gameResultOutcome` (`application/game/liveGame.ts`)
+  is an exhaustive switch over `LiveGameResult`. The adapter keeps only
+  `result.type`, so a new Rust result *variant* fails the build (TS2366,
+  verified with a temporary fourth variant); a new end *reason* needs no change.
+- **Puzzle session object** — playback state (`isPlayingSolution` + the abort
+  controller) and the actual runner (`showHint`, `playSolution`) live in
+  `usePuzzlesSession`; every session mutation (`clearSession`, `confirmDelete`,
+  `selectPuzzle`, `loadPuzzleAt`, `generatePuzzle`) aborts the running loop, and
+  an aborted runner returns instead of clearing a newer run's playback flag.
+  `PuzzleSolutionControls` is presentation-only. Per-puzzle sessionStorage
+  data, per-tab timer atoms, per-position hint shapes and the `ended` latch
+  stay where they were.
+- **Conversion recovery = accept-idle-after-reload** — the Rust import runs
+  inside the command call with no job id, checkpoint or reattachment, so a
+  reload orphans the job. `recoverConversionState` (`state/atoms/databases.ts`)
+  resets a persisted `inProgress` at startup in `useAppStartup`; the atom reads
+  sessionStorage on mount (`getOnInit` + a subscribing hook — `useSetAtom` never
+  mounts the storage read). Closes invariant S-22. A persisted phase is worth
+  designing only once Rust exposes a resumable job.
+- **Analysis cancel cleanup** — `analyze_game` (`src-tauri/src/chess/analysis.rs`)
+  removes the cancel-registry entry after the analysis body on every exit path
+  (async-block extraction); the four error-path tests assert the removal and the
+  cancel branch no longer double-removes.
