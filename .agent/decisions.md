@@ -263,14 +263,17 @@ durable choices:
 
 - **Puzzle ownership** — only the controller that owns the abort ref clears the
   playback flag, including after the final delay; a generation ticket invalidates
-  superseded `getPuzzle` responses; an accepted replacement aborts playback
+  superseded `getPuzzle` responses *and* any action that replaces or discards the
+  session (clear, delete, select, cached load, unmount), so a pending response
+  cannot undo Clear Session (rev. 5); an accepted replacement aborts playback
   started on the old board; unmount aborts the runner; `confirmDelete` checks
   the command result before clearing the session. Hints use a new
   `tree.replaceShapes` action (wholesale current-node write) because the board's
   `setShapes` toggles a single converted shape.
 - **Conversion busy flag** — explicit starts own `inProgress`; `convert_progress`
-  events only refresh display data, so late events after recovery cannot re-open
-  an idle conversion; recovery now resets the whole state to
+  events only refresh display data while a job is busy (rev. 5: idle ignores
+  them entirely, so late events neither re-open the job nor repopulate stale
+  counts); recovery now resets the whole state to
   `IDLE_CONVERSION_STATE` (`state/atoms/databases.ts`).
 - **Bindings freshness gate** — `build_specta()` is extracted in `main.rs` and a
   `cargo test` regenerates the TypeScript bindings to a temp path and compares
@@ -281,4 +284,11 @@ durable choices:
   resolves the active tab at write time (existing behavior), so a deferred
   start/abort resolving after a tab switch lands on the new tab, where the phase
   guard is a guarded no-op; deferred start/abort tests pin this and the
-  lifecycle module comment documents it.
+  lifecycle module comment documents it. Binding deferred responses to the
+  originating tab and game stays a follow-up.
+
+Rev. 5 closes the re-review of the fix round (verdict appended to the
+implementation review): generation invalidation on session replacement, idle
+progress ignored, the event-chain fixture typed with `GameOverEvent`, and the
+Rust cancellation tests synchronized on engine milestones instead of fixed
+sleeps.

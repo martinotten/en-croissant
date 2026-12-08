@@ -66,7 +66,7 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
 - Full suite: **203 files, 2165 passed + 2 expected fail**; tsc/oxlint/oxfmt clean.
 - **Justified-gaps report**: `MUTATION-TESTING.md` — per-file kill table, totals, the
   category table and the coverage section are up to date through the databases campaign.
-- **Implicit state machines (2026-12-08, rev. 4)**: inventory of 20 entries (14 frontend,
+- **Implicit state machines (2026-12-08, rev. 5)**: inventory of 20 entries (14 frontend,
   3 cross-boundary, 3 backend) at `0edb953d` — `reports/implicit-state-machines.md`;
   GPT-6.2 Sol review applied (rev. 2, `reports/implicit-state-machines-review.md`);
   five recommendations implemented (rev. 3, decisions in `.agent/decisions.md`):
@@ -77,16 +77,18 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
   accept-idle-after-reload (closes invariant S-22), analysis cancel-registry
   cleanup. Sol's implementation review (request-changes: 4 blockers, 5 should-fix,
   2 nits — `reports/implicit-state-machines-implementation-review.md`) applied
-  (rev. 4): puzzle playback/generation ownership (ref-owning controller clears the
-  flag, generation ticket, abort at the accepted replacement, unmount teardown,
-  delete-result check, `replaceShapes` hint action), conversion busy flag owned by
-  explicit starts (late progress events cannot reopen; full idle reset), a
-  committed-bindings freshness gate (`build_specta` + cargo-test comparison;
-  `liveGameChain.test.tsx` drives typed `GameOverEvent`s through the real chain),
-  ownership-checked cancel-registry removal (`remove_if`/`Arc::ptr_eq`) +
-  post-search cancel check, and characterization tests for tab-retargeted deferred
-  start/abort writes.
-  Gates: 2252 passed + 2 xfail in 208 TS files, 303 Rust tests, tsc/oxlint/oxfmt/
+  (rev. 4): puzzle playback/generation ownership, conversion busy flag owned by
+  explicit starts, a committed-bindings freshness gate (`build_specta` +
+  cargo-test comparison; `liveGameChain.test.tsx` drives typed `GameOverEvent`s
+  through the real chain), ownership-checked cancel-registry removal
+  (`remove_if`/`Arc::ptr_eq`) + post-search cancel check, and characterization
+  tests for tab-retargeted deferred start/abort writes. The re-review of that
+  round (verdict appended to the same report) applied as rev. 5: the generation
+  ticket is invalidated when the session is replaced or discarded (a pending
+  response can no longer undo Clear Session), idle conversion ignores late
+  progress events entirely, the chain fixture is typed with `GameOverEvent`, and
+  the Rust cancellation tests synchronize on engine milestones.
+  Gates: 2253 passed + 2 xfail in 208 TS files, 303 Rust tests, tsc/oxlint/oxfmt/
   dep-lint green (oxlint 249 = baseline 247 + 2 style-consistent test mocks).
   Page:
   `.archify/explainer-implicit-state-machines-20261208-121256/implicit-state-machines.html`.
@@ -155,6 +157,10 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
    (pgn-less fallback); then theme work (C-34 in-flight-FEN guard, R-31/R-32 single
    lookups, U-47 awaited writes, theme-A key helpers, theme-G zod rehydration). S-22 is
    done (rev. 3).
+6. **Game lifecycle follow-up (Sol re-review, rev. 5)** — bind deferred start/abort
+   responses and their side effects (clocks, tree, tab rename) to the originating
+   tab and game instead of the tab selected at completion; the deferred start/abort
+   characterization tests pin the current behavior.
 
 ## Relevant files
 
