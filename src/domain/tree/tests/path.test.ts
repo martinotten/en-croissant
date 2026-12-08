@@ -1,5 +1,6 @@
 import { describe, expect, it, test } from "vitest";
-import { hasMorePriority, isPrefix } from "../path";
+import { parsePgnTokens } from "@/domain/pgn/parser";
+import { getNodeAtPath, hasMorePriority, isPrefix } from "../path";
 
 describe("isPrefix", () => {
     it("should return true if the first array is a prefix of the second array", () => {
@@ -36,4 +37,29 @@ test("priority comparison", () => {
     // Divergence right after a shared prefix is decided by that first move.
     expect(hasMorePriority([0, 3], [0, 1, 9])).toBe(false);
     expect(hasMorePriority([0, 1], [0, 3, 9])).toBe(true);
+});
+
+describe("getNodeAtPath", () => {
+    // root → e4 (no children); the store test covers the same fallback via
+    // the selection pipeline, this pins the helper directly.
+    const parsed = parsePgnTokens([{ type: "San" as const, value: "e4" }]);
+    const root = parsed.root;
+    const first = root.children[0];
+
+    it("returns the child for a valid path", () => {
+        expect(getNodeAtPath(root, [0])).toBe(first);
+    });
+
+    it("falls back to the last valid ancestor for a stale nested path", () => {
+        // The first hop resolves to e4; its second hop is stale.
+        expect(getNodeAtPath(root, [0, 5])).toBe(first);
+    });
+
+    it("returns the root for an empty path", () => {
+        expect(getNodeAtPath(root, [])).toBe(root);
+    });
+
+    it("returns the root for a stale first hop", () => {
+        expect(getNodeAtPath(root, [7])).toBe(root);
+    });
 });
