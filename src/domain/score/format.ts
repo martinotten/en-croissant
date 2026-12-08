@@ -13,9 +13,23 @@ export function formatScore(score: ScoreValue, precision = 2): string {
         case "dtz":
             scoreText = `DTZ${Math.abs(score.value)}`;
             break;
-        default:
-            // ts-pattern's exhaustive() throws at runtime for an unknown type.
-            throw new Error(`Unexpected score type: ${scoreType}`);
+        default: {
+            // Compile-time guard: a future ScoreValue variant must add a case,
+            // restoring ts-pattern's exhaustive() rejection at 0edb953d.
+            const unreachable: never = scoreType;
+            void unreachable;
+            // ts-pattern's exhaustive() threw a plain Error (NonExhaustiveError
+            // exists only as a type) with JSON.stringify(input), falling back
+            // to the raw input when stringify throws. Reproduce that message;
+            // a symbol therefore renders as "undefined", as it did before.
+            let value: unknown = scoreType;
+            try {
+                value = JSON.stringify(scoreType);
+            } catch {
+                // keep the raw value, like ts-pattern
+            }
+            throw new Error(`Pattern matching error: no pattern matches value ${value}`);
+        }
     }
     if (scoreType !== "dtz") {
         if (score.value > 0) {
