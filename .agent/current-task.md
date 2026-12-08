@@ -104,6 +104,16 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
   repeated-FEN leaf; R-52 has no frontend caller; S-14's start-game race sharpened.
   Graphical report:
   `.archify/explainer-invariant-audit-20261208-155039/invariant-audit.html`.
+- **DDD aggregate analysis + persisted plan** (2026-12-08): the audit's dominant
+  pathologies (themes A/B/F) are boundary pathologies; aggregates land as store
+  boundaries + pure write paths, not Evans' rich objects. Six true aggregates (game
+  tree, tab state, DB file, live game, engine session, repertoire) + persisted session
+  (repository) + PGN document (anti-corruption layer); six value objects (`TimeControl`,
+  `ScoreValue`, FEN `Position`, NAG, `TabId`, `RatingRange`); five cross-boundary
+  contracts. Eight checked-together clusters; the node-creation cluster is the flagship
+  (subsumes T-3/T-4/T-5/T-7/T-18/T-22 + T-23). Execution plan:
+  `.agent/plans/ddd-aggregates-target.md`; page
+  `.archify/explainer-ddd-aggregates-20261208-162844/ddd-aggregates.html`.
 
 ## Next steps
 
@@ -136,15 +146,15 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
    `node scripts/dump-survivors.mjs`.
 3. Re-run `node scripts/coverage.mjs --ts --update-floor` after coverage climbs; commit.
 4. Optionally one confirming full Stryker run (~37 min) after further kills.
-5. **Invariant follow-ups (optional, user picks)** — first commit the audit artifacts (one
-   `docs` commit: amended audit, `reports/validation/*`, the explainer page). Then the
-   validated enforcement wins: T-23 (parser formula for `defaultTree`), T-10 (make
-   `getNodeAtPath` total or widen its return type), C-4 (rename/brand
-   `TimeControlField.seconds`), T-2 (bound the annotation scan), T-22 (real legality gate on
-   `makeMove`), S-14 (start-game race), U-7 (sidecar helper), R-52 (pgn-less fallback);
-   then theme work (C-34 in-flight-FEN guard, R-31/R-32 single lookups, U-47 awaited
-   writes, theme-A key helpers, theme-G zod rehydration). S-22 is done — the conversion
-   recovery contract resets `databaseConversionState` at startup (rev. 3).
+5. **Invariant follow-ups (optional, user picks)** — audit artifacts committed
+   (`8c81d1a9`). The execution plan is `.agent/plans/ddd-aggregates-target.md`
+   (aggregate boundaries; phase 1 = the node-creation boundary, which subsumes
+   T-3/T-4/T-5/T-7/T-18/T-22 + T-23; phase 2 = the `TimeControl` VO = C-4). If picked
+   standalone instead: T-10 (make `getNodeAtPath` total or widen its return type), T-2
+   (bound the annotation scan), S-14 (start-game race), U-7 (sidecar helper), R-52
+   (pgn-less fallback); then theme work (C-34 in-flight-FEN guard, R-31/R-32 single
+   lookups, U-47 awaited writes, theme-A key helpers, theme-G zod rehydration). S-22 is
+   done (rev. 3).
 
 ## Relevant files
 
@@ -158,6 +168,10 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
   six GPT-6.2-Sol reviewers (2026-12-08).
 - `.archify/explainer-invariant-audit-20261208-155039/invariant-audit.html` — the graphical
   invariant-audit report (charts, T-23 diagram, next-steps checklist).
+- `.agent/plans/ddd-aggregates-target.md` — the persisted plan for the aggregate-boundary
+  work: target map, phases, gates (2026-12-08).
+- `.archify/explainer-ddd-aggregates-20261208-162844/ddd-aggregates.html` — the aggregate
+  explainer (map tree, checked-together clusters, next steps).
 - `MUTATION-TESTING.md` — the justified-gap budget. `scripts/coverage.mjs`,
   `scripts/dump-survivors.mjs` (survivor classifier), `coverage-thresholds.json`,
   `vite.config.ts`, `stryker.config.logic.json`.

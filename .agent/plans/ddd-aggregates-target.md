@@ -1,0 +1,64 @@
+# Plan: push the unenforced invariants into aggregate boundaries
+
+Ground: `reports/invariant-audit.md` (248 valid / 226 unenforced / 22 guarded, at
+`0edb953d`, amended with the six-reviewer validation in `reports/validation/`) and the
+aggregate analysis of 2026-12-08 (page
+`.archify/explainer-ddd-aggregates-20261208-162844/ddd-aggregates.html`).
+
+Aggregates land as **store boundaries plus pure write paths**, not Evans' rich objects:
+one root per aggregate, every mutation through it, invariants checked at the boundary.
+The 22 GUARDED entries (`tabValue`, `positionFromFen`, `tabSchema`, lexer exhaustiveness)
+are the working enforcement templates.
+
+## Target
+
+| Aggregate | Root / key | Invariants |
+|---|---|---|
+| Game tree | tree store (`TreeState`) | T-1…T-23, C-39; P-16 ≡ T-23 |
+| Tab and per-tab state | tab id | S-1…S-13, S-34, S-37, U-51…U-53 |
+| Database file (Rust) | DB path key | R-1…R-26, R-48…R-51, U-41…U-45 |
+| Live game (Rust) | `game_id` | R-9, R-36, R-43…R-47 |
+| Engine session (Rust) | engine handle | R-27…R-35, R-38…R-42 |
+| Repertoire and practice | tree + DB + orientation | C-31…C-38, T-12, S-26 |
+
+Not aggregates: persisted session (repository — S-20…S-36, U-50, U-53, U-54, U-61);
+PGN document (anti-corruption layer — P-1…P-9, P-16…P-29).
+
+Value objects own the unit and parity invariants: `TimeControl` (C-4…C-10, T-6, P-24,
+U-58), `ScoreValue` (C-17…C-19, R-37/R-38), FEN `Position` (C-39, T-4/T-5/T-11,
+R-7/R-19), Annotation/NAG (T-14/T-15, P-10…P-13), `TabId` (S-1/S-2), `RatingRange`
+(C-26…C-28, U-41).
+
+## Phases — one concern per commit, entries closed at their boundary
+
+Gates per commit: `pnpm test` (full), `pnpm lint`, `pnpm lint:deps`, tsc, format check
+on touched files, `git diff --check`. An entry closes when its invariant is enforced at
+a boundary (audit category GUARDED) or pinned by a test that fails on the violation.
+
+1. **Node-creation boundary (flagship).** One internal `createChildNode` in the tree
+   store checking uniqueness (T-3), fen/halfMoves derivation (T-4/T-5), mainline
+   ordering (T-7), move/san pairing (T-18) and legality (T-22) at once; `defaultTree`
+   derives `halfMoves` with the parser's formula (T-23). Retarget the three writers
+   (`makeMove`, the variation writer, the parser) onto it. Biggest single lever: it
+   collapses seven audit entries into one boundary.
+2. **`TimeControl` value object.** Rename `TimeControlField.seconds` to
+   `.milliseconds` or brand the type (C-4); the unit lattice C-4…C-10, T-6, P-24,
+   U-58 becomes type-level.
+3. **Guard placement + coverage transaction.** `DatabaseCacheInvalidation` brackets
+   every mutator including compaction (R-13, R-14/R-15, R-11/R-12); C-31…C-34 compute
+   in one run over one key space, with the in-flight-FEN guard for C-34.
+4. **Tab and session boundaries.** Selection validity gates every per-tab access
+   (S-1/S-2 via the `tabValue` pattern, S-9/S-10, S-14's tab-id capture); session
+   hydration validates, seeds before publish, and honours one version contract
+   (U-50, S-33, S-30…S-32).
+5. **Process contracts.** `publish` takes the tree (U-50/S-33 ordering); engine replies
+   correlate with the controller's current game (R-30/R-47); turn parity derived once
+   (C-1/T-5); download writes awaited (U-47).
+6. **Verify and document.** Re-tally the audit deltas; update
+   `reports/invariant-audit.md`, `.agent/current-task.md`, `.agent/findings.md`.
+
+## Execution
+
+One phase per run, user picks the phase; the main agent reviews each phase's diff and
+gate output before the next (the `chess-ts-split-target.md` pattern; a sub-agent in a
+worktree is optional). Phase 1 first.
