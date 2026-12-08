@@ -26,7 +26,7 @@ export type Annotation =
     | "⨀"
     | "⊗";
 
-export const ANNOTATION_GROUPS: Partial<Record<Annotation, "basic" | "advantage">> = {
+export const ANNOTATION_GROUPS: Partial<Record<Annotation, "basic" | "advantage">> = Object.freeze({
     "!!": "basic",
     "!": "basic",
     "!?": "basic",
@@ -41,10 +41,21 @@ export const ANNOTATION_GROUPS: Partial<Record<Annotation, "basic" | "advantage"
     "⩱": "advantage",
     "∓": "advantage",
     "-+": "advantage",
-};
+});
+
+/**
+ * Own "basic" keys captured once at module load, so a later mutation of the
+ * table or a prototype-chain name ("constructor", "__proto__", …) cannot
+ * leak into the predicate.
+ */
+const BASIC_ANNOTATIONS: ReadonlySet<string> = new Set(
+    Object.entries(ANNOTATION_GROUPS)
+        .filter(([, group]) => group === "basic")
+        .map(([annotation]) => annotation),
+);
 
 export function isBasicAnnotation(
     annotation: string,
 ): annotation is "!" | "!!" | "?" | "??" | "!?" | "?!" {
-    return ANNOTATION_GROUPS[annotation as Annotation] === "basic";
+    return BASIC_ANNOTATIONS.has(annotation);
 }
