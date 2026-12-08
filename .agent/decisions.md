@@ -246,6 +246,39 @@ derived) are implemented. Durable choices:
   mounts the storage read). Closes invariant S-22. A persisted phase is worth
   designing only once Rust exposes a resumable job.
 - **Analysis cancel cleanup** — `analyze_game` (`src-tauri/src/chess/analysis.rs`)
-  removes the cancel-registry entry after the analysis body on every exit path
-  (async-block extraction); the four error-path tests assert the removal and the
-  cancel branch no longer double-removes.
+  removes the cancel-registry entry after the analysis body (async-block
+  extraction). The two pre-refactor removal expressions were on disjoint normal
+  paths — the old cancel branch returned immediately after its removal, the
+  success tail had its own — so the extraction consolidated them into one
+  removal rather than fixing a same-invocation double removal; the four
+  error-path tests assert it. Rev. 4 made that removal ownership-checked
+  (`remove_if` with `Arc::ptr_eq`, so a replaced same-id run keeps its own
+  entry) and added a cancel check after the final search; the cleanup claim is
+  scoped to completed futures — a dropped outer future skips the cleanup.
+
+Rev. 4 applies the Sol implementation review
+(`reports/implicit-state-machines-implementation-review.md`, request-changes —
+4 blockers, 5 should-fix, 2 nits) on top of the rev. 3 entries. Additional
+durable choices:
+
+- **Puzzle ownership** — only the controller that owns the abort ref clears the
+  playback flag, including after the final delay; a generation ticket invalidates
+  superseded `getPuzzle` responses; an accepted replacement aborts playback
+  started on the old board; unmount aborts the runner; `confirmDelete` checks
+  the command result before clearing the session. Hints use a new
+  `tree.replaceShapes` action (wholesale current-node write) because the board's
+  `setShapes` toggles a single converted shape.
+- **Conversion busy flag** — explicit starts own `inProgress`; `convert_progress`
+  events only refresh display data, so late events after recovery cannot re-open
+  an idle conversion; recovery now resets the whole state to
+  `IDLE_CONVERSION_STATE` (`state/atoms/databases.ts`).
+- **Bindings freshness gate** — `build_specta()` is extracted in `main.rs` and a
+  `cargo test` regenerates the TypeScript bindings to a temp path and compares
+  them to the committed `src/bindings/generated.ts`, closing the "run the debug
+  binary to refresh" gap. `liveGameChain.test.tsx` drives typed `GameOverEvent`s
+  through the real adapter → use case → hook with only the transport mocked.
+- **Deferred tab writes are characterization, not identity** — `tabValue`
+  resolves the active tab at write time (existing behavior), so a deferred
+  start/abort resolving after a tab switch lands on the new tab, where the phase
+  guard is a guarded no-op; deferred start/abort tests pin this and the
+  lifecycle module comment documents it.

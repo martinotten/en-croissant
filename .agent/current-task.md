@@ -66,18 +66,29 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
 - Full suite: **203 files, 2165 passed + 2 expected fail**; tsc/oxlint/oxfmt clean.
 - **Justified-gaps report**: `MUTATION-TESTING.md` — per-file kill table, totals, the
   category table and the coverage section are up to date through the databases campaign.
-- **Implicit state machines (2026-12-08, rev. 3)**: inventory of 20 entries (14 frontend,
+- **Implicit state machines (2026-12-08, rev. 4)**: inventory of 20 entries (14 frontend,
   3 cross-boundary, 3 backend) at `0edb953d` — `reports/implicit-state-machines.md`;
   GPT-6.2 Sol review applied (rev. 2, `reports/implicit-state-machines-review.md`);
   five recommendations implemented (rev. 3, decisions in `.agent/decisions.md`):
   game-lifecycle reducer `src/application/game/lifecycle.ts` (all four writers go
   through `nextGamePhase`; `useGameTimer` deleted — flag fall is Rust `tick_clock`),
   exhaustive `gameResultOutcome` switch (a new result variant fails tsc), puzzle
-  playback coordinated in `usePuzzlesSession` (clear/delete/select abort the real
-  runner), conversion recovery = accept-idle-after-reload (`recoverConversionState`,
-  closes invariant S-22), analysis cancel-registry cleanup on every exit path.
-  Gates: 2239 passed + 2 xfail in 207 TS files, 300 Rust tests, tsc/oxlint/oxfmt/
-  dep-lint green. Page:
+  playback coordinated in `usePuzzlesSession`, conversion recovery =
+  accept-idle-after-reload (closes invariant S-22), analysis cancel-registry
+  cleanup. Sol's implementation review (request-changes: 4 blockers, 5 should-fix,
+  2 nits — `reports/implicit-state-machines-implementation-review.md`) applied
+  (rev. 4): puzzle playback/generation ownership (ref-owning controller clears the
+  flag, generation ticket, abort at the accepted replacement, unmount teardown,
+  delete-result check, `replaceShapes` hint action), conversion busy flag owned by
+  explicit starts (late progress events cannot reopen; full idle reset), a
+  committed-bindings freshness gate (`build_specta` + cargo-test comparison;
+  `liveGameChain.test.tsx` drives typed `GameOverEvent`s through the real chain),
+  ownership-checked cancel-registry removal (`remove_if`/`Arc::ptr_eq`) +
+  post-search cancel check, and characterization tests for tab-retargeted deferred
+  start/abort writes.
+  Gates: 2252 passed + 2 xfail in 208 TS files, 303 Rust tests, tsc/oxlint/oxfmt/
+  dep-lint green (oxlint 249 = baseline 247 + 2 style-consistent test mocks).
+  Page:
   `.archify/explainer-implicit-state-machines-20261208-121256/implicit-state-machines.html`.
 - **Invariant audit + six-reviewer validation** (`reports/invariant-audit.md`, 2026-12-08):
   249 numbered entries → **248 valid (244 distinct) / 226 unenforced (91%) / 22 guarded**.
@@ -138,7 +149,9 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
 ## Relevant files
 
 - `reports/implicit-state-machines.md` — implicit state machine inventory, transition
-  sites per machine, near misses and recommendations (2026-12-08).
+  sites per machine, near misses and recommendations (2026-12-08);
+  `reports/implicit-state-machines-implementation-review.md` — Sol's review of the
+  implementation that rev. 4 applies.
 - `reports/invariant-audit.md` — the invariant audit (amended with inline validation notes):
   unenforced invariants with file:line evidence, categories, failure modes, themes (2026-12-08).
 - `reports/validation/` — per-section validation verdicts (`T/C/P/R/S/U.md`, `themes.md`) by
