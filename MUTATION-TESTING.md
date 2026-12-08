@@ -118,7 +118,9 @@ assertions were added. A confirming full re-run took the logic campaign from **5
 (`explorer` / `chessdb-api` / `chessops`) killed **34 more**; a full re-run confirmed
 **5485 killed (87.08%)**. A branch-targeted `tree.ts` batch then killed **7 more**
 (subset-verified, 132 → 125 survivors), a `repertoire.ts` batch **60 more** (71 → 11), a
-`chess.ts` batch **43 more** (61 → 20), a `clock`/`format`/`database`/`phase`/`score` batch
+`chess.ts` batch **43 more** (61 → 20) — `chess.ts` and `score.ts` were dissolved into the
+concept modules on 2026-12-08, see [Chess-module split](#chess-module-split-2026-12-08) —
+a `clock`/`format`/`database`/`phase`/`score` batch
 **75 more** (those five files 100 → 34 survivors) and a `parser`/`chessops`/`engineAnalysis`/
 `chessdb-api`/`tauri-databases` batch **100 more** (those five files 130 → 42, and
 `adapters/tauri/databases.ts` to 100%) and a `store/tree.ts` batch **52 more** (125 → 65
@@ -136,7 +138,7 @@ campaign. **508 survivors died.**
 
 | File                            | Mutants | Survivors → | Score       | What the new assertions pinned down                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ------------------------------- | ------: | ----------: | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `utils/chess.ts`                |     573 |     77 → 20 | 85% → 96.5% | `getMaterialDiff` at a full material advantage (diff 39) and the lost-piece counts; `makeLan` castling-with-check, mate SAN and the moveless fallback; hyphen-free castling; `hasMorePriority` length boundaries; the `getMoveText` markup gates (glyphs, extra markups, shapes, comments, starting-comment join, mate depth, shape separators); `getPGN`'s root defaults, blank line, root-comment and variation rendering; the anchored castling normaliser; `getMainLine`'s replay-then-normalise order; the `MAX_RATING` boundary.                                                                                                                                  |
+| `utils/chess.ts` (dissolved 2026-12-08 into `domain/pgn/export.ts`, `domain/chess/{san,lan,material,position,figurine}.ts`, `domain/tree/{path,line,gameStats,tree}.ts`, `components/boards/{boardMoves,parseKeyboardMove}.ts`, `adapters/tauri/openingLookup.ts`, `utils/pgnImport.ts`; after-numbers in [Chess-module split](#chess-module-split-2026-12-08)) |     573 |     77 → 20 | 85% → 96.5% | `getMaterialDiff` at a full material advantage (diff 39) and the lost-piece counts; `makeLan` castling-with-check, mate SAN and the moveless fallback; hyphen-free castling; `hasMorePriority` length boundaries; the `getMoveText` markup gates (glyphs, extra markups, shapes, comments, starting-comment join, mate depth, shape separators); `getPGN`'s root defaults, blank line, root-comment and variation rendering; the anchored castling normaliser; `getMainLine`'s replay-then-normalise order; the `MAX_RATING` boundary.                                                                                                                                  |
 | `utils/clock.ts`                |     122 |     23 → 16 | 75% → 87%   | the NaN live-clock annotation (no progress); the unparseable per-player control falling back to the shared control, including the zero-shared-control variant that pins the `seconds > 0` guard; the empty-tree first-child fallback; the root-only initial-time fallback; and the four-ply parent lookup (`slice(0, -1)` vs `slice(0, +1)`).                                                                                                                                                                                                                                                                                                                           |
 | `utils/format.ts`               |     135 |      21 → 8 | 84% → 94%   | the negative-size and beyond-the-largest-unit `formatBytes` guards; the digit-separated theme word (`a1b`); the double-space word that `filter(Boolean)` must drop; the tera-scale `formatNodes` overflow; `roundKeepSum`'s decimal-part sort and its all-zero short-circuit.                                                                                                                                                                                                                                                                                                                                                                                           |
 | `state/store/database.ts`       |      70 |      21 → 0 | 70% → 100%  | the full default query of every panel (ranges, sides, sort/direction, page size, `skipCount`) — no setter test had asserted the defaults.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -145,7 +147,7 @@ campaign. **508 survivors died.**
 | `domain/pgn/parser.ts`          |     213 |      39 → 7 | 80% → 96%   | a rating at `MAX_RATING`; the `0-1`/`1/2-1/2` result literals and the empty `Result`/`Orientation` tags; the `Outcome`-token header branch when another token follows it; `halfMoves` from a later fullmove; fen trimming (header _and_ explicit); the uci fallback for a token `parseSan` rejects; a `null` `Start` tag; the main line resuming after a closed variation; nested-variation counting with a continuation inside the variation; an unclosed variation; and starting comments restricted to what precedes the first move.                                                                                                                                 |
 | `adapters/tauri/databases.ts`   |      85 |      27 → 0 | 68% → 100%  | every successful query result passed through unchanged (the `convert` callback and the `"ok"` literals); the adapter's own defaults when the port is called directly (game `sort`/`direction`/`skipCount`, tournament `?.` chains); a `true` player `skipCount`; the empty fen of a position search without one; `listFiles`/`resolvePath` delegation.                                                                                                                                                                                                                                                                                                                  |
 | `utils/chessops.ts`             |     174 |     30 → 12 | 81% → 92%   | `forceEnPassant` keeping every entry without an ep square; `isOp1`'s four size-guard mutants per side (a king-and-many-pawns side that still qualifies, and a lone king-and-pawn side whose pawn _is_ opposed); `getCastlingSquare` not offering the other side's rook.                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `utils/score.ts`                |     131 |      19 → 8 | 84% → 94%   | `INITIAL_SCORE`'s literal shape; `formatScore`'s level-cp (no sign); the zero-mate normalisation; the best-move gate's swing condition (`&&` operand and `-`→`+`); the `prevprev \|\|` fallback under a non-null previous score and the black-colour zero fallback; the `-200` sacrifice boundary.                                                                                                                                                                                                                                                                                                                                                                      |
+| `utils/score.ts` (dissolved 2026-12-08 into `domain/score/format.ts`, `domain/score/evaluation.ts` and `domain/tree/gameStats.ts`; after-numbers in [Chess-module split](#chess-module-split-2026-12-08)) |     131 |      19 → 8 | 84% → 94%   | `INITIAL_SCORE`'s literal shape; `formatScore`'s level-cp (no sign); the zero-mate normalisation; the best-move gate's swing condition (`&&` operand and `-`→`+`); the `prevprev \|\|` fallback under a non-null previous score and the black-colour zero fallback; the `-200` sacrifice boundary.                                                                                                                                                                                                                                                                                                                                                                      |
 | `utils/repertoire.ts`           |     285 |     77 → 11 | 72% → 96.1% | replies exactly at `minGames`; sub-threshold replies filtered before weighting; the biggest of several missing replies; a position whose total equals `minGames`; a same-fen transposition fixture (two subtrees sharing a fen, plus leaves re-entering through the cache at deep paths) pinning the cache branches, the per-fen missing counts and the deep path keys; the gap-search parity flip for black, start-node exclusion, parent-gap blocking, tie-break comparators, the missing-games fallback and the child-index loop bound.                                                                                                                              |
 | `utils/lichess/explorer.ts`     |     101 |      30 → 1 | 70% → 99%   | the query-param builders take a typed object and bypass the zod schemas, so parse through `lichessGamesOptionsSchema`/`masterOptionsSchema` (what `createZodStorage` persists) to pin every variant/speed/rating enum member and the `.min(0)` count bounds.                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `utils/chessdb/api.ts`          |     124 |     28 → 14 | 74% → 89%   | eval-conversion threshold boundaries — a score equal to 250_00 / 200_00 / 150_00 falls to the lower band (each threshold is `>`); the mate distance's `+1` rounding term; the game moves replayed before the query; the `MultiPV` lookup ignoring a differently-named option; every query URL parameter; and the uci/san of a non-best line.                                                                                                                                                                                                                                                                                                                            |
@@ -164,7 +166,7 @@ result of the final run; timeouts count as caught, so a file can be at 100% with
 | `utils/timeControl.ts`           |      55 |                   55 |          0 |       100% | the bucket boundaries themselves — 30 s, 480 s and 1500 s land in the _upper_ bucket, and the chess.com 60/500 s pair — so every `>`/`<` comparison is pinned from both sides.                                                                                                                                                   |
 | `state/utils.ts`                 |      42 |                   42 |          0 |       100% | `createZodStorage`/`createAsyncZodStorage` never write a value the schema leaves alone, never write an absent one, and always `warn` with the offending raw value before resetting.                                                                                                                                              |
 | `state/atoms/practice.ts`        |      28 |       24 + 4 timeout |          0 |       100% | the deck atom family is keyed by **both** the file and the game (relaxing either conjunct merges two decks), and a deck whose `positions` or `logs` fail the schema is reset — read through a _mounted_ atom, because `atomWithStorage` only touches the storage on mount.                                                       |
-| `utils/treeReducer.ts`           |      56 |       47 + 8 timeout |          1 |      98.2% | `getTreeStructureHash` renders a node whose `san` is `null` as an empty segment (the `?? ""` fallback).                                                                                                                                                                                                                          |
+| `utils/treeReducer.ts`           |      56 |       47 + 8 timeout |          1 |      98.2% | `getTreeStructureHash` renders a node whose `san` is `null` as an empty segment (the `?? ""` fallback). The helper has no production caller, so the 2026-12-08 chess split moved it into `src/utils/tests/treeReducer.test.ts`; the file now mutates 38 mutants (33 killed, 4 timeout, 1 survivor — the never-undefined `current?.node`). |
 | `application/game/liveGame.ts`   |      73 |                   69 |          4 |      97.2% | move and game-over events belonging to _another_ game are ignored, the throttled move timer and the premove timer are both cleared on dispose, and a second dispose unlistens nothing twice.                                                                                                                                     |
 | `utils/files.ts`                 |      40 |                   38 |          2 |        95% | the `CommandError` arm reports through the tauri logger while a plain failure rethrows, in both `openFile` and `createFile`; `openFile` also accepts a bare path with no options.                                                                                                                                                |
 | `state/atoms/engines.ts`         |      48 |                   42 |          6 |      91.3% | the unix _and_ windows parent-directory creation, an existing parent left alone, and a path with no separator or an empty (root) parent skipped before `exists` is even called; a non-array engines file is written back empty.                                                                                                  |
@@ -186,8 +188,8 @@ recurring categories:
 | Comparator on distinct keys | `sortAnnotations` `>` → `>=`                                                                                                       | Nags are unique, so the order is unchanged.                                                                                                             |
 | Unobservable parse field    | clock `parseTimeControl`'s increment/moves blocks                                                                                  | `getClockInfo` only derives progress from `seconds`; the parsed increment/moves are never read.                                                         |
 | Clamping resolver           | clock `getNodeAtPath(...)?.clock` → `.clock`                                                                                       | `getNodeAtPath` falls back to the last valid ancestor and never returns undefined, so the `?.` never short-circuits.                                    |
-| Default-parameter coercion  | score `prevprev \|\| {…}` → `true`/`false`/`&&`                                                                                    | `@tiptap`'s `minMax(value = 0, …)` coerces the undefined to 0, landing on the same value.                                                               |
-| Unreachable threshold       | score `winChanceDiff > 20` → `>= 20`                                                                                               | the logistic win-chance never lands exactly on 20/10/5 for the integer centipawns the pipeline produces.                                                |
+| Default-parameter coercion  | `domain/score/evaluation.ts` (ex `utils/score.ts`) `prevprev \|\| {…}` → `true`/`false`/`&&`                                | The clamp is a local `Math.min(Math.max(…))` copy of `@tiptap`'s `minMax(value = 0, …)`, which coerces the undefined to 0, landing on the same value.  |
+| Unreachable threshold       | `domain/score/evaluation.ts` `winChanceDiff > 20` → `>= 20`                                                                 | the logistic win-chance never lands exactly on 20/10/5 for the integer centipawns the pipeline produces.                                                |
 | Sign-irrelevant comparator  | chessdb `score > 0 ? 1 : -1` → `>= 0`                                                                                              | the branch is only reached when `abs(score)` exceeds a threshold, so the score is never 0.                                                              |
 | Unused result               | chessdb `queryBest`'s `res.score *= -1`                                                                                            | the caller reads only `depth`, `pv` and `pvSAN`; the negated score is dropped.                                                                          |
 | Redundant loop bound        | chessops `i < 4 && shifted.nonEmpty()`                                                                                             | the ranks the guard skips are empty or hold no black pawn, so the intersection is unchanged.                                                            |
@@ -220,10 +222,15 @@ mutants): a 900-line zustand/immer store tested across `store.test.ts`, `storeEd
 and `deleteMove.test.ts`. What is left there is non-terminating loops, conjunct-dropping
 equivalences (`a && b` with `a` replaced by `true` keeps `b`), the clamping `getNodeAtPath`
 guards and the sign-irrelevant colour literals; further gains need per-action branch fixtures.
-The next blocks are an order of magnitude smaller — `utils/chess.ts` (20), `utils/clock.ts`
+The next blocks are an order of magnitude smaller — `utils/clock.ts`
 (16), `chessdb/api.ts` (14), `chessops.ts` (12), `repertoire.ts` (11) — and
 `application/accounts/downloadGames.ts` (8) plus `utils/fideMatch.ts` (8) are the only files
-outside `utils` above 5.
+outside `utils` above 5. (The former `utils/chess.ts` block of 20 and `utils/score.ts` block of
+8 no longer exist as files: the 2026-12-08 split scattered them into `domain/tree/path.ts` (7+3
+timeout), `domain/pgn/export.ts` (5), `domain/chess/material.ts` (4),
+`components/boards/{boardMoves,parseKeyboardMove}.ts` (3), `utils/pgnImport.ts` (1),
+`domain/tree/gameStats.ts` (1 timeout) and `domain/score/evaluation.ts` (8) — see
+[Chess-module split](#chess-module-split-2026-12-08).)
 
 ### Coverage gaps
 
@@ -281,3 +288,62 @@ and drag-and-drop are e2e-shaped" claim rested on — went 56.57% → **99.71%**
 The rest of the cluster follows the databases pattern: `FilesPage` 98.5 (the swr error and
 loading branches plus the canonical-selection hook), `Modals` 98.01, `useDirectoryDrag`
 97.67, and `FileIcon`, `FilesSelectedPanel`, `FilesToolbar`, `opening` at 100%.
+
+## Chess-module split (2026-12-08)
+
+`utils/chess.ts`, `utils/misc.ts`, `utils/score.ts`, `domain/tree/{types,annotation,gameName,index}.ts`
+and `utils/annotation.ts` were dissolved into concept modules (`domain/{tree/{node,shape,path,line,tree,gameStats},game/headers,annotation/annotation,chess/{san,lan,material,position,figurine},pgn/{nag,export},score/{types,format,evaluation}}.ts`,
+`application/pgn/importPgn.ts`, `utils/pgnImport.ts`, `adapters/tauri/openingLookup.ts`,
+`components/boards/{boardMoves,parseKeyboardMove}.ts`, `components/common/evalChartRange.ts`).
+Verification ran `pnpm test:coverage` and a scoped Stryker campaign over exactly those 28 source
+files with normal test discovery (6 min 53 s, exit 0):
+
+```sh
+npx stryker run stryker.config.logic.json --mutate "src/domain/tree/{node,shape,path,line,tree,gameStats}.ts,src/domain/game/headers.ts,src/domain/annotation/annotation.ts,src/domain/chess/{san,lan,material,position,figurine}.ts,src/domain/pgn/{nag,export,parser}.ts,src/domain/score/{types,format,evaluation}.ts,src/application/pgn/importPgn.ts,src/application/files/openFile.ts,src/adapters/tauri/openingLookup.ts,src/utils/{pgnImport,chessops,treeReducer}.ts,src/components/boards/{boardMoves,parseKeyboardMove}.ts,src/components/common/evalChartRange.ts"
+```
+
+(The `components/*` files are outside the logic config's default globs; passing them via
+`--mutate` is accepted. `reports/mutation/mutation.json` was copied to
+`.agent/plans/chess-ts-split-after-mutation.json`; the phase-0 baseline is
+`chess-ts-split-baseline-mutation.json`, run at `0edb953d` over the 8 pre-split files.)
+
+**Totals.** Baseline: 1177 mutants — 1112 killed (94.48%), 50 survived, 14 timeout, 1 uncovered.
+After: 1429 mutants — 1357 killed (94.96%; Stryker's total score 95.80% counts timeouts as
+covered), 57 survived, 12 timeout, 3 uncovered, 0 errors. Reconciliation matches mutants by
+(function name, mutator, replacement, source snippet) — not path/line/id — because the split
+moved code between files. On the 1018 keys common to both runs (1123 vs 1120 mutants; the
+difference is three duplicated `stack`-loop keys whose second copy lived in
+`getTreeStructureHash`, which moved into its test file): killed 1061 → 1059, timeout 11 → 10,
+survived 50 → 50, uncovered 1 → 1.
+
+**Regressions: none.** No common mutant went killed/timeout → survived/uncovered. One apparent
+`getGameName` regression+gain pair was a pairing artifact of duplicate keys — its status
+multiset is identical (`{2 killed, 1 survived}` before and after). One gain: `treeReducer`'s
+`i < 0` EqualityOperator mutant went timeout → killed. The 309 after-only mutants are files the
+baseline never mutated (`parser.ts` 213, `openFile.ts` 42, `position.ts` 12, parts of
+`export`/`evaluation`/`format`/`annotation`/`lan`/`evalChartRange`/`pgnImport`/`importPgn`) plus
+new code (the local `clamp`, the `formatScore` `switch`, the derived `isBasicAnnotation`, the
+`makeLan({ move, san })` signature); all are killed except `format.ts`'s two uncovered mutants
+(the unreachable `default:` throw — defensive, `ScoreValue` is a closed union) and `parser.ts`'s
+7 survivors + 2 timeouts, which are the documented justified categories above. The 57
+baseline-only mutants are relocations and rewrites whose counterparts are all killed: the
+ts-pattern `match().exhaustive()` mutants (18, now the `switch`), `getTreeStructureHash` (17,
+moved into `treeReducer.test.ts` and still tested), the derived `isBasicAnnotation` (8),
+`takeWhile`/`skipWhile` (5, now 100% killed in `evalChartRange.ts`), and the
+`getMoveText`/`makeLan`/`parsePGN` block mutants (8, now killed in `export.ts`, `lan.ts`,
+`pgnImport.ts`). All 57 after-run survivors are pre-existing documented survivors in their new
+homes: `tree/path.ts` 9, `score/evaluation.ts` 8, `chessops.ts` 12, `pgn/export.ts` 5,
+`chess/material.ts` 4, `tree/tree.ts` 4, `game/headers.ts` 3, `boards/parseKeyboardMove.ts` 2,
+`boards/boardMoves.ts` 1, `utils/pgnImport.ts` 1 (the `unwrap` status literal),
+`treeReducer.ts` 1 (never-undefined `current?.node`).
+
+**Coverage after the split** (from `coverage/coverage-summary.json`): 100% statements / branches
+/ functions / lines for all 28 files except two. `score/format.ts` 93.33% stmts / 90.9%
+branches — the one uncovered line is the `switch`'s defensive `default:` throw, new code with no
+pre-split counterpart at 100% (`score.ts` was fully covered; ts-pattern's `exhaustive()` had no
+uncovered default). `utils/chessops.ts` 98.41% stmts / 97.05% branches / 98.3% lines vs the
+baseline's 98.76 / 97.82 / 98.7 — the *same* single uncovered defensive line (`newSquare ===
+undefined` `continue` in the castling rook-square loop) and the same single NoCoverage mutant;
+the percentages drop only because `parseSanOrUci` moved out to `chess/san.ts` (100% killed),
+shrinking the denominator. No line lost coverage to the split itself. Project total: 70.39%
+statements (baseline 70.4%) — flat.
