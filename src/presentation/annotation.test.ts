@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import { ANNOTATION_GROUPS } from "@/domain/annotation/annotation";
-import { ANNOTATION_NAGS } from "@/domain/pgn/nag";
+import type { Annotation } from "@/domain/annotation/annotation";
+import { ANNOTATION_NAGS, NAG_INFO } from "@/domain/pgn/nag";
 import { ANNOTATION_INFO } from "./annotation";
 
 const expectedDisplayInfo: Record<
@@ -68,4 +69,12 @@ describe("annotation presentation metadata", () => {
         expect(ANNOTATION_INFO[""].group).toBeUndefined();
         expect(ANNOTATION_INFO[""].nag).toBe(0);
     });
+});
+
+test("NAGs are consistent", () => {
+    for (const k of Object.keys(ANNOTATION_INFO)) {
+        if (k === "") continue;
+        const nag = ANNOTATION_INFO[k as Annotation].nag!;
+        expect(NAG_INFO.get(`$${nag}`)).toBe(k);
+    }
 });
