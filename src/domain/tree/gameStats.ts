@@ -4,6 +4,7 @@ import { getAccuracy, getCPLoss } from "@/domain/score/evaluation";
 import type { Score } from "@/domain/score/types";
 import type { TreeNode } from "@/domain/tree/node";
 
+// Exported for unit tests only.
 export const INITIAL_SCORE: Score = {
     value: {
         type: "cp",
@@ -16,10 +17,12 @@ type ColorMap<T> = {
     [key in Color]: T;
 };
 
+// Exported for unit tests only.
 export function mean(arr: number[]): number {
     return arr.reduce((a, b) => a + b, 0) / arr.length;
 }
 
+// Exported for unit tests only.
 export function harmonicMean(arr: number[]): number {
     const sum = arr.reduce((a, b) => a + 1 / Math.max(1, b), 0);
     return arr.length / sum;
