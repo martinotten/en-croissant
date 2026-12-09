@@ -16,7 +16,7 @@ function resolveStartPath(root: TreeNode, startPath: number[]): { node: TreeNode
     let currentNode = root;
     const path: number[] = [];
     for (const index of startPath) {
-        if (!currentNode.children || index >= currentNode.children.length) break;
+        if (!currentNode.children || index < 0 || index >= currentNode.children.length) break;
         currentNode = currentNode.children[index];
         path.push(index);
     }

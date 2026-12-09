@@ -285,15 +285,17 @@ describe("computeTreeCoverage", () => {
             return [stats("Ng8", 40)]; // after-ng1: the shuffle closes the cycle
         });
 
+        let guardTimer: ReturnType<typeof setTimeout> | undefined;
         const { coverageMap, gamesMap, missingGamesMap } = await Promise.race([
             computeTreeCoverage(root, "white", "/db", 10),
-            new Promise<never>((_resolve, reject) =>
-                setTimeout(
+            new Promise<never>((_resolve, reject) => {
+                guardTimer = setTimeout(
                     () => reject(new Error("coverage never settled — the C-34 cycle is back")),
                     1000,
-                ),
-            ),
+                );
+            }),
         ]);
+        clearTimeout(guardTimer);
 
         // the leaf recomputes directly: a user leaf out of book on the
         // ancestor's position scores 0 with all its games missing

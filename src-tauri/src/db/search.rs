@@ -112,6 +112,12 @@ pub(crate) async fn search_position_inner(
     let reference_position: Chess = setup.position(castling_mode)?;
 
     let db_pool = get_duckdb_pool(state, &file)?;
+    // Bounded staleness (R-13, by design): the cache `Arc` is cloned here,
+    // before `spawn_blocking`. A `DatabaseCacheInvalidation` that runs while
+    // this search is in flight removes the map entry but cannot cancel this
+    // clone, so this one search may compute and store into a cache that is
+    // already detached. The next lookup creates a fresh cache, so staleness
+    // never outlives the in-flight call.
     let cache = position_cache(state, &file);
 
     let where_clauses = build_position_where_clauses(&query, None);
