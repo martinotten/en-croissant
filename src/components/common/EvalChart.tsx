@@ -19,6 +19,7 @@ import { reportTypeAtom } from "@/state/atoms/boardView";
 import { isBasicAnnotation } from "@/domain/annotation/annotation";
 import { ANNOTATION_INFO } from "@/presentation/annotation";
 import { positionFromFen } from "@/domain/chess/position";
+import { moveLabel } from "./evalChartMoveLabel";
 import { skipWhile, takeWhile } from "./evalChartRange";
 import { getGamePhases } from "@/utils/phase";
 import { formatScore } from "@/domain/score/format";
@@ -109,13 +110,10 @@ function EvalChart(props: EvalChartProps) {
     for (let i = 0; i < nodes.length; i++) {
       const currentNode = nodes[i];
       const yValue = getYValue(currentNode.node);
-      const [pos] = positionFromFen(currentNode.node.fen);
       const wdl = currentNode.node.score?.wdl;
 
       yield {
-        name: `${Math.ceil(currentNode.node.halfMoves / 2)}.${
-          pos?.turn === "black" ? "" : ".."
-        } ${currentNode.node.san}${currentNode.node.annotations}`,
+        name: moveLabel(currentNode.node),
         cpText: getEvalText(currentNode.node, "cp"),
         wdlText: getEvalText(currentNode.node, "wdl"),
         yValue: yValue ?? "none",

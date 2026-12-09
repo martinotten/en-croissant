@@ -150,6 +150,13 @@ utils/application. Every cited line was verified by reading the file.
 - *write side closed 2026-12-09 (aggregate phase 1)* — every `halfMoves + 1`
   increment is inside `createChildNode`; readers still re-derive the convention
   (phase 4/5).
+- *read sides closed 2026-12-09 (aggregate phase 5)* — the two readers that
+  answered the same question from the **FEN's turn** (`clock.ts`,
+  `EvalChart.tsx`) now share one domain derivation (`sideToMoveFromFen`),
+  pinned to give the same answer on a shared fixture
+  (`evalChartMoveLabel.test.ts`); the `halfMoves`-parity readers
+  (repertoire, stats, notation) keep their convention — the write side owns
+  it.
 
 ### T-6 `TreeNode.clock` is in seconds; `makeMove`'s `clock` argument is in milliseconds
 - *assumed at* `src/components/boards/Board.tsx:583-586` (passes `whiteTime`/`blackTime` —
@@ -417,6 +424,15 @@ utils/application. Every cited line was verified by reading the file.
   - *hazard 2* — `defaultTree` with an **unparseable** FEN yields `position === null` → `halfMoves: 0` regardless of the FEN's turn (`src/domain/tree/tree.ts:7,19`); reached via `setHeaders` with a bad `headers.fen` (`src/state/store/tree.ts:489-491`). Parity silently degrades at the root (see C-39).
   - *breaks* — silent wrong results everywhere at once: repertoire coverage scores the user's own moves as opponent nodes, `findNextGap`/`findBiggestGap` return mirrored paths, PGN export prints `1... e5` for a white move, accuracy annotations get attributed to the wrong player.
   - *dev-guard* — an `assert(node.halfMoves % 2 === (fenTurn === "black" ? 1 : 0))` in `createNode`, or derive turn from the FEN once and drop the parity duplication.
+  - *hazard-1 closed 2026-12-09 (aggregate phase 5)* — the two FEN-turn
+    readers (`getClockInfo`, `EvalChart.getData`) share one domain
+    derivation (`sideToMoveFromFen`), pinned to agree on a shared fixture;
+    `getClockInfo` takes the node's FEN, and the live inputs a caller
+    passes (Clock's `turn` prop for the display dimming, its live
+    `whiteTime`/`blackTime` for the values) stay authoritative for what
+    they drive — stated at the call site. The parity readers and hazard 2
+    (the unparseable root FEN degrading the root's parity) stay as
+    documented.
 - **C-2 Mainline lives at child index 0** — same invariant as **T-7**; additional readers:
   - *assumed at* `src/utils/repertoire.ts:159` (a user-turn node "copies the main line": `compute(node.children[0], [...path, 0])`), `src/utils/clock.ts:20-21` (progress denominator `root.children[0].clock`).
   - *maintained at* `src/state/store/tree.ts:612-616` (`mainline` → `unshift`, else `push`), `tree.ts:731` (`promoteVariation` unshifts to 0), `src/domain/pgn/parser.ts:135,152` (mainline moves pushed first, parenthesised variations after).

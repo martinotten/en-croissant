@@ -2,7 +2,6 @@ import { Paper, Progress, Text } from "@mantine/core";
 import { useContext } from "react";
 import { match } from "ts-pattern";
 import { useStore } from "zustand";
-import { positionFromFen } from "@/domain/chess/position";
 import type { Milliseconds } from "@/domain/time/timeControl";
 import { getClockInfo } from "@/utils/clock";
 import { TreeStateContext } from "../common/TreeStateContext";
@@ -24,14 +23,18 @@ function Clock({
   const position = useStore(store, (s) => s.position);
   const headers = useStore(store, (s) => s.headers);
   const currentNode = useStore(store, (s) => s.currentNode());
-  const [pos, error] = positionFromFen(currentNode.fen);
 
+  // The current node's FEN is the side-to-move source for the clock
+  // attribution — the shared domain derivation, so the clock and the eval
+  // chart cannot disagree (C-1/T-5). The live `turn` prop drives only the
+  // display dimming below, and the live `whiteTime`/`blackTime` props
+  // override the derived clock values inside getClockInfo.
   const { white, black } = getClockInfo({
     headers,
     root,
     currentClock: currentNode.clock,
     position,
-    pos,
+    fen: currentNode.fen,
     whiteTime,
     blackTime,
   });

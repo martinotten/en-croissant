@@ -1,5 +1,5 @@
-import type { Chess } from "chessops";
 import { match } from "ts-pattern";
+import { sideToMoveFromFen } from "@/domain/chess/position";
 import type { GameHeaders } from "@/domain/game/headers";
 import {
     parseFirstTimeControl,
@@ -48,7 +48,7 @@ export function getClockInfo({
     headers,
     root,
     currentClock,
-    pos,
+    fen,
     position,
     whiteTime,
     blackTime,
@@ -56,7 +56,7 @@ export function getClockInfo({
     headers: GameHeaders;
     root: TreeNode;
     currentClock: Seconds | undefined;
-    pos: Chess | null;
+    fen: string;
     position: number[];
     whiteTime?: Milliseconds;
     blackTime?: Milliseconds;
@@ -80,7 +80,12 @@ export function getClockInfo({
         blackTc = timeControl[0];
     }
 
-    let { whiteSeconds, blackSeconds } = match(pos?.turn)
+    // The side to move comes from the node's FEN through the shared domain
+    // derivation — the same answer the eval chart's move labels give for the
+    // same node (C-1/T-5: the two readers may not disagree). The caller's
+    // live inputs stay authoritative for what they drive: the live clocks
+    // passed as whiteTime/blackTime override every derived value below.
+    let { whiteSeconds, blackSeconds } = match(sideToMoveFromFen(fen))
         .with("white", () => ({
             whiteSeconds: getNodeAtPath(root, position.slice(0, -1))?.clock,
             blackSeconds: currentClock,

@@ -1,6 +1,6 @@
 import { Chess, IllegalSetup, parseSquare } from "chessops";
 import { describe, expect, it, test } from "vitest";
-import { positionFromFen, stripClock } from "../position";
+import { positionFromFen, sideToMoveFromFen, stripClock } from "../position";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -54,4 +54,16 @@ test("stripClock drops the clock fields of a fen", () => {
     expect(stripClock("8/8/8/8/8/8/8/K6k w - - 12 34 1000 0")).toBe(
         "8/8/8/8/8/8/8/K6k w - - 12 34",
     );
+});
+
+describe("sideToMoveFromFen", () => {
+    it("reads the side to move of the fen", () => {
+        expect(sideToMoveFromFen(START)).toBe("white");
+        expect(sideToMoveFromFen("r3k2r/8/8/8/8/8/8/R3K2R b Kq - 0 1")).toBe("black");
+    });
+
+    it("is null for a fen whose position does not parse", () => {
+        expect(sideToMoveFromFen("not a fen")).toBeNull();
+        expect(sideToMoveFromFen("4P3/8/8/8/8/8/8/4K2k w - - 0 1")).toBeNull();
+    });
 });

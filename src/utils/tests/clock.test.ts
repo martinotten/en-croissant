@@ -1,6 +1,5 @@
 import { parseUci } from "chessops";
 import { expect, test } from "vitest";
-import { positionFromFen } from "@/domain/chess/position";
 import {
     type Milliseconds,
     ms,
@@ -23,7 +22,12 @@ test("parseFirstTimeControl is honest about unparseable controls", () => {
 test("a NaN live clock yields no clock value and no progress", () => {
     const input = clockFixture();
     input.headers.time_control = "600+2";
-    const clocks = getClockInfo({ ...input, pos: null, position: [0], whiteTime: ms(Number.NaN) });
+    const clocks = getClockInfo({
+        ...input,
+        fen: "not a fen",
+        position: [0],
+        whiteTime: ms(Number.NaN),
+    });
     expect(clocks.white).toEqual({ value: undefined, progress: 0 });
     expect(clocks.black).toEqual({ value: 600, progress: 1 });
 });
@@ -49,7 +53,7 @@ test("a zero shared control with an unparseable per-player control yields no pro
 test("the initial-time fallback only applies at the root", () => {
     const input = clockFixture();
     input.headers.time_control = "600+2";
-    const clocks = getClockInfo({ ...input, pos: null });
+    const clocks = getClockInfo({ ...input, fen: "not a fen" });
     expect(clocks.white).toEqual({ value: undefined, progress: 0 });
 });
 
@@ -58,7 +62,7 @@ test("the first-child clock fallback tolerates an empty tree", () => {
         headers: defaultTree().headers,
         root: defaultTree().root,
         currentClock: undefined,
-        pos: null,
+        fen: "not a fen",
         position: [],
         whiteTime: ms(60_000),
     });
@@ -70,7 +74,7 @@ test("a game without any time control leaves the clocks unknown", () => {
         headers: defaultTree().headers,
         root: defaultTree().root,
         currentClock: undefined,
-        pos: null,
+        fen: "not a fen",
         position: [],
     });
     expect(clocks.white).toEqual({ value: undefined, progress: 0 });
@@ -117,7 +121,7 @@ test("a deep position reads the opponent clock from its true parent", () => {
         headers: tree.headers,
         root: tree.root,
         currentClock: d5.clock,
-        pos: positionFromFen(d5.fen)[0],
+        fen: d5.fen,
         position: [0, 0, 0, 0],
     });
 
@@ -148,7 +152,7 @@ test("a zero first-move annotation is not replaced by the initial time", () => {
     const clocks = getClockInfo({
         ...input,
         position: [0],
-        pos: positionFromFen(input.root.children[0].fen)[0],
+        fen: input.root.children[0].fen,
         currentClock: sec(0),
     });
     expect(clocks.white).toEqual({ value: 0, progress: 0 });
@@ -189,7 +193,7 @@ function clockFixture() {
         headers: tree.headers,
         root: tree.root,
         currentClock: e5.clock,
-        pos: positionFromFen(e5.fen)[0],
+        fen: e5.fen,
         position: [0, 0],
     };
 }
@@ -215,7 +219,7 @@ test("an untimed game's first clock annotation does not invent an opponent clock
     const clocks = getClockInfo({
         ...input,
         currentClock: firstMove.clock,
-        pos: positionFromFen(firstMove.fen)[0],
+        fen: firstMove.fen,
         position: [0],
     });
 
@@ -263,7 +267,7 @@ test("a game without a known turn falls back to the initial time of the shared c
     const input = clockFixture();
     input.headers.time_control = "600+2";
 
-    const clocks = getClockInfo({ ...input, pos: null, position: [0] });
+    const clocks = getClockInfo({ ...input, fen: "not a fen", position: [0] });
 
     expect(clocks.white).toEqual({ value: 600, progress: 1 });
     expect(clocks.black).toEqual({ value: 600, progress: 1 });
@@ -275,7 +279,7 @@ test("derives both clocks from the time control when no clock is stored", () => 
         headers: { ...defaultTree().headers, time_control: "600+0" },
         root,
         currentClock: undefined,
-        pos: positionFromFen(defaultTree().headers.fen)[0],
+        fen: defaultTree().headers.fen,
         position: [],
     });
 
@@ -289,7 +293,7 @@ test("reports no progress for a zero time control", () => {
         headers: { ...defaultTree().headers, time_control: "0+0" },
         root,
         currentClock: undefined,
-        pos: positionFromFen(defaultTree().headers.fen)[0],
+        fen: defaultTree().headers.fen,
         position: [],
     });
 
