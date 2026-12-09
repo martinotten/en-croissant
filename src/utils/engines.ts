@@ -83,8 +83,9 @@ export function getBestMoves(
     tab: string,
     goMode: GoMode,
     options: EngineOptions,
+    searchId: number,
 ): Promise<[number, BestMoves[]] | null> {
     return commands
-        .getBestMoves(engine.id, engine.path, tab, goMode, options)
+        .getBestMoves(engine.id, engine.path, tab, goMode, options, searchId)
         .then((r) => unwrap(r));
 }

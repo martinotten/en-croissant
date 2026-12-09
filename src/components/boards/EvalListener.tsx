@@ -1,8 +1,7 @@
 import { parseUci } from "chessops";
 import { INITIAL_FEN, makeFen } from "chessops/fen";
-import equal from "fast-deep-equal";
 import { useAtom, useAtomValue } from "jotai";
-import { startTransition, useContext, useEffect, useMemo } from "react";
+import { startTransition, useContext, useEffect, useMemo, useRef } from "react";
 import { match } from "ts-pattern";
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
@@ -137,6 +136,29 @@ function EngineListener({
       tab: activeTab!,
     }),
   );
+
+  // The correlation id of this engine's current search (R-30): bumped in an
+  // effect keyed by the search inputs — it runs with the same commit as any
+  // change, so a payload from a superseded search is ignored even before the
+  // new request is in flight. The fen+moves equality it replaces missed
+  // re-searches of the same position: a stale search's lines could still
+  // decorate it.
+  const searchIdRef = useRef(0);
+  const settingsKey = JSON.stringify(settings.settings);
+  const searchingMovesKey = JSON.stringify(searchingMoves);
+  useEffect(() => {
+    searchIdRef.current += 1;
+  }, [
+    settings.enabled,
+    settingsKey,
+    settings.go,
+    searchingFen,
+    searchingMovesKey,
+    isGameOver,
+    activeTab,
+    engine,
+  ]);
+
   useEffect(() => {
     if (!settings.enabled) return;
     const unlisten = events.bestMovesPayload.listen(({ payload }) => {
@@ -144,8 +166,7 @@ function EngineListener({
       if (
         payload.engine === engine.id &&
         payload.tab === activeTab &&
-        payload.fen === searchingFen &&
-        equal(payload.moves, searchingMoves) &&
+        payload.searchId === searchIdRef.current &&
         settings.enabled &&
         !isGameOver
       ) {
@@ -197,11 +218,19 @@ function EngineListener({
       match(engine.type)
         .with(
           "local",
-          () => (fen: string, goMode: GoMode, options: EngineOptions) =>
-            localGetBestMoves(engine as LocalEngine, fen, goMode, options),
+          () => (tab: string, goMode: GoMode, options: EngineOptions, searchId: number) =>
+            localGetBestMoves(engine as LocalEngine, tab, goMode, options, searchId),
         )
-        .with("chessdb", () => chessdbGetBestMoves)
-        .with("lichess", () => lichessGetBestMoves)
+        .with(
+          "chessdb",
+          () => (tab: string, goMode: GoMode, options: EngineOptions, _searchId: number) =>
+            chessdbGetBestMoves(tab, goMode, options),
+        )
+        .with(
+          "lichess",
+          () => (tab: string, goMode: GoMode, options: EngineOptions, _searchId: number) =>
+            lichessGetBestMoves(tab, goMode, options),
+        )
         .exhaustive(),
     [engine.type, engine],
   );
@@ -219,11 +248,16 @@ function EngineListener({
               name: s.name,
               value: s.value?.toString() || "",
             })) ?? [];
-          getBestMoves(activeTab!, settings.go, {
-            moves: searchingMoves,
-            fen: searchingFen,
-            extraOptions: options,
-          }).then((moves) => {
+          getBestMoves(
+            activeTab!,
+            settings.go,
+            {
+              moves: searchingMoves,
+              fen: searchingFen,
+              extraOptions: options,
+            },
+            searchIdRef.current,
+          ).then((moves) => {
             if (moves) {
               const [progress, bestMoves] = moves;
               setEngineVariation((prev) => {

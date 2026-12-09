@@ -32,6 +32,10 @@ pub struct BestMovesPayload {
     pub fen: String,
     pub moves: Vec<String>,
     pub progress: f64,
+    /// The client-generated id of the search this payload belongs to (R-30):
+    /// the frontend correlates by it, so a stale search's lines cannot
+    /// decorate a newer search's position.
+    pub search_id: u32,
 }
 
 #[derive(Deserialize, Debug, Clone, Type, Derivative, Eq, PartialEq)]

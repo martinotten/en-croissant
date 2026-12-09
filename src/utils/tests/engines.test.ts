@@ -129,7 +129,7 @@ describe("engine commands", () => {
         const result = [1, []] as [number, never[]];
         vi.mocked(commands.getBestMoves).mockResolvedValue({ status: "ok", data: result });
 
-        await expect(getBestMoves(engine, "tab-1", { t: "Infinite" }, options)).resolves.toBe(
+        await expect(getBestMoves(engine, "tab-1", { t: "Infinite" }, options, 7)).resolves.toBe(
             result,
         );
         expect(commands.getBestMoves).toHaveBeenCalledWith(
@@ -138,12 +138,15 @@ describe("engine commands", () => {
             "tab-1",
             { t: "Infinite" },
             options,
+            7,
         );
     });
 
     it("returns null when the engine has no moves", async () => {
         vi.mocked(commands.getBestMoves).mockResolvedValue({ status: "ok", data: null });
 
-        await expect(getBestMoves(engine, "tab-1", { t: "Infinite" }, options)).resolves.toBeNull();
+        await expect(
+            getBestMoves(engine, "tab-1", { t: "Infinite" }, options, 7),
+        ).resolves.toBeNull();
     });
 });

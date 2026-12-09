@@ -88,12 +88,17 @@ pub async fn get_engine_logs(
 
 #[tauri::command]
 #[specta::specta]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a tauri command takes one argument per wire field, plus the injected app and state"
+)]
 pub async fn get_best_moves<R: tauri::Runtime>(
     id: String,
     engine: String,
     tab: String,
     go_mode: GoMode,
     options: EngineOptions,
+    search_id: u32,
     app: tauri::AppHandle<R>,
     state: tauri::State<'_, AppState>,
 ) -> Result<Option<(f32, Vec<BestMoves>)>, Error> {
@@ -188,6 +193,7 @@ pub async fn get_best_moves<R: tauri::Runtime>(
                                             fen: proc.options.fen.clone(),
                                             moves: proc.options.moves.clone(),
                                             progress,
+                                            search_id,
                                         }
                                         .emit(&app)?;
                                     }
@@ -212,6 +218,7 @@ pub async fn get_best_moves<R: tauri::Runtime>(
                     fen: proc.options.fen.clone(),
                     moves: proc.options.moves.clone(),
                     progress: 100.0,
+                    search_id,
                 }
                 .emit(&app)?;
                 proc.last_progress = 100.0;
@@ -315,6 +322,7 @@ mod tests {
                 }],
                 ..options(START_FEN, &[])
             },
+            1,
             app.handle().clone(),
             state.clone(),
         ))
@@ -326,6 +334,52 @@ mod tests {
         assert!(state.engine_processes.is_empty());
         let log = engine_log_containing(&log, "go depth 1").await;
         assert!(log.contains(&format!("position fen {START_FEN}")));
+    }
+
+    /// Every emitted payload carries the search id the command was called
+    /// with (R-30): the frontend correlates lines by it instead of by
+    /// fen+moves. The payload types are serialize-only (the engine's `Score`
+    /// has no Deserialize), so the raw emitted JSON is captured.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn best_moves_payloads_echo_the_search_id() {
+        use std::sync::Mutex as StdMutex;
+
+        use tauri::Listener;
+
+        let dir = tempfile::tempdir().unwrap();
+        let (script, _log) = search_engine_script(dir.path());
+        let app = mock_app();
+        let state = app.state::<crate::AppState>();
+
+        let captured: Arc<StdMutex<Vec<serde_json::Value>>> = Arc::new(StdMutex::new(Vec::new()));
+        {
+            let sink = captured.clone();
+            app.listen("best-moves-payload", move |event| {
+                let payload: serde_json::Value = serde_json::from_str(event.payload()).unwrap();
+                sink.lock().unwrap().push(payload);
+            });
+        }
+
+        within_eof_deadline(get_best_moves(
+            "eng".to_string(),
+            script.to_str().unwrap().to_string(),
+            "tab".to_string(),
+            GoMode::Depth(1),
+            options(START_FEN, &[]),
+            7,
+            app.handle().clone(),
+            state.clone(),
+        ))
+        .await
+        .unwrap();
+
+        let payloads = captured.lock().unwrap();
+        assert!(!payloads.is_empty(), "the search should emit payloads");
+        assert!(
+            payloads.iter().all(|payload| payload["searchId"] == 7),
+            "every payload carries the search id"
+        );
     }
 
     #[cfg(unix)]
@@ -349,6 +403,7 @@ mod tests {
                 "t".to_string(),
                 go_mode.clone(),
                 options(START_FEN, &[]),
+                1,
                 app.handle().clone(),
                 state.clone(),
             ))
@@ -367,6 +422,7 @@ mod tests {
             "t".to_string(),
             GoMode::Infinite,
             options("not-a-fen", &[]),
+            1,
             app.handle().clone(),
             app.state(),
         )
@@ -395,6 +451,7 @@ mod tests {
             "t".to_string(),
             GoMode::Infinite,
             options("not-a-fen", &[]),
+            1,
             app.handle().clone(),
             state.clone(),
         )
@@ -434,6 +491,7 @@ mod tests {
             "t".to_string(),
             GoMode::Depth(1),
             cached,
+            1,
             app.handle().clone(),
             state.clone(),
         )
@@ -475,6 +533,7 @@ mod tests {
             "t".to_string(),
             GoMode::Depth(1),
             changed.clone(),
+            1,
             app.handle().clone(),
             state.clone(),
         )
@@ -714,6 +773,7 @@ mod tests {
                 "tab": "t",
                 "goMode": go_mode,
                 "options": engine_opts,
+                "searchId": 1,
             }),
         ))
         .unwrap();

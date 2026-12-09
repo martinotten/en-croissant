@@ -160,7 +160,7 @@ afterEach(() => {
   stopEngineMock.mockReset();
 });
 
-test("stores variation, progress and score when a payload matches engine, tab, fen and moves", async () => {
+test("stores variation, progress and score when a payload matches engine, tab and search id", async () => {
   const { jotai, tree } = await mount();
 
   invokeListener({
@@ -170,6 +170,7 @@ test("stores variation, progress and score when a payload matches engine, tab, f
     fen: INITIAL_FEN,
     moves: [],
     progress: 0.4,
+    searchId: 1,
   });
   await flush();
 
@@ -196,29 +197,24 @@ test("ignores payloads for a different engine", async () => {
   expect(tree.getState().root.score).toBeNull();
 });
 
-test("ignores payloads with a stale fen or stale moves", async () => {
+test("the search id is the only correlation — fen and moves no longer filter", async () => {
   const { jotai, tree } = await mount();
 
+  // the payload's fen and moves are stale, but its search id is the current
+  // one: the fen+moves equality this replaces would have dropped it
   invokeListener({
     bestLines: [bestMove(30)],
     engine: "e1",
     tab: "t1",
     fen: "8/8/8/8/8/8/8/k6K w - - 0 1",
-    moves: [],
-    progress: 0.4,
-  });
-  invokeListener({
-    bestLines: [bestMove(30)],
-    engine: "e1",
-    tab: "t1",
-    fen: INITIAL_FEN,
     moves: ["e2e4"],
     progress: 0.4,
+    searchId: 1,
   });
   await flush();
 
-  expect(variationFor(jotai).size).toBe(0);
-  expect(tree.getState().root.score).toBeNull();
+  expect(variationFor(jotai).get(`${INITIAL_FEN}:`)).toEqual([bestMove(30)]);
+  expect(tree.getState().root.score?.value).toEqual({ type: "cp", value: 30 });
 });
 
 test("threat mode searches from the swapped final position and drops the stale unswapped key", async () => {
@@ -238,6 +234,7 @@ test("threat mode searches from the swapped final position and drops the stale u
     fen: swapped,
     moves: [],
     progress: 0.2,
+    searchId: 1,
   });
   await flush();
 
@@ -256,6 +253,7 @@ test("an empty bestLines payload only advances progress", async () => {
     fen: INITIAL_FEN,
     moves: [],
     progress: 0.9,
+    searchId: 1,
   });
   await flush();
 
@@ -277,9 +275,85 @@ test("throttled effect asks the local engine for moves and stores the result", a
     "t1",
     { t: "Infinite" },
     expect.objectContaining({ fen: INITIAL_FEN, moves: [], extraOptions: [] }),
+    1,
   );
   expect(variationFor(jotai).get(`${INITIAL_FEN}:`)).toEqual([bestMove(30)]);
   expect(jotai.get(engineProgressFamily({ tab: "t1", engine: "e1" }))).toBe(0.4);
+});
+
+test("a stale search's payload is ignored once a new request is in flight", async () => {
+  const { jotai } = await mount();
+
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  });
+  await flush();
+  expect(localGetBestMovesMock).toHaveBeenCalledTimes(1);
+
+  // a re-search of the same position (the engine settings changed)
+  // supersedes the first search
+  localGetBestMovesMock.mockResolvedValue([0.9, [bestMove(50, ["d7d5"])]]);
+  act(() => {
+    jotai.set(
+      tabEngineSettingsFamily({
+        tab: "t1",
+        engineId: engine.id,
+        defaultSettings: engine.settings ?? undefined,
+        defaultGo: engine.go ?? undefined,
+      }),
+      {
+        enabled: true,
+        settings: [{ name: "MultiPV", value: "2" }],
+        go: { t: "Infinite" },
+        synced: true,
+      },
+    );
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  });
+  await flush();
+
+  expect(localGetBestMovesMock).toHaveBeenCalledTimes(2);
+  expect(localGetBestMovesMock.mock.calls[1]).toEqual([
+    engine,
+    "t1",
+    { t: "Infinite" },
+    expect.objectContaining({
+      fen: INITIAL_FEN,
+      moves: [],
+      extraOptions: [{ name: "MultiPV", value: "2" }],
+    }),
+    2,
+  ]);
+  expect(variationFor(jotai).get(`${INITIAL_FEN}:`)).toEqual([bestMove(50, ["d7d5"])]);
+
+  // the superseded search's late payload no longer decorates anything — the
+  // fen+moves equality it replaces would have accepted it
+  invokeListener({
+    bestLines: [bestMove(99, ["d2d4"])],
+    engine: "e1",
+    tab: "t1",
+    fen: INITIAL_FEN,
+    moves: [],
+    progress: 0.4,
+    searchId: 1,
+  });
+  await flush();
+  expect(variationFor(jotai).get(`${INITIAL_FEN}:`)).toEqual([bestMove(50, ["d7d5"])]);
+
+  // the current search's payload does
+  invokeListener({
+    bestLines: [bestMove(99, ["d2d4"])],
+    engine: "e1",
+    tab: "t1",
+    fen: INITIAL_FEN,
+    moves: [],
+    progress: 0.4,
+    searchId: 2,
+  });
+  await flush();
+  expect(variationFor(jotai).get(`${INITIAL_FEN}:`)).toEqual([bestMove(99, ["d2d4"])]);
 });
 
 test("a position in check keeps the stale swapped-fen key", async () => {
@@ -296,6 +370,7 @@ test("a position in check keeps the stale swapped-fen key", async () => {
     fen: checkFen,
     moves: [],
     progress: 0.3,
+    searchId: 1,
   });
   await flush();
 
