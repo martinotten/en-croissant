@@ -11,6 +11,9 @@ applied below (dedup key geometry → SAN, the parser's fourth insertion site, t
 pin, the parser FEN-degradation changes, the variation-arg edge, the `makeMoves`
 drift). Review verdicts recorded at the end.
 
+Status: **implemented 2026-12-09** — commit 1 `0ebb596b` (boundary + derivation),
+commit 2 `4e748c1c` (writer retargets + pins + audit close notes).
+
 ## Closes
 
 | Entry | How it closes |

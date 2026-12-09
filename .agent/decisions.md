@@ -292,3 +292,35 @@ implementation review): generation invalidation on session replacement, idle
 progress ignored, the event-chain fixture typed with `GameOverEvent`, and the
 Rust cancellation tests synchronized on engine milestones instead of fixed
 sleeps.
+
+## Node-creation boundary — aggregate phase 1 (2026-12-09)
+
+- **`createChildNode` is the only guarded insertion site** — in
+  `src/domain/tree/tree.ts` (domain, not the store: the PGN parser retargets onto
+  it too, and domain must not import state). Checks first, one commit last; the
+  only tree mutation is the final unshift/push. Rejection is `null` — a silent
+  no-op matching the store's convention; no invalid result is ever produced.
+  Detail plan: `.agent/plans/ddd-aggregates-phase1-create-child-node.md`
+  (Opus 5.5 reviewed, approve-with-fixes). Commits `0ebb596b` + `4e748c1c`.
+- **The dedup key is SAN, not geometry** — with `isLegal` gated first, SAN is
+  unique among legal standard-chess siblings; geometry is not: castling arrives
+  as both `e1g1` (UCI, tablebase, board drags) and `e1h1` (`parseSan`), and both
+  render `O-O`. This replaced `addBestMoveVariation`'s geometry key, which today
+  misses castling duplicates. `makeMove`'s SAN key is unchanged.
+- **`defaultTree` owns the root-halfMoves derivation** — the shared
+  `rootHalfMovesFromSetup` is the parser formula's only site (T-23); the parser's
+  inline formula and its `parseFen` unwrap are gone (a garbage FEN now yields
+  halfMoves 0 instead of throwing); the variation recursion passes
+  `prevNode.halfMoves`, fixing the off-by-one parity for a variation before the
+  first move. Unparseable FENs keep the `0` fallback (C-39 soft edge, pinned).
+- **`parser.ts:136` stays the fourth insertion site** — merging a duplicate
+  variation (its continuation subtree and `startingComments`) is a separate
+  decision; the audit closes T-3/T-7 with that noted.
+- **`makeMoves` gates `isLegal` before `pos.play`** — otherwise a
+  boundary-rejected move drifts the local position ahead of the tree and later
+  tokens parse against the wrong position.
+- **Legality now runs through every writer** — `isLegal` subsumes the old `"--"`
+  guard (empty or wrong-colour origin ⇒ empty `dests`), rejects unpromoted
+  back-rank pawns and illegal UCI tokens; the `addBestMoveVariation` PV loop
+  breaks (not continues) on a rejected token, since the rest of the PV would be
+  tested against the wrong side to move.
