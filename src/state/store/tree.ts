@@ -64,6 +64,7 @@ export interface TreeStoreState extends TreeState {
     setHeaders: (payload: GameHeaders) => void;
     setResult: (payload: Outcome) => void;
     setShapes: (shapes: DrawShape[]) => void;
+    replaceShapes: (shapes: DrawShape[]) => void;
     setScore: (score: Score) => void;
 
     clearShapes: () => void;
@@ -432,6 +433,7 @@ type MetadataActions = Pick<
     | "setHeaders"
     | "setResult"
     | "setShapes"
+    | "replaceShapes"
     | "setScore"
     | "addAnalysis"
     | "setReportInProgress"
@@ -501,6 +503,16 @@ function metadataActions(set: TreeSet): MetadataActions {
                 produce((state) => {
                     state.dirty = true;
                     setShapes(state, shapes);
+                }),
+            ),
+        replaceShapes: (shapes) =>
+            set(
+                produce((state) => {
+                    const node = getNodeAtPath(state.root, state.position);
+                    if (node) {
+                        state.dirty = true;
+                        node.shapes = toBoardShapes(shapes);
+                    }
                 }),
             ),
         setScore: (score) =>

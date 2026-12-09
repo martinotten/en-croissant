@@ -1,5 +1,6 @@
 import { useAtomValue, useSetAtom } from "jotai";
 import { CommandError } from "@/application/errors";
+import { nextGamePhase } from "@/application/game/lifecycle";
 import {
     startGame as startGameUseCase,
     type StartGameOpponent,
@@ -81,7 +82,7 @@ export function useStartGame(
                 },
             );
             setClocks(gameClocks(started.state));
-            setGameState("playing");
+            setGameState((prev) => nextGamePhase(prev, { type: "gameStarted" }));
             setFen(started.state.initialFen);
             appendBackendMoves(appendMove, started.state.moves);
             setHeaders({ ...headers, ...started.headers });

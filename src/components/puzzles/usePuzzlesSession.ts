@@ -24,6 +24,7 @@ import {
     puzzleOrientation,
     toSessionPuzzle,
 } from "./puzzleSessionHelpers";
+import { hintSquaresFor, nextHintShapes, SOLUTION_STEP_DELAY_MS } from "./puzzleSolution";
 
 const TIMER_TICK_MS = 100;
 const NO_SUCH_TABLE = "no such table";
@@ -175,6 +176,22 @@ export function usePuzzlesSession(id: string) {
     const [timerStart, setTimerStart] = useAtom(currentPuzzleTimerAtom);
 
     const solutionAbortRef = useRef<AbortController | null>(null);
+    // Identifies the latest generation request: a response from a superseded
+    // request must not replace the board. Actions that replace or discard the
+    // session (clear, delete, select, cached load, unmount) bump the ticket
+    // too, so their pending response is dropped instead of landing on the
+    // new session.
+    const generationRef = useRef(0);
+
+    // Changing tabs can unmount the panel while the runner is mid-delay; stop
+    // the loop so it stops touching the tree.
+    useEffect(() => {
+        return () => {
+            solutionAbortRef.current?.abort();
+            solutionAbortRef.current = null;
+            generationRef.current += 1;
+        };
+    }, []);
 
     const { puzzleDbs, setPuzzleDbs } = usePuzzleCatalog(setSelectedDb);
     const themes = usePuzzleThemes(selectedDb);
@@ -196,6 +213,7 @@ export function usePuzzlesSession(id: string) {
 
     function abortSolution() {
         solutionAbortRef.current?.abort();
+        solutionAbortRef.current = null;
         setIsPlayingSolution(false);
     }
 
@@ -206,6 +224,7 @@ export function usePuzzlesSession(id: string) {
 
     function loadPuzzleAt(index: number) {
         abortSolution();
+        generationRef.current += 1;
         setCurrentPuzzle(index);
         setPuzzle(puzzles[index]);
         if (trackTime) {
@@ -222,6 +241,7 @@ export function usePuzzlesSession(id: string) {
 
         abortSolution();
 
+        const ticket = ++generationRef.current;
         const range = nextRatingRange(ratingRange, progressive, activePuzzle?.rating);
         if (range !== ratingRange) setRatingRange(range);
 
@@ -231,7 +251,12 @@ export function usePuzzlesSession(id: string) {
             range[1],
             themes.effectiveSelectedTheme,
         );
+        if (ticket !== generationRef.current) return;
+
         const newPuzzle = toSessionPuzzle(unwrap(res));
+        // Playback may have started on the old board while the request was
+        // pending; the replacement owns the board from here on.
+        abortSolution();
 
         setPuzzles((prev) => [...prev, newPuzzle]);
         setCurrentPuzzle(puzzles.length);
@@ -260,9 +285,59 @@ export function usePuzzlesSession(id: string) {
         });
     }
 
+    /**
+     * The solution runner lives here so every playback transition goes
+     * through the session: `abortSolution` stops the actual async loop
+     * (clear, delete, select and load all call it), and a restarted solution
+     * owns the playback flag exclusively — an aborted loop returns instead of
+     * clearing a newer run's flag.
+     */
+    function showHint() {
+        abortSolution();
+        if (!activePuzzle) return;
+
+        if (activePuzzle.completion === "incomplete") {
+            void changeCompletion("incorrect");
+        }
+
+        const node = store.getState().currentNode();
+        const squares = hintSquaresFor(activePuzzle, node.move);
+        if (!squares) return;
+
+        // Replace the node's shapes wholesale: the board's setShapes action
+        // toggles a single shape and would drop the computed hint cycle.
+        store.getState().replaceShapes(nextHintShapes(node.shapes, squares.from, squares.to));
+    }
+
+    async function playSolution() {
+        if (!activePuzzle) return;
+        abortSolution();
+
+        const abortController = new AbortController();
+        solutionAbortRef.current = abortController;
+
+        if (activePuzzle.completion === "incomplete") {
+            void changeCompletion("incorrect");
+        }
+        setIsPlayingSolution(true);
+        store.getState().goToStart();
+        for (const move of activePuzzle.moves) {
+            if (abortController.signal.aborted) return;
+            makeMove({ payload: parseUci(move)!, mainline: true });
+            await new Promise((resolve) => setTimeout(resolve, SOLUTION_STEP_DELAY_MS));
+        }
+        // Only the run that still owns the ref clears the flag: a superseded
+        // run wakes after its final delay and must not end a newer playback.
+        if (solutionAbortRef.current === abortController) {
+            solutionAbortRef.current = null;
+            setIsPlayingSolution(false);
+        }
+    }
+
     function selectPuzzle(index: number) {
         if (index === currentPuzzle) return;
         abortSolution();
+        generationRef.current += 1;
         setCurrentPuzzle(index);
         setPuzzle(puzzles[index]);
         setTimerStart(
@@ -273,22 +348,25 @@ export function usePuzzlesSession(id: string) {
     }
 
     function clearSession() {
+        abortSolution();
+        generationRef.current += 1;
         setPuzzles([]);
         reset();
         setTimerStart(null);
-        setIsPlayingSolution(false);
     }
 
     async function confirmDelete() {
         try {
             if (!selectedDb) return;
-            await puzzleCommands.deletePuzzleDatabase(selectedDb);
+            const res = await puzzleCommands.deletePuzzleDatabase(selectedDb);
+            if (res.status !== "ok") return;
+            generationRef.current += 1;
             setPuzzleDbs((dbs) => dbs.filter((db) => db.path !== selectedDb));
             setSelectedDb(null);
+            abortSolution();
             setPuzzles([]);
             reset();
             setTimerStart(null);
-            setIsPlayingSolution(false);
         } finally {
             setDeleteModalOpened(false);
         }
@@ -319,7 +397,8 @@ export function usePuzzlesSession(id: string) {
         deleteModalOpened,
         setDeleteModalOpened,
         isPlayingSolution,
-        setIsPlayingSolution,
+        showHint,
+        playSolution,
         trackTime,
         setTrackTime,
         timerStart,
@@ -328,7 +407,6 @@ export function usePuzzlesSession(id: string) {
         isPuzzleIncomplete,
         elapsedTime,
         turnToMove,
-        solutionAbortRef,
         generatePuzzle,
         changeCompletion,
         selectPuzzle,

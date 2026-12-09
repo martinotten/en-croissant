@@ -55,10 +55,22 @@ export interface LiveGameDependencies {
 
 const MOVE_THROTTLE_MS = 150;
 
+/**
+ * Maps the frontend `LiveGameResult` variants to PGN outcomes. The switch is
+ * exhaustive on purpose: the adapter keeps only `result.type`, so a new Rust
+ * result *variant* reaches this union through the generated bindings and the
+ * missing case fails the build. A new end *reason* on an existing variant
+ * needs no change here.
+ */
 export function gameResultOutcome(result: LiveGameResult): GameOutcome {
-    if (result.type === "whiteWins") return "1-0";
-    if (result.type === "blackWins") return "0-1";
-    return "1/2-1/2";
+    switch (result.type) {
+        case "whiteWins":
+            return "1-0";
+        case "blackWins":
+            return "0-1";
+        case "draw":
+            return "1/2-1/2";
+    }
 }
 
 export function startLiveGame(gameId: string, deps: LiveGameDependencies): () => Promise<void> {

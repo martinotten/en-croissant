@@ -90,129 +90,151 @@ pub async fn analyze_game<R: tauri::Runtime>(
         .analysis_cancel_flags
         .insert(id.clone(), cancel_flag.clone());
 
-    let path = PathBuf::from(&engine);
-    let mut analysis: Vec<MoveAnalysis> = Vec::new();
+    // The registry entry must not outlive the analysis: when this block
+    // completes, every exit path — cancellation, spawn, FEN, engine I/O and
+    // novelty-lookup errors, and success — removes the flag exactly once.
+    // The removal is ownership-checked, so an overlapping same-id run that
+    // replaced this flag keeps its own entry. A dropped outer future (task
+    // abort) skips the cleanup, and cancellation is only honoured between
+    // searches and before the final processing.
+    let result = async {
+        let path = PathBuf::from(&engine);
+        let mut analysis: Vec<MoveAnalysis> = Vec::new();
 
-    let (mut proc, mut reader) = EngineProcess::new(path).await?;
+        let (mut proc, mut reader) = EngineProcess::new(path).await?;
 
-    let fen = Fen::from_ascii(options.fen.as_bytes())?;
-    let mut fens = build_analysis_fens(&fen, &options.moves)?;
+        let fen = Fen::from_ascii(options.fen.as_bytes())?;
+        let mut fens = build_analysis_fens(&fen, &options.moves)?;
 
-    if options.reversed {
-        fens.reverse();
-    }
-
-    let mut novelty_found = false;
-
-    for (i, (_, moves, _)) in fens.iter().enumerate() {
-        if cancel_flag.load(Ordering::SeqCst) {
-            proc.kill().await?;
-            state.analysis_cancel_flags.remove(&id);
-            return Err(Error::AnalysisCancelled);
+        if options.reversed {
+            fens.reverse();
         }
 
-        update_progress(
-            &state.progress_state,
-            &app,
-            id.clone(),
-            (i as f32 / fens.len() as f32) * 100.0,
-            false,
-        )?;
+        let mut novelty_found = false;
 
-        let mut extra_options = uci_options.clone();
-        if !extra_options.iter().any(|x| x.name == "MultiPV") {
-            extra_options.push(EngineOption {
-                name: "MultiPV".to_string(),
-                value: "2".to_string(),
-            });
-        } else {
-            extra_options.iter_mut().for_each(|x| {
-                if x.name == "MultiPV" {
-                    x.value = "2".to_string();
-                }
-            });
-        }
+        for (i, (_, moves, _)) in fens.iter().enumerate() {
+            if cancel_flag.load(Ordering::SeqCst) {
+                proc.kill().await?;
+                return Err(Error::AnalysisCancelled);
+            }
 
-        proc.set_options(EngineOptions {
-            fen: options.fen.clone(),
-            moves: moves.clone(),
-            extra_options,
-        })
-        .await?;
+            update_progress(
+                &state.progress_state,
+                &app,
+                id.clone(),
+                (i as f32 / fens.len() as f32) * 100.0,
+                false,
+            )?;
 
-        proc.go(&go_mode).await?;
+            let mut extra_options = uci_options.clone();
+            if !extra_options.iter().any(|x| x.name == "MultiPV") {
+                extra_options.push(EngineOption {
+                    name: "MultiPV".to_string(),
+                    value: "2".to_string(),
+                });
+            } else {
+                extra_options.iter_mut().for_each(|x| {
+                    if x.name == "MultiPV" {
+                        x.value = "2".to_string();
+                    }
+                });
+            }
 
-        let mut current_analysis = MoveAnalysis::default();
-        while let Ok(Some(line)) = reader.next_line().await {
-            match parse_one(&line) {
-                UciMessage::Info(attrs) => {
-                    if let Ok(best_moves) =
-                        parse_uci_attrs(attrs, &proc.options.fen.parse()?, moves)
-                    {
-                        let multipv = best_moves.multipv;
-                        let cur_depth = best_moves.depth;
-                        if multipv as usize == proc.best_moves.len() + 1 {
-                            proc.best_moves.push(best_moves);
-                            if multipv == proc.real_multipv {
-                                if proc.best_moves.iter().all(|x| x.depth == cur_depth)
-                                    && cur_depth >= proc.last_depth
-                                {
-                                    current_analysis.best = proc.best_moves.clone();
-                                    proc.last_depth = cur_depth;
+            proc.set_options(EngineOptions {
+                fen: options.fen.clone(),
+                moves: moves.clone(),
+                extra_options,
+            })
+            .await?;
+
+            proc.go(&go_mode).await?;
+
+            let mut current_analysis = MoveAnalysis::default();
+            while let Ok(Some(line)) = reader.next_line().await {
+                match parse_one(&line) {
+                    UciMessage::Info(attrs) => {
+                        if let Ok(best_moves) =
+                            parse_uci_attrs(attrs, &proc.options.fen.parse()?, moves)
+                        {
+                            let multipv = best_moves.multipv;
+                            let cur_depth = best_moves.depth;
+                            if multipv as usize == proc.best_moves.len() + 1 {
+                                proc.best_moves.push(best_moves);
+                                if multipv == proc.real_multipv {
+                                    if proc.best_moves.iter().all(|x| x.depth == cur_depth)
+                                        && cur_depth >= proc.last_depth
+                                    {
+                                        current_analysis.best = proc.best_moves.clone();
+                                        proc.last_depth = cur_depth;
+                                    }
+                                    assert_eq!(proc.best_moves.len(), proc.real_multipv as usize);
+                                    proc.best_moves.clear();
                                 }
-                                assert_eq!(proc.best_moves.len(), proc.real_multipv as usize);
-                                proc.best_moves.clear();
                             }
                         }
                     }
+                    UciMessage::BestMove { .. } => {
+                        break;
+                    }
+                    _ => {}
                 }
-                UciMessage::BestMove { .. } => {
-                    break;
+            }
+            analysis.push(current_analysis);
+        }
+
+        // Cancellation is cooperative between searches: honour a cancel that
+        // landed during the final search instead of returning success.
+        if cancel_flag.load(Ordering::SeqCst) {
+            proc.kill().await?;
+            return Err(Error::AnalysisCancelled);
+        }
+
+        if options.reversed {
+            analysis.reverse();
+            fens.reverse();
+        }
+
+        for (i, analysis) in analysis.iter_mut().enumerate() {
+            let fen = &fens[i].0;
+            // let query = PositionQuery::exact_from_fen(&fen.to_string())?;
+            let query = PositionQueryJs {
+                fen: fen.to_string(),
+                type_: "exact".to_string(),
+            };
+
+            analysis.is_sacrifice = fens[i].2;
+            if options.annotate_novelties && !novelty_found {
+                if let Some(reference) = options.reference_db.clone() {
+                    analysis.novelty = !is_position_in_db(
+                        reference,
+                        GameQuery::new().position(query.clone()).clone(),
+                        state.clone(),
+                    )
+                    .await?;
+                    if analysis.novelty {
+                        novelty_found = true;
+                    }
+                } else {
+                    return Err(Error::MissingReferenceDatabase);
                 }
-                _ => {}
             }
         }
-        analysis.push(current_analysis);
+        update_progress(&state.progress_state, &app, id.clone(), 100.0, true)?;
+        Ok(analysis)
     }
+    .await;
 
-    if options.reversed {
-        analysis.reverse();
-        fens.reverse();
-    }
-
-    for (i, analysis) in analysis.iter_mut().enumerate() {
-        let fen = &fens[i].0;
-        // let query = PositionQuery::exact_from_fen(&fen.to_string())?;
-        let query = PositionQueryJs {
-            fen: fen.to_string(),
-            type_: "exact".to_string(),
-        };
-
-        analysis.is_sacrifice = fens[i].2;
-        if options.annotate_novelties && !novelty_found {
-            if let Some(reference) = options.reference_db.clone() {
-                analysis.novelty = !is_position_in_db(
-                    reference,
-                    GameQuery::new().position(query.clone()).clone(),
-                    state.clone(),
-                )
-                .await?;
-                if analysis.novelty {
-                    novelty_found = true;
-                }
-            } else {
-                return Err(Error::MissingReferenceDatabase);
-            }
-        }
-    }
-    update_progress(&state.progress_state, &app, id.clone(), 100.0, true)?;
-    state.analysis_cancel_flags.remove(&id);
-    Ok(analysis)
+    // Remove only this run's entry: an overlapping same-id run that replaced
+    // the flag keeps its own until it exits.
+    state
+        .analysis_cancel_flags
+        .remove_if(&id, |_, stored| Arc::ptr_eq(stored, &cancel_flag));
+    result
 }
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use shakmaty::fen::Fen;
     use tauri::Manager;
@@ -463,6 +485,11 @@ mod tests {
         .await
         .unwrap_err();
         assert!(matches!(err, Error::MissingReferenceDatabase));
+        // the novelty-lookup error still removes the registry entry
+        assert!(!app
+            .state::<crate::AppState>()
+            .analysis_cancel_flags
+            .contains_key("a1"));
     }
 
     #[cfg(unix)]
@@ -530,6 +557,133 @@ mod tests {
         assert!(!state.analysis_cancel_flags.contains_key("a1"));
     }
 
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn analyze_game_honours_a_cancel_during_the_final_search() {
+        let dir = tempfile::tempdir().unwrap();
+        // one position only: the cancel lands during the single search, so
+        // only the post-search check can honour it
+        let (script, log) = slow_analysis_engine_script(dir.path());
+        let app = mock_app();
+        let engine = script.to_str().unwrap().to_string();
+        let handle = app.handle().clone();
+
+        let task = tokio::spawn(async move {
+            let state = handle.state::<crate::AppState>();
+            analyze_game(
+                "a1".to_string(),
+                engine,
+                GoMode::Depth(1),
+                analysis_options(START_FEN, &[], false, None, false),
+                Vec::new(),
+                state,
+                handle.clone(),
+            )
+            .await
+        });
+
+        // cancel once the engine has actually received the single `go` — the
+        // slow script answers it a second later, so the cancel lands inside
+        // the search regardless of CI timing
+        let _ = engine_log_containing(&log, "go depth 1").await;
+        let state = app.state::<crate::AppState>();
+        cancel_analysis("a1".to_string(), state).await.unwrap();
+
+        let result = tokio::time::timeout(Duration::from_secs(10), task)
+            .await
+            .expect("analyze_game did not end within 10s")
+            .unwrap();
+        assert!(matches!(result, Err(Error::AnalysisCancelled)));
+        assert!(!app
+            .state::<crate::AppState>()
+            .analysis_cancel_flags
+            .contains_key("a1"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_replacement_run_stays_cancellable_after_an_older_one_exits() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, log) = slow_analysis_engine_script(dir.path());
+        let app = mock_app();
+        let engine = script.to_str().unwrap().to_string();
+        let handle = app.handle().clone();
+
+        // run A analyses a single position (~1s with the slow script)
+        let mut run_a = tokio::spawn({
+            let (engine, handle) = (engine.clone(), handle.clone());
+            async move {
+                let state = handle.state::<crate::AppState>();
+                analyze_game(
+                    "a1".to_string(),
+                    engine,
+                    GoMode::Depth(1),
+                    analysis_options(START_FEN, &[], false, None, false),
+                    Vec::new(),
+                    state,
+                    handle.clone(),
+                )
+                .await
+            }
+        });
+
+        // overlap B only once A's engine search has actually started
+        let _ = engine_log_containing(&log, "go depth 1").await;
+
+        // run B replaces A's registry slot before A settles
+        let run_b = tokio::spawn(async move {
+            let state = handle.state::<crate::AppState>();
+            analyze_game(
+                "a1".to_string(),
+                engine,
+                GoMode::Depth(1),
+                analysis_options(START_FEN, &["e2e4"], false, None, false),
+                Vec::new(),
+                state,
+                handle.clone(),
+            )
+            .await
+        });
+
+        // B reaches its own `go` while A still runs: the registry insert
+        // precedes the engine work, so B's flag is installed before A exits —
+        // the overlap is observed, not inferred
+        let deadline = Duration::from_secs(10);
+        let started = Instant::now();
+        loop {
+            let content = tokio::fs::read_to_string(&log).await.unwrap_or_default();
+            if content.matches("go depth 1").count() >= 2 {
+                break;
+            }
+            if started.elapsed() > deadline {
+                panic!("run B never reached its go command; last log:\n{content}");
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        // A exits on its own while B keeps running; A's ownership-checked
+        // removal must keep B's entry
+        let a = tokio::time::timeout(Duration::from_secs(10), &mut run_a)
+            .await
+            .expect("run A did not end within 10s")
+            .unwrap();
+        assert!(a.is_ok(), "the replaced run still completes: {:?}", a.err());
+
+        let state = app.state::<crate::AppState>();
+        assert!(state.analysis_cancel_flags.contains_key("a1"));
+
+        cancel_analysis("a1".to_string(), state).await.unwrap();
+
+        let b = tokio::time::timeout(Duration::from_secs(10), run_b)
+            .await
+            .expect("run B did not end within 10s")
+            .unwrap();
+        assert!(matches!(b, Err(Error::AnalysisCancelled)));
+
+        let state = app.state::<crate::AppState>();
+        assert!(!state.analysis_cancel_flags.contains_key("a1"));
+    }
+
     #[tokio::test]
     async fn analyze_game_propagates_engine_spawn_errors() {
         let app = mock_app();
@@ -542,6 +696,11 @@ mod tests {
         .await
         .unwrap_err();
         assert!(matches!(err, Error::Io(_)));
+        // the spawn failure still removes the registry entry
+        assert!(!app
+            .state::<crate::AppState>()
+            .analysis_cancel_flags
+            .contains_key("a1"));
     }
 
     #[cfg(unix)]
@@ -560,6 +719,11 @@ mod tests {
         .await
         .unwrap_err();
         assert!(matches!(err, Error::Fen(_)));
+        // the FEN error still removes the registry entry
+        assert!(!app
+            .state::<crate::AppState>()
+            .analysis_cancel_flags
+            .contains_key("a1"));
     }
 
     #[cfg(unix)]
@@ -578,5 +742,10 @@ mod tests {
         .await
         .unwrap_err();
         assert!(matches!(err, Error::ParseUciMove(_)));
+        // the unplayable move still removes the registry entry
+        assert!(!app
+            .state::<crate::AppState>()
+            .analysis_cancel_flags
+            .contains_key("a1"));
     }
 }

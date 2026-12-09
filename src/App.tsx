@@ -31,7 +31,7 @@ import {
   storedEnginesDirAtom,
   storedPuzzlesDirAtom,
 } from "@/state/atoms/directories";
-import { databaseConversionStateAtom } from "@/state/atoms/databases";
+import { databaseConversionStateAtom, recoverConversionState } from "@/state/atoms/databases";
 import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 
 import "@/styles/chessgroundBaseOverride.css";
@@ -138,10 +138,20 @@ function useAppStartup() {
   const initialized = useRef(false);
   const [, setTabs] = useAtom(tabsAtom);
   const [, setActiveTab] = useAtom(activeTabAtom);
+  // Subscribe (not merely set) so the storage atom mounts: atomWithStorage's
+  // onMount reads the persisted conversion state synchronously, which is what
+  // lets the recovery below see a flag left by a previous session. The
+  // subscription effect is declared before the recovery effect, so React runs
+  // it first.
+  const [, setDatabaseConversionState] = useAtom(databaseConversionStateAtom);
 
   useEffect(() => {
     if (initialized.current) return;
     initialized.current = true;
+
+    // Conversion recovery contract: the import job runs inside the command
+    // call, so a reload orphans it; a persisted in-progress flag is stale.
+    setDatabaseConversionState((prev) => recoverConversionState(prev));
 
     const startupSequence = async () => {
       await commands.closeSplashscreen();
@@ -216,7 +226,7 @@ function useAppStartup() {
     return () => {
       if (detachFn) detachFn();
     };
-  }, [setTabs, setActiveTab]);
+  }, [setTabs, setActiveTab, setDatabaseConversionState]);
 }
 
 export default function App() {
@@ -238,13 +248,21 @@ export default function App() {
 
     void listen<[number, number, string | null]>("convert_progress", (event) => {
       const [totalGames, elapsedMs, sourceFileName] = event.payload;
-      setDatabaseConversionState((prev) => ({
-        ...prev,
-        inProgress: true,
-        totalGames,
-        elapsedSeconds: elapsedMs / 1000,
-        sourceFileName: sourceFileName ?? prev.sourceFileName,
-      }));
+      // The explicit starts own the busy flag (each conversion path sets it
+      // before invoking the command); progress events only refresh display
+      // data while a job is busy, so a late event from an orphaned job after
+      // a reload can neither re-open the conversion nor repopulate stale
+      // counts.
+      setDatabaseConversionState((prev) =>
+        prev.inProgress
+          ? {
+              ...prev,
+              totalGames,
+              elapsedSeconds: elapsedMs / 1000,
+              sourceFileName: sourceFileName ?? prev.sourceFileName,
+            }
+          : prev,
+      );
     }).then((fn) => {
       unlisten = fn;
     });

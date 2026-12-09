@@ -1,6 +1,10 @@
 import { createStore } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { databaseConversionStateAtom } from "@/state/atoms/databases";
+import {
+    IDLE_CONVERSION_STATE,
+    databaseConversionStateAtom,
+    recoverConversionState,
+} from "@/state/atoms/databases";
 import { expandedDirectoriesAtom } from "@/state/atoms/directories";
 import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 
@@ -117,5 +121,24 @@ describe("databaseConversionStateAtom", () => {
         store.set(databaseConversionStateAtom, value);
         expect(sessionStorage.getItem("database-conversion-state")).toBe(JSON.stringify(value));
         expect(localStorage.getItem("database-conversion-state")).toBeNull();
+    });
+});
+
+describe("recoverConversionState", () => {
+    it("resets the whole orphaned job to idle", () => {
+        expect(
+            recoverConversionState({
+                ...IDLE_CONVERSION_STATE,
+                inProgress: true,
+                totalGames: 1200,
+                elapsedSeconds: 5.75,
+                sourceFileName: "games.pgn",
+            }),
+        ).toEqual(IDLE_CONVERSION_STATE);
+    });
+
+    it("leaves an idle state untouched", () => {
+        const idle = { ...IDLE_CONVERSION_STATE, totalGames: 3 };
+        expect(recoverConversionState(idle)).toEqual(idle);
     });
 });

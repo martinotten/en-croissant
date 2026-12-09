@@ -7,7 +7,9 @@ import { expect, it, vi } from "vitest";
 import { commands } from "@/bindings";
 import { INITIAL_FEN } from "chessops/fen";
 import {
+  currentGameIdAtom,
   currentGameStateAtom,
+  currentPlayersAtom,
   DEFAULT_TIME_CONTROL,
   gameInputColorAtom,
   gamePlayer1SettingsAtom,
@@ -167,6 +169,104 @@ it("applies the started game to the tree, clocks, tabs and players", async () =>
         type: "analysis",
         gameOrigin: { kind: "none" },
       },
+    ]);
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
+
+it("pins the tab retargeting of a start that resolves after a tab switch", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  type StartResult = Awaited<ReturnType<typeof commands.startGame>>;
+  let resolveStart: ((value: StartResult) => void) | undefined;
+  vi.spyOn(commands, "startGame").mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveStart = resolve;
+      }),
+  );
+
+  const state = createStore();
+  state.set(tabsAtom, [
+    { value: "tab-1", name: "Tab 1", type: "analysis", gameOrigin: { kind: "none" } },
+    { value: "tab-2", name: "Tab 2", type: "analysis", gameOrigin: { kind: "none" } },
+  ]);
+  state.set(activeTabAtom, "tab-1");
+  state.set(gameInputColorAtom, "white");
+  state.set(gamePlayer1SettingsAtom, { type: "human", name: "Alice" });
+  state.set(gamePlayer2SettingsAtom, { type: "human", name: "Bob" });
+  const tree = createTreeStore();
+  const setClocks = vi.fn<Parameters<typeof useStartGame>[1]>();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  function Harness() {
+    const startGame = useStartGame(tree, setClocks);
+    return (
+      <button type="button" onClick={() => void startGame()}>
+        Start game
+      </button>
+    );
+  }
+
+  try {
+    await act(async () => {
+      root.render(
+        <Provider store={state}>
+          <Harness />
+        </Provider>,
+      );
+    });
+    await act(async () => {
+      container.querySelector("button")?.click();
+    });
+
+    // the start-time writes (game id, players) resolve on the tab that was
+    // active when the user clicked Start
+    expect(state.get(currentGameIdAtom)).toBe("tab-1-game");
+
+    // the user switches tabs while the command is in flight
+    act(() => state.set(activeTabAtom, "tab-2"));
+
+    await act(async () => {
+      resolveStart!({
+        status: "ok",
+        data: {
+          initialFen: INITIAL_FEN,
+          moves: [],
+          currentFen: INITIAL_FEN,
+          ply: 1,
+          turn: "white",
+          status: "playing",
+          gameId: "tab-1-game",
+          whiteTime: BigInt(180000),
+          blackTime: BigInt(180000),
+          whitePlayer: "Alice",
+          blackPlayer: "Bob",
+        },
+      });
+    });
+
+    // the phase write resolved on the newly selected tab, which the start
+    // panel never rendered for
+    expect(state.get(currentGameStateAtom)).toBe("playing");
+    expect(state.get(currentGameIdAtom)).toBeNull();
+    expect(setClocks).toHaveBeenCalledExactlyOnceWith({ whiteTime: 180000, blackTime: 180000 });
+
+    // the originating tab keeps its setup phase but carries the game id the
+    // start-time writes gave it, and the tab rename targeted that tab
+    act(() => state.set(activeTabAtom, "tab-1"));
+    expect(state.get(currentGameStateAtom)).toBe("settingUp");
+    expect(state.get(currentGameIdAtom)).toBe("tab-1-game");
+    expect(state.get(currentPlayersAtom)).toEqual({
+      white: { type: "human", name: "Alice" },
+      black: { type: "human", name: "Bob" },
+    });
+    expect(state.get(tabsAtom)).toEqual([
+      { value: "tab-1", name: "Alice vs. Bob", type: "analysis", gameOrigin: { kind: "none" } },
+      { value: "tab-2", name: "Tab 2", type: "analysis", gameOrigin: { kind: "none" } },
     ]);
   } finally {
     await act(async () => root.unmount());
