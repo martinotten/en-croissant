@@ -103,7 +103,8 @@ a boundary (audit category GUARDED) or pinned by a test that fails on the violat
    (U-50, S-33, S-30…S-32).
     Detail plan: `.agent/plans/ddd-aggregates-phase4-tab-session.md` —
     publish takes the tree; boot re-pairs a dangling active; startGame's
-    writes target the captured tab id.
+    writes target the captured tab id. Implemented (`5f3e899b`, `db4948f9`,
+    review fix `b15e4da0`); verdicts in the detail plan.
 5. **Process contracts.** `publish` takes the tree (U-50/S-33 ordering); engine and
    book replies apply only if a generation counter (moves + take-backs) still matches,
    and the analysis path gets a search id per request (R-30/R-36/R-47); turn parity

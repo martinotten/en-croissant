@@ -87,4 +87,37 @@ in duplicateTab, U-51's id-collision check, S-7/U-52's placeholder pile-up.
 
 ## Review verdicts
 
-(to be recorded — Opus 5.5 reviews plan + implementation)
+Opus 5.5, 2026-12-10 — **approve-with-fixes**. Both commits do what the
+plan says; no defect on the main paths.
+
+**What holds:**
+- S-1: `repairedActiveTabId` (dangling and null-with-tabs) plus the
+  BoardsPage effect can't loop; `cycledTabValue` is pinned.
+- S-2: the setter no-ops on both paths.
+- S-14: all tab-scoped writes go to the captured id, and the mid-await
+  pin catches the old phase retargeting.
+- U-50/S-33: `publish(tab, tree)` seeds before `placeTab`, and the pin
+  reads storage inside the placement. `ImportModal`'s read of
+  `currentTabAtom` at write time is the same tick and the same store as
+  the updater. `duplicateTab` loads pending-first, and the fallback
+  without a tree is unchanged.
+- S-31/32: `seedTreeSession` is the only raw writer, and persist carries
+  `TREE_SESSION_VERSION`.
+- S-30: the parse is guarded and pinned through mount.
+- Audit: 14 notes (9 closed, 5 stays), one per entry, clean after the
+  shared-file commit.
+
+**Fixes (all applied — `b15e4da0`):**
+- (1) `useStartGame` with a null captured tab now returns early. The old
+  setter threw before the backend command; skipping the writes would
+  have started an unowned `"null-game"`. Pinned: null-active Start never
+  calls `commands.startGame`.
+- (2) The S-1 boot pin called the helper by hand — the repair is now the
+  `useRepairedActiveTab` hook, pinned by a harness mount (corrupted tabs
+  + stale active → repaired after one `act`); the by-hand pin is gone,
+  the helper pins stay.
+- (3) U-50 note corrected: `ImportModal` seeds through
+  `tabSessionStore.seed`, not publish. Counts confirmed 9 closed + 5
+  stays.
+- (4) The residual (older than phase 4): `seedTreeSession` now drops a
+  pending write for its id first — seed and pending read can't disagree.

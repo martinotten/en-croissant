@@ -377,3 +377,31 @@ sleeps.
   C-31/C-33 close as *stated* contracts, not enforced ones; the phase-6
   re-tally counts them separately (the counting rule lives in the phase-6
   plan). A note that claims "documented" must point at a comment that exists.
+
+## Tab and session boundaries — aggregate phase 4 (2026-12-09)
+
+- **Selection validity gates per-tab access** — a dangling or null
+  `activeTab` is repaired at boot (`useRepairedActiveTab`, harness-pinned)
+  and `cycleTabs` guards the index; the `currentTabAtom` setter no-ops on
+  both paths and its updater never sees `undefined`; `useStartGame`'s
+  tab-scoped writes target the **captured** tab id (switching tabs
+  mid-await lands players/game-id/phase on the originating tab), and a
+  null captured tab starts nothing (the old throw-before-backend outcome).
+  Commits `5f3e899b` + review fix `b15e4da0`.
+- **Publish takes the tree** — `TabPublicationPort.publish(tab, tree)`
+  seeds before it places: U-50's ordering is structural, not
+  statement-order luck. `ImportModal` seeds through `tabSessionStore.seed`
+  outside its updater; `duplicateTab` loads pending-first. `createTab`
+  (callback-based, no port) keeps its seed-then-place order with the
+  U-50 note. Commit `db4948f9`.
+- **One version contract** — `TREE_SESSION_VERSION` + `newTreeSessionValue`
+  are the only seed shape; persist carries the constant;
+  `seedTreeSession` drops a pending write for its id first; `getItem`'s
+  parse is guarded (a truncated entry reads as null → defaultTree).
+  S-30…S-32 close.
+- **A pin must test the boundary it names** — the review caught the boot
+  pin calling the helper by hand (green without the effect): the repair
+  moved into a hook and the harness pins the mount. Same lesson as
+  phase 2's persisted-data catch — tsc and pins must see the real wiring.
+  Plan `.agent/plans/ddd-aggregates-phase4-tab-session.md` (Opus-reviewed,
+  approve-with-fixes — verdicts recorded there).
