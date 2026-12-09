@@ -5,10 +5,11 @@ explicitly enforced** — conditions that must hold for correctness, for a funct
 or for a data structure's meaning, but which no code verifies at runtime (no guard/throw/
 assert/normalization) and the type system does not make unrepresentable.
 
-**Result: 249 catalogued invariants** — T-1…T-23 (tree state), C-1…C-39 (chess/score),
+**Result: 249 catalogued invariants** (pre-validation; reconciled in the next paragraph to
+**248 valid / 226 unenforced / 22 guarded**) — T-1…T-23 (tree state), C-1…C-39 (chess/score),
 P-1…P-29 (PGN/annotations/imports), R-1…R-60 (Rust backend), S-1…S-37 (state/tabs/session),
 U-1…U-61 (utils/application/hooks). 21 are GUARDED (runtime- or type-enforced; listed per
-section for contrast); the remaining **228 are not explicitly enforced** — kept by
+section for contrast); the remaining 228 as catalogued are not explicitly enforced — kept by
 construction, by convention, or pinned by tests only. TEST-PINNED counts as unenforced at
 runtime but is noted because CI catches regressions.
 

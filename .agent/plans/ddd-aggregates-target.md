@@ -17,8 +17,8 @@ are the working enforcement templates.
 | Game tree | tree store (`TreeState`) | T-1…T-23, C-39; P-16 ≡ T-23 |
 | Tab and per-tab state | tab id | S-1…S-13, S-34, S-37, U-51…U-53 |
 | Database file (Rust) | DB path key | R-1…R-26, R-48…R-51, U-41…U-45 |
-| Live game (Rust) | `game_id` | R-9, R-33, R-34, R-36, R-43…R-47 (incl. game-side engine tasks + book — fields of the root) |
-| Engine session (Rust) | `(tab, engine)` registry entry | R-27…R-32, R-35, R-38…R-42 (R-27…R-30 = shared UCI protocol kernel) |
+| Live game (Rust) | `game_id` | R-9, R-33, R-34, R-36, R-43…R-47 (incl. the engine claim + book; the processes sit outside the lock, replies version-checked) |
+| Engine session (Rust) | `(tab, engine)` registry entry | R-27…R-32, R-35, R-38…R-42 (R-27…R-30 = UCI published language behind a shared adapter) |
 | Repertoire and practice | tree + DB + orientation | C-31…C-38, T-12, S-26 |
 
 Not aggregates: persisted session (repository — S-20…S-36, U-50, U-53, U-54, U-61);
@@ -36,21 +36,31 @@ aliases include `Transaktionsgrenze`; Vernon: "aggregate is synonymous with
 transactional consistency boundary"; Khononov: one aggregate per transaction,
 commands enforce all rules in one place). Applied here:
 
-- Each phase gives an operation its **transaction body**: pure, all-checks-then-apply,
-  nothing observable mid-commit — the frontend has no rollback, so all-or-nothing is by
-  construction. Phase 1's `createChildNode` is the flagship transaction body.
+- Each phase gives an operation its **transaction body**: pure, all-checks-then-apply.
+  Inside one synchronous immer producer a throw rolls back; across Jotai atoms,
+  stores and awaits there is none, so all-or-nothing is by construction there.
+  Phase 1's `createChildNode` is the flagship transaction body.
 - The audit's categories re-read through this lens: GUARDED ≈ the commit enforces;
-  CONSTRUCTION ≈ the writer keeps it (move the checks into the commit); CONVENTION ≈ no
-  transaction body; TEST-PINNED ≈ the commit test lives in CI.
-- "One aggregate per transaction" re-derives the five process contracts as verdicts:
-  U-50/S-33 = wrong split (one owner — publish takes the tree); S-14 = the transaction
-  is suspended across the await (capture the tab id, commit synchronously); C-1/T-5 =
-  one boundary owns the derivation; R-30/R-47 = eventual by design (correlate by
-  game_id); U-47 = lost update (awaited/serialized writes).
-- Structural verdict: the game-side engine tasks and the book join the live-game
-  aggregate (the controller holds them as fields, not IDs — `controller.rs:33-38`;
-  R-46's take-back re-check proves they share one lock). The engine-session aggregate
-  survives on the `(tab, engine)` registry side; the UCI protocol is a shared kernel.
+  CONSTRUCTION ≈ the writer keeps it (move the checks into the commit); CONVENTION ≈
+  no owner — nothing keeps it, so there is no command to put the check in;
+  TEST-PINNED ≈ the commit test lives in CI.
+- "One aggregate per transaction" re-derives the five process contracts as verdicts,
+  each through Vernon's "whose job is consistency?" (S. 366–367) and Khononov's
+  "can eventual data produce an invalid state?" (S. 91–92): U-50/S-33 = wrong split
+  (one owner — publish takes the tree; S-33 only for preloaded tabs); S-14 = the
+  transaction is suspended across the await (same user's job — capture the tab id,
+  commit synchronously); C-1/T-5 = two sources of truth (one boundary owns the
+  derivation); R-30/R-47 = eventual by design but the version is too weak (`turn`;
+  an even-ply take-back preserves it) — generation counter on the game path, search
+  id on the analysis path; U-47 = lost write from unordered completion (awaited,
+  serialized writes).
+- Structural verdict: the engine **claim** (`engine_thinking`, notify channel, book
+  choice, `polyglot_max_ply`) joins the live-game aggregate; the engine *processes*
+  stay outside the controller lock behind their own `Mutex`, replies checked against
+  a version (`controller.rs:33-38`). R-46/R-47 show the current version (`turn`) is
+  too weak. UCI is the engine's published language behind a shared adapter, not a
+  shared kernel; the engine-session aggregate survives on the `(tab, engine)`
+  registry side.
 - Naming: the PGN document is a **factory** (constructs the whole tree aggregate,
   enforces all invariants at construction; T-23 = two factories diverging); the
   persisted session is a **repository + reconstitution** (one version contract, repair
@@ -68,7 +78,8 @@ a boundary (audit category GUARDED) or pinned by a test that fails on the violat
    ordering (T-7), move/san pairing (T-18) and legality (T-22) at once; `defaultTree`
    derives `halfMoves` with the parser's formula (T-23). Retarget the three writers
    (`makeMove`, the variation writer, the parser) onto it. Biggest single lever: it
-   collapses seven audit entries into one boundary.
+   collapses the node-creation cluster (seven entries, T-22 counted narrowed) into
+   one boundary.
 2. **`TimeControl` value object.** Rename `TimeControlField.seconds` to
    `.milliseconds` or brand the type (C-4); the unit lattice C-4…C-10, T-6, P-24,
    U-58 becomes type-level.
@@ -79,9 +90,10 @@ a boundary (audit category GUARDED) or pinned by a test that fails on the violat
    (S-1/S-2 via the `tabValue` pattern, S-9/S-10, S-14's tab-id capture); session
    hydration validates, seeds before publish, and honours one version contract
    (U-50, S-33, S-30…S-32).
-5. **Process contracts.** `publish` takes the tree (U-50/S-33 ordering); engine replies
-   correlate with the controller's current game (R-30/R-47); turn parity derived once
-   (C-1/T-5); download writes awaited (U-47).
+5. **Process contracts.** `publish` takes the tree (U-50/S-33 ordering); engine and
+   book replies apply only if a generation counter (moves + take-backs) still matches,
+   and the analysis path gets a search id per request (R-30/R-36/R-47); turn parity
+   derived once (C-1/T-5); download writes awaited (U-47).
 6. **Verify and document.** Re-tally the audit deltas; update
    `reports/invariant-audit.md`, `.agent/current-task.md`, `.agent/findings.md`.
 
