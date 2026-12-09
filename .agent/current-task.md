@@ -8,40 +8,21 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
 
 ## Current state
 
-- **TS chess helpers split (planned, not started)**: target, phases and gates in
-  `.agent/plans/chess-ts-split-target.md`; decision in `.agent/decisions.md`
-  ("TS chess helpers"). Implementation goes to an OpenCode sub-agent on
-  Qwen4-35B-A3B-oQ6e, one phase per run, in worktree `.worktrees/chess-ts-split`
-  (branch `refactor/chess-ts-split`, node_modules symlinked). Phase 0 done and
-  verified: `.agent/plans/chess-ts-split-baseline.md` (all gates green; 611 cases;
-  mutation 1177 mutants, 1112 killed / 50 survived / 14 timeout / 1 no-cov, raw JSON
-  `chess-ts-split-baseline-mutation.json`). Phase 1 (split domain/tree types, NAG →
-  pgn/nag, figurine, game/headers, drop tree/chess/pgn barrels + utils/annotation.ts)
-  done and verified at `f7c4bdf4` (3 commits; 208 files, 2229 passed + 2 xfail; lint,
-  lint:deps, oxfmt green). Phases 1b + 2 done and verified at `14a1088f` (getOpening
-  byte-identical in adapters/tauri/openingLookup.ts; waiver deleted, 51 legacy edges;
-  209 files, 2229 + 2 xfail; 239 oxlint warnings). Phase 3 done and verified at
-  `b0800814` (tree/path; getNodeAtPath has no direct unit test — watch in phase 9
-  mutation). Phases 4+5 (chess/san, tree/line, chess/lan, chess/material, stripClock,
-  boards helpers, getTreeStructureHash → test) done and verified at `aa4b61bb`
-  (bodies unchanged; 215 files, 2229 + 2 xfail; 239 warnings; 51 legacy edges).
-  Open, outside plan: `utils/chessops.ts:16–17` still re-exports positionFromFen
-  (20 callers) — raise with user. Phase 6 (score/format + evaluation, tree/gameStats,
-  evalChartRange, delete score.ts/misc.ts + waiver) done and verified at `1a234df5`
-  (217 files, 2229 + 2 xfail; 238 warnings; 50 legacy edges). Phases 7 (pgn/export with
-  ANNOTATION_NAGS) + 8 (application/pgn/importPgn, utils/pgnImport, mocks, delete
-  chess.ts) done and verified at `8d2e952b` (utils/chess.ts deleted; 220 files,
-  2232 + 2 xfail; 238 warnings; 50 legacy edges; build-vite ok). Phase 9 (merge
-  presentation NAG test file, coverage, scoped Stryker reconciled vs baseline,
-  MUTATION-TESTING.md) launched; report `chess-ts-split-phase9.md`, after-JSON
-  `chess-ts-split-after-mutation.json`. Phase 9 done: 0 mutation regressions (matched
-  scope K 1061→1059 + T 11→10, S 50→50), coverage 100% on 26/28 modules, build ok;
-  HEAD `dab8cb32` (docs commit amended to drop worktree .agent edits).
-  GPT-6.2 Sol review (`chess-ts-split-final-review.md`): request-changes — 2 blockers
-  (PGN export unknown annotation, clamp default), 3 should-fix (formatScore never-check,
-  isBasicAnnotation own-keys set, positionFromFen re-export), 2 nits. Fix run launched;
-  report `chess-ts-split-review-fixes.md`. Next: verify fixes, optional re-review, then ask
-  user to merge into master.
+- **TS chess helpers split**: merged into master at `d422256d` after updating against
+  master and resolving the `GameSidePanel` test import conflict. Verified after merge:
+  2,268 tests + 2 expected failures (221 files), `pnpm lint`, `pnpm lint:deps`,
+  changed-file formatting, and `pnpm build-vite` pass. The repository-wide formatter
+  check still flags existing master documentation files; no unrelated files were changed.
+- **Other requested integrations**: `test/ts-coverage` has 7 patch-unique commits
+  (19 are already equivalent to master), but its update preview has conflicts across
+  tests affected by the chess split; its standalone suite passes (885 tests + 2 expected
+  failures, lint and dependency gate pass), but the 39-conflict update needs the unique
+  tests ported/reviewed before merging. `quality/gates` passes its standalone Vitest suite
+  (510 tests + 2 expected failures), but is stale against the Rust chess-module split and
+  current CI/baselines; merging as-is would restore `src-tauri/src/chess.rs` and remove
+  the split modules. `ci/coverage-and-cargo-test` is superseded by the current joint
+  coverage script/workflow; its version removes toolchain safeguards and lowers coverage
+  floors.
 - **chess module split**: merged into master (`3aaa5e75`); `chess.rs` →
   `chess/{mod,types,eval,uci,process,analysis,commands,testutil}.rs`,
   rust crate lines 74.98% → 81.7%, chess module 37.74% → 99.5%, 300 rust
@@ -51,8 +32,12 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
   (`scripts/mutate-rust.mjs`).
 - **db module split**: merged into master; module map and visibility contract
   in `.agent/decisions.md`.
-- **Coverage**: logic **99.08% stmts / 97.90% branches** (gate 95). ui **65.8% stmts /
-  58.72% branches** — the floor is a ratchet, raised from 62.18% by the files campaign.
+- **Coverage** (re-measured 2026-12-09, `pnpm coverage:update`): logic **99.09% stmts /
+  97.92% branches** (gate 95). ui **66.91% stmts / 59.35% branches** — the floor ratchet
+  now equals the measured ui values (66.91 / 59.35 / 57.27 / 67.77); the matching
+  `coverage-thresholds.json` change is currently uncommitted in the master worktree.
+  Rust **82.84% lines**.
+  Joint TS + Rust lcov ingested into repowise (389 files, 78.0% lines / 66.1% branches).
 - **Files UI cluster**: 77.55% → **99.13% statements** (1144/1154, 125 tests in
   `src/components/files/tests/`). `DirectoryTree` 56.57% → 99.71%, `FileCard` 0% → 100%,
   `FilesPage` 98.5. Commit `21ca8e4e`, floor ratchet `78c538fb`.
@@ -63,7 +48,7 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
   (95.02%)**, 301 survived, 18 uncovered, 12 import-time errors. Rust mutation 100%.
 - Long-tail batch (`7ce53f0b`, `3ee55e44`): the nine previously untouched logic files are at
   494 killed + 12 timeouts (98.25%), 13 unresolved; five at 100%.
-- Full suite: **203 files, 2165 passed + 2 expected fail**; tsc/oxlint/oxfmt clean.
+- Full suite: **208 files, 2253 passed + 2 expected fail**; tsc/oxlint/oxfmt clean.
 - **Justified-gaps report**: `MUTATION-TESTING.md` — per-file kill table, totals, the
   category table and the coverage section are up to date through the databases campaign.
 - **Implicit state machines (2026-12-08, rev. 5)**: inventory of 20 entries (14 frontend,
@@ -119,7 +104,7 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
 
 ## Next steps
 
-0. **After the TS chess split is merged: reorganize the callers (UI).**
+0. **Reorganize the callers (UI); the TS chess split is now merged.**
    `components/common` (26 files) is the UI's misc grab-bag: 11 files have a single
    using folder (AccountCards, ChallengeHistory, DetachedEval, ShowMaterial, EvalChart,
    MoveCell, OpeningName, ToggleButtonGroup, InlineInput, Comment, CompleteMoveCell —
