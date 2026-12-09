@@ -143,6 +143,7 @@ test("getPGN numbers moves from the root fen's fullmove on the defaultTree path"
     createChildNode(root, parseUci("e2e4")!);
 
     const pgn = getPGN(root, EXPORT_OPTIONS);
+    expect(pgn).toContain('[SetUp "1"]');
     expect(pgn).toContain(`[FEN "${fen}"]`);
     expect(pgn.endsWith("\n\n3. e4")).toBe(true);
 });

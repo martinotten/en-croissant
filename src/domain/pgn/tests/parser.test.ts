@@ -158,6 +158,14 @@ describe("parsePgnTokens moves", () => {
         expect(tree.root.children[0].san).toBe("e4");
     });
 
+    it("skips a uci token that parses but is illegal", () => {
+        // h1h5 parses as a rook move but the h2 pawn blocks it; the San branch
+        // must skip it instead of creating a node.
+        const tree = parsePgnTokens([san("h1h5"), san("e4")]);
+
+        expect(tree.root.children.map((child) => child.san)).toEqual(["e4"]);
+    });
+
     it("stops at the outcome token", () => {
         const tree = parsePgnTokens([san("e4"), outcome("*"), san("e5")]);
 
@@ -245,6 +253,15 @@ describe("innerParsePgn variations", () => {
         const children = tree.root.children;
         expect(children.map((child) => child.san)).toEqual(["e4", "d4"]);
         expect(children[1].children).toEqual([]);
+    });
+
+    it("numbers a variation before the first move from the root", () => {
+        const tree = innerParsePgn([open(), san("d4"), close(), san("e4")]);
+
+        // The leading variation attaches at index 0, ahead of the main line
+        // (the parser.ts:136 quirk); as a root child its first move is
+        // halfMoves 1 — the old root.halfMoves - 1 formula gave 0.
+        expect(tree.root.children.find((child) => child.san === "d4")!.halfMoves).toBe(1);
     });
 
     it("keeps a nested variation attached to the last move of the outer one", () => {

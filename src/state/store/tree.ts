@@ -864,10 +864,11 @@ function addBestMoveVariation(parent: TreeNode, bestMoveEntry: AnalysisMove) {
     let currentVarNode = first.node;
     for (let j = 1; j < Math.min(pv.length, 10); j++) {
         const nextMove = parseUci(pv[j]);
-        if (!nextMove) continue;
+        // An unparseable or rejected token invalidates the rest of the PV: the
+        // position would not advance, so the next token would be tested against
+        // the wrong side to move.
+        if (!nextMove) break;
         const next = createChildNode(currentVarNode, nextMove);
-        // A rejected token invalidates the rest of the PV: the position would
-        // not advance, so the next token would be tested against the wrong side.
         if (!next) break;
         currentVarNode = next.node;
     }

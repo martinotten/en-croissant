@@ -1,4 +1,4 @@
-import { type Chess, type Move, type Setup } from "chessops";
+import type { Chess, Move, Setup } from "chessops";
 import { INITIAL_FEN, makeFen } from "chessops/fen";
 import { makeSan } from "chessops/san";
 import { positionFromFen } from "@/domain/chess/position";
@@ -96,11 +96,10 @@ export function createChildNode(
 
     const san = makeSan(pos, move);
     pos.play(move);
-    const position = pos;
-    const fen = makeFen(position.toSetup());
+    const fen = makeFen(pos.toSetup());
 
     const existing = parent.children.find((child) => child.san === san);
-    if (existing) return { node: existing, created: false, position };
+    if (existing) return { node: existing, created: false, position: pos };
 
     const node = createNode({
         fen,
@@ -114,5 +113,5 @@ export function createChildNode(
     } else {
         parent.children.push(node);
     }
-    return { node, created: true, position };
+    return { node, created: true, position: pos };
 }

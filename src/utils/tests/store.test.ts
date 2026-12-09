@@ -863,13 +863,13 @@ test("makeMove ignores an illegal move that still renders a SAN", () => {
 });
 
 test("makeMoves stops at the first rejected token", () => {
-    // e2e5 is illegal after e4 (the pawn left e2): the boundary rejects it and
-    // makeMoves must not play it on its local position, or d7d5 would follow
-    // against the wrong position.
-    store.getState().makeMoves({ payload: ["e4", "e7e5", "e2e5", "d7d5"] });
+    // e2e5 and d7d4 are illegal but parse as UCI. Without the isLegal gate the
+    // local position plays both (the turn flips back to White), so d2d3 would
+    // parse against the drifted board and be created at the root the boundary
+    // never touched.
+    store.getState().makeMoves({ payload: ["e2e5", "d7d4", "d2d3"] });
 
-    expect(store.getState().root.children.map((c) => c.san)).toEqual(["e4"]);
-    expect(store.getState().root.children[0].children.map((c) => c.san)).toEqual(["e5"]);
+    expect(store.getState().root.children).toEqual([]);
 });
 
 test("makeMove prepends main line moves", () => {
@@ -1047,9 +1047,9 @@ test("addAnalysis reuses a castled child when the best move castles with the oth
     // render "O-O", so the boundary's SAN key must reuse the child (T-3).
     const fen = "r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1";
     const tree = { ...defaultTree(fen) };
+    // createChildNode pushes the child itself — the boundary owns the insert.
     const child = createChildNode(tree.root, parseUci("e1h1")!)!;
     expect(child.node.san).toBe("O-O");
-    tree.root.children = [child.node];
 
     store.setState(tree);
     store.getState().addAnalysis(
@@ -1065,4 +1065,7 @@ test("addAnalysis reuses a castled child when the best move castles with the oth
     );
 
     expect(store.getState().root.children.map((child) => child.san)).toEqual(["O-O"]);
+    // The reused child takes the 500 → −500 trend as a mistake annotation; a
+    // geometry dedup key would drift this fixture off the reuse path.
+    expect(store.getState().root.children[0].annotations).toContain("??");
 });

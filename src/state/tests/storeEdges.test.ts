@@ -178,6 +178,22 @@ test("addAnalysis stops the variation at an unparsable engine move", () => {
     expect(store.getState().root.annotations).toContain("??");
 });
 
+test("addAnalysis stops the pv at the first illegal token", () => {
+    store.getState().makeMove({ payload: parseUci("e2e4")! });
+    store.getState().goToStart();
+    const best = { ...entry("d2d4", 500), uciMoves: ["d2d4", "e7e4", "d7d5"] };
+
+    store
+        .getState()
+        .addAnalysis([{ best: [best], novelty: false, is_sacrifice: false }, step("e2e4", -500)], {
+            showVariations: true,
+        });
+
+    // e7e4 is a three-square pawn move: illegal at the d4 node. With the old
+    // `continue` the loop reached d7d5, which is legal there, and appended it.
+    expect(store.getState().root.children[1].children).toEqual([]);
+});
+
 test("addAnalysis reuses an existing variation for the same best move", () => {
     store.getState().makeMove({ payload: parseUci("e2e4")! });
     store.getState().goToStart();

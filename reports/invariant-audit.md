@@ -182,7 +182,10 @@ utils/application. Every cited line was verified by reading the file.
   `src/utils/chess.ts:284-285` (`children.slice(1)` = variations), `:304`, `:142-150`
   (`getLastMainlinePosition`), `:437-438` (P-20).
 - *write side closed 2026-12-09 (aggregate phase 1)* — the store writers' only
-  insertion site owns `unshift` vs `push`. **Remains:** `parser.ts:136`.
+  insertion site owns `unshift` vs `push`. **Remains:** `parser.ts:136`, which
+  also carries the pre-existing quirk that a variation before the first move
+  attaches at index 0, ahead of the main line (pinned; the duplicate-variation
+  merge stays the deferred decision).
 
 ### T-8 `headers.start` is a valid path into the *current* tree — including across tree resets
 - *assumed at* `goToStart` (`tree.ts:300`: `position: state.headers.start || []`),
