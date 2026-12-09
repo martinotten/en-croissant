@@ -47,19 +47,27 @@ describe("tauriAccountFiles", () => {
     });
 
     it("clears a file", async () => {
-        tauriAccountFiles.clear("/databases/lichess.pgn");
-        await vi.waitFor(() => expect(writeTextFile).toHaveBeenCalledOnce());
+        await tauriAccountFiles.clear("/databases/lichess.pgn");
 
+        expect(writeTextFile).toHaveBeenCalledOnce();
         expect(writeTextFile).toHaveBeenCalledWith("/databases/lichess.pgn", "", { append: false });
     });
 
     it("appends to a file", async () => {
-        tauriAccountFiles.append("/databases/lichess.pgn", '[Event "x"]\n');
-        await vi.waitFor(() => expect(writeTextFile).toHaveBeenCalledOnce());
+        await tauriAccountFiles.append("/databases/lichess.pgn", '[Event "x"]\n');
 
+        expect(writeTextFile).toHaveBeenCalledOnce();
         expect(writeTextFile).toHaveBeenCalledWith("/databases/lichess.pgn", '[Event "x"]\n', {
             append: true,
         });
+    });
+
+    it("propagates a rejected write to the caller", async () => {
+        vi.mocked(writeTextFile).mockRejectedValueOnce(new Error("disk full"));
+
+        await expect(tauriAccountFiles.append("/databases/lichess.pgn", "x")).rejects.toThrow(
+            "disk full",
+        );
     });
 });
 

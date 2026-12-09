@@ -107,8 +107,8 @@ export interface ChessComDownloadPort {
 
 export interface AccountDownloadFilePort {
     pathFor(filename: string): Promise<string>;
-    clear(path: string): void;
-    append(path: string, text: string): void;
+    clear(path: string): Promise<void>;
+    append(path: string, text: string): Promise<void>;
 }
 
 export interface AccountProgressPort {

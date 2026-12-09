@@ -15,10 +15,10 @@ export const tauriAccountFiles: AccountDownloadFilePort = {
         return resolve(await getDatabasesDir(), filename);
     },
     clear(path) {
-        void writeTextFile(path, "", { append: false });
+        return writeTextFile(path, "", { append: false });
     },
     append(path, text) {
-        void writeTextFile(path, text, { append: true });
+        return writeTextFile(path, text, { append: true });
     },
 };
 

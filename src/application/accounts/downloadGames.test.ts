@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { FeedbackMessage, FeedbackPort } from "@/application/feedback/feedback";
 import type {
-    AccountDownloadFilePort,
     AccountProgressPort,
     AccountLogPort,
     ChessComDownloadPort,
@@ -16,10 +15,10 @@ function makeDeps() {
         fail: vi.fn((_id: string | null, _message: FeedbackMessage) => undefined),
     };
     const log: AccountLogPort = { info: vi.fn(), error: vi.fn() };
-    const files: AccountDownloadFilePort = {
+    const files = {
         pathFor: vi.fn(async () => "/db/Player_chesscom.pgn"),
-        clear: vi.fn(),
-        append: vi.fn(),
+        clear: vi.fn<() => Promise<void>>(async () => undefined),
+        append: vi.fn<(path: string, text: string) => Promise<void>>(async () => undefined),
     };
     const progress: AccountProgressPort = { emit: vi.fn() };
     return { feedback, log, files, progress };
@@ -54,6 +53,56 @@ describe("account download use cases", () => {
         expect(deps.progress.emit).toHaveBeenNthCalledWith(1, "chesscom_Player", 0);
         expect(deps.progress.emit).toHaveBeenNthCalledWith(2, "chesscom_Player", 100);
         expect(deps.feedback.fail).not.toHaveBeenCalled();
+    });
+
+    it("awaits each archive's append before fetching the next", async () => {
+        const deps = makeDeps();
+        let releaseFirst!: () => void;
+        const firstAppend = new Promise<void>((resolve) => {
+            releaseFirst = resolve;
+        });
+        deps.files.append.mockImplementationOnce(() => firstAppend);
+        const provider: ChessComDownloadPort = {
+            getArchives: vi.fn(async () => [
+                "https://api.chess.com/pub/player/Player/games/2023/11",
+                "https://api.chess.com/pub/player/Player/games/2023/12",
+            ]),
+            getGames: vi.fn<ChessComDownloadPort["getGames"]>(async () => ({
+                kind: "ok" as const,
+                status: 200,
+                url: "https://api.chess.com/archive",
+                games: [{ pgn: "one" }],
+            })),
+        };
+
+        const download = downloadChessComGames("Player", null, { provider, ...deps });
+        // the first archive is fetched, then the use case waits for its write
+        await vi.waitFor(() => expect(provider.getGames).toHaveBeenCalledTimes(1));
+        expect(provider.getGames).toHaveBeenCalledTimes(1);
+
+        releaseFirst();
+        await download;
+        expect(provider.getGames).toHaveBeenCalledTimes(2);
+    });
+
+    it("surfaces a rejected file write to the caller", async () => {
+        const deps = makeDeps();
+        deps.files.append.mockRejectedValueOnce(new Error("disk full"));
+        const provider: ChessComDownloadPort = {
+            getArchives: vi.fn(async () => [
+                "https://api.chess.com/pub/player/Player/games/2023/12",
+            ]),
+            getGames: vi.fn<ChessComDownloadPort["getGames"]>(async () => ({
+                kind: "ok" as const,
+                status: 200,
+                url: "https://api.chess.com/archive",
+                games: [{ pgn: "one" }],
+            })),
+        };
+
+        await expect(downloadChessComGames("Player", null, { provider, ...deps })).rejects.toThrow(
+            "disk full",
+        );
     });
 
     it("notifies and stops Chess.com archive writes on invalid games", async () => {

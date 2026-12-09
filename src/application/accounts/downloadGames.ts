@@ -23,7 +23,7 @@ export async function downloadChessComGames(
     const archives = await ports.provider.getArchives(username);
     const file = await ports.files.pathFor(`${username}_chesscom.pgn`);
     ports.log.info(`Found ${archives.length} archives for ${username}`);
-    ports.files.clear(file);
+    await ports.files.clear(file);
 
     const filteredArchives = archives.filter((archive) => {
         const [year, month] = archive.split("/").slice(-2);
@@ -40,7 +40,7 @@ export async function downloadChessComGames(
             return;
         }
 
-        ports.files.append(file, result.games.map((game) => game.pgn).join("\n"));
+        await ports.files.append(file, result.games.map((game) => game.pgn).join("\n"));
         ports.progress.emit(
             `chesscom_${username}`,
             (filteredArchives.indexOf(archive) / filteredArchives.length) * 100,
