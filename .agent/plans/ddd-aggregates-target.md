@@ -85,14 +85,21 @@ a boundary (audit category GUARDED) or pinned by a test that fails on the violat
    store" above; the dedup key is SAN, not geometry (castling).
 2. **`TimeControl` value object.** Rename `TimeControlField.seconds` to
    `.milliseconds` or brand the type (C-4); the unit lattice C-4…C-10, T-6, P-24,
-   U-58 becomes type-level.
+   U-58 becomes type-level. Detail plan:
+   `.agent/plans/ddd-aggregates-phase2-time-control.md` — brands at the lattice
+   boundary + one `toSeconds` site, the NaN guard (C-9) and the honest
+   per-player TC factory (C-10).
 3. **Guard placement + coverage transaction.** `DatabaseCacheInvalidation` brackets
    every mutator including compaction (R-13, R-14/R-15, R-11/R-12); C-31…C-34 compute
-   in one run over one key space, with the in-flight-FEN guard for C-34.
+   in one run over one key space, with the in-flight-FEN guard for C-34. Detail plan:
+    `.agent/plans/ddd-aggregates-phase3-guards-coverage.md`.
 4. **Tab and session boundaries.** Selection validity gates every per-tab access
    (S-1/S-2 via the `tabValue` pattern, S-9/S-10, S-14's tab-id capture); session
    hydration validates, seeds before publish, and honours one version contract
    (U-50, S-33, S-30…S-32).
+    Detail plan: `.agent/plans/ddd-aggregates-phase4-tab-session.md` —
+    publish takes the tree; boot re-pairs a dangling active; startGame's
+    writes target the captured tab id.
 5. **Process contracts.** `publish` takes the tree (U-50/S-33 ordering); engine and
    book replies apply only if a generation counter (moves + take-backs) still matches,
    and the analysis path gets a search id per request (R-30/R-36/R-47); turn parity
