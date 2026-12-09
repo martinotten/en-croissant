@@ -353,3 +353,27 @@ sleeps.
 - **NaN and the lying `[0]`** — `Number.isFinite` guards both `ClockInfo.value`
   sites (C-9); `parseFirstTimeControl` is the honest `[0]` (C-10). T-6/P-24
   close with the single conversion site.
+
+## Guard placement + the coverage transaction — aggregate phase 3 (2026-12-09)
+
+- **The invalidation guard brackets every write** — `DatabaseCacheInvalidation`
+  is created before `delete_ids`/`copy_ids` (the two collection sites that
+  followed the commit — R-13's refutation) and compaction holds one across
+  `compact_db` (its Drop re-removes caches created mid-compaction;
+  belt-and-braces — same-shard callers block on the entry lock). The
+  tautological catalog `expect` is gone; the `None`-marker, key-granularity
+  and count-vs-list contracts are stated in code (R-11…R-15). Commit
+  `56a52bf7`.
+- **`computeTreeCoverage` is one guarded transaction** — C-31/C-33 stated at
+  the transaction and the cache sites; C-32's `resolveStartPath` resolves the
+  start to the nearest real path so the written keys always match the tree
+  (all three readers agree); C-34's `inFlightFens` set turns the
+  ancestor-cycle hang into a recompute (added before caching, removed on both
+  settle paths — `then(f, r)` leaks no rejection). Commit `c08c9b5b`. Plan
+  `.agent/plans/ddd-aggregates-phase3-guards-coverage.md` (Opus-reviewed,
+  approve-with-fixes — the one fix: the R-13 note claimed a `search.rs`
+  staleness doc that didn't exist; the comment now sits at the `Arc` clone).
+- **Documentary closures are a real category** — R-11/R-12/R-14/R-15 and
+  C-31/C-33 close as *stated* contracts, not enforced ones; the phase-6
+  re-tally counts them separately (the counting rule lives in the phase-6
+  plan). A note that claims "documented" must point at a comment that exists.

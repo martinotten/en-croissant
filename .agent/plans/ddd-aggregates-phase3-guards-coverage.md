@@ -100,4 +100,27 @@ Gates: `pnpm test` (full), `pnpm lint`, `pnpm lint:deps`,
 
 ## Review verdicts
 
-(to be recorded — Opus 5.5 reviews plan + implementation)
+Opus 5.5, 2026-12-09 — **approve-with-fixes**. Rust: the guard now precedes
+`delete_ids`/`copy_ids`. Compaction creates the guard after the in-use check
+and before `take()`/`compact_db`/`entry.remove()`, dropping last; borrows are
+sound (it touches the cache maps, not the locked pool shard).
+`ensure_player_catalog` behaves the same. The R-11/12/14/15 doc comments are
+accurate. One fix: the R-13 note (and §A.1) claimed the `search.rs` bounded
+staleness was documented, but it wasn't; a comment was added at the `Arc`
+clone. Caveat: the compaction `Drop` is belt-and-braces, since same-shard
+callers block on the entry lock during `compact_db`. TS: the C-34 guard is
+added before caching, removed on both settle paths (`then(f, r)` leaks no
+rejection) and checked before the cache. Sequential recursion makes "pending"
+equal "ancestor on the stack", and reaction order clears the set before the
+parent resumes, so there is no false recompute and the C-33 pins are
+unchanged. C-32 `resolveStartPath` is an exact walk shared by all three
+readers, with comparisons on the resolved path. The pins fail on their
+violations (C-31 is a characterization pin). Audit notes are clean after the
+concurrent edits. Nits: guard against negative indices; clear the 1 s race
+timer.
+
+### Review fix round (2026-12-09)
+
+The R-13 note's claim is now backed: the bounded-staleness comment sits above
+the `Arc` clone in `search.rs`. Nits applied: `resolveStartPath` breaks on a
+negative index; the C-34 pin clears its race timer.
