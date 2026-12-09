@@ -101,4 +101,34 @@ Gates per commit: `pnpm test` (full vitest), `pnpm lint` (tsc + oxlint),
 
 ## Review verdicts
 
-(to be recorded — Opus 5.5 reviews plan + implementation)
+Opus 5.5, 2026-12-09 — **approve-with-fixes**. The brand, the single
+`toSeconds` site, the rename, Rust untouched, and the C-9/C-10 guards and
+pins all hold; nothing is over-branded. Blocker: the rename changed the
+shape of saved data in `game-player{1,2}-settings` (plain `atomWithStorage`,
+no migration), so old `{seconds}` data gave `initialTime: undefined`, serde
+rejected `initial_time: u64`, and starting a game failed. Fixed with a
+read-side migration plus a pin. Nits: `makeMoves` has no `clock` argument;
+`TimeInput.setValue` stays `GoMode`; rename the "centiseconds" pin; use
+`Milliseconds` instead of `ReturnType<typeof ms>`.
+
+### Plan amendments (implementation report + review)
+
+- Sites the plan missed: `GoModeInput.tsx:53` (`ms(v.c)` at the TimeInput
+  boundary) and `BoardGame.tsx:94-95` (the live-clock feed wraps `ms(...)`
+  with the null check into Board's branded props).
+- `makeMoves` has no `clock` argument — only `makeMove`/`appendMove` (and the
+  internal helper) carry the branded argument.
+- `TimeInput.setValue` stays `GoMode`; callers wrap `ms(v.c)`.
+- `formatTimeControl` converts both fields via `toSeconds`.
+- `clock.ts` no longer re-exports `TimeControlField`; the domain module is the
+  single import site.
+- The audit markdown keeps its existing style (oxfmt's whole-file reformat
+  would bury the close notes; the md format gate is not enforced).
+
+### Review fix round (2026-12-09)
+
+Read-side migration in `state/atoms/game.ts` (`migrateOpponentSettings` wraps
+the settings storage: a persisted `seconds` becomes `milliseconds`, the same
+ms value) + the pin in `persistedAtoms.local.test.ts` + the C-4 audit note.
+Nits: the "centiseconds" pin is renamed to "seconds"; `ReturnType<typeof ms>`
+becomes `Milliseconds`.
