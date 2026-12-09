@@ -61,6 +61,10 @@ export function useStartGame(
         // switching tabs during the await cannot redirect them (matching the
         // rename below, which already keyed on the captured id).
         const targetTab = activeTab;
+        // A start needs a tab to record its players/game id/phase (S-14). The
+        // old tabValue setter threw in onStarting, before the backend command;
+        // keep that "no start" outcome instead of starting an unowned game.
+        if (targetTab === null) return;
         try {
             const started = await startGameUseCase(
                 {
@@ -75,7 +79,6 @@ export function useStartGame(
                 tauriStartGamePort,
                 {
                     onStarting: (id, players) => {
-                        if (targetTab === null) return;
                         jotaiStore.set(playersFamily(targetTab), {
                             white: players.white === firstPlayer ? first : second,
                             black: players.black === firstPlayer ? first : second,
@@ -85,11 +88,9 @@ export function useStartGame(
                 },
             );
             setClocks(gameClocks(started.state));
-            if (targetTab !== null) {
-                jotaiStore.set(gameStateFamily(targetTab), (prev) =>
-                    nextGamePhase(prev, { type: "gameStarted" }),
-                );
-            }
+            jotaiStore.set(gameStateFamily(targetTab), (prev) =>
+                nextGamePhase(prev, { type: "gameStarted" }),
+            );
             setFen(started.state.initialFen);
             appendBackendMoves(appendMove, started.state.moves);
             setHeaders({ ...headers, ...started.headers });

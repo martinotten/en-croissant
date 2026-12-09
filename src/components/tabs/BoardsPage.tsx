@@ -10,8 +10,9 @@ import { match } from "ts-pattern";
 import { tauriGameCommands } from "@/adapters/tauri/gameCommands";
 import { commands } from "@/bindings";
 import { isCompactLayoutAtom, showTabBarAtom } from "@/state/atoms/preferences/app";
-import { activeTabAtom, cycledTabValue, repairedActiveTabId, tabsAtom } from "@/state/atoms/tabs";
+import { activeTabAtom, cycledTabValue, tabsAtom } from "@/state/atoms/tabs";
 import { keyMapAtom } from "@/state/keybinds";
+import { useRepairedActiveTab } from "@/hooks/useRepairedActiveTab";
 import { treeSessionStorage } from "@/adapters/session/treeSessionStorage";
 import { tabSessionStore } from "@/adapters/session/tabSessionStore";
 import { createJotaiTabsAdapter } from "@/state/adapters/jotaiTabs";
@@ -48,14 +49,9 @@ export default function BoardsPage() {
   const [pendingClose, setPendingClose] = useState<string | null>(null);
   const pendingTab = tabs.find((tab) => tab.value === pendingClose);
 
-  useEffect(() => {
-    // S-1 boot repair: a dangling active id (e.g. a corrupted "tabs" whose zod
-    // reset minted fresh ids while "activeTab" kept last session's id)
-    // re-pairs to the first tab instead of leaving every tab-scoped read
-    // dangling until the user clicks a tab.
-    const repaired = repairedActiveTabId(tabs, activeTab);
-    if (repaired !== activeTab) setActiveTab(repaired);
-  }, [tabs, activeTab, setActiveTab]);
+  // S-1 boot repair (re-pairs a dangling active id at boot); the effect body
+  // lives in the hook so the harness test pins the wiring, not just the helper.
+  useRepairedActiveTab();
 
   useEffect(() => {
     if (tabs.length === 0) {

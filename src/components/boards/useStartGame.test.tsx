@@ -7,6 +7,7 @@ import { expect, it, vi } from "vitest";
 import { commands } from "@/bindings";
 import { INITIAL_FEN } from "chessops/fen";
 import {
+  gameIdFamily,
   currentGameIdAtom,
   currentGameStateAtom,
   currentPlayersAtom,
@@ -66,6 +67,68 @@ it("logs the backend error and shows a red notification when a game fails to sta
     );
     expect(state.get(currentGameStateAtom)).toBe("settingUp");
     expect(setClocks).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
+
+it("does not start a game when no tab is selected", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const startCommand = vi.spyOn(commands, "startGame").mockResolvedValue({
+    status: "ok",
+    data: {
+      initialFen: INITIAL_FEN,
+      moves: [],
+      currentFen: INITIAL_FEN,
+      ply: 1,
+      turn: "white",
+      status: "playing",
+      gameId: "tab-1-game",
+      whiteTime: BigInt(180000),
+      blackTime: BigInt(180000),
+      whitePlayer: "Alice",
+      blackPlayer: "Bob",
+    },
+  });
+
+  const state = createStore();
+  state.set(tabsAtom, [
+    { value: "tab-1", name: "Tab 1", type: "analysis", gameOrigin: { kind: "none" } },
+  ]);
+  state.set(activeTabAtom, null);
+  const tree = createTreeStore();
+  const setClocks = vi.fn<Parameters<typeof useStartGame>[1]>();
+  const container = document.createElement("div");
+  const root = createRoot(container);
+
+  function Harness() {
+    const startGame = useStartGame(tree, setClocks);
+    return (
+      <button type="button" onClick={() => void startGame()}>
+        Start game
+      </button>
+    );
+  }
+
+  try {
+    await act(async () => {
+      root.render(
+        <Provider store={state}>
+          <Harness />
+        </Provider>,
+      );
+    });
+    await act(async () => {
+      container.querySelector("button")?.click();
+    });
+
+    // the old tabValue setter threw in onStarting before the backend command;
+    // a null selection keeps that "no start" outcome (no unowned game)
+    expect(startCommand).not.toHaveBeenCalled();
+    expect(setClocks).not.toHaveBeenCalled();
+    expect(state.get(gameIdFamily("tab-1"))).toBeNull();
   } finally {
     await act(async () => root.unmount());
     vi.unstubAllGlobals();

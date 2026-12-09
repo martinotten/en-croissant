@@ -71,5 +71,8 @@ export const treeSessionStorage = {
 };
 
 export function seedTreeSession(tabId: string, tree: TreeState) {
+    // A seed and a pending debounced write for the same id must never
+    // disagree: the seed drops any pending write first.
+    pendingWrites.delete(tabId);
     sessionStorage.setItem(tabId, JSON.stringify(newTreeSessionValue(tree)));
 }
