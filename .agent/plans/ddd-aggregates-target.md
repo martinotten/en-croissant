@@ -79,7 +79,10 @@ a boundary (audit category GUARDED) or pinned by a test that fails on the violat
    derives `halfMoves` with the parser's formula (T-23). Retarget the three writers
    (`makeMove`, the variation writer, the parser) onto it. Biggest single lever: it
    collapses the node-creation cluster (seven entries, T-22 counted narrowed) into
-   one boundary.
+   one boundary. Detail plan (Opus-reviewed 2026-12-09):
+   `.agent/plans/ddd-aggregates-phase1-create-child-node.md` — `createChildNode`
+   lives in the domain layer (`src/domain/tree/tree.ts`), superseding "in the tree
+   store" above; the dedup key is SAN, not geometry (castling).
 2. **`TimeControl` value object.** Rename `TimeControlField.seconds` to
    `.milliseconds` or brand the type (C-4); the unit lattice C-4…C-10, T-6, P-24,
    U-58 becomes type-level.
