@@ -38,6 +38,30 @@ Remains: the variation attach at `parser.ts:136` (T-3/T-7 — merging a duplicat
 variation is a separate decision) and the read sides of T-5/T-7 (phase 4/5). The
 re-tally happens in phase 6.
 
+**Phases 2–5 — the remaining boundaries (2026-12-09/10).** Phase 2 brands the
+clock unit lattice (`src/domain/time/timeControl.ts` — C-4/T-6/P-24, plus the
+NaN and lying-`[0]` guards, C-9/C-10). Phase 3 brackets every db write with
+the invalidation guard (R-11…R-15) and makes `computeTreeCoverage` one
+guarded transaction (C-31…C-34). Phase 4 gates per-tab access on selection
+validity (S-1/S-2/S-14) and makes the session repository publish-takes-tree
+with one version contract (S-30…S-33, U-50). Phase 5 versions engine replies
+by generation (R-46/R-47), correlates analysis lines by search id
+(R-30/R-36), derives side-to-move once (the C-1/T-5 read sides) and awaits
+the download writes (U-47).
+
+**Re-tally (phase 6, 2026-12-10).** Counting rule: an entry moves to guarded
+when its invariant is enforced at a boundary or at type level; documentary
+closures get their own sub-count; a partial closure stays unenforced until
+both sides close. Of the 248 catalogued: **49 guarded** (22 + the 27 enforced
+closes), **7 stated** (R-11/R-12/R-14/R-15, C-31/C-33, R-36 — contracts
+stated in code, not runtime-enforced), **192 unenforced** (226 − 34; includes
+the 2 partials — T-7 and U-53 — and the 5 documented stays S-9/S-10/S-37/
+U-51/U-52). Deferred ledger: the `parser.ts:136` variation attach (T-3/T-7's
+remains), U-53's puzzles copy, S-34's puzzle-index alignment, U-51's
+id-collision check, S-7/U-52's placeholder pile-up, and `makeMove`'s
+in-producer sound lift; the residual CONVENTION/TEST-PINNED entries stay with
+the audit's own categories.
+
 ## How to read this report
 
 Each entry:
