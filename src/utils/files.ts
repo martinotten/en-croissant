@@ -8,7 +8,6 @@ import { openFile as openFileUseCase } from "@/application/files/openFile";
 import type { FileMetadata } from "@/application/files/types";
 import { tauriFileReader } from "@/adapters/tauri/fileReader";
 import { tauriPgnLexer } from "@/adapters/tauri/pgnLexer";
-import { tabSessionStore } from "@/adapters/session/tabSessionStore";
 import { createJotaiTabsAdapter } from "@/state/adapters/jotaiTabs";
 import { unwrap } from "@/utils/unwrap";
 import type { Tab } from "@/application/tabs/types";
@@ -25,7 +24,6 @@ function fileOpenDependencies(
     return {
         files: tauriFileReader,
         lexer: tauriPgnLexer,
-        sessions: tabSessionStore,
         tabs,
         recentFiles: tabs.recentFiles,
         newId: genID,

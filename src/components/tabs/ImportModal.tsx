@@ -22,6 +22,7 @@ import { useTranslation } from "react-i18next";
 import { match } from "ts-pattern";
 import { commands } from "@/bindings";
 import { addRecentFileAtom } from "@/adapters/session/recentFiles";
+import { tabSessionStore } from "@/adapters/session/tabSessionStore";
 import { boardEditingFamily } from "@/state/atoms/boardView";
 import { currentTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { parsePGN } from "@/utils/pgnImport";
@@ -90,7 +91,7 @@ export default function ImportModal({
     if (!currentTab || currentTab.type !== "new") return;
     const tree = defaultTree(parsedFen);
     tree.headers.fen = parsedFen;
-    sessionStorage.setItem(currentTab.value, JSON.stringify({ version: 0, state: tree }));
+    tabSessionStore.seed(currentTab.value, tree);
     store.set(boardEditingFamily(currentTab.value), editingMode);
     store.set(tabsAtom, (tabs) =>
       tabs.map((tab) =>
@@ -145,19 +146,20 @@ export default function ImportModal({
           }
           const tree = await parsePGN(input);
           const originKind = (await isInTempDir(fileInfo.path)) ? "temp_file" : "file";
-          setCurrentTab((prev) => {
-            sessionStorage.setItem(prev.value, JSON.stringify({ version: 0, state: tree }));
-            return {
-              ...prev,
-              name: getGameName(tree.headers),
-              gameOrigin: {
-                kind: originKind,
-                file: fileInfo,
-                gameNumber: 0,
-              },
-              type: "analysis",
-            };
-          });
+          // Seed before the tab update (U-50): the tree the mounted
+          // TreeStateProvider hydrates from is already in storage.
+          const seedTarget = store.get(currentTabAtom)?.value;
+          if (seedTarget) tabSessionStore.seed(seedTarget, tree);
+          setCurrentTab((prev) => ({
+            ...prev,
+            name: getGameName(tree.headers),
+            gameOrigin: {
+              kind: originKind,
+              file: fileInfo,
+              gameNumber: 0,
+            },
+            type: "analysis",
+          }));
 
           if (fileInfo?.path) {
             store.set(addRecentFileAtom, {
@@ -186,17 +188,17 @@ export default function ImportModal({
       }
 
       const tree = await parsePGN(pgn);
-      setCurrentTab((prev) => {
-        sessionStorage.setItem(prev.value, JSON.stringify({ version: 0, state: tree }));
-        return {
-          ...prev,
-          name: getGameName(tree.headers),
-          gameOrigin: {
-            kind: "none",
-          },
-          type: "analysis",
-        };
-      });
+      // Seed before the tab update (U-50) — see the PGN branch above.
+      const seedTarget = store.get(currentTabAtom)?.value;
+      if (seedTarget) tabSessionStore.seed(seedTarget, tree);
+      setCurrentTab((prev) => ({
+        ...prev,
+        name: getGameName(tree.headers),
+        gameOrigin: {
+          kind: "none",
+        },
+        type: "analysis",
+      }));
     } else if (importType === "FEN") {
       openPosition(fen, false);
     }

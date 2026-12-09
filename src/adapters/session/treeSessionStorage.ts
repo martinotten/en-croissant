@@ -36,12 +36,29 @@ function bindFlushHandlers() {
 
 bindFlushHandlers();
 
+// The one version contract (S-31/S-32): every seed writer and the tree
+// store's persist config use TREE_SESSION_VERSION — zustand's hydration
+// compares the numeric version, so the constant keeps the writers and the
+// reader honest.
+export const TREE_SESSION_VERSION = 0;
+
+export function newTreeSessionValue(state: TreeState): StoredTreeValue {
+    return { version: TREE_SESSION_VERSION, state };
+}
+
 export const treeSessionStorage = {
     getItem(name: string): StoredTreeValue | null {
         const pending = pendingWrites.get(name);
         if (pending) return pending;
         const stored = sessionStorage.getItem(name);
-        return stored ? (JSON.parse(stored) as StoredTreeValue) : null;
+        if (!stored) return null;
+        try {
+            return JSON.parse(stored) as StoredTreeValue;
+        } catch {
+            // S-30: a truncated or hand-edited entry reads as absent (repair)
+            // instead of throwing during zustand persist hydration.
+            return null;
+        }
     },
     setItem(name: string, value: StoredTreeValue): void {
         pendingWrites.set(name, value);
@@ -54,5 +71,5 @@ export const treeSessionStorage = {
 };
 
 export function seedTreeSession(tabId: string, tree: TreeState) {
-    sessionStorage.setItem(tabId, JSON.stringify({ version: 0, state: tree }));
+    sessionStorage.setItem(tabId, JSON.stringify(newTreeSessionValue(tree)));
 }

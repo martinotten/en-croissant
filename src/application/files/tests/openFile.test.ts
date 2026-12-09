@@ -10,7 +10,6 @@ function dependencies(): OpenFileDependencies {
             isTempPath: vi.fn().mockResolvedValue(false),
         },
         lexer: { lex: vi.fn().mockResolvedValue([]) },
-        sessions: { seed: vi.fn(), load: vi.fn() },
         tabs: {
             publish: vi.fn(),
             activate: vi.fn(),
@@ -29,8 +28,10 @@ describe("openFile legacy edge cases", () => {
         expect(id).toBe("tab-id");
         expect(deps.files.readGames).toHaveBeenCalledWith("/games/empty.pgn", 2, 2);
         expect(deps.lexer.lex).toHaveBeenCalledExactlyOnceWith("");
+        // publish carries the tree: the adapter seeds it before placing the tab
         expect(deps.tabs.publish).toHaveBeenCalledWith(
             expect.objectContaining({ name: "/games/empty.pgn", value: id }),
+            expect.objectContaining({ root: expect.any(Object) }),
         );
         expect(deps.recentFiles.add).toHaveBeenCalledWith({
             name: "/games/empty.pgn",
@@ -56,6 +57,7 @@ describe("openFile legacy edge cases", () => {
         expect(deps.lexer.lex).toHaveBeenCalledExactlyOnceWith(pgn);
         expect(deps.tabs.publish).toHaveBeenCalledWith(
             expect.objectContaining({ name: "Untitled" }),
+            expect.objectContaining({ root: expect.any(Object) }),
         );
         expect(deps.recentFiles.add).toHaveBeenCalledWith({
             name: "Untitled",

@@ -3,7 +3,7 @@ import { ActionIcon, Box, ScrollArea, Tabs } from "@mantine/core";
 import { useElementSize, useHotkeys } from "@mantine/hooks";
 import { IconPlus } from "@tabler/icons-react";
 import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
-import { type ReactNode, startTransition, useCallback, useEffect, useState } from "react";
+import { type ReactNode, startTransition, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Mosaic, type MosaicNode } from "react-mosaic-component";
 import { match } from "ts-pattern";
@@ -13,6 +13,8 @@ import { isCompactLayoutAtom, showTabBarAtom } from "@/state/atoms/preferences/a
 import { activeTabAtom, cycledTabValue, repairedActiveTabId, tabsAtom } from "@/state/atoms/tabs";
 import { keyMapAtom } from "@/state/keybinds";
 import { treeSessionStorage } from "@/adapters/session/treeSessionStorage";
+import { tabSessionStore } from "@/adapters/session/tabSessionStore";
+import { createJotaiTabsAdapter } from "@/state/adapters/jotaiTabs";
 import { createTreeStore } from "@/state/store/tree";
 import { createTab, genID, isPersistentGameOrigin, type Tab } from "@/utils/tabs";
 import { unwrap } from "@/utils/unwrap";
@@ -39,6 +41,10 @@ export default function BoardsPage() {
   const [tabs, setTabs] = useAtom(tabsAtom);
   const [activeTab, setActiveTab] = useAtom(activeTabAtom);
   const atomStore = useStore();
+  const publication = useMemo(
+    () => createJotaiTabsAdapter(atomStore, { setTabs, setActiveTab }),
+    [atomStore, setTabs, setActiveTab],
+  );
   const [pendingClose, setPendingClose] = useState<string | null>(null);
   const pendingTab = tabs.find((tab) => tab.value === pendingClose);
 
@@ -121,26 +127,24 @@ export default function BoardsPage() {
 
   const duplicateTab = useCallback(
     (value: string) => {
-      const id = genID();
       const tab = tabs.find((tab) => tab.value === value);
-      if (sessionStorage.getItem(value)) {
-        sessionStorage.setItem(id, sessionStorage.getItem(value) || "");
-      }
-
-      if (tab) {
-        setTabs((prev) => [
-          ...prev,
-          {
-            name: tab.name,
-            value: id,
-            type: tab.type,
-            gameOrigin: tab.gameOrigin,
-          },
-        ]);
-        startTransition(() => setActiveTab(id));
-      }
+      if (!tab) return;
+      const id = genID();
+      const copy: Tab = {
+        name: tab.name,
+        value: id,
+        type: tab.type,
+        gameOrigin: tab.gameOrigin,
+      };
+      // U-53/S-33: load the source through the pending-first session store
+      // (raw storage can miss a debounced tree write) and publish, so the
+      // seed lands before the tab is placed.
+      const tree = tabSessionStore.load(value);
+      if (tree) publication.publish(copy, tree);
+      else setTabs((prev) => [...prev, copy]);
+      startTransition(() => setActiveTab(id));
     },
-    [tabs, setTabs, setActiveTab],
+    [tabs, setTabs, setActiveTab, publication],
   );
 
   useEffect(() => {

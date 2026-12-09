@@ -7,7 +7,7 @@ export interface TabSessionStore {
 }
 
 export interface TabPublicationPort {
-    publish(tab: Tab): void;
+    publish(tab: Tab, tree: TreeState): void;
     activate(tabId: string): void;
     selectPractice(tabId: string): void;
 }

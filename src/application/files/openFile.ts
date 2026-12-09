@@ -3,7 +3,7 @@ import type { PgnLexer } from "@/application/pgn/types";
 import { importPgn } from "@/application/pgn/importPgn";
 import { getGameName } from "@/domain/game/headers";
 import type { FileMetadata } from "./types";
-import type { TabPublicationPort, TabSessionStore } from "@/application/tabs/ports";
+import type { TabPublicationPort } from "@/application/tabs/ports";
 
 export interface FileReaderPort {
     countGames(path: string): Promise<number>;
@@ -20,7 +20,6 @@ export interface OpenFileInput {
 export interface OpenFileDependencies {
     files: FileReaderPort;
     lexer: PgnLexer;
-    sessions: TabSessionStore;
     tabs: TabPublicationPort;
     recentFiles: RecentFilesPort;
     newId(): string;
@@ -66,7 +65,6 @@ export async function openFile(input: OpenFileInput, deps: OpenFileDependencies)
 
     const id = deps.newId();
     const tree = await importPgn(pgn || "", deps.lexer);
-    deps.sessions.seed(id, tree);
     const tab = {
         name: tabName,
         value: id,
@@ -77,7 +75,8 @@ export async function openFile(input: OpenFileInput, deps: OpenFileDependencies)
             gameNumber,
         },
     };
-    deps.tabs.publish(tab);
+    // The publish call seeds the tab's tree session before placing it (U-50).
+    deps.tabs.publish(tab, tree);
     deps.tabs.activate(id);
 
     if (fileInfo.metadata.type === "repertoire") deps.tabs.selectPractice(id);

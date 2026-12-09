@@ -73,6 +73,9 @@ export async function createTab({
         if (position !== undefined) {
             tree.position = position;
         }
+        // U-50: createTab stays callback-based (13 callers), so here the
+        // seed-before-place ordering is statement order — every port user
+        // gets it structurally from publish(tab, tree).
         tabSessionStore.seed(id, tree);
     }
 

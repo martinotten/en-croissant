@@ -2,6 +2,7 @@ import { createStore } from "jotai/vanilla";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { TreeState } from "@/domain/tree/node";
 import persistedTree from "@/domain/tree/fixtures/tree-session-v0.json";
+import { defaultTree } from "@/domain/tree/tree";
 import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { createTreeStore } from "@/state/store/tree";
 import legacySession from "@/utils/tests/fixtures/legacy-file-open-session.json";
@@ -93,6 +94,14 @@ test("removes a session and drops its pending write", () => {
 
     expect(sessionStorage.getItem("removed")).toBeNull();
     expect(tabSessionStore.load("removed")).toBeUndefined();
+});
+
+test("reads a truncated entry as absent and mounts the default tree (S-30)", () => {
+    sessionStorage.setItem("broken", '{"version":0,"state":{"root":');
+
+    expect(treeSessionStorage.getItem("broken")).toBeNull();
+    expect(tabSessionStore.load("broken")).toBeUndefined();
+    expect(createTreeStore("broken").getState().root).toStrictEqual(defaultTree().root);
 });
 
 test.each(["beforeunload", "pagehide"])("flushes pending sessions on %s", (event) => {

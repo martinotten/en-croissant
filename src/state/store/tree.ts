@@ -6,7 +6,7 @@ import { type Draft, produce } from "immer";
 import { createStore, type StateCreator } from "zustand";
 import { persist } from "zustand/middleware";
 import { toBoardShapes } from "@/adapters/chessground/shapes";
-import { treeSessionStorage } from "@/adapters/session/treeSessionStorage";
+import { treeSessionStorage, TREE_SESSION_VERSION } from "@/adapters/session/treeSessionStorage";
 import { nextPosition } from "@/application/tree/nextPosition";
 import { type GameHeaders, type Outcome } from "@/domain/game/headers";
 import type { Annotation } from "@/domain/annotation/annotation";
@@ -140,6 +140,9 @@ export const createTreeStore = (id?: string, initialTree?: TreeState) => {
                 {
                     name: id,
                     storage: treeSessionStorage,
+                    // The tree session's one version contract (S-32): the seed
+                    // writers stamp TREE_SESSION_VERSION, and hydration compares it.
+                    version: TREE_SESSION_VERSION,
                 },
             ),
         );

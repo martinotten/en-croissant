@@ -1,6 +1,8 @@
 import { createStore } from "jotai/vanilla";
 import { describe, expect, it, vi } from "vitest";
 import type { Tab } from "@/application/tabs/types";
+import { newTreeSessionValue } from "@/adapters/session/treeSessionStorage";
+import { defaultTree } from "@/domain/tree/tree";
 import { tabFamily } from "@/state/atoms/boardView";
 import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
 import { createJotaiTabsAdapter } from "./jotaiTabs";
@@ -31,7 +33,7 @@ describe("createJotaiTabsAdapter compatibility setters", () => {
         const setActiveTab = vi.fn();
         const adapter = createJotaiTabsAdapter(store, { setTabs, setActiveTab });
 
-        adapter.publish(openedTab);
+        adapter.publish(openedTab, defaultTree());
         adapter.activate(openedTab.value);
 
         expect(setTabs).toHaveBeenCalledOnce();
@@ -51,5 +53,27 @@ describe("createJotaiTabsAdapter compatibility setters", () => {
         adapter.selectPractice("opened");
 
         expect(store.get(tabFamily("opened"))).toBe("practice");
+    });
+});
+
+describe("createJotaiTabsAdapter publication", () => {
+    it("seeds the published tab's tree session before placing the tab (U-50)", () => {
+        sessionStorage.clear();
+        const store = createStore();
+        const tree = defaultTree();
+        let legacyTabs: Tab[] = [existingTab];
+        let seededAtPlaceTime: string | null = null;
+        const setTabs = vi.fn((update: (previous: Tab[]) => Tab[]) => {
+            // observed inside the placement itself: the seed must already exist
+            seededAtPlaceTime = sessionStorage.getItem("opened");
+            legacyTabs = update(legacyTabs);
+        });
+        const adapter = createJotaiTabsAdapter(store, { setTabs, setActiveTab: vi.fn() });
+
+        adapter.publish(openedTab, tree);
+
+        expect(seededAtPlaceTime).toBe(JSON.stringify(newTreeSessionValue(tree)));
+        expect(sessionStorage.getItem("opened")).toBe(JSON.stringify(newTreeSessionValue(tree)));
+        expect(legacyTabs).toEqual([existingTab, openedTab]);
     });
 });
