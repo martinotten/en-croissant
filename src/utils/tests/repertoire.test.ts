@@ -265,6 +265,87 @@ describe("computeTreeCoverage", () => {
         expect(coverageMap.get("")).toBeCloseTo(0.1975);
     });
 
+    it("resolves a leaf that repeats an ancestor's fen instead of hanging (C-34)", async () => {
+        // The audit's validation example: an import starting at the normal
+        // board with counters "150 9999" whose knight shuffle (Nf3 Nf6 Ng1
+        // Ng8) lands a leaf back on the root's exact fen. The leaf would await
+        // the root's still-pending cached promise — a cycle that never settles
+        // — so the in-flight guard recomputes the leaf instead.
+        const START = "start-position 150 9999";
+        const leafNg8 = node({ fen: START, halfMoves: 4, san: "Ng8" });
+        const ng1 = node({ fen: "after-ng1", halfMoves: 3, san: "Ng1", children: [leafNg8] });
+        const nf6 = node({ fen: "after-nf6", halfMoves: 2, san: "Nf6", children: [ng1] });
+        const nf3 = node({ fen: "after-nf3", halfMoves: 1, san: "Nf3", children: [nf6] });
+        const root = node({ fen: START, halfMoves: 0, children: [nf3] });
+
+        reply((fen) => {
+            if (fen === START) return [stats("*", 0), stats("Nf3", 40)];
+            if (fen === "after-nf3") return [stats("Nf6", 40)];
+            if (fen === "after-nf6") return [stats("Ng1", 40)];
+            return [stats("Ng8", 40)]; // after-ng1: the shuffle closes the cycle
+        });
+
+        const { coverageMap, gamesMap, missingGamesMap } = await Promise.race([
+            computeTreeCoverage(root, "white", "/db", 10),
+            new Promise<never>((_resolve, reject) =>
+                setTimeout(
+                    () => reject(new Error("coverage never settled — the C-34 cycle is back")),
+                    1000,
+                ),
+            ),
+        ]);
+
+        // the leaf recomputes directly: a user leaf out of book on the
+        // ancestor's position scores 0 with all its games missing
+        expect(coverageMap.get("0,0,0,0")).toBe(0);
+        expect(gamesMap.get("0,0,0,0")).toBe(40);
+        expect(missingGamesMap.get("0,0,0,0")).toBe(40);
+        // the root copies its main line (C-31: every exit writes all maps)
+        expect(coverageMap.get("")).toBe(0);
+        expect(missingGamesMap.get("")).toBe(0);
+    });
+
+    it("resolves a stale start path to the nearest real path and keys the maps with it (C-32)", async () => {
+        const leaf = node({ fen: "leaf", halfMoves: 2, san: "e5" });
+        const a1 = node({ fen: "a1", halfMoves: 1, san: "e4", children: [leaf] });
+        const root = node({
+            fen: "root",
+            halfMoves: 0,
+            children: [a1, node({ fen: "b1", halfMoves: 1, san: "d4" })],
+        });
+
+        reply((fen) => {
+            if (fen === "root") return [stats("*", 50), stats("e4", 30), stats("d4", 30)];
+            if (fen === "a1") return [stats("*", 30), stats("e5", 30)];
+            return [stats("*", 20)]; // "leaf"
+        });
+
+        // [0, 7]: index 0 resolves to a1, but a1 has a single child — the
+        // nearest real path is [0], and the stale suffix must not leak into
+        // the written keys.
+        const { coverageMap, gamesMap, missingGamesMap } = await computeTreeCoverage(
+            root,
+            "black",
+            "/db",
+            10,
+            [0, 7],
+        );
+
+        const expectedKeys = ["0", "0,0"];
+        expect([...coverageMap.keys()].sort()).toEqual(expectedKeys);
+        expect([...gamesMap.keys()].sort()).toEqual(expectedKeys);
+        expect([...missingGamesMap.keys()].sort()).toEqual(expectedKeys);
+        expect(coverageMap.has("0,7")).toBe(false);
+
+        // all three readers agree: the stale path behaves exactly like [0]
+        expect(findNextGap(root, [0, 7], "black", coverageMap, gamesMap, 10)).toEqual(
+            findNextGap(root, [0], "black", coverageMap, gamesMap, 10),
+        );
+        expect(
+            findBiggestGap(root, "black", coverageMap, gamesMap, missingGamesMap, 10, [0, 7]),
+        ).toEqual(findBiggestGap(root, "black", coverageMap, gamesMap, missingGamesMap, 10, [0]));
+    });
+
     it("starts from the given path instead of the root", async () => {
         const child = node({ fen: "child", halfMoves: 1, san: "e4" });
         const root = node({ fen: "root", halfMoves: 0, children: [child] });
@@ -502,6 +583,25 @@ describe("findNextGap", () => {
         ]);
         // for black, x (halfMoves 2) is an opponent node: the gap is x itself
         expect(findNextGap(root, [], "black", cov, games, 10)).toEqual([0, 0]);
+    });
+
+    it("returns null when queried above the computed start path (C-31)", () => {
+        // coverage was computed from startPath [0]: the "" key never exists.
+        // Querying from the root — "above" the start — reads the missing keys
+        // as coverage 0 / games 0, prunes everything and returns null. By
+        // design: RepertoireInfo.tsx's isBeforeStart handling pairs with it.
+        const leafA = node({ fen: "a", halfMoves: 2, san: "Nf3" });
+        const e4 = node({ fen: "e4", halfMoves: 1, san: "e4", children: [leafA] });
+        const root = node({ fen: "root", halfMoves: 0, children: [e4] });
+        const cov = new Map([
+            ["0", 0.5],
+            ["0,0", 0.5],
+        ]);
+        const games = new Map([
+            ["0", 100],
+            ["0,0", 100],
+        ]);
+        expect(findNextGap(root, [], "white", cov, games, 10)).toBeNull();
     });
 });
 

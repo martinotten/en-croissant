@@ -1,9 +1,27 @@
 import { searchPosition } from "./db";
 import type { TreeNode } from "@/domain/tree/node";
-import { getNodeAtPath } from "@/domain/tree/path";
 import { treeIterator } from "./treeReducer";
 import { TreeStoreState } from "@/state/store/tree";
 import { memoize } from "proxy-memoize";
+
+/**
+ * Resolves `startPath` to a node **and the path that node really occupies**
+ * (C-32): an exact child-index walk. On the first index that misses, the
+ * nearest valid ancestor comes back together with its real path (the resolvable
+ * prefix of `startPath`), so the keys the coverage maps write always match the
+ * tree. `getNodeAtPath`'s ancestor fallback alone would hide the violation
+ * while the stale suffix kept leaking into the written keys.
+ */
+function resolveStartPath(root: TreeNode, startPath: number[]): { node: TreeNode; path: number[] } {
+    let currentNode = root;
+    const path: number[] = [];
+    for (const index of startPath) {
+        if (!currentNode.children || index >= currentNode.children.length) break;
+        currentNode = currentNode.children[index];
+        path.push(index);
+    }
+    return { node: currentNode, path };
+}
 
 export type PositionMove = {
     san: string;
@@ -18,6 +36,15 @@ export type PositionMove = {
     childIndex: number;
 };
 
+/**
+ * The coverage transaction: one run, one key space (C-31). Every map key is
+ * `path.join(",")` — the **full path from `root`**, the tree this run
+ * computed — and `coverageMap`, `gamesMap` and `missingGamesMap` are all
+ * written together at every exit. `startPath` is resolved to the nearest real
+ * path first (C-32), so the written keys always match the tree; readers
+ * (`findNextGap`, `findBiggestGap`, `movesHelpers.ts`) must query with paths
+ * inside that subtree.
+ */
 export async function computeTreeCoverage(
     root: TreeNode,
     userColor: "white" | "black",
@@ -36,6 +63,10 @@ export async function computeTreeCoverage(
     const missingGamesMap = new Map<string, number>();
     const fenCoverageCache = new Map<string, Promise<number>>();
     const fenMissingCache = new Map<string, number>();
+    // FENs whose cached promise is an ancestor on the current computation
+    // stack (C-34): a leaf reaching one of them recomputes instead of
+    // awaiting the cycle.
+    const inFlightFens = new Set<string>();
 
     async function getDbMoves(
         fen: string,
@@ -77,6 +108,17 @@ export async function computeTreeCoverage(
         const pathKey = path.join(",");
 
         if (node.children.length === 0 && fenCoverageCache.has(node.fen)) {
+            if (inFlightFens.has(node.fen)) {
+                // C-34: the cached promise belongs to an ancestor still on the
+                // computation stack — awaiting it would cycle (the ancestor is
+                // awaiting this very leaf). Recompute directly instead; the
+                // hang becomes a recompute.
+                return computeNode(node, path);
+            }
+            // C-33 (deliberate, pinned): coverage is first-writer-wins — the
+            // cached promise's writer keeps its value; the missing count is
+            // last-writer-wins — `fenMissingCache` reflects whichever subtree
+            // wrote it most recently.
             const transpositionCoverage = await fenCoverageCache.get(node.fen)!;
             coverageMap.set(pathKey, transpositionCoverage);
             const { total: totalGames } = await getDbMoves(node.fen);
@@ -87,7 +129,15 @@ export async function computeTreeCoverage(
 
         if (node.children.length > 0 && !fenCoverageCache.has(node.fen)) {
             const promise = computeNode(node, path);
+            // C-33: first-writer-wins for coverage — the fen is cached only
+            // while absent. C-34: mark the fen in flight so a same-fen leaf
+            // below recomputes instead of awaiting this promise.
+            inFlightFens.add(node.fen);
             fenCoverageCache.set(node.fen, promise);
+            promise.then(
+                () => inFlightFens.delete(node.fen),
+                () => inFlightFens.delete(node.fen),
+            );
             return promise;
         }
 
@@ -165,11 +215,21 @@ export async function computeTreeCoverage(
         return childCoverage;
     }
 
-    const startNode = getNodeAtPath(root, startPath);
-    await compute(startNode, startPath);
+    const { node: startNode, path: resolvedStart } = resolveStartPath(root, startPath);
+    await compute(startNode, resolvedStart);
     return { coverageMap, gamesMap, missingGamesMap };
 }
 
+/**
+ * Queries above `startPath` yield all-missing keys (`?? 0` reads coverage 0,
+ * games 0) → `games < minGames` prunes every subtree → `null`. That is by
+ * design (C-31): `useRepertoireGaps.ts` calls this with the **current
+ * position** as the search root while coverage was computed from
+ * `headers.start`; navigating above the start reads as "no gap", which is
+ * what `RepertoireInfo.tsx`'s `isBeforeStart` handling pairs with. A stale
+ * `startPath` resolves to the nearest real path (C-32), so the start node
+ * itself is always excluded by the *real* path.
+ */
 export function findNextGap(
     root: TreeNode,
     startPath: number[],
@@ -179,7 +239,7 @@ export function findNextGap(
     minGames: number,
 ): number[] | null {
     const userParity = userColor === "white" ? 0 : 1;
-    const startNode = getNodeAtPath(root, startPath);
+    const { node: startNode, path: resolvedStart } = resolveStartPath(root, startPath);
 
     function findNextInSubtree(node: TreeNode, path: number[]): number[] | null {
         const pathKey = path.join(",");
@@ -197,7 +257,7 @@ export function findNextGap(
             if (result) return result;
         }
 
-        if (path.length > startPath.length) {
+        if (path.length > resolvedStart.length) {
             if (isUserTurn && node.children.length === 0) {
                 return path;
             }
@@ -210,7 +270,7 @@ export function findNextGap(
         return null;
     }
 
-    return findNextInSubtree(startNode, startPath);
+    return findNextInSubtree(startNode, resolvedStart);
 }
 
 export function findBiggestGap(
@@ -223,7 +283,7 @@ export function findBiggestGap(
     startPath: number[] = [],
 ): number[] | null {
     const userParity = userColor === "white" ? 0 : 1;
-    const startNode = getNodeAtPath(root, startPath);
+    const { node: startNode, path: resolvedStart } = resolveStartPath(root, startPath);
 
     let maxMissing = -1;
     let bestPath: number[] | null = null;
@@ -248,7 +308,7 @@ export function findBiggestGap(
             }
         }
 
-        if (path.length > startPath.length) {
+        if (path.length > resolvedStart.length) {
             let isGap = false;
             if (isUserTurn && node.children.length === 0) {
                 isGap = true;
@@ -271,7 +331,7 @@ export function findBiggestGap(
         return true;
     }
 
-    traverse(startNode, startPath);
+    traverse(startNode, resolvedStart);
     return bestPath;
 }
 

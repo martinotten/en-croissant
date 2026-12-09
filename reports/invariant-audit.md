@@ -523,14 +523,42 @@ utils/application. Every cited line was verified by reading the file.
   - *maintained at* — `computeTreeCoverage` writes all three maps at every exit (verified: `:79-82`, `:99` + `:102-103`, `:113-118`, `:125-127`, `:148-150`, `:154-156`, `:160-162`); `useCoverage` recomputes on every `root` identity change (`src/components/panels/practice/useRepertoireData.ts:64-88`).
   - *category* CONSTRUCTION (+ CONVENTION for the query-side alignment).
   - *breaks* — silent pruning: a missing key reads as `coverage 0, games 0` → `games < minGames` → subtree pruned (`repertoire.ts:187-189,235-237`) → `findNextGap` returns `null` ("no gap") instead of erroring. Concretely: `findNextGap` is called with the **current position** as its search root (`useRepertoireGaps.ts:25`) while coverage was computed from `headers.start` (`RepertoireInfo.tsx:40-48`); navigating *above* `startPath` yields all-missing keys → `null`. Arguably intended (`isBeforeStart` handling, `RepertoireInfo.tsx:51-52`), but nothing states it.
+  - *closed 2026-12-09 (aggregate phase 3)* — stated where it lives: the
+    `computeTreeCoverage` doc comment declares the transaction (one run, one
+    key space — `path.join(",")` full paths from the computed tree's root —
+    with all three maps written at every exit), and `findNextGap`'s states the
+    above-start query → all-missing keys → `null` as **by design**, naming the
+    `isBeforeStart` pairing. Pinned in `repertoire.test.ts` ("returns null when
+    queried above the computed start path" — today's behaviour, now stated).
 - **C-32 `startPath` is a valid path in `root`.** — `getNodeAtPath(root, startPath)` resolves to the *intended* node, not a fallback ancestor. *assumed at* `repertoire.ts:166-167,180,224`; *maintained at* `tree.ts:696-708` (`shiftStartAfterDeletion`) and `setStart`; `getNodeAtPath`'s ancestor fallback (`src/domain/tree/tree.ts:41`) hides violations; *category* CONVENTION. *breaks* — silent wrong subtree: a stale `start` (e.g. a path hand-edited in the PGN `Start` header, `parser.ts:69`) computes coverage for the wrong node and writes keys that no longer match the tree. See also **T-8**.
+  - *closed 2026-12-09 (aggregate phase 3)* — guarded: `resolveStartPath` in
+    `repertoire.ts` is an exact child-index walk shared by all three readers
+    (`computeTreeCoverage`, `findNextGap`, `findBiggestGap`), returning the
+    nearest valid ancestor **with its real path** — so the written keys always
+    match the tree and the three agree; `getNodeAtPath`'s ancestor fallback no
+    longer hides violations inside them. Pinned ("resolves a stale start path
+    to the nearest real path and keys the maps with it").
 - **C-33 Transposition cache: "same FEN ⇒ same coverage" — and the missing-count asymmetry.** — A position's coverage is a property of its FEN alone: independent of path, of the actual subtree beneath the node, and of `halfMoves` parity (safe only because the FEN encodes the turn, per C-1). `fenCoverageCache` is **first-writer-wins** for coverage; `fenMissingCache` is **last-writer-wins**. *assumed at* `repertoire.ts:77-90` (leaf reuses cached internal coverage; internal nodes cache their promise only when absent), `:82` (`fenMissingCache.get(node.fen) ?? 0`); *maintained at* nowhere — it's a modelling choice; *category* TEST-PINNED (deliberately): `repertoire.test.ts:223-266` — D1 (leaf, fen `F`) gets **a1's** coverage 0.25 even though its parent b1 computes 0.075, and D2 reads **b1's** missing count 20 (`:260-262`). A regression that made the cache path-aware or first-wins-for-missing would fail CI.
+  - *closed 2026-12-09 (aggregate phase 3)* — a **stated, documentary
+    closure**: the asymmetry is a modelling choice, so it is stated at the two
+    cache sites (coverage first-writer-wins, missing last-writer-wins —
+    deliberate) and keeps its existing pin (`repertoire.test.ts:223-266`,
+    whose fixture has no ancestor-FEN repeat, so the C-34 in-flight guard
+    never fires there and the pin does not move). No behaviour change.
 - **C-34 The transposition cache must not create an await cycle (termination).**
   - *invariant*: no leaf is reached (via awaited `compute` calls) whose FEN equals an **ancestor internal node's** FEN on the current computation stack — otherwise `compute(leaf)` awaits `fenCoverageCache.get(fen)` (`repertoire.ts:78`) while that ancestor's `computeNode` is itself awaiting `compute(leaf)` → the promise never settles.
   - *assumed at* `repertoire.ts:77-84` (await of cached promise) vs `:86-92` + `:133-147` (ancestor awaits descendants); *maintained at* nowhere — tree shape only. (Internal-to-internal transpositions don't deadlock: the second internal node skips the cache branch and recomputes at `:92`; only **leaf-vs-ancestor** cycles hang. Cross-branch transpositions are fine because the ancestor's promise already resolved.)
   - *category* CONVENTION (latent).
   - *breaks* — **hang, not crash**: `computeTreeCoverage` never resolves, `coverageLoading` stays `true` forever, and the abort controller can't interrupt the pending await (`:78` has no abort check). *validation 2026-12-08* — real, but the original example does not reproduce: ordinary repetitions advance the fullmove field and captures cannot restore the board, so an exact ancestor/leaf FEN repeat needs an import starting at the normal board with counters `150 9999` and a knight shuffle (`Nf3 Nf6 Ng1 Ng8` — verified through `innerParsePgn`); production hangs if DB thresholds make the traversal reach that leaf. Unchecked persisted trees can violate the assumption too. See also **T-2** (same "termination by convention" family).
   - *dev-guard* — track in-flight FENs on the recursion stack and fall back to `computeNode` (or reject) when the cached promise is an ancestor's.
+  - *closed 2026-12-09 (aggregate phase 3)* — the dev-guard landed as a real
+    guard: `inFlightFens` in the `computeTreeCoverage` closure marks each
+    cached promise while it is an ancestor on the computation stack; a leaf
+    whose fen has a **pending** cached promise recomputes via `computeNode`
+    instead of awaiting the cycle — the hang becomes a recompute. Resolved
+    cross-branch promises are still awaited (no extra work). Pinned with the
+    knight-shuffle fixture behind a timeout race, so a regression fails
+    instead of hanging. GUARDED.
 - **C-35 DB `"*"` summary row semantics.** — `searchPosition` returns at most one row with `move === "*"`, whose `total` counts games that **ended** at the position; every other row is a continuing move; `total = ended + continued`. *assumed at* `repertoire.ts:52-64`; *maintained at* the Rust DB layer (`src/utils/db.ts:108-121` is a pass-through; `Opening = PositionStats`, `db.ts:95`); *category* CONSTRUCTION + TEST-PINNED (`repertoire.test.ts:55-69` (3 + 2 = 5), `:263-264`, `:361-377` threshold `==` semantics). *breaks* — silent double-count or undercount of `gamesMap`; if `"*"` ever meant "all games", `total` would double-count continuations.
 - **C-36 Sub-threshold ⇒ fully covered; threshold edges.** — `totalGames < minGames` ⇒ coverage 1, missing 0 (rare positions are "known"); a position **at** the threshold proceeds to leaf logic (`<`, not `<=`). *assumed at* `repertoire.ts:101-106,112` (`Math.min(minGames / totalGames, 1)` — safe because `totalGames >= minGames > 0` here); *category* TEST-PINNED (`repertoire.test.ts:55-69,298-307,361-377`). *breaks* — nothing at runtime; a `<=` regression flips rare positions from covered to gaps — CI catches it.
 - **C-37 Gap semantics: start node excluded, user/opponent roles from parity.** — `findNextGap`/`findBiggestGap` never report the search root itself (`path.length > startPath.length`), treat a user leaf with no children as a gap, an opponent node with no traversed child as a gap, and break ties by missing-games then shortest-then-first path. *assumed at* `repertoire.ts:198-206,249-267`; *maintained at* the functions themselves; parity from C-1; *category* TEST-PINNED (extensively: `repertoire.test.ts:429-432,540-547,604-629,631-644,646-661,745-764` "does not visit child indices past the last child"). *note* — `findBiggestGap`'s `traverse` returns `true` for "was traversed", not "has a gap" (`:241-269`) — the naming invites a future misreading, but the tests pin the actual semantics (`:681-703`).
