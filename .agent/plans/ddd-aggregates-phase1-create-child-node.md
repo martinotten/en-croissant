@@ -12,7 +12,8 @@ pin, the parser FEN-degradation changes, the variation-arg edge, the `makeMoves`
 drift). Review verdicts recorded at the end.
 
 Status: **implemented 2026-12-09** — commit 1 `0ebb596b` (boundary + derivation),
-commit 2 `4e748c1c` (writer retargets + pins + audit close notes).
+commit 2 `4e748c1c` (writer retargets + pins + audit close notes), review-fix
+round `e0d1c3af` (the Opus implementation-review fixes).
 
 ## Closes
 
@@ -122,10 +123,10 @@ export function rootHalfMovesFromSetup(setup: Pick<Setup, "fullmoves" | "turn">)
    `createChildNode` calls. First node: `if (!result?.created) return;` — a
    duplicate keeps today's early return (the PV must not be appended onto the
    existing child; `storeEdges.test.ts:181-199` pins this). PV loop:
-   `if (!result) break;` — a rejected token invalidates the rest of the PV (the
-   position would not advance, so the next token would be tested against the wrong
-   side to move); `parseUci` failures keep today's `continue`. The loop chains
-   `result.node` / `result.position`.
+   `if (!result) break;` and `if (!nextMove) break;` — a rejected or
+   unparseable token invalidates the rest of the PV (the position would not
+   advance, so the next token would be tested against the wrong side to move).
+   The loop chains `result.node` / `result.position`.
 3. **`innerParsePgn` San branch** (`parser.ts:143-162`): keep the `parseSan`/
    `parseUci` resolution, then `createChildNode(root, move)`; `null` → `continue`
    (a UCI token that parses but is illegal no longer creates a node); advance
@@ -149,10 +150,12 @@ export function rootHalfMovesFromSetup(setup: Pick<Setup, "fullmoves" | "turn">)
 - Illegal moves no longer create nodes, for any writer: `"--"` (as today),
   wrong-colour origin, pawn-to-back-rank without promotion, illegal UCI tokens
   (T-22's narrowed fix).
+- Drops are rejected: chessops' `Chess` has no pockets, so `isLegal` refuses
+  drop moves; nothing in the app sends drops (implementation-review finding).
 - `addBestMoveVariation` dedup key geometry → SAN: an engine `e1g1` best move no
   longer duplicates an existing castling child.
-- `addBestMoveVariation`'s PV loop breaks on a rejected token (today it continues;
-  a rejected token invalidates the rest of the line).
+- `addBestMoveVariation`'s PV loop breaks on a rejected or unparseable token
+  (today it continues; either invalidates the rest of the line).
 - Parser: a garbage FEN gives `halfMoves: 0` instead of throwing
   (`parseFen().unwrap()`); a FEN that parses but describes an invalid position gets
   `0` instead of the formula value (C-39 territory); UCI tokens that parse but are
@@ -199,6 +202,19 @@ Store / parser pins (extend existing suites):
   `store.test.ts:840` (unreadable fen), `store.test.ts:864` (mainline unshift),
   `store.test.ts:870` (clock seconds), `parser.test.ts:363-367` (override)
 
+Implementation-review addendum (2026-12-09) — pins added or re-fitted:
+
+- `makeMoves` re-fitted: payload `["e2e5", "d7d4", "d2d3"]` → no children (the
+  original payload passed with or without the gate)
+- the parser skips a UCI token that parses but is illegal (`h1h5` → only `e4`)
+- a variation before the first move gets child `halfMoves` 1 (the old formula
+  gave 0; the pin documents the index-0 attach quirk)
+- `addAnalysis` stops the PV at the first illegal token (`e7e4` after `d4`;
+  with `continue`, `d7d5` would append)
+- the castling `addAnalysis` pin drops its no-op reassignment and asserts the
+  reused child takes the `??` from the 500 → −500 trend
+- the T-23 export pin asserts the `[SetUp "1"]` tag its comment names
+
 ## Gates and commits
 
 Gates per commit: `pnpm test` (full vitest run), `pnpm lint` (tsc + oxlint),
@@ -228,3 +244,16 @@ Gates per commit: `pnpm test` (full vitest run), `pnpm lint` (tsc + oxlint),
 5. **Commit split:** right granularity; commit 1 must update `store.test.ts:420`
    and carry the parser's throw→0 change.
 6. **Scope:** no creep beyond the listed behaviour changes.
+
+## Implementation review (Opus 5.5, 2026-12-09 — approve-with-fixes, all applied)
+
+Reviewed `5b2f3584..4e748c1c` + the final plan + the audit notes. All eight
+plan-review fixes landed; plan↔code fidelity holds line for line; the
+duplicate path and header order are unchanged; the audit notes are honest
+(including the remains). Fixes applied: the `makeMoves` pin re-fit (it passed
+without its fix), the three missing pins (parser illegal-UCI skip, variation
+parity, PV break), the PV loop breaking on unparseable tokens too, drops-
+rejected recorded as a behaviour change, and the style nits (`import type`,
+the `const position = pos` alias, the export pin's SetUp assertion, the
+castling pin's no-op line + `??` assertion). The T-7 audit note gains the
+index-0 quirk.

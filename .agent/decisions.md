@@ -322,5 +322,12 @@ sleeps.
 - **Legality now runs through every writer** — `isLegal` subsumes the old `"--"`
   guard (empty or wrong-colour origin ⇒ empty `dests`), rejects unpromoted
   back-rank pawns and illegal UCI tokens; the `addBestMoveVariation` PV loop
-  breaks (not continues) on a rejected token, since the rest of the PV would be
-  tested against the wrong side to move.
+  breaks (not continues) on a rejected or unparseable token, since the rest of
+  the PV would be tested against the wrong side to move.
+- **Implementation-review round (2026-12-09)** — approve-with-fixes, all
+  applied: the `makeMoves` pin re-fitted (the old payload passed with or
+  without the gate), three behaviour pins added (parser illegal-UCI skip,
+  leading-variation parity, PV break on an illegal token), and the nits
+  (`import type`, the alias drop, the SetUp assertion, the castling pin's
+  `??`). Drops are rejected — chessops `Chess` has no pockets; nothing sends
+  drops.
