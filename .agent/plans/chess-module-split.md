@@ -170,7 +170,16 @@ shared leaf.
   Observed once: the full suite hung ~20 min in
   `get_best_moves_spawns_reads_the_search_and_cleans_up` with the fake
   engine already exited (tokio park, no pending timers); every rerun
-  passed (22 s / 25 s) — treated as a one-off load flake.
+  passed (22 s / 25 s). **Unexplained, not a load flake**: load slows a
+  test, it cannot park it with nothing left to wake it. A spawned
+  `get_best_moves` returns only on stdout EOF, so the likely class is a
+  pipe write end still held elsewhere — e.g. inherited by a child of a
+  concurrently spawning test (unverified: macOS may set CLOEXEC on new
+  pipes non-atomically). Both spawn tests now wrap the call in a 10 s
+  `within_eof_deadline`, so a repeat fails fast instead of hanging.
+  If it recurs: `lsof -p <test pid>` to find the stdout pipe, then
+  `lsof | grep <pipe address>` to see which other process holds its
+  write end.
 - Test infrastructure (`b8ecefbe`): fake `/bin/sh` UCI engines in
   `chess/testutil.rs` (search/analysis/slow/config variants), mock app with
   `AppState` + events + IPC-registered commands; `db::testutil::reference_db`
