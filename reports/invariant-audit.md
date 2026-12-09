@@ -165,6 +165,10 @@ utils/application. Every cited line was verified by reading the file.
   milliseconds despite the name** — the full unit lattice is C-4.
 - *note 2026-12-09 (aggregate phase 1)* — the conversion now sits in `createChildNode`,
   the single node-creation boundary.
+- *closed 2026-12-09 (aggregate phase 2)* — `TreeNode.clock` is typed `Seconds` and the
+  `clock` arguments of `createNode`/`createChildNode`/`makeMove`/`appendMove` are
+  `Milliseconds` (`src/domain/time/timeControl.ts`); the only division left is `toSeconds`
+  at the node boundary. An unpaired conversion is now a type error, not a silent 1000×.
 
 ### T-7 Child index 0 is the mainline
 - *assumed at* `treeIteratorMainLine` (`src/utils/treeReducer.ts:40-49`), `goToLastNode`
@@ -431,6 +435,11 @@ utils/application. Every cited line was verified by reading the file.
   - *category* CONSTRUCTION (with TEST-PINNED anchors: `clock.test.ts:112-121,218-232,142-152`; `gameMoves.test.ts:22`).
   - *breaks* — silent 1000× errors: one writer passing seconds where ms are expected (or a reader forgetting `/1000`) yields a progress bar at 0.001 or 1000× and a clock display off by three orders of magnitude — no crash, no type error (all `number`).
   - *dev-guard* — rename to `TimeControlField.milliseconds`, or a branded type (`Ms`/`Seconds`). See also T-6, P-24.
+  - *closed 2026-12-09 (aggregate phase 2)* — both dev-guards landed: the field is
+    `.milliseconds` and the lattice is branded (`Milliseconds`/`Seconds` over one brand,
+    `src/domain/time/timeControl.ts`). Brands erase to `number`, so Rust bindings and
+    display math are untouched; `toSeconds` is the single conversion; `tsc` enumerates
+    every site.
 - **C-5 `node.clock` means "the mover's remaining time at that move"; the opponent's current time lives on the *parent* node.**
   - *assumed at* `src/utils/clock.ts:100-114` — if `pos.turn === "white"`, `blackSeconds = currentClock` and `whiteSeconds = getNodeAtPath(root, position.slice(0, -1))?.clock` (and vice versa).
   - *maintained at* — the PGN `[%clk]` convention via `parser.ts:107`; live games via `Board.tsx:583-586` (`clock: pos.turn === "white" ? whiteTime : blackTime` — the mover's clock at move time) and `gameMoves.ts:21`.
@@ -442,7 +451,13 @@ utils/application. Every cited line was verified by reading the file.
 - **C-7 Initial-time fallback only near the root.** — When the opponent's clock is unknown, fill it from the time control only when `position.length <= 1` (root or first move). *assumed at* `clock.ts:115-125`; *maintained at* nowhere (the condition is the rule); *category* TEST-PINNED (`clock.test.ts:33-38,129-140,246-254` — "a zero first-move annotation is not replaced"). *breaks* — deepening `<= 1` to `<= 2` would invent an opponent clock mid-game.
 - **C-8 `children[0].clock` as progress reference when TC is unknown.** — With no parseable time control, `root.children[0].clock` (first mainline move's annotation) approximates the initial time and is a sane denominator. *assumed at* `clock.ts:20-21`; *maintained at* nowhere — depends on **C-2** (mainline-at-0) **and** on the first move carrying a `[%clk]` annotation; *category* TEST-PINNED (readers, `clock.test.ts:181-192`) / CONSTRUCTION (the ordering it relies on). *breaks* — silently wrong progress fraction (denominator from a variation, or from a move played after adjournment). That test also pins **progress > 1** (`598.5 / 598.2`) as legal — no clamp exists; the Mantine `Progress` in `src/components/boards/Clock.tsx:61-71` absorbs it. CONVENTION on top.
 - **C-9 Falsy clock ≡ "no clock", but `NaN` leaks through as a *value*.** — `clock` of `0`, `NaN`, or `undefined` all mean "no progress reference" (`if (!clock) return 0`, `clock.ts:11-13`), while `whiteTime: NaN` still reaches `calculateProgress` (`clock.ts:136,140` — `whiteSeconds ?? null`; NaN is not nullish) but is caught by `!clock`. *category* TEST-PINNED (`clock.test.ts:7-13`). *breaks* — nothing crashes, but `ClockInfo.value: NaN` renders as `"NaN:NaN"` in `Clock.tsx:59,76-92` (`Math.max(0, NaN)` is NaN). A `Number.isFinite` guard would make the contract explicit.
+  - *closed 2026-12-09 (aggregate phase 2)* — `getClockInfo` guards both `ClockInfo.value`
+    sites with `Number.isFinite`: a NaN clock now yields `undefined` (the clock renders
+    empty, never `"NaN:NaN"`), pinned in `clock.test.ts`.
 - **C-10 Per-player TC `[0]` may be `undefined` through a lying type.** — `parseTimeControl(x)[0]` is `TimeControlField` by type but `undefined` for unparseable input (`"-"`); downstream `if (tc)` catches it (`clock.ts:14,90,95`). *category* GUARDED downstream / TEST-PINNED (`clock.test.ts:15-22`) — `tsconfig` has `strict: true` but not `noUncheckedIndexedAccess`, so the type system cannot express the hole.
+  - *closed 2026-12-09 (aggregate phase 2)* — `parseFirstTimeControl` returns
+    `TimeControlField | undefined` — the honest `[0]` — and `getClockInfo` uses it, so the
+    type now matches the runtime hole the `if (tc)` guards always handled.
 
 ### 2.3 `src/utils/chessops.ts`
 
@@ -626,6 +641,10 @@ utils/application. Every cited line was verified by reading the file.
   - *breaks* — a brush-less shape → `undefined[0]` → TypeError on export; a brush like `"white"` → `%cal Wa1…` → chessops' regex silently drops the shape on re-import.
 - **P-23 Header tag values are escape-safe and roster-ordered.** — *assumed at* `chess.ts:231-238` (roster first, `\\`/`"` escaping); mirrors Rust `write_tag` (`annotations.rs:155-158`) and the lexer's unescape (pinned `lexer.rs:131-147`); *category* TEST-PINNED (`chess.test.ts:242-284`). Residual CONVENTION: newlines inside tag values aren't escaped (pgn-reader is line-based); `other` is assumed never to contain roster keys (true via `parseHeaders` destructuring, `parser.ts:32-49`; a roster key in `other` would be silently overridden, `chess.ts:207-220`).
 - **P-24 Clock units on export** — `TreeNode.clock`/`elapsedTime` are seconds (`chess.ts:102-107` `makeClk(tree.clock)`; parser assigns chessops seconds directly, `parser.ts:107-108`); the ms→s conversion lives in `createNode` (`src/domain/tree/tree.ts:71`). Same invariant as **T-6**; TEST-PINNED indirectly (`store.test.ts:870`: `clock: 180000` → 180 s).
+  - *closed 2026-12-09 (aggregate phase 2)* — the parser now wraps the chessops seconds via
+    `sec()` and `TreeNode.clock` is typed `Seconds`, so export reads a branded value; the
+    ms→s conversion is `toSeconds` at the node boundary. Residual: `elapsedTime` stays an
+    unbranded seconds convention.
 
 ### 3.4 Lexer adapter & port
 

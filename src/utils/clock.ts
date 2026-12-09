@@ -2,6 +2,7 @@ import type { Chess } from "chessops";
 import { match } from "ts-pattern";
 import type { GameHeaders } from "@/domain/game/headers";
 import {
+    parseFirstTimeControl,
     parseTimeControl,
     toSeconds,
     type Milliseconds,
@@ -37,6 +38,12 @@ type ClockInfo = {
     value: Seconds | undefined;
 };
 
+// C-9: NaN means "no clock" everywhere else in the lattice (`!clock`); make
+// the contract explicit so it can never render as "NaN:NaN".
+function finiteSeconds(seconds: Seconds | undefined): Seconds | undefined {
+    return seconds !== undefined && Number.isFinite(seconds) ? seconds : undefined;
+}
+
 export function getClockInfo({
     headers,
     root,
@@ -63,12 +70,12 @@ export function getClockInfo({
     let blackTc: TimeControlField | null = null;
 
     if (headers.white_time_control) {
-        whiteTc = parseTimeControl(headers.white_time_control)[0];
+        whiteTc = parseFirstTimeControl(headers.white_time_control) ?? null;
     } else if (timeControl) {
         whiteTc = timeControl[0];
     }
     if (headers.black_time_control) {
-        blackTc = parseTimeControl(headers.black_time_control)[0];
+        blackTc = parseFirstTimeControl(headers.black_time_control) ?? null;
     } else if (timeControl) {
         blackTc = timeControl[0];
     }
@@ -108,11 +115,11 @@ export function getClockInfo({
 
     return {
         white: {
-            value: whiteSeconds,
+            value: finiteSeconds(whiteSeconds),
             progress: calculateProgress(root, timeControl, whiteSeconds ?? null, whiteTc),
         },
         black: {
-            value: blackSeconds,
+            value: finiteSeconds(blackSeconds),
             progress: calculateProgress(root, timeControl, blackSeconds ?? null, blackTc),
         },
     };

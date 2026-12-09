@@ -1,15 +1,24 @@
 import { parseUci } from "chessops";
 import { expect, test } from "vitest";
 import { positionFromFen } from "@/domain/chess/position";
-import { ms, sec } from "@/domain/time/timeControl";
+import { ms, parseFirstTimeControl, sec, toSeconds } from "@/domain/time/timeControl";
 import { getClockInfo } from "../clock";
 import { createNode, defaultTree } from "@/domain/tree/tree";
 
-test("a NaN live clock annotation yields no progress", () => {
+test("toSeconds is the lattice's single ms→s conversion", () => {
+    expect(toSeconds(ms(180_000))).toBe(180);
+});
+
+test("parseFirstTimeControl is honest about unparseable controls", () => {
+    expect(parseFirstTimeControl("-")).toBeUndefined();
+    expect(parseFirstTimeControl("garbage")).toBeUndefined();
+});
+
+test("a NaN live clock yields no clock value and no progress", () => {
     const input = clockFixture();
     input.headers.time_control = "600+2";
     const clocks = getClockInfo({ ...input, pos: null, position: [0], whiteTime: ms(Number.NaN) });
-    expect(clocks.white).toEqual({ value: Number.NaN, progress: 0 });
+    expect(clocks.white).toEqual({ value: undefined, progress: 0 });
     expect(clocks.black).toEqual({ value: 600, progress: 1 });
 });
 
