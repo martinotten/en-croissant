@@ -25,6 +25,19 @@ pub(crate) struct PositionCache {
 }
 
 impl PositionCache {
+    /// Computes `stats` on a cache miss and records it.
+    ///
+    /// Key granularity (R-15): the key is the position's EPD plus the literal
+    /// `where_sql`, which is finer than everything the computed stats depend
+    /// on except the FEN's halfmove/fullmove clocks — the query embeds the
+    /// full FEN in `next_move_at_fen`, which ignores the clock fields. Two
+    /// queries differing only in clocks therefore share one entry, harmless
+    /// today; if `next_move_at_fen` ever became clock-sensitive, the cache
+    /// would silently return wrong stats.
+    ///
+    /// Invariant (R-15): `entries` and `order` must be mutated together —
+    /// every read and write of the cache funnels through this method so the
+    /// two structures stay in sync.
     fn get_or_compute(
         &mut self,
         key: String,

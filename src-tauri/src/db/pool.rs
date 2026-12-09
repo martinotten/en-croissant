@@ -106,6 +106,15 @@ pub(super) fn database_pool(
     })
 }
 
+/// Opens (or returns the cached pool for) `path`, creating it via `create` on
+/// first access.
+///
+/// The `None`s are unambiguous because legacy SQLite files are never cached:
+/// the `is_sqlite` branch below returns `Ok(None)` without inserting, so a
+/// `None` value *in the map* is only ever the "compaction in progress" marker
+/// (left by `compact_database_file`'s `take()`), and `None` *returned here*
+/// always means a legacy file. A future "cache the None" optimization would
+/// make the occupied branch report "being compacted" for legacy files too.
 pub(super) fn get_or_create_database_pool(
     state: &AppState,
     path: &Path,
@@ -155,20 +164,23 @@ pub(super) fn ensure_player_catalog<'a>(
     cache: &'a mut Option<Connection>,
     source: &Connection,
 ) -> Result<&'a Connection, Error> {
-    if cache.is_none() {
-        let connection = source.try_clone()?;
-        connection.execute_batch(
-            "CREATE TEMP TABLE ec_player_catalog AS
-             WITH all_players AS (
-                 SELECT white AS name, MAX(white_rating) AS elo FROM games GROUP BY white
-                 UNION ALL
-                 SELECT black AS name, MAX(black_rating) AS elo FROM games GROUP BY black
-             )
-             SELECT name, MAX(elo) AS elo FROM all_players GROUP BY name;",
-        )?;
-        *cache = Some(connection);
-    }
-    Ok(cache.as_ref().expect("player catalog initialized"))
+    let catalog = match cache {
+        Some(connection) => connection,
+        None => {
+            let connection = source.try_clone()?;
+            connection.execute_batch(
+                "CREATE TEMP TABLE ec_player_catalog AS
+                 WITH all_players AS (
+                     SELECT white AS name, MAX(white_rating) AS elo FROM games GROUP BY white
+                     UNION ALL
+                     SELECT black AS name, MAX(black_rating) AS elo FROM games GROUP BY black
+                 )
+                 SELECT name, MAX(elo) AS elo FROM all_players GROUP BY name;",
+            )?;
+            cache.insert(connection)
+        }
+    };
+    Ok(catalog)
 }
 
 pub(super) fn position_cache(state: &AppState, path: &Path) -> Arc<Mutex<PositionCache>> {

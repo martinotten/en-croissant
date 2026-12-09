@@ -84,8 +84,9 @@ pub async fn delete_collection(
 ) -> Result<usize, Error> {
     let pool = get_duckdb_pool(&state, &file)?;
     let mut db = pool.get()?;
-    let changed = delete_ids(&mut db, &ids)?;
+    // The guard brackets the write, so a mid-write repopulation is invalidated at drop.
     let _invalidate = DatabaseCacheInvalidation::new(&state, &file);
+    let changed = delete_ids(&mut db, &ids)?;
     Ok(changed)
 }
 
@@ -200,8 +201,9 @@ pub async fn copy_collection(
     }
     let target_pool = get_duckdb_pool(&state, &destination)?;
     let mut target = target_pool.get()?;
-    let count = copy_ids(&source, &mut target, &ids, create)?;
+    // The guard brackets the write, so a mid-write repopulation is invalidated at drop.
     let _invalidate = DatabaseCacheInvalidation::new(&state, &destination);
+    let count = copy_ids(&source, &mut target, &ids, create)?;
     Ok(count)
 }
 

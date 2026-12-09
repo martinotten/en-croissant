@@ -52,8 +52,9 @@ fn compact_database_file(state: &AppState, file: &Path) -> Result<(), Error> {
             }
         }
     }
-    state.player_catalogs.remove(&duckdb_pool_key(file));
-    state.position_caches.remove(&duckdb_pool_key(file));
+    // The guard brackets the compaction: its `new` removes the caches now,
+    // its `Drop` removes them again, so caches created mid-compaction die with it.
+    let _invalidate = DatabaseCacheInvalidation::new(state, file);
     if let Entry::Occupied(entry) = &mut entry {
         drop(entry.get_mut().take());
     }

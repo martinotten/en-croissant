@@ -45,6 +45,10 @@ pub(super) fn read_database_info(path: &Path, state: &AppState) -> Result<Databa
     let mut catalog = cache
         .lock()
         .map_err(|_| std::io::Error::other("player catalog mutex poisoned"))?;
+    // `player_count` counts every catalog row, including the 'Unknown' bucket
+    // (R-14): by design it disagrees with `get_players`, which filters
+    // `name != 'Unknown'` — the count totals distinct names, the list shows
+    // the named players.
     let player_count = ensure_player_catalog(&mut catalog, &db)?.query_row(
         "SELECT COUNT(name) FROM ec_player_catalog;",
         [],
