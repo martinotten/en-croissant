@@ -1,5 +1,5 @@
 import { makeSquare, parseUci } from "chessops";
-import { INITIAL_FEN, makeFen, parseFen } from "chessops/fen";
+import { INITIAL_FEN, makeFen } from "chessops/fen";
 import { isPawns, parseComment } from "chessops/pgn";
 import { makeSan, parseSan } from "chessops/san";
 import { ANNOTATION_NAGS, NAG_INFO } from "./nag";
@@ -83,8 +83,9 @@ export function innerParsePgn(
     const tree = defaultTree(fen);
     let root = tree.root;
     let prevNode = root;
-    const setup = parseFen(fen).unwrap();
-    root.halfMoves = halfMoves ?? (setup.fullmoves - 1) * 2 + (setup.turn === "black" ? 1 : 0);
+    // `defaultTree` derives the root halfMoves from the fen's fullmove number
+    // (T-23); an explicit offset only overrides it for variations.
+    if (halfMoves !== undefined) root.halfMoves = halfMoves;
 
     for (let i = 0; i < tokens.length; i++) {
         const token = tokens[i];
@@ -118,7 +119,7 @@ export function innerParsePgn(
                 variation.push(tokens[i]);
                 i++;
             }
-            const newTree = innerParsePgn(variation, prevNode.fen, root.halfMoves - 1);
+            const newTree = innerParsePgn(variation, prevNode.fen, prevNode.halfMoves);
             if (newTree.root.children.length > 0) {
                 const first = newTree.root.children[0];
                 first.startingComments = variation
