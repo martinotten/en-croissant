@@ -109,6 +109,7 @@ a boundary (audit category GUARDED) or pinned by a test that fails on the violat
     Detail plan: `.agent/plans/ddd-aggregates-phase5-process-contracts.md`.
 6. **Verify and document.** Re-tally the audit deltas; update
    `reports/invariant-audit.md`, `.agent/current-task.md`, `.agent/findings.md`.
+   Detail plan: `.agent/plans/ddd-aggregates-phase6-verify-retally.md`.
 
 ## Execution
 
