@@ -888,7 +888,7 @@ test("makeMove can leave the position alone", () => {
     expect(store.getState().root.children[0].san).toBe("e4");
 });
 
-test("makeMove stores the clock in centiseconds", () => {
+test("makeMove stores the clock in seconds", () => {
     store.getState().makeMove({ payload: parseUci("e2e4")!, clock: ms(180000) });
 
     expect(store.getState().currentNode().clock).toBe(180);

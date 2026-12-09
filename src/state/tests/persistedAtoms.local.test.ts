@@ -653,3 +653,24 @@ describe("reading values stored before first use", () => {
         },
     );
 });
+
+describe("pre-rename player settings", () => {
+    it("migrates seconds to milliseconds on read", () => {
+        localStorage.setItem(
+            "game-player1-settings",
+            JSON.stringify({
+                type: "human",
+                name: "P",
+                timeControl: { seconds: 300000, increment: 5000 },
+            }),
+        );
+
+        const store = createStore();
+        store.sub(gamePlayer1SettingsAtom, () => {});
+
+        expect(store.get(gamePlayer1SettingsAtom).timeControl).toEqual({
+            milliseconds: ms(300_000),
+            increment: ms(5_000),
+        });
+    });
+});

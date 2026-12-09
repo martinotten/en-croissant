@@ -440,6 +440,10 @@ utils/application. Every cited line was verified by reading the file.
     `src/domain/time/timeControl.ts`). Brands erase to `number`, so Rust bindings and
     display math are untouched; `toSeconds` is the single conversion; `tsc` enumerates
     every site.
+  - *note 2026-12-09 (phase-2 review)* — the rename changes the shape of saved
+    data: `game-player{1,2}-settings` convert a persisted `seconds` to
+    `milliseconds` on read (the same ms value; pinned in
+    `persistedAtoms.local.test.ts`).
 - **C-5 `node.clock` means "the mover's remaining time at that move"; the opponent's current time lives on the *parent* node.**
   - *assumed at* `src/utils/clock.ts:100-114` — if `pos.turn === "white"`, `blackSeconds = currentClock` and `whiteSeconds = getNodeAtPath(root, position.slice(0, -1))?.clock` (and vice versa).
   - *maintained at* — the PGN `[%clk]` convention via `parser.ts:107`; live games via `Board.tsx:583-586` (`clock: pos.turn === "white" ? whiteTime : blackTime` — the mover's clock at move time) and `gameMoves.ts:21`.

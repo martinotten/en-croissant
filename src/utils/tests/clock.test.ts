@@ -1,7 +1,13 @@
 import { parseUci } from "chessops";
 import { expect, test } from "vitest";
 import { positionFromFen } from "@/domain/chess/position";
-import { ms, parseFirstTimeControl, sec, toSeconds } from "@/domain/time/timeControl";
+import {
+    type Milliseconds,
+    ms,
+    parseFirstTimeControl,
+    sec,
+    toSeconds,
+} from "@/domain/time/timeControl";
 import { getClockInfo } from "../clock";
 import { createNode, defaultTree } from "@/domain/tree/tree";
 
@@ -72,13 +78,8 @@ test("a game without any time control leaves the clocks unknown", () => {
 
 test("a deep position reads the opponent clock from its true parent", () => {
     const tree = defaultTree();
-    const node = (
-        fen: string,
-        uci: string,
-        san: string,
-        halfMoves: number,
-        clock: ReturnType<typeof ms>,
-    ) => createNode({ fen, move: parseUci(uci)!, san, halfMoves, clock });
+    const node = (fen: string, uci: string, san: string, halfMoves: number, clock: Milliseconds) =>
+        createNode({ fen, move: parseUci(uci)!, san, halfMoves, clock });
     const e4 = node(
         "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
         "e2e4",

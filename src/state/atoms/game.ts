@@ -1,5 +1,5 @@
 import { atom } from "jotai";
-import { atomFamily, atomWithStorage } from "jotai/utils";
+import { atomFamily, atomWithStorage, createJSONStorage } from "jotai/utils";
 import { INITIAL_GAME_PHASE, type GamePhase } from "@/application/game/lifecycle";
 import { ms, type TimeControlField } from "@/domain/time/timeControl";
 import type { TimeType } from "@/components/common/TimeInput";
@@ -41,14 +41,35 @@ const defaultPlayerSettings: OpponentSettings = {
     timeUnit: "m",
     incrementUnit: "s",
 };
+// Phase 2 renamed TimeControlField.seconds → .milliseconds (the same ms value).
+// Settings persisted before that rename carry `seconds`; carry them over on
+// read so startGame never sends a missing initialTime (serde rejects it).
+function migrateOpponentSettings(settings: OpponentSettings): OpponentSettings {
+    const tc = settings.timeControl as
+        | (Partial<TimeControlField> & { seconds?: number })
+        | undefined;
+    if (!tc || tc.milliseconds !== undefined || typeof tc.seconds !== "number") return settings;
+    const { seconds, ...rest } = tc;
+    return { ...settings, timeControl: { ...rest, milliseconds: ms(seconds) } };
+}
+
+const playerSettingsStorage = createJSONStorage<OpponentSettings>(() => localStorage);
+const migratedPlayerSettingsStorage: typeof playerSettingsStorage = {
+    ...playerSettingsStorage,
+    getItem: (key, initialValue) =>
+        migrateOpponentSettings(playerSettingsStorage.getItem(key, initialValue)),
+};
+
 export const gamePlayer1SettingsAtom = atomWithStorage<OpponentSettings>(
     "game-player1-settings",
     defaultPlayerSettings,
+    migratedPlayerSettingsStorage,
 );
 
 export const gamePlayer2SettingsAtom = atomWithStorage<OpponentSettings>(
     "game-player2-settings",
     defaultPlayerSettings,
+    migratedPlayerSettingsStorage,
 );
 
 export const gameSameTimeControlAtom = atomWithStorage<boolean>("game-same-time-control", true);
