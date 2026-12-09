@@ -6,7 +6,7 @@ import { type PgnToken } from "@/domain/pgn/types";
 import { innerParsePgn } from "@/domain/pgn/parser";
 import { createTreeStore } from "@/state/store/tree";
 import type { TreeState } from "@/domain/tree/node";
-import { createNode, defaultTree } from "@/domain/tree/tree";
+import { createChildNode, createNode, defaultTree } from "@/domain/tree/tree";
 
 const store = createTreeStore();
 
@@ -854,6 +854,24 @@ test("makeMove ignores illegal moves", () => {
     expect(store.getState().root.children).toEqual([]);
 });
 
+test("makeMove ignores an illegal move that still renders a SAN", () => {
+    // e2e5 is illegal from the start, but makeSan renders it as "e5" — the
+    // boundary must reject it (T-22), not create a node with a plausible SAN.
+    store.getState().makeMove({ payload: parseUci("e2e5")! });
+
+    expect(store.getState().root.children).toEqual([]);
+});
+
+test("makeMoves stops at the first rejected token", () => {
+    // e2e5 is illegal after e4 (the pawn left e2): the boundary rejects it and
+    // makeMoves must not play it on its local position, or d7d5 would follow
+    // against the wrong position.
+    store.getState().makeMoves({ payload: ["e4", "e7e5", "e2e5", "d7d5"] });
+
+    expect(store.getState().root.children.map((c) => c.san)).toEqual(["e4"]);
+    expect(store.getState().root.children[0].children.map((c) => c.san)).toEqual(["e5"]);
+});
+
 test("makeMove prepends main line moves", () => {
     store.setState(treeFrom([sanToken("e4")]));
     store.getState().makeMove({ payload: parseUci("d2d4")!, mainline: true });
@@ -1021,4 +1039,30 @@ test("addAnalysis does not duplicate a best move that is already the played chil
     );
 
     expect(store.getState().root.children.map((child) => child.san)).toEqual(["d4"]);
+});
+
+test("addAnalysis reuses a castled child when the best move castles with the other shape", () => {
+    // The existing child castles king-to-rook (the e1h1 shape parseSan yields);
+    // the analysis best move is king-to-target (e1g1, the UCI shape). Both
+    // render "O-O", so the boundary's SAN key must reuse the child (T-3).
+    const fen = "r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1";
+    const tree = { ...defaultTree(fen) };
+    const child = createChildNode(tree.root, parseUci("e1h1")!)!;
+    expect(child.node.san).toBe("O-O");
+    tree.root.children = [child.node];
+
+    store.setState(tree);
+    store.getState().addAnalysis(
+        [
+            {
+                best: [{ ...moveEntry("e1g1", "O-O", 500), sanMoves: ["O-O"], uciMoves: ["e1g1"] }],
+                novelty: false,
+                is_sacrifice: false,
+            },
+            { best: [moveEntry("e7e5", "e5", -500)], novelty: false, is_sacrifice: false },
+        ],
+        { showVariations: true },
+    );
+
+    expect(store.getState().root.children.map((child) => child.san)).toEqual(["O-O"]);
 });

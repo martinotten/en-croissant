@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
+import { parseUci } from "chessops";
 import { parsePgnTokens } from "@/domain/pgn/parser";
 import type { GameHeaders } from "@/domain/game/headers";
 import type { Annotation } from "@/domain/annotation/annotation";
+import { createChildNode, defaultTree } from "@/domain/tree/tree";
 import { defaultPGN, getMoveText, getPGN, headersToPGN, makeClk } from "../export";
 
 const san = (value: string) => ({ type: "San" as const, value });
@@ -129,6 +131,20 @@ const EXPORT_OPTIONS = {
 
 test("getPGN writes the main line with move numbers", () => {
     expect(getPGN(tree("e4", "e5", "Nf3").root, EXPORT_OPTIONS)).toBe("1. e4 e5 2. Nf3");
+});
+
+test("getPGN numbers moves from the root fen's fullmove on the defaultTree path", () => {
+    // The store path (setFen / reset) builds through defaultTree, not the
+    // parser: the root must agree with the fen's fullmove number (T-23), so
+    // the next move exports as "3.", not "1.". A non-initial root fen also
+    // earns the SetUp tag.
+    const fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 3";
+    const { root } = defaultTree(fen);
+    createChildNode(root, parseUci("e2e4")!);
+
+    const pgn = getPGN(root, EXPORT_OPTIONS);
+    expect(pgn).toContain(`[FEN "${fen}"]`);
+    expect(pgn.endsWith("\n\n3. e4")).toBe(true);
 });
 
 test("getPGN omits the body for an empty path", () => {

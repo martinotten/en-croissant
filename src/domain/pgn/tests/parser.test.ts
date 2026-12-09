@@ -188,10 +188,10 @@ describe("parsePgnTokens moves", () => {
     });
 
     it("falls back to uci when the san parser rejects the token", () => {
-        const tree = parsePgnTokens([san("h1h5")]);
+        const tree = parsePgnTokens([san("g1f3")]);
 
         expect(tree.root.children).toHaveLength(1);
-        expect(tree.root.children[0].san).toBe("Rh5");
+        expect(tree.root.children[0].san).toBe("Nf3");
     });
 });
 

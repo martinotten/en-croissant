@@ -30,6 +30,14 @@ not added to the 249. Headline findings survive with refinements: T-23's blast r
 parity-safe (only the exported move number breaks), S-22 is a recoverable lockout, C-34 needs a
 repeated-FEN leaf, R-52 has no current frontend caller.
 
+**Phase 1 — the node-creation boundary (2026-12-09).** `createChildNode`
+(`.agent/plans/ddd-aggregates-phase1-create-child-node.md`) closes T-3, T-4, T-18,
+T-22 (narrowed) and T-23, and the write sides of T-5/T-7, at the boundary; T-6's
+conversion note records the single site. Inline `*closed*` notes on each entry.
+Remains: the variation attach at `parser.ts:136` (T-3/T-7 — merging a duplicate
+variation is a separate decision) and the read sides of T-5/T-7 (phase 4/5). The
+re-tally happens in phase 6.
+
 ## How to read this report
 
 Each entry:
@@ -100,6 +108,13 @@ utils/application. Every cited line was verified by reading the file.
   variation. The two keys also disagree in edge cases (same geometry, different SAN rendering).
   SAN-based dedup only breaks in variants where distinct moves share a SAN (e.g. drops) — the
   existing move would be navigated to instead of a new child being appended.
+- *closed 2026-12-09 (aggregate phase 1)* — `createChildNode` is the one dedup
+  site; the key is **SAN**, not geometry (with legality gated first, SAN is unique
+  among legal standard-chess siblings; geometry is not — castling arrives as both
+  `e1g1` and `e1h1`, both rendering `O-O`). The store writers and the parser
+  mainline converge. **Remains:** the variation attach at `parser.ts:136` —
+  merging a duplicate variation (its continuation and `startingComments`) is a
+  separate decision.
 
 ### T-4 A node's `fen` and `halfMoves` are derived from its parent
 - *assumed at* every reader of `node.fen` (`positionFromFen(node.fen)` in `makeMove`
@@ -112,6 +127,9 @@ utils/application. Every cited line was verified by reading the file.
 - *category* CONSTRUCTION.
 - *breaks* — silent board/move inconsistency (a node whose fen does not correspond to the move
   that leads to it); the whole PGN/board pipeline then renders wrong positions with no error.
+- *closed 2026-12-09 (aggregate phase 1)* — the fen/halfMoves derivation lives in
+  `createChildNode`; no writer computes it anymore. The variation-root `halfMoves`
+  override stays by design (it is the variation mechanism).
 
 ### T-5 `halfMoves` parity: odd ⟺ the move leading to this node was played by White
 - *assumed at* `src/state/store/tree.ts:199` (`findAnnotationPosition`: `node.halfMoves % 2 === colorN`
@@ -129,6 +147,9 @@ utils/application. Every cited line was verified by reading the file.
   in `src/utils/clock.ts:100` and `EvalChart.tsx:115` and nothing checks the two agree; and
   `defaultTree` with an unparseable FEN degrades the root's parity to 0 regardless of turn
   (`src/domain/tree/tree.ts:7,19` — C-39).
+- *write side closed 2026-12-09 (aggregate phase 1)* — every `halfMoves + 1`
+  increment is inside `createChildNode`; readers still re-derive the convention
+  (phase 4/5).
 
 ### T-6 `TreeNode.clock` is in seconds; `makeMove`'s `clock` argument is in milliseconds
 - *assumed at* `src/components/boards/Board.tsx:583-586` (passes `whiteTime`/`blackTime` —
@@ -142,6 +163,8 @@ utils/application. Every cited line was verified by reading the file.
   `src/utils/chess.ts:102-107`); indirectly TEST-PINNED (`src/utils/tests/store.test.ts:870`:
   `clock: 180000` → 180 s). See P-24. `TimeControlField.seconds`/`.increment` are **also
   milliseconds despite the name** — the full unit lattice is C-4.
+- *note 2026-12-09 (aggregate phase 1)* — the conversion now sits in `createChildNode`,
+  the single node-creation boundary.
 
 ### T-7 Child index 0 is the mainline
 - *assumed at* `treeIteratorMainLine` (`src/utils/treeReducer.ts:40-49`), `goToLastNode`
@@ -158,6 +181,8 @@ utils/application. Every cited line was verified by reading the file.
   variation; the tree stays structurally valid, so nothing catches it. Export-side readers:
   `src/utils/chess.ts:284-285` (`children.slice(1)` = variations), `:304`, `:142-150`
   (`getLastMainlinePosition`), `:437-438` (P-20).
+- *write side closed 2026-12-09 (aggregate phase 1)* — the store writers' only
+  insertion site owns `unshift` vs `push`. **Remains:** `parser.ts:136`.
 
 ### T-8 `headers.start` is a valid path into the *current* tree — including across tree resets
 - *assumed at* `goToStart` (`tree.ts:300`: `position: state.headers.start || []`),
@@ -283,6 +308,8 @@ utils/application. Every cited line was verified by reading the file.
 - *category* CONVENTION.
 - *breaks* — a node with `move` but no `san` (or vice versa) silently skips navigation or
   exports broken PGN.
+- *closed 2026-12-09 (aggregate phase 1)* — `createChildNode` always sets move and san
+  together; `createNode` remains the unguarded fixture factory.
 
 ### T-19 Engine/tablebase UCI strings always parse; non-null assertions stand in
 - *assumed at* `TablebaseInfo.tsx:73` (`parseUci(m.uci)!`),
@@ -328,6 +355,9 @@ utils/application. Every cited line was verified by reading the file.
 - *breaks* — an illegal move creates a node with a plausible SAN; board and move list disagree.
   The "ignores illegal moves" test (`src/utils/tests/store.test.ts:848-852`) only tries an
   empty-origin move (`d5d4`), which is the one case `"--"` does catch.
+- *closed 2026-12-09 (aggregate phase 1, narrowed)* — `createChildNode` gates on
+  chessops `isLegal`; the `"--"` guard is gone. Illegal moves (wrong-colour origins,
+  unpromoted back-rank pawns, illegal UCI tokens) create nothing in any writer.
 
 ### T-23 Root `halfMoves` agrees with the FEN's fullmove number
 - *assumed at* PGN export's move number (`src/utils/chess.ts:63-64`: `isBlack = tree.halfMoves % 2 === 0`,
@@ -347,6 +377,11 @@ utils/application. Every cited line was verified by reading the file.
   stats attribution `chess.ts:441,448`, opening lookup `opening.ts:36-39` — all T-5) are
   unaffected. Only the exported absolute move number (`chess.ts:63-64`) breaks.
 - *dev-guard* — derive `defaultTree`'s root `halfMoves` with the same formula as `parser.ts:86`.
+- *closed 2026-12-09 (aggregate phase 1)* — `defaultTree` derives with the shared
+  `rootHalfMovesFromSetup` (the parser's formula is now the only derivation); the
+  parser's inline formula and its `parseFen` unwrap are gone; the variation
+  recursion passes `prevNode.halfMoves`, fixing the off-by-one parity for a
+  variation before the first move.
 
 ### Contrast — enforced invariants in the tree core
 - `resolveDeleteTarget` (`tree.ts:669-677`): identity-based re-validation of the delete target —

@@ -1,10 +1,10 @@
 import { makeSquare, parseUci } from "chessops";
-import { INITIAL_FEN, makeFen } from "chessops/fen";
+import { INITIAL_FEN } from "chessops/fen";
 import { isPawns, parseComment } from "chessops/pgn";
-import { makeSan, parseSan } from "chessops/san";
+import { parseSan } from "chessops/san";
 import { ANNOTATION_NAGS, NAG_INFO } from "./nag";
 import type { GameHeaders } from "@/domain/game/headers";
-import { createNode, defaultTree } from "@/domain/tree/tree";
+import { createChildNode, defaultTree } from "@/domain/tree/tree";
 import type { TreeState } from "@/domain/tree/node";
 import type { PgnToken } from "./types";
 import { positionFromFen } from "@/domain/chess/position";
@@ -149,18 +149,10 @@ export function innerParsePgn(
                 move = parseUci(token.value);
                 if (!move) continue;
             }
-            const san = makeSan(position, move);
-            position.play(move);
-            root.children.push(
-                createNode({
-                    fen: makeFen(position.toSetup()),
-                    move,
-                    san,
-                    halfMoves: root.halfMoves + 1,
-                }),
-            );
+            const result = createChildNode(root, move);
+            if (!result) continue;
             prevNode = root;
-            root = root.children[root.children.length - 1];
+            root = result.node;
         } else if (token.type === "Outcome") {
             break;
         }

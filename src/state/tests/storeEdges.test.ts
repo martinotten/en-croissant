@@ -533,9 +533,9 @@ test("setResult marks the tree dirty", () => {
 });
 
 test("makeMove reports the capture and check flags of the move it plays", () => {
-    store.setState({ ...treeFrom([sanToken("e4"), sanToken("d5")]), position: [] });
+    store.setState({ ...treeFrom([sanToken("e4"), sanToken("d5")]), position: [0, 0] });
 
-    store.getState().makeMove({ payload: parseUci("e2d5")! });
+    store.getState().makeMove({ payload: parseUci("e4d5")! });
 
     expect(playSound).toHaveBeenLastCalledWith(true, false);
 });

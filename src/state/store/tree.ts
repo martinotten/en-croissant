@@ -1,7 +1,7 @@
 import type { DrawShape } from "@lichess-org/chessground/draw";
-import { isNormal, type Move, parseUci } from "chessops";
-import { INITIAL_FEN, makeFen } from "chessops/fen";
-import { makeSan, parseSan } from "chessops/san";
+import { type Move, parseUci } from "chessops";
+import { INITIAL_FEN } from "chessops/fen";
+import { parseSan } from "chessops/san";
 import { type Draft, produce } from "immer";
 import { createStore, type StateCreator } from "zustand";
 import { persist } from "zustand/middleware";
@@ -19,7 +19,7 @@ import { getPGN } from "@/domain/pgn/export";
 import { positionFromFen } from "@/domain/chess/position";
 import { getAnnotation } from "@/domain/score/evaluation";
 import { playSound } from "@/utils/sound";
-import { createNode, defaultTree } from "@/domain/tree/tree";
+import { createChildNode, defaultTree } from "@/domain/tree/tree";
 import { treeIteratorMainLine } from "@/utils/treeReducer";
 
 export interface TreeStoreState extends TreeState {
@@ -361,7 +361,10 @@ function moveActions(set: TreeSet, get: TreeGet): MoveActions {
                     if (!pos) return;
                     for (const [i, move] of payload.entries()) {
                         const m = parseSanOrUci(pos, move);
-                        if (!m) return;
+                        // Gate before playing on the local position: a move the
+                        // boundary rejects must not let `pos` drift ahead of the
+                        // tree, or later tokens parse against the wrong position.
+                        if (!m || !pos.isLegal(m)) return;
                         pos.play(m);
                         makeMove({
                             state,
@@ -577,31 +580,30 @@ function makeMove({
     const position = last ? mainLine[mainLine.length - 1].position : state.position;
     const moveNode = getNodeAtPath(state.root, position);
     if (!moveNode) return;
-    const [pos] = positionFromFen(moveNode.fen);
-    if (!pos) return;
-    const san = makeSan(pos, move);
-    if (san === "--") return; // invalid move
-    pos.play(move);
-    if (sound) {
+    const result = createChildNode(moveNode, move, { mainline, clock });
+    if (!result) return;
+
+    const san = result.node.san;
+    if (sound && san) {
         playSound(san.includes("x"), san.includes("+"));
     }
-    if (changeHeaders && pos.isEnd()) {
-        if (pos.isCheckmate()) {
-            state.headers.result = pos.turn === "white" ? "0-1" : "1-0";
+    if (changeHeaders && result.position.isEnd()) {
+        if (result.position.isCheckmate()) {
+            state.headers.result = result.position.turn === "white" ? "0-1" : "1-0";
         }
-        if (pos.isStalemate() || pos.isInsufficientMaterial()) {
+        if (result.position.isStalemate() || result.position.isInsufficientMaterial()) {
             state.headers.result = "1/2-1/2";
         }
     }
 
-    const newFen = makeFen(pos.toSetup());
+    const newFen = result.node.fen;
 
     if ((changeHeaders && isThreeFoldRepetition(state, newFen)) || is50MoveRule(newFen)) {
         state.headers.result = "1/2-1/2";
     }
 
-    const i = moveNode.children.findIndex((n) => n.san === san);
-    if (i !== -1) {
+    if (!result.created) {
+        const i = moveNode.children.findIndex((child) => child === result.node);
         if (changePosition) {
             if (state.position === position) {
                 state.position.push(i);
@@ -609,30 +611,19 @@ function makeMove({
                 state.position = [...position, i];
             }
         }
-    } else {
-        state.dirty = true;
-        const newMoveNode = createNode({
-            fen: newFen,
-            move,
-            san,
-            halfMoves: moveNode.halfMoves + 1,
-            clock,
-        });
-        if (mainline) {
-            moveNode.children.unshift(newMoveNode);
-        } else {
-            moveNode.children.push(newMoveNode);
-        }
-        if (changePosition) {
-            if (state.position === position) {
-                if (mainline) {
-                    state.position.push(0);
-                } else {
-                    state.position.push(moveNode.children.length - 1);
-                }
+        return;
+    }
+
+    state.dirty = true;
+    if (changePosition) {
+        if (state.position === position) {
+            if (mainline) {
+                state.position.push(0);
             } else {
-                state.position = [...position, moveNode.children.length - 1];
+                state.position.push(moveNode.children.length - 1);
             }
+        } else {
+            state.position = [...position, moveNode.children.length - 1];
         }
     }
 }
@@ -861,51 +852,23 @@ function getTrendAnnotation(
 }
 
 function addBestMoveVariation(parent: TreeNode, bestMoveEntry: AnalysisMove) {
-    const bestMoveUci = bestMoveEntry.uciMoves[0];
-    const [parentPos] = positionFromFen(parent.fen);
-    if (!parentPos) return;
-    const bestMove = parseUci(bestMoveUci);
+    const bestMove = parseUci(bestMoveEntry.uciMoves[0]);
     if (!bestMove) return;
 
-    const existingChild = parent.children.find(
-        (c) =>
-            c.move &&
-            isNormal(c.move) &&
-            isNormal(bestMove) &&
-            c.move.from === bestMove.from &&
-            c.move.to === bestMove.to &&
-            c.move.promotion === bestMove.promotion,
-    );
-    if (existingChild) return;
-
-    const san = makeSan(parentPos, bestMove);
-    parentPos.play(bestMove);
-    const newFen = makeFen(parentPos.toSetup());
-    const variationNode = createNode({
-        fen: newFen,
-        move: bestMove,
-        san,
-        halfMoves: parent.halfMoves + 1,
-    });
+    const first = createChildNode(parent, bestMove);
+    // A duplicate keeps the early return: the PV must not be appended onto the
+    // existing child (the boundary's SAN key also catches castling shapes).
+    if (!first?.created) return;
 
     const pv = bestMoveEntry.uciMoves;
-    let currentVarNode = variationNode;
-    const currentVarPos = parentPos;
+    let currentVarNode = first.node;
     for (let j = 1; j < Math.min(pv.length, 10); j++) {
         const nextMove = parseUci(pv[j]);
         if (!nextMove) continue;
-        const nextSan = makeSan(currentVarPos, nextMove);
-        currentVarPos.play(nextMove);
-        const nextFen = makeFen(currentVarPos.toSetup());
-        const nextNode = createNode({
-            fen: nextFen,
-            move: nextMove,
-            san: nextSan,
-            halfMoves: currentVarNode.halfMoves + 1,
-        });
-        currentVarNode.children.push(nextNode);
-        currentVarNode = nextNode;
+        const next = createChildNode(currentVarNode, nextMove);
+        // A rejected token invalidates the rest of the PV: the position would
+        // not advance, so the next token would be tested against the wrong side.
+        if (!next) break;
+        currentVarNode = next.node;
     }
-
-    parent.children.push(variationNode);
 }
