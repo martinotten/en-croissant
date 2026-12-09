@@ -17,8 +17,8 @@ are the working enforcement templates.
 | Game tree | tree store (`TreeState`) | T-1…T-23, C-39; P-16 ≡ T-23 |
 | Tab and per-tab state | tab id | S-1…S-13, S-34, S-37, U-51…U-53 |
 | Database file (Rust) | DB path key | R-1…R-26, R-48…R-51, U-41…U-45 |
-| Live game (Rust) | `game_id` | R-9, R-36, R-43…R-47 |
-| Engine session (Rust) | engine handle | R-27…R-35, R-38…R-42 |
+| Live game (Rust) | `game_id` | R-9, R-33, R-34, R-36, R-43…R-47 (incl. game-side engine tasks + book — fields of the root) |
+| Engine session (Rust) | `(tab, engine)` registry entry | R-27…R-32, R-35, R-38…R-42 (R-27…R-30 = shared UCI protocol kernel) |
 | Repertoire and practice | tree + DB + orientation | C-31…C-38, T-12, S-26 |
 
 Not aggregates: persisted session (repository — S-20…S-36, U-50, U-53, U-54, U-61);
@@ -28,6 +28,34 @@ Value objects own the unit and parity invariants: `TimeControl` (C-4…C-10, T-6
 U-58), `ScoreValue` (C-17…C-19, R-37/R-38), FEN `Position` (C-39, T-4/T-5/T-11,
 R-7/R-19), Annotation/NAG (T-14/T-15, P-10…P-13), `TabId` (S-1/S-2), `RatingRange`
 (C-26…C-28, U-41).
+
+## Transaction-first reading (2026-12-09)
+
+The `ddd-with-agents` wiki frames the aggregate as the transaction boundary (its
+aliases include `Transaktionsgrenze`; Vernon: "aggregate is synonymous with
+transactional consistency boundary"; Khononov: one aggregate per transaction,
+commands enforce all rules in one place). Applied here:
+
+- Each phase gives an operation its **transaction body**: pure, all-checks-then-apply,
+  nothing observable mid-commit — the frontend has no rollback, so all-or-nothing is by
+  construction. Phase 1's `createChildNode` is the flagship transaction body.
+- The audit's categories re-read through this lens: GUARDED ≈ the commit enforces;
+  CONSTRUCTION ≈ the writer keeps it (move the checks into the commit); CONVENTION ≈ no
+  transaction body; TEST-PINNED ≈ the commit test lives in CI.
+- "One aggregate per transaction" re-derives the five process contracts as verdicts:
+  U-50/S-33 = wrong split (one owner — publish takes the tree); S-14 = the transaction
+  is suspended across the await (capture the tab id, commit synchronously); C-1/T-5 =
+  one boundary owns the derivation; R-30/R-47 = eventual by design (correlate by
+  game_id); U-47 = lost update (awaited/serialized writes).
+- Structural verdict: the game-side engine tasks and the book join the live-game
+  aggregate (the controller holds them as fields, not IDs — `controller.rs:33-38`;
+  R-46's take-back re-check proves they share one lock). The engine-session aggregate
+  survives on the `(tab, engine)` registry side; the UCI protocol is a shared kernel.
+- Naming: the PGN document is a **factory** (constructs the whole tree aggregate,
+  enforces all invariants at construction; T-23 = two factories diverging); the
+  persisted session is a **repository + reconstitution** (one version contract, repair
+  strategy for broken invariants — the theme-G casts); coverage maps are **projections**
+  (derived, own transaction, eventual).
 
 ## Phases — one concern per commit, entries closed at their boundary
 
