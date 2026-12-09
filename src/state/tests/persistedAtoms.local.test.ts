@@ -1,5 +1,6 @@
 import { createStore } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ms } from "@/domain/time/timeControl";
 import { sessionsAtom } from "@/state/atoms/accounts";
 import { currentDetachedEngineAtom } from "@/state/atoms/boardView";
 import { lichessOptionsAtom, masterOptionsAtom } from "@/state/atoms/databasePanel";
@@ -83,7 +84,7 @@ vi.mock("@tauri-apps/plugin-log", () => ({
 const defaultPlayerSettings = {
     type: "human",
     name: "Player",
-    timeControl: { seconds: 180_000, increment: 2_000 },
+    timeControl: { milliseconds: ms(180_000), increment: ms(2_000) },
     timeUnit: "m",
     incrementUnit: "s",
 };

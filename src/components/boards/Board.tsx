@@ -38,6 +38,7 @@ import { Chessground, type ChessgroundRef } from "@/chessground/Chessground";
 import type { Annotation } from "@/domain/annotation/annotation";
 import type { GameHeaders } from "@/domain/game/headers";
 import type { Score } from "@/domain/score/types";
+import type { Milliseconds } from "@/domain/time/timeControl";
 import type { TreeNode } from "@/domain/tree/node";
 import {
   autoPromoteAtom,
@@ -99,8 +100,8 @@ interface ChessboardProps {
   disableVariations?: boolean;
   movable?: "both" | "white" | "black" | "turn" | "none";
   boardRef: React.MutableRefObject<HTMLDivElement | null>;
-  whiteTime?: number;
-  blackTime?: number;
+  whiteTime?: Milliseconds;
+  blackTime?: Milliseconds;
   practicing?: boolean;
   selectedPiece?: Piece | null;
   onMove?: (uci: string) => void;
@@ -525,8 +526,8 @@ function createMakeMove(args: {
   goToNext: () => void;
   storeMakeMove: TreeStoreState["makeMove"];
   setPendingMove: (move: NormalMove | null) => void;
-  whiteTime?: number;
-  blackTime?: number;
+  whiteTime?: Milliseconds;
+  blackTime?: Milliseconds;
   onMove?: (uci: string) => void;
 }): (move: NormalMove) => Promise<void> {
   const {

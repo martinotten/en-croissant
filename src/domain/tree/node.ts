@@ -2,6 +2,7 @@ import type { Move } from "chessops";
 import type { Annotation } from "@/domain/annotation/annotation";
 import type { GameHeaders } from "@/domain/game/headers";
 import type { Score } from "@/domain/score/types";
+import type { Seconds } from "@/domain/time/timeControl";
 import type { BoardShape } from "./shape";
 
 export interface TreeState {
@@ -23,7 +24,7 @@ export interface TreeNode {
     shapes: BoardShape[];
     annotations: Annotation[];
     comment: string;
-    clock?: number;
+    clock?: Seconds;
     elapsedTime?: number;
     unknownNags?: number[];
     // Raw PGN comments before the first move of this variation.

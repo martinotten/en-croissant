@@ -2,6 +2,7 @@ import type { Chess, Move, Setup } from "chessops";
 import { INITIAL_FEN, makeFen } from "chessops/fen";
 import { makeSan } from "chessops/san";
 import { positionFromFen } from "@/domain/chess/position";
+import { toSeconds, type Milliseconds } from "@/domain/time/timeControl";
 import type { TreeNode, TreeState } from "./node";
 
 /** Root `halfMoves` agrees with the FEN's fullmove number (audit T-23). */
@@ -51,7 +52,7 @@ export function createNode({
     san: string;
     fen: string;
     halfMoves: number;
-    clock?: number;
+    clock?: Milliseconds;
 }): TreeNode {
     return {
         fen,
@@ -64,7 +65,7 @@ export function createNode({
         shapes: [],
         annotations: [],
         comment: "",
-        clock: clock !== undefined ? clock / 1000 : undefined,
+        clock: clock !== undefined ? toSeconds(clock) : undefined,
     };
 }
 
@@ -78,7 +79,8 @@ export type ChildNodeResult = { node: TreeNode; created: boolean; position: Ches
  * - unparseable parent fen or illegal move → `null` (no mutation; T-22: the
  *   `"--"` empty-origin case is subsumed by `isLegal`)
  * - fen and halfMoves are derived from the parent (T-4/T-5); the ms→s clock
- *   conversion stays here (T-6); move and san are always set together (T-18)
+ *   conversion stays at the node boundary, via `toSeconds` (T-6); move and
+ *   san are always set together (T-18)
  * - a sibling with the same SAN is returned instead of duplicated (T-3): with
  *   legality gated first, SAN is unique among legal standard-chess siblings,
  *   while geometry is not — castling arrives as both `e1g1` (UCI, board drags)
@@ -88,7 +90,7 @@ export type ChildNodeResult = { node: TreeNode; created: boolean; position: Ches
 export function createChildNode(
     parent: TreeNode,
     move: Move,
-    options?: { mainline?: boolean; clock?: number },
+    options?: { mainline?: boolean; clock?: Milliseconds },
 ): ChildNodeResult | null {
     const [pos] = positionFromFen(parent.fen);
     if (!pos) return null;

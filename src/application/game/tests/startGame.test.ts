@@ -1,5 +1,6 @@
 import { INITIAL_FEN } from "chessops/fen";
 import { describe, expect, it, vi } from "vitest";
+import { ms } from "@/domain/time/timeControl";
 import {
     type StartGameDependencies,
     type StartGameInput,
@@ -11,7 +12,7 @@ import {
 const human = {
     type: "human" as const,
     name: "Alice",
-    timeControl: { seconds: 180_000, increment: 2_000 },
+    timeControl: { milliseconds: ms(180_000), increment: ms(2_000) },
 };
 const engine = {
     type: "engine" as const,
@@ -237,7 +238,7 @@ describe("startGame headers", () => {
     it("splits differing time controls and omits a shared one", async () => {
         const headers = await run({
             first: human,
-            second: { type: "human", name: "Bob", timeControl: { seconds: 60_000 } },
+            second: { type: "human", name: "Bob", timeControl: { milliseconds: ms(60_000) } },
         });
 
         expect(headers.time_control).toBeUndefined();

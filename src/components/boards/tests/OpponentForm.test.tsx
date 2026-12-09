@@ -214,7 +214,7 @@ test("seconds input wires the value back and preserves the increment", () => {
 
   const opponent = state(container, "opponent");
   expect(opponent.timeControl).toEqual({
-    seconds: 42_000,
+    milliseconds: 42_000,
     increment: DEFAULT_TIME_CONTROL.increment,
   });
 });
@@ -226,7 +226,7 @@ test("increment input wires the value back and preserves the seconds", () => {
 
   const opponent = state(container, "opponent");
   expect(opponent.timeControl).toEqual({
-    seconds: DEFAULT_TIME_CONTROL.seconds,
+    milliseconds: DEFAULT_TIME_CONTROL.milliseconds,
     increment: 42_000,
   });
 });
@@ -237,7 +237,7 @@ test("seconds changes propagate to the other opponent when sameTimeControl is on
   click(container.querySelector('[data-testid="time-input"]') as HTMLElement);
 
   expect(state(container, "other").timeControl).toEqual({
-    seconds: 42_000,
+    milliseconds: 42_000,
     increment: DEFAULT_TIME_CONTROL.increment,
   });
 });

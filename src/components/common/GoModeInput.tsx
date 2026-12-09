@@ -2,6 +2,7 @@ import { Group, NumberInput, Select } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { match } from "ts-pattern";
 import type { GoMode } from "@/bindings";
+import { ms } from "@/domain/time/timeControl";
 import TimeInput from "./TimeInput";
 
 function GoModeInput({
@@ -50,7 +51,7 @@ function GoModeInput({
             onChange={(v) => setGoMode({ t: "Nodes", c: typeof v === "number" ? v : 1 })}
           />
         ))
-        .with({ t: "Time" }, (v) => <TimeInput value={v.c} setValue={setGoMode} />)
+        .with({ t: "Time" }, (v) => <TimeInput value={ms(v.c)} setValue={setGoMode} />)
         .otherwise(() => null)}
     </Group>
   );

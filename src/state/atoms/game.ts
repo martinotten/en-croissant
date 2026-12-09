@@ -1,7 +1,7 @@
 import { atom } from "jotai";
 import { atomFamily, atomWithStorage } from "jotai/utils";
 import { INITIAL_GAME_PHASE, type GamePhase } from "@/application/game/lifecycle";
-import type { TimeControlField } from "@/utils/clock";
+import { ms, type TimeControlField } from "@/domain/time/timeControl";
 import type { TimeType } from "@/components/common/TimeInput";
 import type { GoMode } from "@/adapters/tauri/engineTypes";
 import type { EngineSettings, LocalEngine } from "@/utils/engines";
@@ -30,8 +30,8 @@ export type OpponentSettings =
       };
 
 export const DEFAULT_TIME_CONTROL: TimeControlField = {
-    seconds: 180_000,
-    increment: 2_000,
+    milliseconds: ms(180_000),
+    increment: ms(2_000),
 };
 
 const defaultPlayerSettings: OpponentSettings = {

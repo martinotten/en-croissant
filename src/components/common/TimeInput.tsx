@@ -2,6 +2,7 @@ import { NumberInput, Select } from "@mantine/core";
 import { useState } from "react";
 import { match } from "ts-pattern";
 import type { GoMode } from "@/bindings";
+import type { Milliseconds } from "@/domain/time/timeControl";
 
 export type TimeType = "ms" | "s" | "m" | "h";
 function TimeInput({
@@ -11,7 +12,7 @@ function TimeInput({
   type,
   onTypeChange,
 }: {
-  value: number;
+  value: Milliseconds;
   setValue: (v: GoMode) => void;
   defaultType?: TimeType;
   type?: TimeType;

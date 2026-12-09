@@ -1,4 +1,5 @@
 import { INITIAL_FEN } from "chessops/fen";
+import { ms, toSeconds, type Milliseconds } from "@/domain/time/timeControl";
 
 export type StartGameColor = "white" | "black" | "random";
 
@@ -16,7 +17,7 @@ export type StartGameOpponent =
     | {
           type: "human";
           name?: string;
-          timeControl?: { seconds: number; increment?: number };
+          timeControl?: { milliseconds: Milliseconds; increment?: Milliseconds };
       }
     | {
           type: "engine";
@@ -25,7 +26,7 @@ export type StartGameOpponent =
           elo?: number | null;
           settings?: StartGameEngineOption[];
           go: StartGameMode;
-          timeControl?: { seconds: number; increment?: number };
+          timeControl?: { milliseconds: Milliseconds; increment?: Milliseconds };
       };
 
 export type StartGamePlayerConfig =
@@ -127,13 +128,15 @@ function playerConfig(settings: StartGameOpponent): StartGamePlayerConfig {
 
 function timeControl(settings: StartGameOpponent) {
     const control = settings.timeControl;
-    return control ? { initialTime: control.seconds, increment: control.increment ?? 0 } : null;
+    return control
+        ? { initialTime: control.milliseconds, increment: control.increment ?? 0 }
+        : null;
 }
 
 function formatTimeControl({ timeControl: control }: StartGameOpponent): string {
     if (!control) return "-";
-    const seconds = control.seconds / 1000;
-    const increment = (control.increment ?? 0) / 1000;
+    const seconds = toSeconds(control.milliseconds);
+    const increment = toSeconds(control.increment ?? ms(0));
     return increment ? `${seconds}+${increment}` : `${seconds}`;
 }
 

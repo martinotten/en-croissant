@@ -9,6 +9,7 @@ import type { ChessgroundRef } from "@/chessground/Chessground";
 import { flipBoardAfterMoveAtom } from "@/state/atoms/preferences/board";
 import { currentGameIdAtom, currentGameStateAtom, currentPlayersAtom } from "@/state/atoms/game";
 import { positionFromFen } from "@/domain/chess/position";
+import { ms } from "@/domain/time/timeControl";
 import { TreeStateContext } from "../common/TreeStateContext";
 import Board from "./Board";
 import GameBoardControls from "./GameBoardControls";
@@ -91,8 +92,8 @@ export default function BoardGame() {
           disableVariations
           boardRef={boardRef}
           movable={editing ? "none" : movableColor(whiteHuman, blackHuman)}
-          whiteTime={playing ? (whiteTime ?? undefined) : undefined}
-          blackTime={playing ? (blackTime ?? undefined) : undefined}
+          whiteTime={playing && whiteTime !== null ? ms(whiteTime) : undefined}
+          blackTime={playing && blackTime !== null ? ms(blackTime) : undefined}
           onMove={onMove}
           selectedPiece={selectedPiece}
           cgRef={cgRef}

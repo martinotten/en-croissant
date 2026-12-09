@@ -1,23 +1,30 @@
 import type { Chess } from "chessops";
 import { match } from "ts-pattern";
 import type { GameHeaders } from "@/domain/game/headers";
+import {
+    parseTimeControl,
+    toSeconds,
+    type Milliseconds,
+    type Seconds,
+    type TimeControlField,
+} from "@/domain/time/timeControl";
 import type { TreeNode } from "@/domain/tree/node";
 import { getNodeAtPath } from "@/domain/tree/path";
 
 function calculateProgress(
     root: TreeNode,
-    timeControl: TimeControl | null,
-    clock: number | null,
+    timeControl: TimeControlField[] | null,
+    clock: Seconds | null,
     tc: TimeControlField | null,
 ) {
     if (!clock) {
         return 0;
     }
     if (tc) {
-        return tc.seconds > 0 ? clock / (tc.seconds / 1000) : 0;
+        return tc.milliseconds > 0 ? clock / toSeconds(tc.milliseconds) : 0;
     }
     if (timeControl?.length) {
-        return timeControl[0].seconds > 0 ? clock / (timeControl[0].seconds / 1000) : 0;
+        return timeControl[0].milliseconds > 0 ? clock / toSeconds(timeControl[0].milliseconds) : 0;
     }
     if (root.children.length > 0 && root.children[0].clock) {
         return clock / root.children[0].clock;
@@ -25,43 +32,10 @@ function calculateProgress(
     return 0;
 }
 
-export type TimeControlField = {
-    seconds: number;
-    increment?: number;
-    moves?: number;
-};
-
-type TimeControl = TimeControlField[];
-
 type ClockInfo = {
     progress: number;
-    value: number | undefined;
+    value: Seconds | undefined;
 };
-
-function parseTimeControl(timeControl: string): TimeControl {
-    const fields = timeControl.split(":");
-    const timeControlFields: TimeControl = [];
-    for (const field of fields) {
-        const match = field.match(/(?:(\d+)\/)?(\d+)(?:\+(\d+))?/);
-        if (!match) {
-            continue;
-        }
-        const moves = match[1];
-        const seconds = match[2];
-        const increment = match[3];
-        const timeControlField: TimeControlField = {
-            seconds: Number.parseInt(seconds) * 1000,
-        };
-        if (increment) {
-            timeControlField.increment = Number.parseInt(increment) * 1000;
-        }
-        if (moves) {
-            timeControlField.moves = Number.parseInt(moves);
-        }
-        timeControlFields.push(timeControlField);
-    }
-    return timeControlFields;
-}
 
 export function getClockInfo({
     headers,
@@ -74,11 +48,11 @@ export function getClockInfo({
 }: {
     headers: GameHeaders;
     root: TreeNode;
-    currentClock: number | undefined;
+    currentClock: Seconds | undefined;
     pos: Chess | null;
     position: number[];
-    whiteTime?: number;
-    blackTime?: number;
+    whiteTime?: Milliseconds;
+    blackTime?: Milliseconds;
 }): {
     white: ClockInfo;
     black: ClockInfo;
@@ -110,13 +84,13 @@ export function getClockInfo({
         }))
         .otherwise(() => {
             return {
-                whiteSeconds: undefined,
-                blackSeconds: undefined,
+                whiteSeconds: undefined as Seconds | undefined,
+                blackSeconds: undefined as Seconds | undefined,
             };
         });
     if (position.length <= 1 && timeControl) {
         if (timeControl.length > 0) {
-            const seconds = timeControl[0].seconds / 1000;
+            const seconds = toSeconds(timeControl[0].milliseconds);
             if (whiteSeconds === undefined) {
                 whiteSeconds = seconds;
             }
@@ -126,10 +100,10 @@ export function getClockInfo({
         }
     }
     if (whiteTime !== undefined) {
-        whiteSeconds = whiteTime / 1000;
+        whiteSeconds = toSeconds(whiteTime);
     }
     if (blackTime !== undefined) {
-        blackSeconds = blackTime / 1000;
+        blackSeconds = toSeconds(blackTime);
     }
 
     return {

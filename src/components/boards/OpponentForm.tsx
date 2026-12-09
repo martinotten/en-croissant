@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import GoModeInput from "@/components/common/GoModeInput";
 import TimeInput from "@/components/common/TimeInput";
 import EngineSettingsForm from "@/components/panels/analysis/EngineSettingsForm";
+import { ms } from "@/domain/time/timeControl";
 import { DEFAULT_TIME_CONTROL, type OpponentSettings } from "@/state/atoms/game";
 import { EnginesSelect } from "./EnginesSelect";
 
@@ -127,21 +128,21 @@ export function OpponentForm({
                     setOtherOpponent((prev) => ({ ...prev, timeUnit: t }));
                   }
                 }}
-                value={opponent.timeControl.seconds}
+                value={opponent.timeControl.milliseconds}
                 setValue={(v) => {
                   setOpponent((prev) => ({
                     ...prev,
                     timeControl: {
-                      seconds: v.t === "Time" ? v.c : 0,
-                      increment: prev.timeControl?.increment ?? 0,
+                      milliseconds: v.t === "Time" ? ms(v.c) : ms(0),
+                      increment: prev.timeControl?.increment ?? ms(0),
                     },
                   }));
                   if (sameTimeControl) {
                     setOtherOpponent((prev) => ({
                       ...prev,
                       timeControl: {
-                        seconds: v.t === "Time" ? v.c : 0,
-                        increment: prev.timeControl?.increment ?? 0,
+                        milliseconds: v.t === "Time" ? ms(v.c) : ms(0),
+                        increment: prev.timeControl?.increment ?? ms(0),
                       },
                     }));
                   }
@@ -158,21 +159,21 @@ export function OpponentForm({
                     setOtherOpponent((prev) => ({ ...prev, incrementUnit: t }));
                   }
                 }}
-                value={opponent.timeControl.increment ?? 0}
+                value={opponent.timeControl.increment ?? ms(0)}
                 setValue={(v) => {
                   setOpponent((prev) => ({
                     ...prev,
                     timeControl: {
-                      seconds: prev.timeControl?.seconds ?? 0,
-                      increment: v.t === "Time" ? v.c : 0,
+                      milliseconds: prev.timeControl?.milliseconds ?? ms(0),
+                      increment: v.t === "Time" ? ms(v.c) : ms(0),
                     },
                   }));
                   if (sameTimeControl) {
                     setOtherOpponent((prev) => ({
                       ...prev,
                       timeControl: {
-                        seconds: prev.timeControl?.seconds ?? 0,
-                        increment: v.t === "Time" ? v.c : 0,
+                        milliseconds: prev.timeControl?.milliseconds ?? ms(0),
+                        increment: v.t === "Time" ? ms(v.c) : ms(0),
                       },
                     }));
                   }

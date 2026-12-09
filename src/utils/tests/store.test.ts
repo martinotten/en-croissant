@@ -6,6 +6,7 @@ import { type PgnToken } from "@/domain/pgn/types";
 import { innerParsePgn } from "@/domain/pgn/parser";
 import { createTreeStore } from "@/state/store/tree";
 import type { TreeState } from "@/domain/tree/node";
+import { ms } from "@/domain/time/timeControl";
 import { createChildNode, createNode, defaultTree } from "@/domain/tree/tree";
 
 const store = createTreeStore();
@@ -888,7 +889,7 @@ test("makeMove can leave the position alone", () => {
 });
 
 test("makeMove stores the clock in centiseconds", () => {
-    store.getState().makeMove({ payload: parseUci("e2e4")!, clock: 180000 });
+    store.getState().makeMove({ payload: parseUci("e2e4")!, clock: ms(180000) });
 
     expect(store.getState().currentNode().clock).toBe(180);
 });

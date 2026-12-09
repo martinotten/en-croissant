@@ -2,6 +2,7 @@ import { MantineProvider } from "@mantine/core";
 import { createStore, Provider } from "jotai";
 import { beforeEach, expect, test, vi } from "vitest";
 import GameSetupPanel from "@/components/boards/GameSetupPanel";
+import { ms } from "@/domain/time/timeControl";
 import {
   gameInputColorAtom,
   gameOpeningBookEnabledAtom,
@@ -109,14 +110,14 @@ test("same-time-control checkbox propagates player 1's time control to player 2 
     jotai.set(gamePlayer1SettingsAtom, {
       type: "human",
       name: "A",
-      timeControl: { seconds: 300_000, increment: 5_000 },
+      timeControl: { milliseconds: ms(300_000), increment: ms(5_000) },
       timeUnit: "m",
       incrementUnit: "s",
     });
     jotai.set(gamePlayer2SettingsAtom, {
       type: "human",
       name: "B",
-      timeControl: { seconds: 180_000, increment: 2_000 },
+      timeControl: { milliseconds: ms(180_000), increment: ms(2_000) },
       timeUnit: "m",
       incrementUnit: "s",
     });
@@ -127,14 +128,14 @@ test("same-time-control checkbox propagates player 1's time control to player 2 
   click(checkbox);
   expect(jotai.get(gameSameTimeControlAtom)).toBe(false);
   expect(jotai.get(gamePlayer2SettingsAtom).timeControl).toEqual({
-    seconds: 180_000,
+    milliseconds: 180_000,
     increment: 2_000,
   });
 
   click(checkbox);
   expect(jotai.get(gameSameTimeControlAtom)).toBe(true);
   expect(jotai.get(gamePlayer2SettingsAtom).timeControl).toEqual({
-    seconds: 300_000,
+    milliseconds: 300_000,
     increment: 5_000,
   });
 });

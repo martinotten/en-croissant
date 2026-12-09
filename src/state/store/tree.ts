@@ -14,6 +14,7 @@ import type { AnalysisMove, Score } from "@/domain/score/types";
 import type { TreeNode, TreeState } from "@/domain/tree/node";
 import { getNodeAtPath, isPrefix } from "@/domain/tree/path";
 import { parseSanOrUci } from "@/domain/chess/san";
+import type { Milliseconds } from "@/domain/time/timeControl";
 import { ANNOTATION_INFO } from "@/presentation/annotation";
 import { getPGN } from "@/domain/pgn/export";
 import { positionFromFen } from "@/domain/chess/position";
@@ -44,11 +45,11 @@ export interface TreeStoreState extends TreeState {
         payload: string | Move;
         changePosition?: boolean;
         mainline?: boolean;
-        clock?: number;
+        clock?: Milliseconds;
         changeHeaders?: boolean;
     }) => void;
 
-    appendMove: (args: { payload: Move; clock?: number }) => void;
+    appendMove: (args: { payload: Move; clock?: Milliseconds }) => void;
 
     makeMoves: (args: { payload: string[]; mainline?: boolean; changeHeaders?: boolean }) => void;
     deleteMove: (path?: number[]) => void;
@@ -573,7 +574,7 @@ function makeMove({
     changePosition?: boolean;
     changeHeaders?: boolean;
     mainline?: boolean;
-    clock?: number;
+    clock?: Milliseconds;
     sound?: boolean;
 }) {
     const mainLine = Array.from(treeIteratorMainLine(state.root));

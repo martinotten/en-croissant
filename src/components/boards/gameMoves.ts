@@ -1,4 +1,5 @@
 import { makeUci, parseUci } from "chessops";
+import { ms } from "@/domain/time/timeControl";
 import type { TreeStore } from "@/state/store/tree";
 
 type Tree = ReturnType<TreeStore["getState"]>;
@@ -18,7 +19,7 @@ export function appendBackendMoves(appendMove: Tree["appendMove"], moves: Backen
     for (const { uci, clock } of moves) {
         const parsed = parseUci(uci);
         if (parsed)
-            appendMove({ payload: parsed, clock: clock === null ? undefined : Number(clock) });
+            appendMove({ payload: parsed, clock: clock === null ? undefined : ms(Number(clock)) });
     }
 }
 

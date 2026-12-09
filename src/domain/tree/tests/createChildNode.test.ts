@@ -3,6 +3,7 @@ import { INITIAL_FEN, makeFen } from "chessops/fen";
 import { parseSan } from "chessops/san";
 import { describe, expect, it } from "vitest";
 import { positionFromFen } from "@/domain/chess/position";
+import { ms } from "@/domain/time/timeControl";
 import { createChildNode, defaultTree, rootHalfMovesFromSetup } from "../tree";
 
 const e2e4 = parseUci("e2e4")!;
@@ -83,7 +84,7 @@ describe("createChildNode", () => {
     });
 
     it("converts the clock from milliseconds to seconds", () => {
-        const result = createChildNode(defaultTree().root, e2e4, { clock: 180000 })!;
+        const result = createChildNode(defaultTree().root, e2e4, { clock: ms(180000) })!;
 
         expect(result.node.clock).toBe(180);
     });

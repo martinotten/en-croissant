@@ -2,6 +2,7 @@ import { MantineProvider } from "@mantine/core";
 import { expect, test } from "vitest";
 import Clock from "@/components/boards/Clock";
 import { TreeStateContext } from "@/components/common/TreeStateContext";
+import { ms, sec, type Milliseconds, type Seconds } from "@/domain/time/timeControl";
 import { createTreeStore } from "@/state/store/tree";
 import { defaultTree } from "@/domain/tree/tree";
 import { render } from "@/tests/harness";
@@ -10,12 +11,12 @@ import { INITIAL_FEN } from "chessops/fen";
 function mount(
   options: {
     fen?: string;
-    rootClock?: number;
-    childClock?: number;
+    rootClock?: Seconds;
+    childClock?: Seconds;
     position?: number[];
     timeControl?: string;
-    whiteTime?: number;
-    blackTime?: number;
+    whiteTime?: Milliseconds;
+    blackTime?: Milliseconds;
     color?: "white" | "black";
     turn?: "white" | "black";
   } = {},
@@ -65,22 +66,22 @@ test("hides the clock when no clock information is available", () => {
 });
 
 test("shows the white clock with the stored value", () => {
-  const { container } = mount({ rootClock: 90, timeControl: "180" });
+  const { container } = mount({ rootClock: sec(90), timeControl: "180" });
 
   expect(paper(container).getAttribute("style")).not.toContain("visibility: hidden");
   expect(container.textContent).toContain("01:30");
 });
 
 test("shows the black clock for the black color", () => {
-  const { container } = mount({ color: "black", rootClock: 65, timeControl: "180" });
+  const { container } = mount({ color: "black", rootClock: sec(65), timeControl: "180" });
 
   expect(container.textContent).toContain("01:05");
 });
 
 test("whiteTime and blackTime props override stored clocks", () => {
   const { container } = mount({
-    rootClock: 90,
-    whiteTime: 30_000,
+    rootClock: sec(90),
+    whiteTime: ms(30_000),
     color: "white",
     timeControl: "180",
   });
@@ -89,13 +90,13 @@ test("whiteTime and blackTime props override stored clocks", () => {
 });
 
 test("formats under-a-minute clocks with tenths", () => {
-  const { container } = mount({ rootClock: 45, timeControl: "180" });
+  const { container } = mount({ rootClock: sec(45), timeControl: "180" });
 
   expect(container.textContent).toContain("00:45.0");
 });
 
 test("formats hour-scale clocks with an hour prefix", () => {
-  const { container } = mount({ rootClock: 3661, timeControl: "180" });
+  const { container } = mount({ rootClock: sec(3661), timeControl: "180" });
 
   expect(container.textContent).toContain("1:01:01");
 });
@@ -103,8 +104,8 @@ test("formats hour-scale clocks with an hour prefix", () => {
 test("uses the child node clock for the player to move after a move", () => {
   // position [0]: white moved, black to move; blackSeconds = child.clock
   const { container } = mount({
-    rootClock: 120,
-    childClock: 33,
+    rootClock: sec(120),
+    childClock: sec(33),
     position: [0],
     timeControl: "180",
     color: "black",
@@ -115,7 +116,7 @@ test("uses the child node clock for the player to move after a move", () => {
 });
 
 test("renders the progress bar with the stored progress", () => {
-  const { container } = mount({ rootClock: 45, timeControl: "180" });
+  const { container } = mount({ rootClock: sec(45), timeControl: "180" });
 
   const bar = container.querySelector('[role="progressbar"]') as HTMLElement;
   // 45s / 180s = 25%

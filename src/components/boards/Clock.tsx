@@ -3,6 +3,7 @@ import { useContext } from "react";
 import { match } from "ts-pattern";
 import { useStore } from "zustand";
 import { positionFromFen } from "@/domain/chess/position";
+import type { Milliseconds } from "@/domain/time/timeControl";
 import { getClockInfo } from "@/utils/clock";
 import { TreeStateContext } from "../common/TreeStateContext";
 import classes from "./Clock.module.css";
@@ -15,8 +16,8 @@ function Clock({
 }: {
   color: "white" | "black";
   turn: "white" | "black";
-  whiteTime?: number;
-  blackTime?: number;
+  whiteTime?: Milliseconds;
+  blackTime?: Milliseconds;
 }) {
   const store = useContext(TreeStateContext)!;
   const root = useStore(store, (s) => s.root);

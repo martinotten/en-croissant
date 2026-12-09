@@ -3,6 +3,7 @@ import { parseUci } from "chessops";
 import { parsePgnTokens } from "@/domain/pgn/parser";
 import type { GameHeaders } from "@/domain/game/headers";
 import type { Annotation } from "@/domain/annotation/annotation";
+import { sec } from "@/domain/time/timeControl";
 import { createChildNode, defaultTree } from "@/domain/tree/tree";
 import { defaultPGN, getMoveText, getPGN, headersToPGN, makeClk } from "../export";
 
@@ -198,7 +199,7 @@ test("getMoveText renders glyphs, markups, clocks and comments", () => {
     node.unknownNags = [99];
     node.score = { value: { type: "cp", value: 50 }, wdl: null };
     node.depth = 20;
-    node.clock = 180;
+    node.clock = sec(180);
     node.elapsedTime = 5;
     node.shapes = [
         { orig: "a1", dest: undefined, brush: "red" },
@@ -328,7 +329,7 @@ test("getMoveText hides evaluations without extra markups", () => {
     const node = tree("e4").root.children[0];
     node.score = { value: { type: "cp", value: 50 }, wdl: null };
     node.depth = 20;
-    node.clock = 180;
+    node.clock = sec(180);
 
     expect(getMoveText(node, { glyphs: false, comments: true, extraMarkups: false })).toBe(
         "1. e4 ",

@@ -5,6 +5,7 @@ import { parseSan } from "chessops/san";
 import { ANNOTATION_NAGS, NAG_INFO } from "./nag";
 import type { GameHeaders } from "@/domain/game/headers";
 import { createChildNode, defaultTree } from "@/domain/tree/tree";
+import { sec } from "@/domain/time/timeControl";
 import type { TreeState } from "@/domain/tree/node";
 import type { PgnToken } from "./types";
 import { positionFromFen } from "@/domain/chess/position";
@@ -106,7 +107,7 @@ export function innerParsePgn(
                     })),
                 );
             }
-            if (comment.clock !== undefined) root.clock = comment.clock;
+            if (comment.clock !== undefined) root.clock = sec(comment.clock);
             if (comment.emt !== undefined) root.elapsedTime = comment.emt;
             root.comment = [root.comment, comment.text].filter(Boolean).join("\n");
         } else if (token.type === "ParenOpen") {
