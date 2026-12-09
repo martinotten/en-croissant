@@ -88,7 +88,9 @@ a boundary (audit category GUARDED) or pinned by a test that fails on the violat
    U-58 becomes type-level. Detail plan:
    `.agent/plans/ddd-aggregates-phase2-time-control.md` — brands at the lattice
    boundary + one `toSeconds` site, the NaN guard (C-9) and the honest
-   per-player TC factory (C-10).
+   per-player TC factory (C-10). Implemented (`a9aa7053`, `fddf49a6`); the
+    review's fix round added the persisted-settings migration (`5e533f40`).
+    Verdicts in the detail plan.
 3. **Guard placement + coverage transaction.** `DatabaseCacheInvalidation` brackets
    every mutator including compaction (R-13, R-14/R-15, R-11/R-12); C-31…C-34 compute
    in one run over one key space, with the in-flight-FEN guard for C-34. Detail plan:

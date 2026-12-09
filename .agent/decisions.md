@@ -331,3 +331,25 @@ sleeps.
   (`import type`, the alias drop, the SetUp assertion, the castling pin's
   `??`). Drops are rejected — chessops `Chess` has no pockets; nothing sends
   drops.
+
+## Clock unit lattice — aggregate phase 2 (2026-12-09)
+
+- **Brands at the boundary, honest names everywhere** — `Milliseconds`/`Seconds`
+  brand `number` over one `unique symbol` (mutually unassignable, both
+  assignable to `number`, so Rust bindings and display math stay untouched);
+  `toSeconds` is the single ms→s division; `TimeControlField.milliseconds`
+  ends the name lie (C-4). The VO + `parseTimeControl`/`parseFirstTimeControl`
+  live in `src/domain/time/timeControl.ts` (imports nothing — the domain
+  rules). Commits `a9aa7053` + `fddf49a6`; plan
+  `.agent/plans/ddd-aggregates-phase2-time-control.md` (Opus-reviewed,
+  approve-with-fixes, verdicts recorded there).
+- **Persisted data is a site tsc cannot see** — the rename changed the shape
+  of saved player settings; old `{seconds}` data broke game start (serde
+  rejects a missing `initial_time`). The read-side migration in
+  `state/atoms/game.ts` converts on storage read (pinned). Lesson for the
+  remaining phases: renaming a persisted field needs a migration + a pin —
+  phase 4's session shapes are the next candidate (S-31/S-32's version
+  contract).
+- **NaN and the lying `[0]`** — `Number.isFinite` guards both `ClockInfo.value`
+  sites (C-9); `parseFirstTimeControl` is the honest `[0]` (C-10). T-6/P-24
+  close with the single conversion site.
