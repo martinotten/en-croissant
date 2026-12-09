@@ -1,4 +1,4 @@
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { CommandError } from "@/application/errors";
 import { nextGamePhase } from "@/application/game/lifecycle";
 import {
@@ -7,15 +7,15 @@ import {
 } from "@/application/game/startGame";
 import { tauriStartGamePort } from "@/adapters/tauri/startGame";
 import {
-    currentGameIdAtom,
-    currentGameStateAtom,
-    currentPlayersAtom,
+    gameIdFamily,
     gameInputColorAtom,
     gameOpeningBookEnabledAtom,
     gameOpeningBookMaxPlyAtom,
     gameOpeningBookPathAtom,
     gamePlayer1SettingsAtom,
     gamePlayer2SettingsAtom,
+    gameStateFamily,
+    playersFamily,
     type OpponentSettings,
 } from "@/state/atoms/game";
 import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
@@ -50,19 +50,21 @@ export function useStartGame(
     const enabled = useAtomValue(gameOpeningBookEnabledAtom);
     const path = useAtomValue(gameOpeningBookPathAtom);
     const maxPly = useAtomValue(gameOpeningBookMaxPlyAtom);
-    const setPlayers = useSetAtom(currentPlayersAtom);
-    const setGameId = useSetAtom(currentGameIdAtom);
-    const setGameState = useSetAtom(currentGameStateAtom);
+    const jotaiStore = useStore();
     const setTabs = useSetAtom(tabsAtom);
 
     return async function startGame() {
         const { root, setFen, appendMove, headers, setHeaders } = store.getState();
         const firstPlayer = opponentSettings(first);
         const secondPlayer = opponentSettings(second);
+        // S-14: every tab-scoped write targets the render-captured tab id, so
+        // switching tabs during the await cannot redirect them (matching the
+        // rename below, which already keyed on the captured id).
+        const targetTab = activeTab;
         try {
             const started = await startGameUseCase(
                 {
-                    activeTabId: activeTab,
+                    activeTabId: targetTab,
                     color,
                     first: firstPlayer,
                     second: secondPlayer,
@@ -73,22 +75,27 @@ export function useStartGame(
                 tauriStartGamePort,
                 {
                     onStarting: (id, players) => {
-                        setPlayers({
+                        if (targetTab === null) return;
+                        jotaiStore.set(playersFamily(targetTab), {
                             white: players.white === firstPlayer ? first : second,
                             black: players.black === firstPlayer ? first : second,
                         });
-                        setGameId(id);
+                        jotaiStore.set(gameIdFamily(targetTab), id);
                     },
                 },
             );
             setClocks(gameClocks(started.state));
-            setGameState((prev) => nextGamePhase(prev, { type: "gameStarted" }));
+            if (targetTab !== null) {
+                jotaiStore.set(gameStateFamily(targetTab), (prev) =>
+                    nextGamePhase(prev, { type: "gameStarted" }),
+                );
+            }
             setFen(started.state.initialFen);
             appendBackendMoves(appendMove, started.state.moves);
             setHeaders({ ...headers, ...started.headers });
             setTabs((tabs) =>
                 tabs.map((tab) =>
-                    tab.value === activeTab ? { ...tab, name: started.tabName } : tab,
+                    tab.value === targetTab ? { ...tab, name: started.tabName } : tab,
                 ),
             );
         } catch (err) {

@@ -1,7 +1,13 @@
 import { createStore } from "jotai";
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { genID, type Tab } from "@/utils/tabs";
-import { activeTabAtom, currentTabAtom, tabsAtom } from "./tabs";
+import {
+    activeTabAtom,
+    currentTabAtom,
+    cycledTabValue,
+    repairedActiveTabId,
+    tabsAtom,
+} from "./tabs";
 
 const tab = (name: string): Tab => ({
     name,
@@ -60,4 +66,47 @@ it("updates the active tab with a function", () => {
         name: "Tab.Renamed",
         value: current.value,
     });
+});
+
+it("never calls the updater with undefined when the active id dangles", () => {
+    store.set(activeTabAtom, "missing");
+    const updater = vi.fn<(currentTab: Tab) => Tab>((currentTab) => ({
+        ...currentTab,
+        name: "Tab.Renamed",
+    }));
+
+    store.set(currentTabAtom, updater);
+
+    expect(updater).not.toHaveBeenCalled();
+    expect(store.get(tabsAtom)).toHaveLength(1);
+});
+
+it("re-pairs a dangling active id to the first tab and nulls an empty tab list", () => {
+    const tabs = [tab("A"), tab("B")];
+
+    expect(repairedActiveTabId(tabs, tabs[1].value)).toBe(tabs[1].value);
+    expect(repairedActiveTabId(tabs, "missing")).toBe(tabs[0].value);
+    expect(repairedActiveTabId(tabs, null)).toBe(tabs[0].value);
+    expect(repairedActiveTabId([], "missing")).toBeNull();
+    expect(repairedActiveTabId([], null)).toBeNull();
+});
+
+it("cycles to the first or last tab when the active id dangles", () => {
+    const tabs = [tab("A"), tab("B"), tab("C")];
+
+    expect(cycledTabValue(tabs, "missing", false)).toBe(tabs[0].value);
+    expect(cycledTabValue(tabs, "missing", true)).toBe(tabs[2].value);
+    expect(cycledTabValue(tabs, null, false)).toBe(tabs[0].value);
+    expect(cycledTabValue([], "missing", false)).toBeUndefined();
+});
+
+it("cycles through the tabs and wraps at both ends", () => {
+    const tabs = [tab("A"), tab("B"), tab("C")];
+
+    expect(cycledTabValue(tabs, tabs[0].value, false)).toBe(tabs[1].value);
+    expect(cycledTabValue(tabs, tabs[1].value, false)).toBe(tabs[2].value);
+    expect(cycledTabValue(tabs, tabs[2].value, false)).toBe(tabs[0].value);
+    expect(cycledTabValue(tabs, tabs[2].value, true)).toBe(tabs[1].value);
+    expect(cycledTabValue(tabs, tabs[1].value, true)).toBe(tabs[0].value);
+    expect(cycledTabValue(tabs, tabs[0].value, true)).toBe(tabs[2].value);
 });

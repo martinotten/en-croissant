@@ -6,7 +6,7 @@ import {
     recoverConversionState,
 } from "@/state/atoms/databases";
 import { expandedDirectoriesAtom } from "@/state/atoms/directories";
-import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
+import { activeTabAtom, currentTabAtom, repairedActiveTabId, tabsAtom } from "@/state/atoms/tabs";
 
 // the zod-storage catch path calls warn() without awaiting it; the Tauri runtime is absent in jsdom
 vi.mock("@tauri-apps/plugin-log", () => ({ warn: vi.fn<(message: string) => void>() }));
@@ -85,6 +85,26 @@ describe("activeTabAtom", () => {
     it("defaults to the value of the default tab in tabsAtom", () => {
         const store = createStore();
         expect(store.get(activeTabAtom)).toBe(store.get(tabsAtom)[0].value);
+    });
+
+    it("re-pairs a dangling active id when a corrupted tabs reset mints fresh ids", () => {
+        sessionStorage.setItem("tabs", `[{"foo":1}]`);
+        sessionStorage.setItem("activeTab", JSON.stringify("stale-id"));
+        const store = createStore();
+        const unsubscribeTabs = store.sub(tabsAtom, () => {});
+        const unsubscribeActiveTab = store.sub(activeTabAtom, () => {});
+        try {
+            // the reset is pinned in the tabsAtom describe above; the re-pairing
+            // (S-1, applied by the BoardsPage boot effect) is what closes the gap.
+            const tabs = store.get(tabsAtom);
+            expect(store.get(activeTabAtom)).toBe("stale-id");
+            store.set(activeTabAtom, repairedActiveTabId(tabs, store.get(activeTabAtom)));
+            expect(store.get(activeTabAtom)).toBe(tabs[0].value);
+            expect(store.get(currentTabAtom)).toEqual(tabs[0]);
+        } finally {
+            unsubscribeTabs();
+            unsubscribeActiveTab();
+        }
     });
 
     it("writes JSON to sessionStorage on set and leaves localStorage empty", () => {

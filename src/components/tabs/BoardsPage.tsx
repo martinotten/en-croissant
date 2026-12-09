@@ -10,7 +10,7 @@ import { match } from "ts-pattern";
 import { tauriGameCommands } from "@/adapters/tauri/gameCommands";
 import { commands } from "@/bindings";
 import { isCompactLayoutAtom, showTabBarAtom } from "@/state/atoms/preferences/app";
-import { activeTabAtom, tabsAtom } from "@/state/atoms/tabs";
+import { activeTabAtom, cycledTabValue, repairedActiveTabId, tabsAtom } from "@/state/atoms/tabs";
 import { keyMapAtom } from "@/state/keybinds";
 import { treeSessionStorage } from "@/adapters/session/treeSessionStorage";
 import { createTreeStore } from "@/state/store/tree";
@@ -41,6 +41,15 @@ export default function BoardsPage() {
   const atomStore = useStore();
   const [pendingClose, setPendingClose] = useState<string | null>(null);
   const pendingTab = tabs.find((tab) => tab.value === pendingClose);
+
+  useEffect(() => {
+    // S-1 boot repair: a dangling active id (e.g. a corrupted "tabs" whose zod
+    // reset minted fresh ids while "activeTab" kept last session's id)
+    // re-pairs to the first tab instead of leaving every tab-scoped read
+    // dangling until the user clicks a tab.
+    const repaired = repairedActiveTabId(tabs, activeTab);
+    if (repaired !== activeTab) setActiveTab(repaired);
+  }, [tabs, activeTab, setActiveTab]);
 
   useEffect(() => {
     if (tabs.length === 0) {
@@ -91,20 +100,9 @@ export default function BoardsPage() {
   }
 
   function cycleTabs(reverse = false) {
-    const index = tabs.findIndex((tab) => tab.value === activeTab);
-    if (reverse) {
-      if (index === 0) {
-        setActiveTab(tabs[tabs.length - 1].value);
-      } else {
-        setActiveTab(tabs[index - 1].value);
-      }
-    } else {
-      if (index === tabs.length - 1) {
-        setActiveTab(tabs[0].value);
-      } else {
-        setActiveTab(tabs[index + 1].value);
-      }
-    }
+    // A dangling active id cycles to the first/last tab instead of tabs[-2].
+    const next = cycledTabValue(tabs, activeTab, reverse);
+    if (next !== undefined) setActiveTab(next);
   }
 
   const renameTab = useCallback(

@@ -86,10 +86,14 @@ export const gameOpeningBookEnabledAtom = atomWithStorage<boolean>(
 
 export const gameOpeningBookMaxPlyAtom = atomWithStorage<number>("game-opening-book-max-ply", 40);
 
-const gameStateFamily = atomFamily((_tab: string) => atom<GamePhase>(INITIAL_GAME_PHASE));
+// The families are the captured-id level: callers that hold a tab id (e.g.
+// startGame's render-captured `activeTab`, S-14) write through these; the
+// `tabValue` wrappers below stay for write-time callers that resolve
+// `currentTabAtom` at write time.
+export const gameStateFamily = atomFamily((_tab: string) => atom<GamePhase>(INITIAL_GAME_PHASE));
 export const currentGameStateAtom = tabValue(gameStateFamily);
 
-const playersFamily = atomFamily((_tab: string) =>
+export const playersFamily = atomFamily((_tab: string) =>
     atom<{
         white: OpponentSettings;
         black: OpponentSettings;
@@ -97,5 +101,5 @@ const playersFamily = atomFamily((_tab: string) =>
 );
 export const currentPlayersAtom = tabValue(playersFamily);
 
-const gameIdFamily = atomFamily((_tab: string) => atom<string | null>(null));
+export const gameIdFamily = atomFamily((_tab: string) => atom<string | null>(null));
 export const currentGameIdAtom = tabValue(gameIdFamily);

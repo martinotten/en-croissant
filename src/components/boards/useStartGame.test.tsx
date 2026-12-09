@@ -249,16 +249,16 @@ it("pins the tab retargeting of a start that resolves after a tab switch", async
       });
     });
 
-    // the phase write resolved on the newly selected tab, which the start
-    // panel never rendered for
-    expect(state.get(currentGameStateAtom)).toBe("playing");
+    // the phase write resolved on the originating tab (S-14): the newly
+    // selected tab-2 never sees it
+    expect(state.get(currentGameStateAtom)).toBe("settingUp");
     expect(state.get(currentGameIdAtom)).toBeNull();
     expect(setClocks).toHaveBeenCalledExactlyOnceWith({ whiteTime: 180000, blackTime: 180000 });
 
-    // the originating tab keeps its setup phase but carries the game id the
-    // start-time writes gave it, and the tab rename targeted that tab
+    // the originating tab carries the started game and the players, and the
+    // tab rename targeted that tab
     act(() => state.set(activeTabAtom, "tab-1"));
-    expect(state.get(currentGameStateAtom)).toBe("settingUp");
+    expect(state.get(currentGameStateAtom)).toBe("playing");
     expect(state.get(currentGameIdAtom)).toBe("tab-1-game");
     expect(state.get(currentPlayersAtom)).toEqual({
       white: { type: "human", name: "Alice" },
