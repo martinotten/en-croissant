@@ -94,7 +94,9 @@ a boundary (audit category GUARDED) or pinned by a test that fails on the violat
 3. **Guard placement + coverage transaction.** `DatabaseCacheInvalidation` brackets
    every mutator including compaction (R-13, R-14/R-15, R-11/R-12); C-31…C-34 compute
    in one run over one key space, with the in-flight-FEN guard for C-34. Detail plan:
-    `.agent/plans/ddd-aggregates-phase3-guards-coverage.md`.
+    `.agent/plans/ddd-aggregates-phase3-guards-coverage.md`. Implemented
+    (`56a52bf7`, `c08c9b5b` + review fix `2b821886`); verdicts in the
+    detail plan.
 4. **Tab and session boundaries.** Selection validity gates every per-tab access
    (S-1/S-2 via the `tabValue` pattern, S-9/S-10, S-14's tab-id capture); session
    hydration validates, seeds before publish, and honours one version contract
