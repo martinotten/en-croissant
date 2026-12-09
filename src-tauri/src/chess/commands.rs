@@ -279,6 +279,16 @@ mod tests {
         }
     }
 
+    /// A freshly spawned `get_best_moves` only returns once the engine's
+    /// stdout reaches EOF. If anything still holds the pipe's write end
+    /// (e.g. a child of a concurrently spawning test that inherited it),
+    /// the read loop would park forever — fail fast with a message instead.
+    async fn within_eof_deadline<T>(fut: impl std::future::Future<Output = T>) -> T {
+        tokio::time::timeout(std::time::Duration::from_secs(10), fut)
+            .await
+            .expect("get_best_moves did not see the engine's stdout EOF within 10s")
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn get_best_moves_spawns_reads_the_search_and_cleans_up() {
@@ -293,7 +303,7 @@ mod tests {
         // batches the emit rate limiter counts. (Without the option
         // real_multipv is 1 and every passing line completes immediately,
         // so the skip path never runs.)
-        let result = get_best_moves(
+        let result = within_eof_deadline(get_best_moves(
             "eng".to_string(),
             script.to_str().unwrap().to_string(),
             "tab".to_string(),
@@ -307,7 +317,7 @@ mod tests {
             },
             app.handle().clone(),
             state.clone(),
-        )
+        ))
         .await
         .unwrap();
 
@@ -333,7 +343,7 @@ mod tests {
             let (script, _log) = search_engine_script(dir.path());
             let app = mock_app();
             let state = app.state::<crate::AppState>();
-            get_best_moves(
+            within_eof_deadline(get_best_moves(
                 "e".to_string(),
                 script.to_str().unwrap().to_string(),
                 "t".to_string(),
@@ -341,7 +351,7 @@ mod tests {
                 options(START_FEN, &[]),
                 app.handle().clone(),
                 state.clone(),
-            )
+            ))
             .await
             .unwrap();
             assert!(state.engine_processes.is_empty());
