@@ -13,16 +13,15 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
   2,268 tests + 2 expected failures (221 files), `pnpm lint`, `pnpm lint:deps`,
   changed-file formatting, and `pnpm build-vite` pass. The repository-wide formatter
   check still flags existing master documentation files; no unrelated files were changed.
-- **Other requested integrations**: `test/ts-coverage` has 7 patch-unique commits
-  (19 are already equivalent to master), but its update preview has conflicts across
-  tests affected by the chess split; its standalone suite passes (885 tests + 2 expected
-  failures, lint and dependency gate pass), but the 39-conflict update needs the unique
-  tests ported/reviewed before merging. `quality/gates` passes its standalone Vitest suite
-  (510 tests + 2 expected failures), but is stale against the Rust chess-module split and
-  current CI/baselines; merging as-is would restore `src-tauri/src/chess.rs` and remove
-  the split modules. `ci/coverage-and-cargo-test` is superseded by the current joint
-  coverage script/workflow; its version removes toolchain safeguards and lowers coverage
-  floors.
+- **Other requested integrations**: the tests in `test/ts-coverage` are already
+  equivalent to or superseded by current master tests; its only unmatched live-game
+  outcome case is covered by `src/components/boards/liveGameChain.test.tsx`. No test
+  files need porting. `quality/gates` settings are documented in that worktree's
+  `quality/config.json`, `quality/oxlintrc.json`, `src-tauri/clippy.toml`, and
+  `quality/README.md`; they await user review before any master configuration. Merging
+  its branch as-is would restore `src-tauri/src/chess.rs` and remove the split modules.
+  `ci/coverage-and-cargo-test` is superseded by the current joint coverage script/workflow;
+  its version removes toolchain safeguards and lowers coverage floors.
 - **chess module split**: merged into master (`3aaa5e75`); `chess.rs` →
   `chess/{mod,types,eval,uci,process,analysis,commands,testutil}.rs`,
   rust crate lines 74.98% → 81.7%, chess module 37.74% → 99.5%, 300 rust
@@ -34,8 +33,8 @@ to find gaps in the unit tests and close them until only **justified** gaps rema
   in `.agent/decisions.md`.
 - **Coverage** (re-measured 2026-12-09, `pnpm coverage:update`): logic **99.09% stmts /
   97.92% branches** (gate 95). ui **66.91% stmts / 59.35% branches** — the floor ratchet
-  now equals the measured ui values (66.91 / 59.35 / 57.27 / 67.77); the matching
-  `coverage-thresholds.json` change is currently uncommitted in the master worktree.
+  now equals the measured ui values (66.91 / 59.35 / 57.27 / 67.77); committed in
+  `319b9e44`.
   Rust **82.84% lines**.
   Joint TS + Rust lcov ingested into repowise (389 files, 78.0% lines / 66.1% branches).
 - **Files UI cluster**: 77.55% → **99.13% statements** (1144/1154, 125 tests in
