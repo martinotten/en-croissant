@@ -1,9 +1,7 @@
 use std::{collections::HashMap, sync::Arc, time::Instant};
 
 use polyglot_book_rs::PolyglotBook;
-use shakmaty::{
-    fen::Fen, san::SanPlus, uci::UciMove, Chess, Color, EnPassantMode, Position,
-};
+use shakmaty::{fen::Fen, san::SanPlus, uci::UciMove, Chess, Color, EnPassantMode, Position};
 use tokio::sync::{watch, Mutex};
 
 use crate::{
@@ -28,6 +26,10 @@ pub(crate) struct GameController {
     pub(crate) moves: Vec<GameMove>,
     pub(crate) position: Chess,
     position_history: HashMap<String, u32>,
+    /// Versions the position: every applied move and take-back bumps it, so
+    /// an engine reply captured under an older generation is stale even when
+    /// the turn survived — an even-ply take-back restores the turn (R-46/R-47).
+    pub(crate) generation: u64,
     pub(crate) status: GameStatus,
     pub(crate) clock: Option<ClockState>,
     pub(crate) white_engine: Option<Arc<Mutex<BaseEngine>>>,
@@ -80,6 +82,7 @@ impl GameController {
             moves: Vec::new(),
             position,
             position_history,
+            generation: 0,
             status: GameStatus::Playing,
             clock,
             white_engine: None,
@@ -206,6 +209,7 @@ impl GameController {
         };
 
         self.moves.push(game_move.clone());
+        self.generation += 1;
         self.check_game_end();
 
         Ok(game_move)
@@ -272,6 +276,7 @@ impl GameController {
 
         self.status = GameStatus::Playing;
         self.engine_thinking = false;
+        self.generation += 1;
         self.rebuild_position_from_moves()?;
         self.check_game_end();
         Ok(())
@@ -1112,5 +1117,29 @@ mod tests {
         let clock = ctrl.clock.as_ref().unwrap();
         assert_eq!(clock.white_time, Some(600_000));
         assert_eq!(clock.black_time, Some(600_000));
+    }
+
+    // ---------- generation ----------
+
+    #[test]
+    fn generation_versions_every_move_and_take_back() {
+        let mut ctrl = controller(hvh_config());
+        assert_eq!(ctrl.generation, 0);
+
+        ctrl.apply_move("e2e4").unwrap();
+        assert_eq!(ctrl.generation, 1);
+        ctrl.apply_move("e7e5").unwrap();
+        assert_eq!(ctrl.generation, 2);
+
+        // an even-ply take-back returns the position to where it was — the
+        // generation is the only thing that still versions the reply (R-46/R-47)
+        ctrl.take_back_move(Some(0)).unwrap();
+        assert_eq!(ctrl.generation, 3);
+        assert_eq!(ctrl.get_state().current_fen, START_FEN);
+
+        ctrl.apply_move("e2e4").unwrap();
+        assert_eq!(ctrl.generation, 4);
+        ctrl.take_back_move(None).unwrap();
+        assert_eq!(ctrl.generation, 5);
     }
 }

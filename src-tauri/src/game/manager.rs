@@ -56,22 +56,12 @@ impl GameManager {
         controller.polyglot_book = polyglot_book;
         controller.polyglot_max_ply = polyglot_max_ply;
 
-        if let PlayerConfig::Engine {
-            path,
-            options,
-            ..
-        } = &config.white
-        {
+        if let PlayerConfig::Engine { path, options, .. } = &config.white {
             let engine = spawn_configured_engine(path, options, castling_mode).await?;
             controller.white_engine = Some(Arc::new(Mutex::new(engine)));
         }
 
-        if let PlayerConfig::Engine {
-            path,
-            options,
-            ..
-        } = &config.black
-        {
+        if let PlayerConfig::Engine { path, options, .. } = &config.black {
             let engine = spawn_configured_engine(path, options, castling_mode).await?;
             controller.black_engine = Some(Arc::new(Mutex::new(engine)));
         }
@@ -324,8 +314,16 @@ mod tests {
             "g1".to_string(),
             Arc::new(RwLock::new(controller(hvh_config()))),
         );
-        assert!(manager.get_engine_logs("g1", "white").await.unwrap().is_empty());
-        assert!(manager.get_engine_logs("g1", "black").await.unwrap().is_empty());
+        assert!(manager
+            .get_engine_logs("g1", "white")
+            .await
+            .unwrap()
+            .is_empty());
+        assert!(manager
+            .get_engine_logs("g1", "black")
+            .await
+            .unwrap()
+            .is_empty());
         let err = manager.get_engine_logs("g1", "red").await.unwrap_err();
         assert!(matches!(err, Error::InvalidColor(c) if c == "red"));
     }
@@ -537,7 +535,9 @@ mod tests {
         };
         manager.games.insert(
             "g1".to_string(),
-            Arc::new(RwLock::new(GameController::new("g1".to_string(), config).unwrap())),
+            Arc::new(RwLock::new(
+                GameController::new("g1".to_string(), config).unwrap(),
+            )),
         );
 
         let err = manager.make_move("g1", "e2e4", &handle).await.unwrap_err();

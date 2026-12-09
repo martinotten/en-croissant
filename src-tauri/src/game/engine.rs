@@ -14,8 +14,8 @@ use crate::{
     error::Error,
 };
 
-use super::controller::GameController;
 use super::book::try_polyglot_book_move;
+use super::controller::GameController;
 use super::types::*;
 
 /// Spawn a UCI engine binary, hand it the user-configured options (the
@@ -163,10 +163,10 @@ async fn await_engine_task(
 ) -> Option<Result<Result<(), Error>, tokio::task::JoinError>> {
     match task {
         Some(task) => Some(task.await),
-        None => std::future::pending::<
-            Option<Result<Result<(), Error>, tokio::task::JoinError>>,
-        >()
-        .await,
+        None => {
+            std::future::pending::<Option<Result<Result<(), Error>, tokio::task::JoinError>>>()
+                .await
+        }
     }
 }
 
@@ -244,14 +244,14 @@ pub(crate) async fn game_loop<R: Runtime>(
 }
 
 /// The data the engine task needs, snapshotted under one read lock: which
-/// engine to ask, how to ask it, and the position/turn the answer must still
+/// engine to ask, how to ask it, and the generation the answer must still
 /// apply to.
 struct EngineRequest {
     engine: Arc<Mutex<BaseEngine>>,
     go_mode: GoMode,
     initial_fen: String,
     moves: Vec<String>,
-    turn: Color,
+    generation: u64,
 }
 
 async fn collect_engine_request(
@@ -309,7 +309,7 @@ async fn collect_engine_request(
         go_mode,
         initial_fen,
         moves,
-        turn,
+        generation: ctrl.generation,
     }))
 }
 
@@ -353,9 +353,9 @@ async fn try_apply_book_move<R: Runtime>(
     controller: &Arc<RwLock<GameController>>,
     app: &AppHandle<R>,
 ) -> Result<bool, Error> {
-    let (book_uci, turn) = {
+    let (book_uci, generation) = {
         let ctrl = controller.read().await;
-        (try_polyglot_book_move(&ctrl), ctrl.position.turn())
+        (try_polyglot_book_move(&ctrl), ctrl.generation)
     };
     let Some(book_uci) = book_uci else {
         return Ok(false);
@@ -364,11 +364,20 @@ async fn try_apply_book_move<R: Runtime>(
     let mut ctrl = controller.write().await;
     ctrl.engine_thinking = false;
 
-    if ctrl.status != GameStatus::Playing || ctrl.position.turn() != turn {
+    if ctrl.status != GameStatus::Playing || ctrl.generation != generation {
         return Ok(true);
     }
 
     apply_move_and_emit(&mut ctrl, game_id, &book_uci, app).map(|_| true)
+}
+
+/// True when an engine reply captured under `request` still applies: the
+/// game is in progress and nothing has moved or been taken back since the
+/// request was snapshotted. The generation, not the turn: an even-ply
+/// take-back restores the turn the request was made for, so a turn check
+/// would wrongly apply the stale reply (R-46/R-47).
+fn engine_reply_is_current(ctrl: &GameController, request: &EngineRequest) -> bool {
+    ctrl.status == GameStatus::Playing && ctrl.generation == request.generation
 }
 
 async fn request_engine_move<R: Runtime>(
@@ -386,7 +395,9 @@ async fn request_engine_move<R: Runtime>(
 
     let best_move = {
         let mut engine = request.engine.lock().await;
-        engine.set_position(&request.initial_fen, &request.moves).await?;
+        engine
+            .set_position(&request.initial_fen, &request.moves)
+            .await?;
         engine.go(&request.go_mode).await?;
         engine.wait_for_bestmove().await?
     };
@@ -394,11 +405,7 @@ async fn request_engine_move<R: Runtime>(
     let mut ctrl = controller.write().await;
     ctrl.engine_thinking = false;
 
-    if ctrl.status != GameStatus::Playing {
-        return Ok(());
-    }
-
-    if ctrl.position.turn() != request.turn {
+    if !engine_reply_is_current(&ctrl, &request) {
         return Ok(());
     }
 
@@ -469,7 +476,9 @@ mod tests {
             ctrl.engine_thinking = true;
         }
 
-        request_engine_move("g1", &controller, &handle).await.unwrap();
+        request_engine_move("g1", &controller, &handle)
+            .await
+            .unwrap();
 
         let ctrl = controller.read().await;
         assert_eq!(ctrl.moves.len(), 1);
@@ -504,7 +513,9 @@ mod tests {
         // move is attempted: Ok(()) and no move applied. A `&&` mutation of
         // the guard would fall through to apply_move and surface
         // GameNotInProgress instead.
-        request_engine_move("g1", &controller, &handle).await.unwrap();
+        request_engine_move("g1", &controller, &handle)
+            .await
+            .unwrap();
 
         let ctrl = controller.read().await;
         assert!(ctrl.moves.is_empty());
@@ -539,9 +550,7 @@ mod tests {
 
         // the config's UCI_Chess960 entry is filtered out, the detected castling
         // mode sets it exactly once, and the other options pass through
-        assert!(log
-            .lines()
-            .any(|l| l == "setoption name OwnBook value on"));
+        assert!(log.lines().any(|l| l == "setoption name OwnBook value on"));
         let chess960: Vec<&str> = log
             .lines()
             .filter(|l| l.starts_with("setoption name UCI_Chess960"))
@@ -554,8 +563,7 @@ mod tests {
             spawn_configured_engine(script960.to_str().unwrap(), &[], CastlingMode::Chess960)
                 .await
                 .unwrap();
-        let log960 =
-            engine_log_containing(&log960, "setoption name UCI_Chess960 value true").await;
+        let log960 = engine_log_containing(&log960, "setoption name UCI_Chess960 value true").await;
         drop(engine960);
 
         assert!(log960
@@ -584,7 +592,9 @@ mod tests {
             ctrl
         }));
 
-        request_engine_move("g1", &controller, &handle).await.unwrap();
+        request_engine_move("g1", &controller, &handle)
+            .await
+            .unwrap();
 
         let ctrl = controller.read().await;
         assert_eq!(ctrl.moves.len(), 1);
@@ -619,7 +629,9 @@ mod tests {
             ctrl
         }));
 
-        request_engine_move("g1", &controller, &handle).await.unwrap();
+        request_engine_move("g1", &controller, &handle)
+            .await
+            .unwrap();
 
         // the side to move has a clock: the go command carries wtime/btime
         let log = engine_log_containing(&log, "go ").await;
@@ -652,7 +664,9 @@ mod tests {
             ctrl
         }));
 
-        request_engine_move("g1", &controller, &handle).await.unwrap();
+        request_engine_move("g1", &controller, &handle)
+            .await
+            .unwrap();
 
         let ctrl = controller.read().await;
         assert!(ctrl.moves.is_empty());
@@ -681,6 +695,51 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(err, Error::EngineNotInitialized));
+    }
+
+    /// An in-flight engine reply is discarded after an even-ply take-back:
+    /// 1.e4 1...e5 followed by a truncate-to-zero restores the start
+    /// position — White is to move exactly as when the request was made, so
+    /// the old turn re-check would have applied the reply; the generation
+    /// does not survive the take-back (R-46/R-47).
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn engine_reply_is_discarded_after_an_even_ply_take_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, _log) = fake_engine_script(dir.path());
+
+        let controller = Arc::new(RwLock::new({
+            let mut ctrl = controller(GameConfig {
+                white: engine_at("Fake", &script),
+                ..hvh_config()
+            });
+            ctrl.white_engine = Some(Arc::new(Mutex::new(
+                spawn_configured_engine(script.to_str().unwrap(), &[], CastlingMode::Standard)
+                    .await
+                    .unwrap(),
+            )));
+            ctrl
+        }));
+
+        let request = collect_engine_request(&controller).await.unwrap().unwrap();
+        // control: nothing has happened since the snapshot — the reply applies
+        {
+            let ctrl = controller.read().await;
+            assert!(engine_reply_is_current(&ctrl, &request));
+        }
+
+        {
+            let mut ctrl = controller.write().await;
+            ctrl.apply_move("e2e4").unwrap();
+            ctrl.apply_move("e7e5").unwrap();
+            ctrl.take_back_move(Some(0)).unwrap();
+        }
+
+        let ctrl = controller.read().await;
+        assert_eq!(ctrl.position.turn(), Color::White);
+        assert!(!engine_reply_is_current(&ctrl, &request));
+        drop(ctrl);
+        drop(dir);
     }
     /// An engine script that dies when it reads `position`: the engine task
     /// fails, and game_loop must end the game by abandonment for the side
@@ -805,4 +864,5 @@ mod tests {
         assert!(log.lines().any(|l| l == "quit"));
         drop(app);
         drop(dir);
-    }}
+    }
+}
