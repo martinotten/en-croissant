@@ -2,9 +2,9 @@
 
 ## Goal
 
-Raise unit-test coverage around the repowise health findings: wire-pin the
-route files (done), then cover the pages behind them — `AccountsPage` and
-`BoardsPage`.
+Raise unit-test coverage around the repowise health findings: wire-pin
+the route files, then cover the pages behind them, then the components
+behind those pages.
 
 ## Current state
 
@@ -26,25 +26,44 @@ route files (done), then cover the pages behind them — `AccountsPage` and
   rendering, mosaic layout persistence in both windows-state atoms,
   compact-layout flag). `AccountsPage` 100/100/100; `BoardsPage` 100%
   lines, 98.5% functions, 91% branches.
-- Coverage floors raised twice via `scripts/coverage.mjs --ts
-  --update-floor --repowise` (UI gate now st 68.90 / br 61.25 / fn 60.98 /
-  ln 69.72, no headroom); repowise coverage store ingested.
+- Done (this commit): the remaining 0% components behind the pages —
+  `ConfirmChangesModal` (100/100/100), `BoardTab` (100% lines),
+  `Accounts` (98% lines) and `Databases` (98% lines), 27 tests total.
+  The Databases tests drive the captured SWR fetchers directly and take
+  the LAST render's fetcher (earlier ones close over the empty
+  pre-effect `name`); the progress card's `isLoading` comes from the
+  personal-info SWR call, not the databases one.
+- Coverage floors raised again: UI gate now st 71.34 / br 63.26 / fn
+  63.89 / ln 72.14 (no headroom); repowise coverage store ingested.
+- An in-progress `origin/master` merge (5 commits) appeared mid-session
+  and was **aborted at the user's request** ("don't want to integrate
+  upstream master now"). Side effect of `git merge --abort`: the
+  uncommitted working-tree diffs on `.graphifyignore`,
+  `src-tauri/Cargo.lock`, `src-tauri/Cargo.toml`, `src-tauri/src/error.rs`
+  and `src-tauri/src/sound.rs` were dropped (the merge had staged
+  upstream versions). HEAD is verified healthy without them: `cargo fmt
+  --check` clean, lockfile in sync, the `NotDistinctPlayers` merge guard
+  and its tests present. The merge can be redone whenever wanted.
 - Test-harness lessons (costly to rediscover): mock paths in
   `*/tests/` dirs are relative to the test file (`../../boards/...` from
   `tabs/tests/`); React bails out on re-render with identical props, so a
   render-time knob (e.g. a mocked `useElementSize` width) needs a fresh
   mount, not `rerender(sameElement)`; hotkey-handler captures go stale —
-  flush between invocations and always read the newest captured binding.
+  flush between invocations and always read the newest captured binding;
+  Mantine mounts portal content (Modal children, Menu dropdowns) on a
+  LATER MACROTASK when opened through state — `waitFor` a piece of the
+  content, and wrap raw `dispatchEvent` in `act`.
 
 ## Next steps
 
-1. Remaining page-level debt, all at 0%: `home/Accounts.tsx` (195 stmts),
-   `home/Databases.tsx` (90), `tabs/BoardTab.tsx` (136),
-   `tabs/ConfirmChangesModal.tsx` (22) — the natural continuation, one
-   test file each.
+1. None for this coverage stream — the route files and the components
+   behind them are all covered (the only systematic residual is the
+   router plugin's SSR/HMR wrapper tail, which v8 never attributes).
 2. Quality-gates stream: generate `quality/baseline/rust.linux.json` on a
    native x86_64 Linux runner (see findings.md); those changes stay
    uncommitted unless requested.
+3. Optional: redo the `origin/master` merge (5 commits) whenever wanted —
+   see Current state for the conflicts it would re-raise.
 
 ## Done in a parallel session (Rust cleanup)
 
