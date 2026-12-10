@@ -405,3 +405,30 @@ sleeps.
   phase 2's persisted-data catch — tsc and pins must see the real wiring.
   Plan `.agent/plans/ddd-aggregates-phase4-tab-session.md` (Opus-reviewed,
   approve-with-fixes — verdicts recorded there).
+
+## Process contracts — aggregate phase 5 (2026-12-10)
+
+- **Replies are versioned by generation, not turn** — `GameController.generation`
+  bumps on every applied move and take-back; `EngineRequest` carries it and
+  both reply paths (engine + book) check `engine_reply_is_current`. An
+  even-ply take-back restores the turn, so the old turn check let a stale
+  reply apply — the generation is the version. Commit `168a4204`.
+- **Analysis lines correlate by search id** — the id is the request's
+  identity: client-generated (module-level counter, unique across remounts),
+  passed to `get_best_moves`, and — the review's blocker — stored on
+  `EngineProcess` and echoed from there, because a re-search reuses the
+  first call's reader loop. Stale lines carry the old id and are dropped.
+  Commits `80560556` + `8dd4c057`.
+- **Downloads are awaited and serialized** — clear → append, each awaited;
+  a rejected write surfaces to the use case instead of vanishing into a
+  dropped promise. Commit `e4ba3fef`.
+- **One FEN→turn derivation** — `sideToMoveFromFen` in the domain; Clock's
+  `fen` argument is exactly equivalent to the old `pos` (it already derived
+  from `currentNode.fen`); EvalChart's label logic is extracted so the
+  shared-fixture pin exercises both readers. Commit `4847f913`.
+- **The pattern this phase teaches:** a version/id that lives in the wrong
+  frame is a stale version — both review blockers of the whole effort
+  (phase 2's persisted shape, phase 5's first-call echo) were runtime breaks
+  the type system and the tests-as-written could not see. Plan
+  `.agent/plans/ddd-aggregates-phase5-process-contracts.md` (Opus-reviewed:
+  rework-commit-2, then approve; verdicts recorded there).

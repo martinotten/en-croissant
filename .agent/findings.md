@@ -163,3 +163,25 @@ re-adding a `path.length === 0` early return — it missed out-of-range paths.
 
 - Repowise 0.63.0 sends the repo `max_tokens` setting (default 16,384) as an explicit completion cap. oMLX logged two Qwen completions hitting that exact limit. For this model, Repowise `reasoning: off` sends `enable_thinking: false` per request. A suggested 24,576-token cap and `--concurrency 1` have yet to be verified with a generation run.
 - After a partial stale run, inspect `.repowise/jobs/` for the failed page IDs. Here `--unwritten --dry-run` selected five different module pages. Explicit `--page` selectors with `--cascade none` matched the job's five failures in dry run.
+
+## Aggregate phases — lessons (2026-12-10)
+
+- **A version/id that lives in the wrong frame is a stale version.** Both
+  review blockers were runtime breaks invisible to tsc and to the tests as
+  written: phase 2's rename changed the shape of *persisted* settings
+  (storage data never passes the type checker); phase 5's search id was
+  echoed from the first `get_best_moves` frame while a re-search reused the
+  process's reader loop. When a value crosses a frame boundary (storage, a
+  reused process, a long-lived closure), pin the crossing itself.
+- **A pin must test the boundary it names.** The phase-4 boot pin called the
+  helper by hand — green without the effect. Phase 5's echo pin tested only
+  the first call — blind to re-search. Write the pin against the caller,
+  not the helper.
+- **Documentary closures are a category.** Stating a contract in code (the
+  `None`-marker, key granularity, cache asymmetry) closes an entry honestly
+  without enforcing it; the re-tally counts them separately (7 stated).
+- **The transaction-body pattern generalises.** Phase 1's `createChildNode`
+  (checks first, one commit last) reappears as the coverage transaction
+  (one run, one key space), the publish port (seed before place) and the
+  reply predicate (`engine_reply_is_current`): every aggregate mutation is a
+  pure body whose checks precede its single commit.

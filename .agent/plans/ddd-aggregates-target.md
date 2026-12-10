@@ -109,7 +109,9 @@ a boundary (audit category GUARDED) or pinned by a test that fails on the violat
    book replies apply only if a generation counter (moves + take-backs) still matches,
    and the analysis path gets a search id per request (R-30/R-36/R-47); turn parity
    derived once (C-1/T-5); download writes awaited (U-47).
-    Detail plan: `.agent/plans/ddd-aggregates-phase5-process-contracts.md`.
+    Detail plan: `.agent/plans/ddd-aggregates-phase5-process-contracts.md`. Implemented
+    (`168a4204`, `80560556`, `e4ba3fef`, `4847f913` + review rework
+    `8dd4c057`); verdicts in the detail plan.
 6. **Verify and document.** Re-tally the audit deltas; update
    `reports/invariant-audit.md`, `.agent/current-task.md`, `.agent/findings.md`.
    Detail plan: `.agent/plans/ddd-aggregates-phase6-verify-retally.md`.
