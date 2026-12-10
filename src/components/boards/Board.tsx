@@ -1,5 +1,14 @@
 import type { DrawBrushes, DrawShape } from "@lichess-org/chessground/draw";
-import { ActionIcon, Box, Center, Group, Text, useMantineTheme } from "@mantine/core";
+import type { Key } from "@lichess-org/chessground/types";
+import {
+  ActionIcon,
+  Box,
+  Center,
+  Group,
+  Text,
+  type MantineTheme,
+  useMantineTheme,
+} from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { IconChevronRight } from "@tabler/icons-react";
@@ -125,8 +134,8 @@ function computeDests(pos: Chess | null, forcedEP: boolean): Map<SquareName, Squ
 
 function hasClock(
   headers: GameHeaders,
-  whiteTime: number | undefined,
-  blackTime: number | undefined,
+  whiteTime: Milliseconds | undefined,
+  blackTime: Milliseconds | undefined,
 ): boolean {
   return (
     whiteTime !== undefined ||
@@ -135,10 +144,6 @@ function hasClock(
     !!headers.white_time_control ||
     !!headers.black_time_control
   );
-}
-
-function hasPracticeCardAt(positions: Position[], fen: string): boolean {
-  return positions.find((c) => c.fen === fen) !== undefined;
 }
 
 function computeMovableColor(args: {
@@ -161,16 +166,32 @@ function computeMovableColor(args: {
           .exhaustive();
 }
 
-function evalArrowsShapes(args: {
+type EvalArrowsArgs = {
   showArrows: boolean;
   evalOpen: boolean;
   arrows: Parameters<typeof buildEvalArrows>[0];
   pos: Chess | null;
   showConsecutiveArrows: boolean;
-}): DrawShape[] {
-  const { showArrows, evalOpen, arrows, pos, showConsecutiveArrows } = args;
-  if (!showArrows || !evalOpen || arrows.size === 0 || !pos) return [];
-  return buildEvalArrows(arrows, showConsecutiveArrows);
+};
+
+// The user wants engine arrows: the preference is on and the eval panel is open.
+function evalArrowsWanted({ showArrows, evalOpen }: EvalArrowsArgs): boolean {
+  return showArrows && evalOpen;
+}
+
+// There is something to draw on a legal position.
+function evalArrowsDrawable({ arrows, pos }: EvalArrowsArgs): boolean {
+  return arrows.size > 0 && pos !== null;
+}
+
+function evalArrowsShapes(args: EvalArrowsArgs): DrawShape[] {
+  if (!evalArrowsWanted(args) || !evalArrowsDrawable(args)) return [];
+  return buildEvalArrows(args.arrows, args.showConsecutiveArrows);
+}
+
+// Variation arrows are a study aid; practice hides them because they would give the answer away.
+function variationArrowsWanted(showVariationArrows: boolean, practicing: boolean | undefined) {
+  return showVariationArrows && !practicing;
 }
 
 export function variationArrowsShapes(
@@ -179,7 +200,8 @@ export function variationArrowsShapes(
   practicing: boolean | undefined,
   shapes: DrawShape[],
 ): DrawShape[] {
-  if (!showVariationArrows || practicing || currentNode.children.length <= 1) return shapes;
+  if (!variationArrowsWanted(showVariationArrows, practicing)) return shapes;
+  if (currentNode.children.length <= 1) return shapes;
   const arrows: DrawShape[] = [];
   for (const child of currentNode.children) {
     const shape = variationArrowShape(child, [...shapes, ...arrows]);
@@ -245,7 +267,6 @@ function playerInfo(
   topElo: number | null | undefined;
   bottomElo: number | null | undefined;
   materialColor: Orientation;
-  topClockColor: Orientation;
 } {
   return orientation === "white"
     ? {
@@ -254,7 +275,6 @@ function playerInfo(
         topElo: headers.black_elo,
         bottomElo: headers.white_elo,
         materialColor: "black",
-        topClockColor: "black",
       }
     : {
         top: headers.white,
@@ -262,7 +282,6 @@ function playerInfo(
         topElo: headers.white_elo,
         bottomElo: headers.black_elo,
         materialColor: "white",
-        topClockColor: "white",
       };
 }
 
@@ -276,15 +295,23 @@ const VARIATION_BRUSHES = {
   // SAFETY: chessground tolerates a partial brush set at runtime; the cast keeps the typed-only `variation` brush usable.
 } as unknown as DrawBrushes;
 
+// The square tint for the current move's annotation, as the board's light/dark CSS colours.
+type BoardColors = { light: string; dark: string };
+
+function annotationColors(theme: MantineTheme, annotation: Annotation): BoardColors {
+  // A node without annotations indexes `undefined` at runtime; that falls back to gray.
+  const color = ANNOTATION_INFO[annotation]?.color || "gray";
+  return { light: theme.colors[color][6], dark: theme.colors[color][8] };
+}
+
 function boardBoxStyle(
-  lightColor: string,
-  darkColor: string,
+  colors: BoardColors,
   visualAnnotation: Annotation,
 ): React.CSSProperties | undefined {
   if (!isBasicAnnotation(visualAnnotation)) return undefined;
   return {
-    "--light-color": lightColor,
-    "--dark-color": darkColor,
+    "--light-color": colors.light,
+    "--dark-color": colors.dark,
   } as React.CSSProperties;
 }
 
@@ -313,7 +340,7 @@ function buildMovable(args: {
   movableColor: "white" | "black" | "both" | undefined;
   dests: Map<SquareName, SquareName[]>;
   showDests: boolean;
-  onAfter: (orig: string, dest: string, metadata: { ctrlKey?: boolean }) => void;
+  onAfter: (orig: Key, dest: Key, metadata: { ctrlKey?: boolean }) => void;
 }) {
   const {
     editingMode,
@@ -366,7 +393,7 @@ type BoardMovePlan =
   | { kind: "move"; move: NormalMove }
   | { kind: "promote"; from: Square; to: Square };
 
-function lastRankPromotion(dest: string, pos: Chess, from: Square, turn: Orientation): boolean {
+function lastRankPromotion(dest: Key, pos: Chess, from: Square, turn: Orientation): boolean {
   return (
     pos.board.get(from)?.role === "pawn" &&
     ((dest[1] === "8" && turn === "white") || (dest[1] === "1" && turn === "black"))
@@ -374,8 +401,8 @@ function lastRankPromotion(dest: string, pos: Chess, from: Square, turn: Orienta
 }
 
 function planBoardMove(
-  orig: string,
-  dest: string,
+  orig: Key,
+  dest: Key,
   metadata: { ctrlKey?: boolean },
   ctx: { pos: Chess | null; turn: Orientation; editingMode: boolean; autoPromote: boolean },
 ): BoardMovePlan {
@@ -486,7 +513,7 @@ function executeBoardMovePlan(
 }
 
 function placeSelectedPiece(
-  key: string,
+  key: Key,
   currentNodeFen: string,
   piece: Piece,
   setFen: (fen: string) => void,
@@ -496,20 +523,17 @@ function placeSelectedPiece(
   setFen(fenWithPieceAt(currentNodeFen, selected, piece));
 }
 
+// Only a node reached by a move can carry a move-annotation glyph on the board.
+function isAnnotatedMove(node: TreeNode): boolean {
+  return node.annotations.length > 0 && !!node.move;
+}
+
 function annotationHintSquare(
   showComments: boolean,
   currentNode: TreeNode,
   square: Square | undefined,
 ): Square | undefined {
-  if (
-    !showComments ||
-    currentNode.annotations.length === 0 ||
-    !currentNode.move ||
-    square === undefined
-  ) {
-    return undefined;
-  }
-  return square;
+  return showComments && isAnnotatedMove(currentNode) ? square : undefined;
 }
 
 function createMakeMove(args: {
@@ -654,24 +678,24 @@ function AnnotationHintOverlay({
   );
 }
 
-function Board({
-  editingMode,
-  viewOnly,
-  disableVariations,
-  movable = "turn",
-  boardRef,
-  whiteTime,
-  blackTime,
-  practicing,
-  selectedPiece,
-  onMove,
-  cgRef,
-  enablePremoves = false,
-}: ChessboardProps) {
-  const { t } = useTranslation();
+function isPracticeLocked(
+  practicing: boolean | undefined,
+  positions: Position[],
+  fen: string,
+): boolean {
+  return !!practicing && !positions.some((c) => c.fen === fen);
+}
 
-  const is3d = useAtomValue(is3dAtom);
+function premovesEnabled(
+  enablePremoves: boolean,
+  editingMode: boolean,
+  viewOnly: boolean | undefined,
+): boolean {
+  return enablePremoves && !editingMode && !viewOnly;
+}
 
+// Tree state and actions the board reads from the surrounding TreeStateContext.
+function useBoardTree() {
   const store = useContext(TreeStateContext)!;
 
   const root = useStore(store, (s) => s.root);
@@ -690,112 +714,87 @@ function Board({
     }),
   );
 
-  const goToNext = useStore(store, (s) => s.goToNext);
-  const goToPrevious = useStore(store, (s) => s.goToPrevious);
-  const storeMakeMove = useStore(store, (s) => s.makeMove);
-  const setHeaders = useStore(store, (s) => s.setHeaders);
-  const clearShapes = useStore(store, (s) => s.clearShapes);
-  const setShapes = useStore(store, (s) => s.setShapes);
-  const setFen = useStore(store, (s) => s.setFen);
+  return {
+    root,
+    headers,
+    currentNode,
+    arrows,
+    goToNext: useStore(store, (s) => s.goToNext),
+    goToPrevious: useStore(store, (s) => s.goToPrevious),
+    storeMakeMove: useStore(store, (s) => s.makeMove),
+    setHeaders: useStore(store, (s) => s.setHeaders),
+    clearShapes: useStore(store, (s) => s.clearShapes),
+    setShapes: useStore(store, (s) => s.setShapes),
+    setFen: useStore(store, (s) => s.setFen),
+  };
+}
 
-  const [pos, error] = positionFromFen(currentNode.fen);
-  const [whiteFideOpen, setWhiteFideOpen] = useState(false);
-  const [blackFideOpen, setBlackFideOpen] = useState(false);
+function useBoardPreferences() {
+  return {
+    is3d: useAtomValue(is3dAtom),
+    moveInput: useAtomValue(moveInputAtom),
+    showDests: useAtomValue(showDestsAtom),
+    moveHighlight: useAtomValue(moveHighlightAtom),
+    showArrows: useAtomValue(showArrowsAtom),
+    showVariationArrows: useAtomValue(showVariationArrowsAtom),
+    showConsecutiveArrows: useAtomValue(showConsecutiveArrowsAtom),
+    eraseDrawablesOnClick: useAtomValue(eraseDrawablesOnClickAtom),
+    autoPromote: useAtomValue(autoPromoteAtom),
+    forcedEP: useAtomValue(forcedEnPassantAtom),
+    showCoordinates: useAtomValue(showCoordinatesAtom),
+    materialDisplay: useAtomValue(materialDisplayAtom),
+    enableBoardScroll: useAtomValue(enableBoardScrollAtom),
+    snapArrows: useAtomValue(snapArrowsAtom),
+    showComments: useAtomValue(currentShowCommentsAtom),
+  };
+}
 
-  const moveInput = useAtomValue(moveInputAtom);
-  const showDests = useAtomValue(showDestsAtom);
-  const moveHighlight = useAtomValue(moveHighlightAtom);
-  const showArrows = useAtomValue(showArrowsAtom);
-  const showVariationArrows = useAtomValue(showVariationArrowsAtom);
-  const showConsecutiveArrows = useAtomValue(showConsecutiveArrowsAtom);
-  const eraseDrawablesOnClick = useAtomValue(eraseDrawablesOnClickAtom);
-  const autoPromote = useAtomValue(autoPromoteAtom);
-  const forcedEP = useAtomValue(forcedEnPassantAtom);
-  const showCoordinates = useAtomValue(showCoordinatesAtom);
-  const materialDisplay = useAtomValue(materialDisplayAtom);
-
-  const dests = computeDests(pos, forcedEP);
-
-  const [pendingMove, setPendingMove] = useState<NormalMove | null>(null);
-
-  const turn: Orientation = pos?.turn || "white";
-  const orientation: Orientation = headers.orientation || "white";
-  const toggleOrientation = () =>
-    setHeaders({
-      ...headers,
-      fen: root.fen,
-      orientation: toggledOrientation(orientation),
-    });
-
-  const keyMap = useAtomValue(keyMapAtom);
-  useHotkeys(keyMap.SWAP_ORIENTATION.keys, () => toggleOrientation());
+// The practice deck of the current tab and the session state of the running drill.
+function usePracticeSession() {
   const currentTab = useAtomValue(currentTabAtom);
-  const tabFile = getTabFile(currentTab);
-  const [evalOpen, setEvalOpen] = useAtom(currentEvalOpenAtom);
-
   const [deck, setDeck] = useAtom(
     deckAtomFamily({
-      file: tabFile?.path || "",
+      file: getTabFile(currentTab)?.path || "",
       game: getTabGameNumber(currentTab),
     }),
   );
-
   const [practiceState, setPracticeState] = useAtom(practiceStateAtom);
   const [sessionStats, setSessionStats] = useAtom(practiceSessionStatsAtom);
   const cardStartTime = useAtomValue(practiceCardStartTimeAtom);
-
-  const makeMove = createMakeMove({
-    pos,
-    practicing,
+  return {
     deck,
-    cardStartTime,
-    currentNodeFen: currentNode.fen,
-    sessionStats,
     setDeck,
+    practiceState,
     setPracticeState,
+    sessionStats,
     setSessionStats,
-    t,
-    goToNext,
-    storeMakeMove,
-    setPendingMove,
-    whiteTime,
-    blackTime,
-    onMove,
-  });
+    cardStartTime,
+  };
+}
 
-  const awaitingMove = practicing && practiceState.phase === "waiting";
-  const shapes = buildBoardShapes({
-    showArrows,
-    evalOpen,
-    arrows,
-    pos,
-    showConsecutiveArrows,
-    showVariationArrows,
-    practicing,
-    currentNode,
-    awaitingMove,
-  });
+// Which player's FIDE card is open; the top and bottom bars map to colours by orientation.
+function useFideDialogs(orientation: Orientation) {
+  const [whiteFideOpen, setWhiteFideOpen] = useState(false);
+  const [blackFideOpen, setBlackFideOpen] = useState(false);
+  const open = (color: Orientation) =>
+    color === "white" ? setWhiteFideOpen(true) : setBlackFideOpen(true);
+  return {
+    whiteFideOpen,
+    setWhiteFideOpen,
+    blackFideOpen,
+    setBlackFideOpen,
+    openTop: () => open(toggledOrientation(orientation)),
+    openBottom: () => open(orientation),
+  };
+}
 
-  const clockVisible = hasClock(headers, whiteTime, blackTime);
-
-  const practiceLock = !!practicing && !hasPracticeCardAt(deck.positions, currentNode.fen);
-
-  const movableColor = useMemo(
-    () => computeMovableColor({ practiceLock, editingMode, movable, turn }),
-    [practiceLock, editingMode, movable, turn],
-  );
-
-  const theme = useMantineTheme();
-  const color = ANNOTATION_INFO[currentNode.annotations[0]]?.color || "gray";
-  const lightColor = theme.colors[color][6];
-  const darkColor = theme.colors[color][8];
-
-  const [enableBoardScroll] = useAtom(enableBoardScrollAtom);
-  const [snapArrows] = useAtom(snapArrowsAtom);
-  const showComments = useAtomValue(currentShowCommentsAtom);
-  const visualAnnotation = showComments ? currentNode.annotations[0] : "";
-
-  const setBoardFen = useCallback(
+// Writes a board edit back as a full FEN, keeping the side to move, castling and clocks.
+function useSetBoardFen(
+  editingMode: boolean,
+  currentNode: TreeNode,
+  setFen: (fen: string) => void,
+) {
+  return useCallback(
     (fen: string) => {
       if (!fen || !editingMode) {
         return;
@@ -807,77 +806,260 @@ function Board({
     },
     [editingMode, currentNode, setFen],
   );
+}
 
-  useHotkeys(keyMap.TOGGLE_EVAL_BAR.keys, () => setEvalOpen((e) => !e));
+function createBoardHandlers(args: {
+  plan: { pos: Chess | null; turn: Orientation; editingMode: boolean; autoPromote: boolean };
+  makeMove: (move: NormalMove) => Promise<void>;
+  pendingMove: NormalMove | null;
+  setPendingMove: (move: NormalMove | null) => void;
+  selectedPiece: Piece | null | undefined;
+  currentNodeFen: string;
+  setFen: (fen: string) => void;
+  eraseDrawablesOnClick: boolean;
+  clearShapes: () => void;
+  enableBoardScroll: boolean;
+  goToNext: () => void;
+  goToPrevious: () => void;
+}) {
+  const { plan, makeMove, pendingMove, setPendingMove, selectedPiece } = args;
+  return {
+    after: (orig: Key, dest: Key, metadata: { ctrlKey?: boolean }) => {
+      executeBoardMovePlan(planBoardMove(orig, dest, metadata, plan), makeMove, setPendingMove);
+    },
+    select: (key: Key) => {
+      if (plan.editingMode && selectedPiece) {
+        placeSelectedPiece(key, args.currentNodeFen, selectedPiece, args.setFen);
+      }
+    },
+    click: () => {
+      if (args.eraseDrawablesOnClick) args.clearShapes();
+    },
+    wheel: (e: React.WheelEvent) => boardWheel(e, args),
+    confirmPromotion: (role: Role) => {
+      if (pendingMove) {
+        makeMove({ from: pendingMove.from, to: pendingMove.to, promotion: role });
+      }
+    },
+  };
+}
 
-  const square = getMoveDestination(currentNode);
-
-  const lastMove = computeLastMove(currentNode, square, moveHighlight, editingMode);
-
-  const { top, bottom, topElo, bottomElo, materialColor, topClockColor } = playerInfo(
-    headers,
-    orientation,
+// One player's bar: name and rating, then any extra content, material and the clock.
+function PlayerBar({
+  name,
+  rating,
+  onNameClick,
+  color,
+  fen,
+  materialDisplay,
+  clockVisible,
+  turn,
+  whiteTime,
+  blackTime,
+  children,
+}: {
+  name: string;
+  rating: number | null | undefined;
+  onNameClick: () => void;
+  color: Orientation;
+  fen: string;
+  materialDisplay: "diff" | "all" | "none";
+  clockVisible: boolean;
+  turn: Orientation;
+  whiteTime?: Milliseconds;
+  blackTime?: Milliseconds;
+  children?: React.ReactNode;
+}) {
+  return (
+    <BoardBar name={name} rating={rating} onNameClick={onNameClick} height={BAR_HEIGHT}>
+      {children}
+      <ShowMaterial fen={fen} color={color} mode={materialDisplay} />
+      {clockVisible && (
+        <Clock color={color} turn={turn} whiteTime={whiteTime} blackTime={blackTime} />
+      )}
+    </BoardBar>
   );
+}
+
+// The bottom bar's extras: the position error, if any, and the typed-move input.
+function BottomBarExtras({
+  error,
+  moveInput,
+  currentNode,
+}: {
+  error: ReturnType<typeof positionFromFen>[1];
+  moveInput: boolean;
+  currentNode: TreeNode;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {error && (
+        <Text ta="center" c="red">
+          {t(chessopsError(error))}
+        </Text>
+      )}
+
+      {moveInput && <MoveInput currentNode={currentNode} />}
+    </>
+  );
+}
+
+// Everything the native board needs except its ref and the FEN write-back.
+function chessgroundConfig(args: {
+  editingMode: boolean;
+  viewOnly: boolean | undefined;
+  disableVariations: boolean | undefined;
+  enablePremoves: boolean;
+  currentNode: TreeNode;
+  pos: Chess | null;
+  turn: Orientation;
+  orientation: Orientation;
+  prefs: ReturnType<typeof useBoardPreferences>;
+  movableColor: "white" | "black" | "both" | undefined;
+  square: Square | undefined;
+  shapes: DrawShape[];
+  setShapes: (shapes: DrawShape[]) => void;
+  handlers: ReturnType<typeof createBoardHandlers>;
+}) {
+  const { editingMode, viewOnly, currentNode, pos, prefs } = args;
+  return {
+    orientation: args.orientation,
+    fen: currentNode.fen,
+    animation: { enabled: !editingMode },
+    coordinates: prefs.showCoordinates !== "no",
+    coordinatesOnSquares: prefs.showCoordinates === "all",
+    movable: buildMovable({
+      editingMode,
+      viewOnly,
+      disableVariations: args.disableVariations,
+      hasChildren: currentNode.children.length > 0,
+      movableColor: args.movableColor,
+      dests: computeDests(pos, prefs.forcedEP),
+      showDests: prefs.showDests,
+      onAfter: args.handlers.after,
+    }),
+    events: {
+      select: args.handlers.select,
+    },
+    turnColor: args.turn,
+    check: prefs.moveHighlight && pos?.isCheck(),
+    lastMove: computeLastMove(currentNode, args.square, prefs.moveHighlight, editingMode),
+    premovable: {
+      enabled: premovesEnabled(args.enablePremoves, editingMode, viewOnly),
+    },
+    draggable: {
+      enabled: true,
+      deleteOnDropOff: editingMode,
+    },
+    drawable: buildDrawable({
+      snapArrows: prefs.snapArrows,
+      shapes: args.shapes,
+      setShapes: args.setShapes,
+    }),
+  };
+}
+
+function Board({
+  editingMode,
+  viewOnly,
+  disableVariations,
+  movable = "turn",
+  boardRef,
+  whiteTime,
+  blackTime,
+  practicing,
+  selectedPiece,
+  onMove,
+  cgRef,
+  enablePremoves = false,
+}: ChessboardProps) {
+  const { t } = useTranslation();
+  const tree = useBoardTree();
+  const { root, headers, currentNode, setFen } = tree;
+  const prefs = useBoardPreferences();
+  const practice = usePracticeSession();
+  const keyMap = useAtomValue(keyMapAtom);
+  const [evalOpen, setEvalOpen] = useAtom(currentEvalOpenAtom);
+  const [pendingMove, setPendingMove] = useState<NormalMove | null>(null);
+  const theme = useMantineTheme();
   const { ref: containerRef, height: containerHeight } = useElementSize();
 
-  const handleAfter = (orig: string, dest: string, metadata: { ctrlKey?: boolean }) => {
-    executeBoardMovePlan(
-      planBoardMove(orig, dest, metadata, { pos, turn, editingMode, autoPromote }),
-      makeMove,
-      setPendingMove,
-    );
+  const [pos, error] = positionFromFen(currentNode.fen);
+  const turn: Orientation = pos?.turn || "white";
+  const orientation: Orientation = headers.orientation || "white";
+  const fide = useFideDialogs(orientation);
+
+  useHotkeys(keyMap.SWAP_ORIENTATION.keys, () =>
+    tree.setHeaders({ ...headers, fen: root.fen, orientation: toggledOrientation(orientation) }),
+  );
+  useHotkeys(keyMap.TOGGLE_EVAL_BAR.keys, () => setEvalOpen((e) => !e));
+
+  const practiceLock = isPracticeLocked(practicing, practice.deck.positions, currentNode.fen);
+  const movableColor = useMemo(
+    () => computeMovableColor({ practiceLock, editingMode, movable, turn }),
+    [practiceLock, editingMode, movable, turn],
+  );
+  const setBoardFen = useSetBoardFen(editingMode, currentNode, setFen);
+
+  const makeMove = createMakeMove({
+    ...practice,
+    pos,
+    practicing,
+    currentNodeFen: currentNode.fen,
+    t,
+    goToNext: tree.goToNext,
+    storeMakeMove: tree.storeMakeMove,
+    setPendingMove,
+    whiteTime,
+    blackTime,
+    onMove,
+  });
+  const handlers = createBoardHandlers({
+    ...tree,
+    ...prefs,
+    plan: { pos, turn, editingMode, autoPromote: prefs.autoPromote },
+    makeMove,
+    pendingMove,
+    setPendingMove,
+    selectedPiece,
+    currentNodeFen: currentNode.fen,
+  });
+
+  const shapes = buildBoardShapes({
+    ...prefs,
+    evalOpen,
+    arrows: tree.arrows,
+    pos,
+    practicing,
+    currentNode,
+    awaitingMove: practicing && practice.practiceState.phase === "waiting",
+  });
+  const colors = annotationColors(theme, currentNode.annotations[0]);
+  const visualAnnotation = prefs.showComments ? currentNode.annotations[0] : "";
+  const square = getMoveDestination(currentNode);
+  const hintSquare = annotationHintSquare(prefs.showComments, currentNode, square);
+  const players = playerInfo(headers, orientation);
+  const bar = {
+    fen: currentNode.fen,
+    materialDisplay: prefs.materialDisplay,
+    clockVisible: hasClock(headers, whiteTime, blackTime),
+    turn,
+    whiteTime,
+    blackTime,
   };
-
-  const handleSelect = (key: string) => {
-    if (editingMode && selectedPiece) {
-      placeSelectedPiece(key, currentNode.fen, selectedPiece, setFen);
-    }
-  };
-
-  const handleBoardClick = () => {
-    if (eraseDrawablesOnClick) clearShapes();
-  };
-
-  const handleBoardWheel = (e: React.WheelEvent) =>
-    boardWheel(e, { enableBoardScroll, goToNext, goToPrevious });
-
-  const handlePromotionConfirm = (p: Role) => {
-    if (pendingMove) {
-      makeMove({
-        from: pendingMove.from,
-        to: pendingMove.to,
-        promotion: p,
-      });
-    }
-  };
-
-  const handleOpenTopFide = () => {
-    if (orientation === "white") setBlackFideOpen(true);
-    else setWhiteFideOpen(true);
-  };
-
-  const handleOpenBottomFide = () => {
-    if (orientation === "white") setWhiteFideOpen(true);
-    else setBlackFideOpen(true);
-  };
-
-  const hintSquare = annotationHintSquare(showComments, currentNode, square);
 
   return (
     <>
       <Box w="100%" h="100%" ref={containerRef}>
         <Box style={outerBoxStyle(containerHeight)}>
-          <BoardBar name={top} rating={topElo} onNameClick={handleOpenTopFide} height={BAR_HEIGHT}>
-            <ShowMaterial fen={currentNode.fen} color={materialColor} mode={materialDisplay} />
-            {clockVisible && (
-              <Clock
-                color={topClockColor}
-                turn={turn}
-                whiteTime={whiteTime}
-                blackTime={blackTime}
-              />
-            )}
-          </BoardBar>
+          <PlayerBar
+            {...bar}
+            name={players.top}
+            rating={players.topElo}
+            onNameClick={fide.openTop}
+            color={players.materialColor}
+          />
           <Group
             style={{
               position: "relative",
@@ -901,16 +1083,16 @@ function Board({
               orientation={orientation}
             />
             <Box
-              style={boardBoxStyle(lightColor, darkColor, visualAnnotation)}
-              className={`${classes.chessboard} ${is3d ? "is3d" : ""}`}
+              style={boardBoxStyle(colors, visualAnnotation)}
+              className={`${classes.chessboard} ${prefs.is3d ? "is3d" : ""}`}
               ref={boardRef}
-              onClick={handleBoardClick}
-              onWheel={handleBoardWheel}
+              onClick={handlers.click}
+              onWheel={handlers.wheel}
             >
               <PromotionModal
                 pendingMove={pendingMove}
                 cancelMove={() => setPendingMove(null)}
-                confirmMove={handlePromotionConfirm}
+                confirmMove={handlers.confirmPromotion}
                 turn={turn}
                 orientation={orientation}
               />
@@ -918,61 +1100,46 @@ function Board({
               <Chessground
                 ref={cgRef}
                 setBoardFen={setBoardFen}
-                orientation={orientation}
-                fen={currentNode.fen}
-                animation={{ enabled: !editingMode }}
-                coordinates={showCoordinates !== "no"}
-                coordinatesOnSquares={showCoordinates === "all"}
-                movable={buildMovable({
+                {...chessgroundConfig({
                   editingMode,
                   viewOnly,
                   disableVariations,
-                  hasChildren: currentNode.children.length > 0,
+                  enablePremoves,
+                  currentNode,
+                  pos,
+                  turn,
+                  orientation,
+                  prefs,
                   movableColor,
-                  dests,
-                  showDests,
-                  onAfter: handleAfter,
+                  square,
+                  shapes,
+                  setShapes: tree.setShapes,
+                  handlers,
                 })}
-                events={{
-                  select: handleSelect,
-                }}
-                turnColor={turn}
-                check={moveHighlight && pos?.isCheck()}
-                lastMove={lastMove}
-                premovable={{
-                  enabled: enablePremoves && !editingMode && !viewOnly,
-                }}
-                draggable={{
-                  enabled: true,
-                  deleteOnDropOff: editingMode,
-                }}
-                drawable={buildDrawable({ snapArrows, shapes, setShapes })}
               />
             </Box>
           </Group>
-          <BoardBar
-            name={bottom}
-            rating={bottomElo}
-            onNameClick={handleOpenBottomFide}
-            height={BAR_HEIGHT}
+          <PlayerBar
+            {...bar}
+            name={players.bottom}
+            rating={players.bottomElo}
+            onNameClick={fide.openBottom}
+            color={orientation}
           >
-            {error && (
-              <Text ta="center" c="red">
-                {t(chessopsError(error))}
-              </Text>
-            )}
-
-            {moveInput && <MoveInput currentNode={currentNode} />}
-
-            <ShowMaterial fen={currentNode.fen} color={orientation} mode={materialDisplay} />
-            {clockVisible && (
-              <Clock color={orientation} turn={turn} whiteTime={whiteTime} blackTime={blackTime} />
-            )}
-          </BoardBar>
+            <BottomBarExtras error={error} moveInput={prefs.moveInput} currentNode={currentNode} />
+          </PlayerBar>
         </Box>
       </Box>
-      <FideInfo opened={whiteFideOpen} setOpened={setWhiteFideOpen} name={headers.white} />
-      <FideInfo opened={blackFideOpen} setOpened={setBlackFideOpen} name={headers.black} />
+      <FideInfo
+        opened={fide.whiteFideOpen}
+        setOpened={fide.setWhiteFideOpen}
+        name={headers.white}
+      />
+      <FideInfo
+        opened={fide.blackFideOpen}
+        setOpened={fide.setBlackFideOpen}
+        name={headers.black}
+      />
     </>
   );
 }
