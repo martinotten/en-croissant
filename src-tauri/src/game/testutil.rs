@@ -18,7 +18,8 @@ pub(crate) const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR 
 // only appears when an en-passant capture is actually legal. After 1.e4
 // black has no pawn that can capture on e3, hence "-".
 pub(crate) const AFTER_E4_FEN: &str = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
-pub(crate) const AFTER_E4_E5_FEN: &str = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
+pub(crate) const AFTER_E4_E5_FEN: &str =
+    "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
 
 // ---------- helpers ----------
 
@@ -51,7 +52,9 @@ pub(crate) fn engine_at(name: &str, path: &std::path::Path) -> PlayerConfig {
 /// receives into `engine.log` beside itself, answers `uci`/`isready`, and
 /// always replies `bestmove e2e4` to a `go`.
 #[cfg(unix)]
-pub(crate) fn fake_engine_script(dir: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf) {
+pub(crate) fn fake_engine_script(
+    dir: &std::path::Path,
+) -> (std::path::PathBuf, std::path::PathBuf) {
     use std::os::unix::fs::PermissionsExt;
 
     let script = dir.join("fake-engine.sh");
@@ -141,7 +144,9 @@ pub(crate) fn write_zip(path: &str, files: &[(&str, &[u8])]) {
     let file = File::create(path).unwrap();
     let mut writer = ZipWriter::new(file);
     for (name, content) in files {
-        writer.start_file(*name, SimpleFileOptions::default()).unwrap();
+        writer
+            .start_file(*name, SimpleFileOptions::default())
+            .unwrap();
         writer.write_all(content).unwrap();
     }
     writer.finish().unwrap();
@@ -185,15 +190,13 @@ pub(crate) fn config_with_book(path: &str, white: PlayerConfig, black: PlayerCon
 /// Mock Tauri app with the game events mounted into the tauri-specta
 /// registry (required for `Event::emit` to resolve event names).
 pub(crate) fn mock_app() -> tauri::App<MockRuntime> {
-    let specta_builder = tauri_specta::Builder::<MockRuntime>::new()
-        .events(tauri_specta::collect_events![
+    let specta_builder =
+        tauri_specta::Builder::<MockRuntime>::new().events(tauri_specta::collect_events![
             GameMoveEvent,
             ClockUpdateEvent,
             GameOverEvent
         ]);
-    let app = mock_builder()
-        .build(mock_context(noop_assets()))
-        .unwrap();
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
     specta_builder.mount_events(app.handle());
     app
 }
@@ -204,8 +207,8 @@ pub(crate) fn mock_app() -> tauri::App<MockRuntime> {
 /// explicitly and the `AuthState` is built without opening a socket.
 pub(crate) fn game_manager_app_state() -> crate::AppState {
     use oauth2::{
-        basic::BasicClient, AuthUrl, ClientId, CsrfToken, PkceCodeChallenge,
-        PkceCodeVerifier, RedirectUrl, TokenUrl,
+        basic::BasicClient, AuthUrl, ClientId, CsrfToken, PkceCodeChallenge, PkceCodeVerifier,
+        RedirectUrl, TokenUrl,
     };
     use std::net::SocketAddr;
 
@@ -227,10 +230,7 @@ pub(crate) fn game_manager_app_state() -> crate::AppState {
         analysis_cancel_flags: Default::default(),
         auth: crate::oauth::AuthState {
             csrf_token: CsrfToken::new_random(),
-            pkce: Arc::new((
-                challenge,
-                PkceCodeVerifier::secret(&verifier).to_string(),
-            )),
+            pkce: Arc::new((challenge, PkceCodeVerifier::secret(&verifier).to_string())),
             client: Arc::new(client),
             // parsing performs no syscall; nothing ever binds this address
             socket_addr: "127.0.0.1:0".parse::<SocketAddr>().unwrap(),
@@ -243,8 +243,8 @@ pub(crate) fn game_manager_app_state() -> crate::AppState {
 /// Mock app with `AppState` managed, for exercising the `#[tauri::command]`
 /// wrappers that take no `AppHandle` argument.
 pub(crate) fn mock_app_with_state() -> tauri::App<MockRuntime> {
-    let specta_builder = tauri_specta::Builder::<MockRuntime>::new()
-        .events(tauri_specta::collect_events![
+    let specta_builder =
+        tauri_specta::Builder::<MockRuntime>::new().events(tauri_specta::collect_events![
             GameMoveEvent,
             ClockUpdateEvent,
             GameOverEvent

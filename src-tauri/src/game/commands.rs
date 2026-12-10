@@ -101,7 +101,9 @@ mod tests {
 
         abort_game("g1".to_string(), app.state()).await.unwrap();
 
-        let err = get_game_state("g1".to_string(), app.state()).await.unwrap_err();
+        let err = get_game_state("g1".to_string(), app.state())
+            .await
+            .unwrap_err();
         assert!(matches!(err, Error::GameNotFound(id) if id == "g1"));
     }
 
