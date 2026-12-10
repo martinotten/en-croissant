@@ -20,6 +20,8 @@ export default defineConfig({
     plugins: [
         tanstackRouter({
             target: "react",
+            // Specs under src/routes are tests, not routes (see src/routes/tests/).
+            routeFileIgnorePattern: "\\.test\\.[jt]sx?$",
         }),
         react({ compiler: true }),
     ],
