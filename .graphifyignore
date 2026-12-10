@@ -18,3 +18,31 @@ playwright.config.ts
 # Keep dependency manifests (external deps) out of the knowledge graph
 package.json
 Cargo.toml
+
+# Pure-application graph: keep tooling, CI, configs, docs and artifacts out
+scripts/
+.github/
+quality/
+.archify/
+.agent/
+reports/
+graphify-out/
+index.html
+vite.config.ts
+i18next.config.ts
+tsconfig.json
+.oxlintrc.json
+.oxfmtrc.json
+pnpm-workspace.yaml
+.dependency-cruiser.cjs
+.dependency-cruiser-known-violations.json
+/src-tauri/build.rs
+/src-tauri/capabilities/
+/src-tauri/data/
+/src-tauri/tauri.conf.json
+/src-tauri/tauri.linux.conf.json
+coverage-thresholds.json
+mutation-baselines/
+.codex/
+.vscode/
+/*.md
