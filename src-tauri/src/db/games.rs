@@ -133,14 +133,35 @@ pub async fn merge_players(
     let db = db_pool.get()?;
     let _invalidate_caches = DatabaseCacheInvalidation::new(&state, &file);
 
-    db.execute(
-        "UPDATE games SET white = ? WHERE white = ?;",
-        params![player2_name, player1_name],
+    merge_player_games(&db, &player1_name, &player2_name)
+}
+
+/// Folds `player1` into `player2` across the games table, unless the two
+/// names already met: merging such a pair would leave games whose white and
+/// black are the same player. This is the guard the id-based merger carried
+/// before the Database v2 rewrite dropped it (4438c818 → 29d410eb).
+pub(super) fn merge_player_games(
+    db: &Connection,
+    player1: &str,
+    player2: &str,
+) -> Result<(), Error> {
+    let met: i64 = db.query_row(
+        "SELECT COUNT(*) FROM games
+         WHERE (white = ? AND black = ?) OR (white = ? AND black = ?);",
+        params![player1, player2, player2, player1],
+        |row| row.get(0),
     )?;
+    if met > 0 {
+        return Err(Error::NotDistinctPlayers);
+    }
 
     db.execute(
+        "UPDATE games SET white = ? WHERE white = ?;",
+        params![player2, player1],
+    )?;
+    db.execute(
         "UPDATE games SET black = ? WHERE black = ?;",
-        params![player2_name, player1_name],
+        params![player2, player1],
     )?;
 
     Ok(())
@@ -216,5 +237,56 @@ mod tests {
         let resp = query_games(&db, &query).unwrap();
         assert_eq!(resp.count, None);
         assert_eq!(resp.data.len(), 1);
+    }
+
+    #[test]
+    fn merge_player_games_folds_names_that_never_met() {
+        let db = games_fixture();
+        // Kasparov and Nakamura share no game in the fixture.
+        merge_player_games(&db, "Kasparov", "Nakamura").unwrap();
+
+        let kasparov_left: i64 = db
+            .query_row(
+                "SELECT COUNT(*) FROM games WHERE white = 'Kasparov' OR black = 'Kasparov';",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(kasparov_left, 0);
+
+        // The fixture's one Kasparov game (black side) moved to Nakamura.
+        let nakamura_games: i64 = db
+            .query_row(
+                "SELECT COUNT(*) FROM games WHERE black = 'Nakamura';",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(nakamura_games, 1);
+    }
+
+    #[test]
+    fn merge_player_games_refuses_players_who_already_met() {
+        let db = games_fixture();
+        // The fixture's first game is Carlsen (white) vs Kasparov (black),
+        // so both merge directions hit the played-against-each-other guard.
+        assert!(matches!(
+            merge_player_games(&db, "Carlsen", "Kasparov"),
+            Err(Error::NotDistinctPlayers)
+        ));
+        assert!(matches!(
+            merge_player_games(&db, "Kasparov", "Carlsen"),
+            Err(Error::NotDistinctPlayers)
+        ));
+
+        // Nothing was renamed: Carlsen still appears as white in two games.
+        let carlsen_games: i64 = db
+            .query_row(
+                "SELECT COUNT(*) FROM games WHERE white = 'Carlsen';",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(carlsen_games, 2);
     }
 }

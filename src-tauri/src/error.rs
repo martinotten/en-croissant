@@ -66,6 +66,9 @@ pub enum Error {
     #[error("No puzzles")]
     NoPuzzles,
 
+    #[error("Players have already played against each other")]
+    NotDistinctPlayers,
+
     #[error("Game not found: {0}")]
     GameNotFound(String),
 
