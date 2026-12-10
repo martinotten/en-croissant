@@ -68,9 +68,7 @@ fn build_analysis_fens(
 #[tauri::command]
 #[specta::specta]
 pub async fn cancel_analysis(id: String, state: tauri::State<'_, AppState>) -> Result<(), Error> {
-    if let Some(flag) = state.analysis_cancel_flags.get(&id) {
-        flag.store(true, Ordering::SeqCst);
-    }
+    state.engine_registry.request_cancel(&id);
     Ok(())
 }
 
@@ -87,8 +85,8 @@ pub async fn analyze_game<R: tauri::Runtime>(
 ) -> Result<Vec<MoveAnalysis>, Error> {
     let cancel_flag = Arc::new(AtomicBool::new(false));
     state
-        .analysis_cancel_flags
-        .insert(id.clone(), cancel_flag.clone());
+        .engine_registry
+        .insert_cancel_flag(id.clone(), cancel_flag.clone());
 
     // The registry entry must not outlive the analysis: when this block
     // completes, every exit path — cancellation, spawn, FEN, engine I/O and
@@ -227,8 +225,8 @@ pub async fn analyze_game<R: tauri::Runtime>(
     // Remove only this run's entry: an overlapping same-id run that replaced
     // the flag keeps its own until it exits.
     state
-        .analysis_cancel_flags
-        .remove_if(&id, |_, stored| Arc::ptr_eq(stored, &cancel_flag));
+        .engine_registry
+        .remove_cancel_flag_if(&id, &cancel_flag);
     result
 }
 
@@ -305,8 +303,8 @@ mod tests {
         let state = app.state::<crate::AppState>();
         let flag = Arc::new(AtomicBool::new(false));
         state
-            .analysis_cancel_flags
-            .insert("a1".to_string(), flag.clone());
+            .engine_registry
+            .insert_cancel_flag("a1".to_string(), flag.clone());
 
         cancel_analysis("a1".to_string(), state.clone())
             .await
@@ -434,7 +432,7 @@ mod tests {
         let progress = state.progress_state.get("a1").unwrap();
         assert_eq!(progress.progress, 100.0);
         assert!(progress.finished);
-        assert!(!state.analysis_cancel_flags.contains_key("a1"));
+        assert!(!state.engine_registry.has_cancel_flag("a1"));
     }
 
     #[cfg(unix)]
@@ -488,8 +486,8 @@ mod tests {
         // the novelty-lookup error still removes the registry entry
         assert!(!app
             .state::<crate::AppState>()
-            .analysis_cancel_flags
-            .contains_key("a1"));
+            .engine_registry
+            .has_cancel_flag("a1"));
     }
 
     #[cfg(unix)]
@@ -554,7 +552,7 @@ mod tests {
 
         // cancellation removes the flag
         let state = app.state::<crate::AppState>();
-        assert!(!state.analysis_cancel_flags.contains_key("a1"));
+        assert!(!state.engine_registry.has_cancel_flag("a1"));
     }
 
     #[cfg(unix)]
@@ -596,8 +594,8 @@ mod tests {
         assert!(matches!(result, Err(Error::AnalysisCancelled)));
         assert!(!app
             .state::<crate::AppState>()
-            .analysis_cancel_flags
-            .contains_key("a1"));
+            .engine_registry
+            .has_cancel_flag("a1"));
     }
 
     #[cfg(unix)]
@@ -670,7 +668,7 @@ mod tests {
         assert!(a.is_ok(), "the replaced run still completes: {:?}", a.err());
 
         let state = app.state::<crate::AppState>();
-        assert!(state.analysis_cancel_flags.contains_key("a1"));
+        assert!(state.engine_registry.has_cancel_flag("a1"));
 
         cancel_analysis("a1".to_string(), state).await.unwrap();
 
@@ -681,7 +679,7 @@ mod tests {
         assert!(matches!(b, Err(Error::AnalysisCancelled)));
 
         let state = app.state::<crate::AppState>();
-        assert!(!state.analysis_cancel_flags.contains_key("a1"));
+        assert!(!state.engine_registry.has_cancel_flag("a1"));
     }
 
     #[tokio::test]
@@ -699,8 +697,8 @@ mod tests {
         // the spawn failure still removes the registry entry
         assert!(!app
             .state::<crate::AppState>()
-            .analysis_cancel_flags
-            .contains_key("a1"));
+            .engine_registry
+            .has_cancel_flag("a1"));
     }
 
     #[cfg(unix)]
@@ -722,8 +720,8 @@ mod tests {
         // the FEN error still removes the registry entry
         assert!(!app
             .state::<crate::AppState>()
-            .analysis_cancel_flags
-            .contains_key("a1"));
+            .engine_registry
+            .has_cancel_flag("a1"));
     }
 
     #[cfg(unix)]
@@ -745,7 +743,7 @@ mod tests {
         // the unplayable move still removes the registry entry
         assert!(!app
             .state::<crate::AppState>()
-            .analysis_cancel_flags
-            .contains_key("a1"));
+            .engine_registry
+            .has_cancel_flag("a1"));
     }
 }

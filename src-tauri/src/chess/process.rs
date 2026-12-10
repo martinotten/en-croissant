@@ -421,8 +421,7 @@ mod tests {
     fn app_state_fixture_keeps_the_engine_registry_and_progress_store_usable() {
         // sanity: the shared AppState fixture the command tests rely on
         let state = app_state();
-        assert!(state.engine_processes.is_empty());
-        assert!(state.analysis_cancel_flags.is_empty());
+        assert!(state.engine_registry.is_empty());
         let _app = mock_app();
     }
 }

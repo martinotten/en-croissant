@@ -22,22 +22,7 @@ use super::{
 #[tauri::command]
 #[specta::specta]
 pub async fn kill_engines(tab: String, state: tauri::State<'_, AppState>) -> Result<(), Error> {
-    let keys: Vec<_> = state
-        .engine_processes
-        .iter()
-        .map(|x| x.key().clone())
-        .collect();
-    for key in keys.clone() {
-        if key.0.starts_with(&tab) {
-            {
-                let process = state.engine_processes.get_mut(&key).unwrap();
-                let mut process = process.lock().await;
-                process.kill().await?;
-            }
-            state.engine_processes.remove(&key);
-        }
-    }
-    Ok(())
+    state.engine_registry.kill_tab(&tab).await
 }
 
 #[tauri::command]
@@ -48,7 +33,7 @@ pub async fn kill_engine(
     state: tauri::State<'_, AppState>,
 ) -> Result<(), Error> {
     let key = (tab, engine);
-    if let Some(process) = state.engine_processes.get(&key) {
+    if let Some(process) = state.engine_registry.process(&key) {
         let mut process = process.lock().await;
         process.kill().await?;
     }
@@ -63,7 +48,7 @@ pub async fn stop_engine(
     state: tauri::State<'_, AppState>,
 ) -> Result<(), Error> {
     let key = (tab, engine);
-    if let Some(process) = state.engine_processes.get(&key) {
+    if let Some(process) = state.engine_registry.process(&key) {
         let mut process = process.lock().await;
         process.stop().await?;
     }
@@ -78,7 +63,7 @@ pub async fn get_engine_logs(
     state: tauri::State<'_, AppState>,
 ) -> Result<Vec<EngineLog>, Error> {
     let key = (tab, engine);
-    if let Some(process) = state.engine_processes.get(&key) {
+    if let Some(process) = state.engine_registry.process(&key) {
         let process = process.lock().await;
         Ok(process.base.get_logs())
     } else {
@@ -109,15 +94,18 @@ pub async fn get_best_moves<R: tauri::Runtime>(
     let setup_validation = parse_fen_and_apply_moves(&options.fen, &options.moves);
     if let Err(e) = setup_validation {
         warn!("Invalid position for engine: {:?}", e);
-        if let Some(process) = state.engine_processes.get(&key) {
+        if let Some(process) = state.engine_registry.process(&key) {
             process.lock().await.stop().await?;
         }
         return Ok(None);
     }
 
-    if state.engine_processes.contains_key(&key) {
+    if state.engine_registry.contains(&key) {
         {
-            let process = state.engine_processes.get_mut(&key).unwrap();
+            let process = state
+                .engine_registry
+                .process(&key)
+                .expect("registered session");
             let mut process = process.lock().await;
             if options == process.options && go_mode == process.go_mode && process.running {
                 // the client bumped its id for this request — adopt it, so
@@ -134,7 +122,10 @@ pub async fn get_best_moves<R: tauri::Runtime>(
         // give time for engine to stop and process previous lines
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         {
-            let process = state.engine_processes.get_mut(&key).unwrap();
+            let process = state
+                .engine_registry
+                .process(&key)
+                .expect("registered session");
             let mut process = process.lock().await;
             // the re-search belongs to the new request: the old search's
             // trailing lines, emitted until this point, carry the old id and
@@ -153,7 +144,7 @@ pub async fn get_best_moves<R: tauri::Runtime>(
 
     let process = Arc::new(Mutex::new(process));
 
-    state.engine_processes.insert(key.clone(), process.clone());
+    state.engine_registry.insert(key.clone(), process.clone());
 
     let lim = RateLimiter::direct(Quota::per_second(nonzero!(5u32)));
 
@@ -238,7 +229,7 @@ pub async fn get_best_moves<R: tauri::Runtime>(
         proc.base.log_engine(&line);
     }
     info!("Engine process finished: tab: {}, engine: {}", tab, engine);
-    state.engine_processes.remove(&key);
+    state.engine_registry.remove(&key);
     Ok(None)
 }
 
@@ -375,7 +366,7 @@ mod tests {
 
         // the search ran to EOF (bestmove + engine exit): no cached result
         assert!(result.is_none());
-        assert!(state.engine_processes.is_empty());
+        assert!(state.engine_registry.is_empty());
         let log = engine_log_containing(&log, "go depth 1").await;
         assert!(log.contains(&format!("position fen {START_FEN}")));
     }
@@ -548,7 +539,7 @@ mod tests {
             ))
             .await
             .unwrap();
-            assert!(state.engine_processes.is_empty());
+            assert!(state.engine_registry.is_empty());
         }
     }
 
@@ -568,7 +559,7 @@ mod tests {
         .await
         .unwrap();
         assert!(result.is_none());
-        assert!(app.state::<crate::AppState>().engine_processes.is_empty());
+        assert!(app.state::<crate::AppState>().engine_registry.is_empty());
     }
 
     #[cfg(unix)]
@@ -579,7 +570,7 @@ mod tests {
         let (process, _reader) = EngineProcess::new(script).await.unwrap();
         let app = mock_app();
         let state = app.state::<crate::AppState>();
-        state.engine_processes.insert(
+        state.engine_registry.insert(
             ("t".to_string(), "e".to_string()),
             Arc::new(Mutex::new(process)),
         );
@@ -598,8 +589,8 @@ mod tests {
         .unwrap();
 
         let process = state
-            .engine_processes
-            .get(&("t".to_string(), "e".to_string()))
+            .engine_registry
+            .process(&("t".to_string(), "e".to_string()))
             .unwrap();
         assert!(!process.lock().await.running);
         engine_log_containing(&log, "\nstop\n").await;
@@ -619,7 +610,7 @@ mod tests {
         process.last_best_moves.push(BestMoves::default());
         let app = mock_app();
         let state = app.state::<crate::AppState>();
-        state.engine_processes.insert(
+        state.engine_registry.insert(
             ("t".to_string(), "e".to_string()),
             Arc::new(Mutex::new(process)),
         );
@@ -653,7 +644,7 @@ mod tests {
         process.running = true;
         let app = mock_app();
         let state = app.state::<crate::AppState>();
-        state.engine_processes.insert(
+        state.engine_registry.insert(
             ("t".to_string(), "e".to_string()),
             Arc::new(Mutex::new(process)),
         );
@@ -681,8 +672,8 @@ mod tests {
         assert!(result.is_none());
 
         let process = state
-            .engine_processes
-            .get(&("t".to_string(), "e".to_string()))
+            .engine_registry
+            .process(&("t".to_string(), "e".to_string()))
             .unwrap();
         let process = process.lock().await;
         // stopped, reconfigured and searching again
@@ -712,17 +703,16 @@ mod tests {
             std::fs::create_dir(&sub).unwrap();
             let (script, log) = analysis_engine_script(&sub);
             let (process, _reader) = EngineProcess::new(script).await.unwrap();
-            state.engine_processes.insert(
+            state.engine_registry.insert(
                 (tab.to_string(), engine.to_string()),
                 Arc::new(Mutex::new(process)),
             );
             if tab == "t1" {
                 kept.push(
                     state
-                        .engine_processes
-                        .get(&(tab.to_string(), engine.to_string()))
+                        .engine_registry
+                        .process(&(tab.to_string(), engine.to_string()))
                         .unwrap()
-                        .value()
                         .clone(),
                 );
             }
@@ -731,10 +721,10 @@ mod tests {
         assert_eq!(kept.len(), 2);
 
         kill_engines("t1".to_string(), state.clone()).await.unwrap();
-        assert_eq!(state.engine_processes.len(), 1);
+        assert_eq!(state.engine_registry.len(), 1);
         assert!(state
-            .engine_processes
-            .contains_key(&("t2".to_string(), "c".to_string())));
+            .engine_registry
+            .contains(&("t2".to_string(), "c".to_string())));
         // both t1 engines were asked to quit; the t2 engine was not
         engine_log_containing(&logs[0], "quit\n").await;
         engine_log_containing(&logs[1], "quit\n").await;
@@ -746,7 +736,7 @@ mod tests {
         kill_engines("nope".to_string(), state.clone())
             .await
             .unwrap();
-        assert_eq!(state.engine_processes.len(), 1);
+        assert_eq!(state.engine_registry.len(), 1);
     }
 
     #[cfg(unix)]
@@ -757,7 +747,7 @@ mod tests {
         let (process, _reader) = EngineProcess::new(script).await.unwrap();
         let app = mock_app();
         let state = app.state::<crate::AppState>();
-        state.engine_processes.insert(
+        state.engine_registry.insert(
             ("t".to_string(), "e".to_string()),
             Arc::new(Mutex::new(process)),
         );
@@ -766,8 +756,8 @@ mod tests {
             .await
             .unwrap();
         let process = state
-            .engine_processes
-            .get(&("t".to_string(), "e".to_string()))
+            .engine_registry
+            .process(&("t".to_string(), "e".to_string()))
             .unwrap();
         assert!(!process.lock().await.running);
         engine_log_containing(&log, "\nquit\n").await;
@@ -786,7 +776,7 @@ mod tests {
         process.go(&GoMode::Infinite).await.unwrap();
         let app = mock_app();
         let state = app.state::<crate::AppState>();
-        state.engine_processes.insert(
+        state.engine_registry.insert(
             ("t".to_string(), "e".to_string()),
             Arc::new(Mutex::new(process)),
         );
@@ -795,8 +785,8 @@ mod tests {
             .await
             .unwrap();
         let process = state
-            .engine_processes
-            .get(&("t".to_string(), "e".to_string()))
+            .engine_registry
+            .process(&("t".to_string(), "e".to_string()))
             .unwrap();
         assert!(!process.lock().await.running);
         engine_log_containing(&log, "\nstop\n").await;
@@ -814,7 +804,7 @@ mod tests {
         let (process, _reader) = EngineProcess::new(script).await.unwrap();
         let app = mock_app();
         let state = app.state::<crate::AppState>();
-        state.engine_processes.insert(
+        state.engine_registry.insert(
             ("t".to_string(), "e".to_string()),
             Arc::new(Mutex::new(process)),
         );

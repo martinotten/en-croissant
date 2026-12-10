@@ -22,7 +22,7 @@ mod sound;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use chess::{BestMovesPayload, EngineProcess};
+use chess::BestMovesPayload;
 use dashmap::DashMap;
 use db::{convert_legacy_database, convert_pgn, DatabaseProgress};
 use derivative::Derivative;
@@ -70,7 +70,6 @@ use crate::{
         get_opening_from_fen, get_opening_from_fens, get_opening_from_name, search_opening_name,
     },
 };
-use std::sync::atomic::AtomicBool;
 
 #[derive(Derivative)]
 #[derivative(Default)]
@@ -83,8 +82,7 @@ pub struct AppState {
     /// PGN reader offset cache, keyed by file path and written by `pgn.rs`.
     pgn_offsets: DashMap<String, Vec<u64>>,
 
-    engine_processes: DashMap<(String, String), Arc<tokio::sync::Mutex<EngineProcess>>>,
-    analysis_cancel_flags: DashMap<String, Arc<AtomicBool>>,
+    engine_registry: chess::EngineRegistry,
     auth: AuthState,
     game_manager: GameManager,
     progress_state: ProgressStore,
@@ -323,11 +321,7 @@ fn main() {
         .run(|app, event| {
             if let tauri::RunEvent::ExitRequested { .. } = event {
                 let state = app.state::<AppState>();
-                for entry in state.engine_processes.iter() {
-                    if let Ok(mut process) = entry.value().try_lock() {
-                        process.kill_sync();
-                    }
-                }
+                state.engine_registry.shutdown_all();
             }
         });
 }
