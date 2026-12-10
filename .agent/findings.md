@@ -188,3 +188,14 @@ re-adding a `path.length === 0` early return — it missed out-of-range paths.
   sides" unified two FEN-turn readers, but T-5/C-1 ask whether *parity*
   agrees with the FEN. Before counting a note as a closure, check it
   against the entry's *assumed at* list.
+
+## Rust quality ratchet: baseline pending, counts dead-code warnings (2026-12-10)
+
+`scripts/quality/metrics.mjs` counts every coded compiler warning (incl.
+rustc `dead_code`), not just clippy lints, and `quality.mjs check` fails on
+stale improvements as well as regressions. The dead-code cleanup
+(`befbd585`/`b84d5716`/`7017194c`) and the merge-guard follow-up (`94f35aaa`)
+landed with no `quality/baseline/rust.linux.json` recorded yet — generate the
+Rust baseline on the Linux runner after them, or the ratchet reports
+"improvement(s) not yet locked in". Baseline generation itself stays deferred
+to a native x86_64 runner (Rosetta fails on `gemm-f16`); see current-task.md.

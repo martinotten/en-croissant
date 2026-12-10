@@ -2,42 +2,33 @@
 
 ## Goal
 
-Fix the repowise health findings for `src/routes/__root.tsx` (coverage
-gradient at 0% lines), give its churn hotspot a governing ADR, and
-extend the same wiring treatment to the sibling route files.
+Clear the src-tauri dead-code warnings, then revive the merge guard the
+Database v2 rewrite had orphaned.
 
 ## Current state
 
-- Done (commit `0b1c295c`): `src/routes/tests/__root.test.tsx` pins the
-  root route wiring. `vite.config.ts` gained
-  `routeFileIgnorePattern: "\\.test\\.[jt]sx?$"` so specs under
-  `src/routes/` are not scanned as route files. ADR `72d6aaf0`
-  ("Route files own wiring only; layout lives in components/root") is in
-  force; `__root.tsx` left the ungoverned-hotspots list.
-- v8 line coverage caps route files at ~50–83%: the residual uncovered
-  statement/branch is the router plugin's SSR/HMR wrapper mapped to EOF —
-  verified unreachable (the HMR tail executes under vitest, yet v8
-  attributes 0 hits to it). Functions reach 100% everywhere.
-- Done (follow-up): wiring tests for all seven sibling route files
-  (`accounts`, `engines`, `files`, `index`, `settings`,
-  `databases/index`, `databases/$databaseId`) — component identity
-  assertions plus real behaviour for the in-file logic (zod
-  `validateSearch`, loaders calling `loadDirs`/`getVersion`, the
-  databases `beforeLoad` redirect). Pages are sentinel-mocked (repo
-  precedent: RootLayout.test.tsx); route options are cast to the shapes
-  the files pass, because TanStack types every option as an optional
-  union.
-- UI coverage gates now pass with no headroom:
-  `scripts/coverage.mjs --ts --update-floor --repowise` raised
-  `coverage-thresholds.json` (st 66.94 / br 59.69 / fn 58.07 / ln 68)
-  and ingested the lcov into repowise (358 files).
-- Page-level coverage debt remains (separate concern): `AccountsPage`
-  and `BoardsPage` have no dedicated tests; the route tests sentinel them.
+- Done (`befbd585`, `b84d5716`, `7017194c`): removed the orphaned
+  `NotDistinctPlayers` variant; moved the sound range/content-type
+  helpers and their 11 tests into the Linux-only `server` module (macOS
+  `cargo test` drops 308 → 297; CI is ubuntu-only and keeps running
+  them); dropped unused `btoi`/`lazy-regex` deps. Verified: `cargo
+  check` 0 warnings, 297/297 tests, `cargo fmt --check`, and the Linux
+  server path via a temporary cfg flip. An Opus 5.5 review found no
+  blockers; the rustfmt churn in the `sound.rs` diff predates the
+  cleanup (HEAD was not fmt-clean).
+- Done (`94f35aaa`): `merge_player_games` extracted from the `merge_players`
+  command and guarded — merging two names that already played each other
+  fails with `NotDistinctPlayers` (re-added with a clarified message).
+  The frontend surfaces the error through `unwrap()`'s toast, so no UI
+  change was needed. Tests cover the fold and the guard in both
+  directions. Verified: 299/299 tests, fmt, clippy clean on touched files.
 
 ## Next steps
 
-1. None for the route files. Optionally re-run `repowise health` once the
-   index is refreshed to fold the new coverage into the defect scores.
+1. None for this task. When the quality-gates stream resumes, generate
+   `quality/baseline/rust.linux.json` on a native x86_64 Linux runner —
+   after these commits, so the ratchet sees no stale improvements
+   (findings.md).
 
 ## Deferred: quality gates port (prior session)
 
