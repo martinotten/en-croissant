@@ -122,3 +122,7 @@ book-path generation pin (`book_move_is_discarded_after_an_even_ply_take_back`)
 both verified failing without the fix; module-level `nextSearchId`;
 listener tests read the id from the mock. Rust 308 tests; clippy 58 (one
 below baseline — the pin's helpers absorbed a pre-existing warning).
+
+Phase-6 correction (Opus 5.5, 2026-12-10): the turn-derivation code holds,
+but its audit label overclaimed. It unified the FEN-turn readers, while
+T-5/C-1's question is parity vs FEN, so both stay partial.

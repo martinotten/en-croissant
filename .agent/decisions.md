@@ -431,4 +431,5 @@ sleeps.
   (phase 2's persisted shape, phase 5's first-call echo) were runtime breaks
   the type system and the tests-as-written could not see. Plan
   `.agent/plans/ddd-aggregates-phase5-process-contracts.md` (Opus-reviewed:
-  rework-commit-2, then approve; verdicts recorded there).
+  rework-commit-2; the fix round `8dd4c057` was applied and gate-verified
+  but not re-reviewed — verdicts recorded in the plan).

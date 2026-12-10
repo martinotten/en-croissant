@@ -44,5 +44,23 @@ honest about what they changed.
 
 ## Review verdicts
 
-(Opus 5.5 gets one final pass: the re-tally's honesty, the deferred ledger's
-completeness, and the integrated gate output.)
+Opus 5.5, 2026-12-10 — **approve-with-fixes** (record only; gates green, no
+code changes).
+
+- **Re-tally:** the arithmetic holds, but 4 of the 27 enforced closures broke
+  the counting rule. T-5 and C-1 were counted guarded although their notes
+  keep the parity readers and the parity-vs-FEN check open. S-31's note says
+  "stated". T-3 carries the same `parser.ts:136` remainder that keeps T-7
+  partial. P-16 should follow T-23. Corrected split: 46 guarded / 8 stated /
+  194 unenforced.
+- **Ledger:** gained the parity-vs-FEN check, C-39's unparseable-FEN parity,
+  the loaded-from-storage-tree scope, P-24's `elapsedTime` and S-31's
+  `migrate`.
+- **Notebook:** decisions.md's invented "then approve" for phase 5 is
+  corrected; findings' stated count is fixed to 8.
+- **Plan verdict sections 1–5:** faithful. Phase 5 gains the correction to
+  the turn-derivation verdict.
+
+Status: **executed 2026-12-10** — integration gates green (TS 2327 + 2 xfail,
+Rust 308), re-tally committed (`7f3f99cf`), corrections applied in this
+review-fix round.

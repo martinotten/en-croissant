@@ -179,9 +179,13 @@ re-adding a `path.length === 0` early return — it missed out-of-range paths.
   not the helper.
 - **Documentary closures are a category.** Stating a contract in code (the
   `None`-marker, key granularity, cache asymmetry) closes an entry honestly
-  without enforcing it; the re-tally counts them separately (7 stated).
+  without enforcing it; the re-tally counts them separately (8 stated).
 - **The transaction-body pattern generalises.** Phase 1's `createChildNode`
   (checks first, one commit last) reappears as the coverage transaction
   (one run, one key space), the publish port (seed before place) and the
   reply predicate (`engine_reply_is_current`): every aggregate mutation is a
   pure body whose checks precede its single commit.
+- **A closure note must close the entry's own question.** Phase 5's "read
+  sides" unified two FEN-turn readers, but T-5/C-1 ask whether *parity*
+  agrees with the FEN. Before counting a note as a closure, check it
+  against the entry's *assumed at* list.

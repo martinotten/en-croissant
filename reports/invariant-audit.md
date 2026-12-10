@@ -46,21 +46,32 @@ guarded transaction (C-31…C-34). Phase 4 gates per-tab access on selection
 validity (S-1/S-2/S-14) and makes the session repository publish-takes-tree
 with one version contract (S-30…S-33, U-50). Phase 5 versions engine replies
 by generation (R-46/R-47), correlates analysis lines by search id
-(R-30/R-36), derives side-to-move once (the C-1/T-5 read sides) and awaits
+(R-30/R-36), unifies the FEN-turn readers (C-1 hazard 1 narrowed; T-5 stays
+partial) and awaits
 the download writes (U-47).
 
 **Re-tally (phase 6, 2026-12-10).** Counting rule: an entry moves to guarded
 when its invariant is enforced at a boundary or at type level; documentary
 closures get their own sub-count; a partial closure stays unenforced until
-both sides close. Of the 248 catalogued: **49 guarded** (22 + the 27 enforced
-closes), **7 stated** (R-11/R-12/R-14/R-15, C-31/C-33, R-36 — contracts
-stated in code, not runtime-enforced), **192 unenforced** (226 − 34; includes
-the 2 partials — T-7 and U-53 — and the 5 documented stays S-9/S-10/S-37/
-U-51/U-52). Deferred ledger: the `parser.ts:136` variation attach (T-3/T-7's
-remains), U-53's puzzles copy, S-34's puzzle-index alignment, U-51's
-id-collision check, S-7/U-52's placeholder pile-up, and `makeMove`'s
-in-producer sound lift; the residual CONVENTION/TEST-PINNED entries stay with
-the audit's own categories.
+every side and every writer closes; a restatement (C-1/C-2/C-3/P-16 of
+T-5/T-7/T-3/T-23) follows its original. Of the 248 catalogued: **46 guarded**
+(22 + 24 enforced closes: T-4, T-6, T-18, T-22, T-23 + P-16, C-4, C-9, C-10,
+C-32, C-34, P-24, R-13, R-30, R-46, R-47, S-1, S-2, S-14, S-30, S-32, S-33,
+U-47, U-50 — the last two with `createTab`'s statement-order exception noted
+at U-50). **8 stated:** R-11, R-12, R-14, R-15, C-31, C-33, R-36, S-31.
+**194 unenforced** (226 − 32). That includes the partials T-3 and T-7 (the
+`parser.ts:136` attach), T-5 and C-1 (write side closed; the parity readers
+are untouched and nothing checks parity against the FEN), U-53 (puzzles
+half), the follow-on restatements C-2 and C-3, and the 5 documented stays
+S-9, S-10, S-37, U-51, U-52. Deferred ledger: the `parser.ts:136` variation
+attach; the parity-vs-FEN check (the T-5/C-1 dev-guard); the unparseable-FEN
+root parity (C-1 hazard 2 / C-39, needs a total `positionFromFen`); trees
+loaded from storage or `setState` bypass `createChildNode` (T-3/T-4/T-18
+hold for trees built in-session); P-24's unbranded `elapsedTime`; S-31's
+missing `migrate`; U-53's puzzles copy; S-34's puzzle-index alignment;
+U-51's id-collision check; S-7/U-52's placeholder pile-up; `makeMove`'s
+in-producer sound lift. The remaining CONVENTION/TEST-PINNED entries stay
+with the audit's own categories.
 
 ## How to read this report
 
@@ -138,7 +149,8 @@ utils/application. Every cited line was verified by reading the file.
   `e1g1` and `e1h1`, both rendering `O-O`). The store writers and the parser
   mainline converge. **Remains:** the variation attach at `parser.ts:136` —
   merging a duplicate variation (its continuation and `startingComments`) is a
-  separate decision.
+  separate decision. Counted partial in the phase-6 re-tally (the
+  `parser.ts:136` writer remains).
 
 ### T-4 A node's `fen` and `halfMoves` are derived from its parent
 - *assumed at* every reader of `node.fen` (`positionFromFen(node.fen)` in `makeMove`
@@ -174,13 +186,16 @@ utils/application. Every cited line was verified by reading the file.
 - *write side closed 2026-12-09 (aggregate phase 1)* — every `halfMoves + 1`
   increment is inside `createChildNode`; readers still re-derive the convention
   (phase 4/5).
-- *read sides closed 2026-12-09 (aggregate phase 5)* — the two readers that
+- *FEN-turn readers unified 2026-12-09 (aggregate phase 5; T-5 stays
+  partial)* — the two readers that
   answered the same question from the **FEN's turn** (`clock.ts`,
   `EvalChart.tsx`) now share one domain derivation (`sideToMoveFromFen`),
   pinned to give the same answer on a shared fixture
   (`evalChartMoveLabel.test.ts`); the `halfMoves`-parity readers
   (repertoire, stats, notation) keep their convention — the write side owns
-  it.
+  it. T-5's parity readers are untouched and nothing checks parity against
+  the FEN's turn — the dev-guard assert is deferred (the phase-6 re-tally
+  counts T-5 partial).
 
 ### T-6 `TreeNode.clock` is in seconds; `makeMove`'s `clock` argument is in milliseconds
 - *assumed at* `src/components/boards/Board.tsx:583-586` (passes `whiteTime`/`blackTime` —
@@ -448,15 +463,17 @@ utils/application. Every cited line was verified by reading the file.
   - *hazard 2* — `defaultTree` with an **unparseable** FEN yields `position === null` → `halfMoves: 0` regardless of the FEN's turn (`src/domain/tree/tree.ts:7,19`); reached via `setHeaders` with a bad `headers.fen` (`src/state/store/tree.ts:489-491`). Parity silently degrades at the root (see C-39).
   - *breaks* — silent wrong results everywhere at once: repertoire coverage scores the user's own moves as opponent nodes, `findNextGap`/`findBiggestGap` return mirrored paths, PGN export prints `1... e5` for a white move, accuracy annotations get attributed to the wrong player.
   - *dev-guard* — an `assert(node.halfMoves % 2 === (fenTurn === "black" ? 1 : 0))` in `createNode`, or derive turn from the FEN once and drop the parity duplication.
-  - *hazard-1 closed 2026-12-09 (aggregate phase 5)* — the two FEN-turn
+  - *hazard-1 narrowed 2026-12-09 (aggregate phase 5)* — the two FEN-turn
     readers (`getClockInfo`, `EvalChart.getData`) share one domain
     derivation (`sideToMoveFromFen`), pinned to agree on a shared fixture;
     `getClockInfo` takes the node's FEN, and the live inputs a caller
     passes (Clock's `turn` prop for the display dimming, its live
     `whiteTime`/`blackTime` for the values) stay authoritative for what
-    they drive — stated at the call site. The parity readers and hazard 2
-    (the unparseable root FEN degrading the root's parity) stay as
-    documented.
+    they drive — stated at the call site. The two FEN readers can no longer
+    disagree with each other; parity vs the FEN is still unchecked
+    (`moveLabel` mixes the two). The parity readers and hazard 2 (the
+    unparseable root FEN degrading the root's parity) stay as documented —
+    the phase-6 re-tally counts C-1 partial.
 - **C-2 Mainline lives at child index 0** — same invariant as **T-7**; additional readers:
   - *assumed at* `src/utils/repertoire.ts:159` (a user-turn node "copies the main line": `compute(node.children[0], [...path, 0])`), `src/utils/clock.ts:20-21` (progress denominator `root.children[0].clock`).
   - *maintained at* `src/state/store/tree.ts:612-616` (`mainline` → `unshift`, else `push`), `tree.ts:731` (`promoteVariation` unshifts to 0), `src/domain/pgn/parser.ts:135,152` (mainline moves pushed first, parenthesised variations after).
@@ -684,7 +701,7 @@ utils/application. Every cited line was verified by reading the file.
 
 ### 3.3 PGN export (`src/utils/chess.ts`)
 
-- **P-16 Root `halfMoves` agrees with the FEN's fullmove number** — see **T-23** in §1 (the parser fixes it at `parser.ts:86`; `defaultTree`/`setFen` do not). Export readers: `chess.ts:63-64` (`isBlack`, `moveNumber`), `:159-160` (castling destination), `:441,448` (stats), `src/components/files/opening.ts:36-39` (inverse use).
+- **P-16 Root `halfMoves` agrees with the FEN's fullmove number** — see **T-23** in §1 (the parser fixes it at `parser.ts:86`; `defaultTree`/`setFen` do not). Export readers: `chess.ts:63-64` (`isBlack`, `moveNumber`), `:159-160` (castling destination), `:441,448` (stats), `src/components/files/opening.ts:36-39` (inverse use). *closed 2026-12-09 (aggregate phase 1, via T-23)* — follows T-23: `rootHalfMovesFromSetup` is the one derivation.
 - **P-17 `getPGN`'s `path` indices are valid child indices at every level — but export does not tolerate staleness.**
   - *assumed at* `src/utils/chess.ts:304,319` (`tree.children[path ? path[0] : 0]`).
   - *maintained at* — callers (`CompleteMoveCell`'s render-time `movePath` `:114`, store `position`, `BoardControls.tsx:95-97`).
@@ -1002,7 +1019,7 @@ utils/application. Every cited line was verified by reading the file.
 ### 5.7 Session-storage round-trips
 
 - **S-30 A tab's tree session lives under sessionStorage key = tab id, value = `{version, state}`; pending debounced writes win over storage; all pending writes flush before unload.** — *GUARDED*: `src/adapters/session/treeSessionStorage.ts:39-54` (pending-first getItem `:41-42`, 300ms debounce `:46-49`), flush handlers `:24-37`; TEST-PINNED (`tabSessionStore.test.ts:67-108`). Caveat: `getItem`'s `JSON.parse` (`:44`) is unguarded — a truncated/manually-edited entry throws during zustand persist hydration with no local recovery (duplicateTab at least guards copying an empty string, `BoardsPage.tsx:128-130`). *closed 2026-12-09 (aggregate phase 4)* — `getItem`'s `JSON.parse` is guarded (try/catch → `null`): a truncated or hand-edited entry reads as absent (repair) and the tree store mounts the default tree instead of throwing during hydration (pinned, `tabSessionStore.test.ts`); duplicateTab's copy now goes through the pending-first load, whose guarded parse subsumes the empty-string case.
-- **S-31 TreeState shape is stable across releases (persist has no `version`/`migrate`; `load` ignores `version`).** — `src/state/store/tree.ts:137-147`; `src/adapters/session/tabSessionStore.ts:6-8`. *category* CONVENTION (current-shape round-trip TEST-PINNED byte-for-byte: `tabSessionStore.test.ts:59-65`; stale-shape handling untested). *breaks* — a release changing nested node fields rehydrates old trees with missing/extra nested fields; zustand's shallow merge fills missing *top-level* keys only — no crash signal, just wrong/blank board data. Cf. T-20's sibling problem in the Rust/db world (S-20). *closed 2026-12-09 (aggregate phase 4)* — stated: the version contract is now explicit (`TREE_SESSION_VERSION` + `newTreeSessionValue` in `treeSessionStorage.ts`; the persist config carries the constant) and `load`'s version-ignoring read is stated at its one site (`tabSessionStore.ts`); the nested-shape staleness (no `migrate`) stays a convention.
+- **S-31 TreeState shape is stable across releases (persist has no `version`/`migrate`; `load` ignores `version`).** — `src/state/store/tree.ts:137-147`; `src/adapters/session/tabSessionStore.ts:6-8`. *category* CONVENTION (current-shape round-trip TEST-PINNED byte-for-byte: `tabSessionStore.test.ts:59-65`; stale-shape handling untested). *breaks* — a release changing nested node fields rehydrates old trees with missing/extra nested fields; zustand's shallow merge fills missing *top-level* keys only — no crash signal, just wrong/blank board data. Cf. T-20's sibling problem in the Rust/db world (S-20). *stated 2026-12-09 (aggregate phase 4)* — the version contract is now explicit (`TREE_SESSION_VERSION` + `newTreeSessionValue` in `treeSessionStorage.ts`; the persist config carries the constant) and `load`'s version-ignoring read is stated at its one site (`tabSessionStore.ts`); the nested-shape staleness (no `migrate`) stays a convention.
 - **S-32 Four seed writers share the `{version: 0, state}` tree shape without a shared constant.** — `treeSessionStorage.ts:56-58` (`seedTreeSession`), `ImportModal.tsx:92,148,189` (inline — three sites). *category* CONSTRUCTION. *breaks* — *validation 2026-12-08*: `version` is not entirely dead — Zustand's persist hydration reads and compares numeric versions (default `0`, mismatch refused without migration), so bumping one writer's version would make that seed rejected by the mounted tree store while `tabSessionStore.load` still reads it. The split readers invite drift. *closed 2026-12-09 (aggregate phase 4)* — one contract: `TREE_SESSION_VERSION` + `newTreeSessionValue(state)` in `treeSessionStorage.ts`; `seedTreeSession` (the single seed writer now — ImportModal's inline sites and the jotaiTabs adapter both go through `tabSessionStore.seed`/`seedTreeSession`) and the tree store's persist config (`version: TREE_SESSION_VERSION`) all use it, so the writers zustand's hydration compares cannot drift from the readers.
 - **S-33 Every play/analysis/puzzles tab has a seeded tree *before* its `TreeStateProvider` mounts.** — *assumed at* `src/components/common/TreeStateContext.tsx:16` (`createTreeStore(id)` → persist hydrates from the tab-id key); `BoardsPage.tsx:362,373,384`. *maintained at* — writer ordering: `createTab` seeds before `setTabs` (`src/utils/tabs.ts:75→79-80`), `openFile` seeds before publish (`openFile.ts:70→81-82`), `ImportModal` seeds synchronously (`:92`) and inside the `setCurrentTab` updater (`:147-159`), duplicateTab copies the tree (`BoardsPage.tsx:128-130`). *category* CONSTRUCTION. *breaks* — a tab whose tree entry is missing mounts an empty `defaultTree` — the tab shows its name over a blank board, silently. The side-effect-inside-updater at `ImportModal.tsx:147-159` is the fragile pattern. *validation 2026-12-08* — **too broad as stated**: the NewTabHome play/analysis/puzzles buttons deliberately switch tab type *without* a seed (`NewTabHome.tsx:183-237`), `createTab` seeds only when given PGN (`src/utils/tabs.ts:61-76`), and a missing tree falls back to `defaultTree()` (`tree.ts:97-99`) — seed-before-publish matters only for tabs expecting *preloaded* content (open/import paths). Separately, Duplicate Tab reads raw storage (`BoardsPage.tsx:124-142`), so it can copy a stale snapshot while an update is pending. *closed 2026-12-09 (aggregate phase 4)* — seed-before-place is structural for every port user: `publish(tab, tree)` seeds `treeSessionStore` before placing (`jotaiTabs.ts`, pinned order-wise in `jotaiTabs.test.ts`); `openFile` folds its seed into the publish call; `ImportModal` seeds through `tabSessionStore.seed` outside the updater; `duplicateTab` loads through the pending-first `tabSessionStore.load` and publishes (the stale-snapshot window closes). `createTab` stays callback-based (13 callers) with the ordering stated at its seed (see U-50). The validation stands: NewTabHome's type switch deliberately seeds nothing and a missing tree falls back to `defaultTree()`.
 - **S-34 The puzzle session stays index-aligned — `currentPuzzle` is a valid index into the per-tab `${id}-puzzles` list.**
