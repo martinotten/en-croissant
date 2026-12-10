@@ -199,3 +199,33 @@ landed with no `quality/baseline/rust.linux.json` recorded yet — generate the
 Rust baseline on the Linux runner after them, or the ratchet reports
 "improvement(s) not yet locked in". Baseline generation itself stays deferred
 to a native x86_64 runner (Rosetta fails on `gemm-f16`); see current-task.md.
+
+## AppState god-node validation (2026-12-10, Opus review)
+
+- Verdict: `AppState` (main.rs:77, 78 graph edges, #1 god node) is a
+  **composition root, not a god object** — zero `impl` blocks. Fan-in =
+  43 command handlers taking `State<AppState>` (34 plain + 9 fully qualified
+  `crate::AppState` — no import edges, source of the 10 INFERRED graph
+  edges), 16 module import edges (double-counted with the function edges;
+  dedup 78 → 62), and the db/pool.rs accessor family (13 helper edges).
+- **`AppState::default()` binds a TCP socket**: the derived `Default` calls
+  `AuthState::default()` → `get_available_addr()` (oauth.rs:31-61).
+  Production builds it once (main.rs:264); the chess/game testutil avoids the
+  side effect with struct literals (game/testutil.rs:208-238).
+- Engine pressure point (corrected): **16 production accesses across 9
+  functions** — `engine_processes` 13 (chess/commands.rs ×12 before its test
+  module + main.rs:328), `analysis_cancel_flags` 3 (chess/analysis.rs:71,90,
+  230); an earlier "63" counted test modules. An `EngineRegistry` façade is
+  a modest candidate, not urgent — `EngineProcess` itself is encapsulated
+  (new/set_options/go/stop/kill_sync/search_id, R-30); what is inlined is
+  keyed lookup + lifecycle, not process I/O.
+- `DatabaseCacheInvalidation` (pool.rs:196-218) **removes** the
+  player_catalogs + position_caches entries on both `new()` and `Drop` —
+  eviction at either end of the write (R-13), not restore.
+- The DB façade is partial: `pgn_offsets` is the PGN reader's offset cache
+  (pgn.rs), not a DB resource; `duckdb_connection_pool` is accessed directly
+  in db/maintenance.rs; `aixchess_extension_path` in db/search.rs ×2 + the
+  setter in main.rs.
+- Phase-label correction: phase 3's transaction was `computeTreeCoverage`
+  (TS, repertoire.ts); `progress.rs` (ProgressStore; 6 production accesses
+  across progress.rs/fs.rs/analysis.rs) was not part of it.
