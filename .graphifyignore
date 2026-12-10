@@ -9,3 +9,12 @@ e2e/
 *.spec.ts
 *.spec.tsx
 *_test.rs
+**/testutil.rs
+**/tests.rs
+stryker.config*.json
+vite.e2e.config.ts
+playwright.config.ts
+
+# Keep dependency manifests (external deps) out of the knowledge graph
+package.json
+Cargo.toml
