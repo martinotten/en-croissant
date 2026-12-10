@@ -21,15 +21,16 @@ in an Opus review round.
   `EngineRegistry` present; `AppState → EngineRegistry` EXTRACTED; the nine
   P4 handler edges EXTRACTED; two `imports_from` edges added
   (`game/commands.rs`, `progress.rs`).
-- Opus review round 2 running in `ses_da5f01305ffeJhqo43yLFQwznb`
-  (`claude-agent/opus`), prompt/result in `/tmp/opus-review-2.log`.
+- Opus review round 2: **approve with fixes, no blockers**. The fixes
+  landed in `d01bd4a8`; gates re-run at 304 tests / 51 warnings. Verdict and
+  actions are in the plan's "Review round" section. The graph was rebuilt
+  after the fixes: 2850 nodes / 7771 edges / 124 communities, helper nodes
+  gone, `EngineRegistry` present.
 
 ## Next steps
 
-1. Read the review verdict; apply any blocker/nit fixes as new commits and
-   re-run the Rust gates.
-2. Record the verdict in the plan's Implementation record.
-3. Update `.agent/current-task.md` down to the residual work (if any).
+1. None — the four fixes, the graph verification and the review round are
+   complete. Push state on `mo` is unverified for the new commits.
 
 ## Relevant files
 
