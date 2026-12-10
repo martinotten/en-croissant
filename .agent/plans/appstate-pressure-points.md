@@ -1,6 +1,6 @@
 # AppState pressure points — fix plan
 
-**Status:** planned, not started
+**Status:** implemented (P3 → P1 → P4 → P2), reviewed — approve with fixes, all applied
 **Date:** 2026-12-10
 **Input:** the AppState deep dive and its Opus validation (`.agent/findings.md`,
 "AppState god-node validation", commit `e3ade5cb`). Graph baseline: 2813 nodes
@@ -137,9 +137,12 @@ work first; never commit its files.
 - P2 pin: `AppState::default()` performs no bind; the fixture reduction is
   the regression check.
 - Re-run graphify (detect → `.graphify_filter.py` → `.graphify_label.py`):
-  `EngineRegistry` node present, 9 INFERRED → EXTRACTED, 2 new import edges.
-  AppState's own edge count stays near 78 — the handlers keep their `State`
-  edges, which is the point.
+  **done** — pure-app graph 2850 nodes / 7771 edges / 124 communities, 0
+  non-app leaks. `EngineRegistry` node present; `AppState → EngineRegistry`
+  EXTRACTED (`field`, `main.rs:85`); the nine P4 handler edges EXTRACTED; two
+  new `imports_from` edges (`game/commands.rs`, `progress.rs`). AppState's
+  own edge count is 83 (references 64 + imports 18 + contains 1) — the
+  handlers keep their `State` edges, which is the point.
 - Opus review round on the plan and the implementation (same review thread),
   verdict recorded here.
 
@@ -180,7 +183,34 @@ Deviations from the sketches above:
 
 ## Open decisions
 
-- P2: `Arc<OnceLock<AuthContext>>` vs explicit `prepare()` — pick whichever
-  keeps `authenticate` readable; the `Clone` requirement is the constraint.
-- P3: whether `compact_pool_if_unused` returns a `bool` or the freed-pool
-  outcome; let the maintenance caller decide.
+Resolved during implementation: P2 uses `Arc<OnceLock<AuthContext>>`; P3's
+compaction wrapper returns the closure's `Result` (see the deviations in the
+Implementation record).
+
+## Review round (Opus, same thread)
+
+**Verdict: approve with fixes.** No blockers; the reviewer confirmed the
+façade boundaries (only `pgn.rs` still touches a field directly, as
+designed), P4's remaining `crate::AppState` mentions are test-only, `bind` is
+the single caller of `get_available_addr`, and `with_pool_compaction` is the
+old body moved verbatim.
+
+Applied after the review:
+
+- **P1 concurrency:** the two `get_best_moves` re-lookups no longer
+  `expect`; a session that ends during `stop()` or the 50 ms sleep now
+  returns `Ok(None)` instead of panicking. Cloned `Arc`s mean a concurrent
+  `remove` can run where the old DashMap guard blocked it.
+- **P1 tests:** `kill_tab` tolerates a vanished session and
+  `request_cancel`/`remove_cancel_flag_if` tolerate unknown ids.
+- **P2 test:** the context initializes once (same instance, same port).
+- **Fixture names:** `game_manager_app_state`/`app_state` were identity
+  wrappers once P2 removed the socket work; both are gone, callers use
+  `AppState::default()`.
+- **Docs:** `is_empty` documents that it covers sessions *and* flags; the
+  compaction doc names the held shard lock as the marker mechanism; the
+  `chess` module map no longer says the commands are colocated with the
+  registry.
+- **Correction:** P3's commit message says the extension path was written
+  from "three places"; it was four (`main.rs`, two `search.rs` test sites,
+  `db/testutil.rs`). The message stands; the plan record is the correction.

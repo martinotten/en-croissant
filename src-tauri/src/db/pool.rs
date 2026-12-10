@@ -236,6 +236,9 @@ impl Drop for DatabaseCacheInvalidation<'_> {
 /// drop, so caches created mid-compaction die with it; the occupied entry is
 /// left as the "compaction in progress" marker (via `take()`) and removed
 /// afterwards.
+///
+/// Holding the entry keeps DashMap's shard lock for the whole compaction —
+/// that is the marker's mechanism, unchanged from the inline version.
 pub(super) fn with_pool_compaction(
     state: &AppState,
     path: &Path,

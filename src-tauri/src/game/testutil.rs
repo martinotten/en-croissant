@@ -200,12 +200,6 @@ pub(crate) fn mock_app() -> tauri::App<MockRuntime> {
     app
 }
 
-/// An `AppState` for command tests: construction performs no I/O (the OAuth
-/// port is bound on first use), so the default state is the fixture.
-pub(crate) fn game_manager_app_state() -> crate::AppState {
-    crate::AppState::default()
-}
-
 /// Mock app with `AppState` managed, for exercising the `#[tauri::command]`
 /// wrappers that take no `AppHandle` argument.
 pub(crate) fn mock_app_with_state() -> tauri::App<MockRuntime> {
@@ -216,7 +210,7 @@ pub(crate) fn mock_app_with_state() -> tauri::App<MockRuntime> {
             GameOverEvent
         ]);
     let app = mock_builder()
-        .manage(game_manager_app_state())
+        .manage(crate::AppState::default())
         .build(mock_context(noop_assets()))
         .unwrap();
     specta_builder.mount_events(app.handle());

@@ -10,18 +10,12 @@ pub(super) fn pos(fen: &str) -> Chess {
     Chess::from_setup(fen.into_setup(), CastlingMode::Chess960).unwrap()
 }
 
-/// The shared `AppState` builder (same fixture the `game` tests use: every
-/// field set explicitly, OAuth built without binding a socket).
-pub(super) fn app_state() -> crate::AppState {
-    crate::game::game_manager_app_state()
-}
-
 /// Mock Tauri app with an `AppState` managed, the chess events mounted and
 /// every chess command registered for IPC — the command tests call the
 /// functions directly, the IPC test exercises the tauri wrappers.
 pub(super) fn mock_app() -> tauri::App<tauri::test::MockRuntime> {
     let app = tauri::test::mock_builder()
-        .manage(app_state())
+        .manage(crate::AppState::default())
         .invoke_handler(tauri::generate_handler![
             super::analysis::analyze_game,
             super::analysis::cancel_analysis,

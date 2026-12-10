@@ -136,7 +136,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        chess::testutil::{analysis_engine_script, app_state, mock_app},
+        chess::testutil::{analysis_engine_script, mock_app},
         engine::{EngineLog, EngineOption},
         game::{engine_log, engine_log_containing},
     };
@@ -419,8 +419,8 @@ mod tests {
 
     #[test]
     fn app_state_fixture_keeps_the_engine_registry_and_progress_store_usable() {
-        // sanity: the shared AppState fixture the command tests rely on
-        let state = app_state();
+        // sanity: the default state the command tests rely on
+        let state = crate::AppState::default();
         assert!(state.engine_registry.is_empty());
         let _app = mock_app();
     }

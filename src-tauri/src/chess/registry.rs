@@ -104,8 +104,41 @@ impl EngineRegistry {
         self.cancel_flags.contains_key(id)
     }
 
+    /// Test helper: no session running and no cancellation flag left over, so
+    /// a fixture is in its pristine state.
     #[cfg(test)]
     pub(crate) fn is_empty(&self) -> bool {
         self.processes.is_empty() && self.cancel_flags.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The tab-prefix kill tolerates a session that vanished between key
+    /// collection and lookup (the pre-registry code unwrapped).
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn kill_tab_skips_a_session_that_disappeared() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, _log) = crate::chess::testutil::analysis_engine_script(dir.path());
+        let (process, _reader) = EngineProcess::new(script).await.unwrap();
+        let registry = EngineRegistry::default();
+        let key = ("tab".to_string(), "engine".to_string());
+        registry.insert(key.clone(), Arc::new(Mutex::new(process)));
+        registry.remove(&key);
+
+        registry.kill_tab("tab").await.unwrap();
+        assert!(registry.is_empty());
+    }
+
+    /// Cancelling an id that is not running (or already finished) is a no-op.
+    #[test]
+    fn cancelling_an_unknown_id_does_nothing() {
+        let registry = EngineRegistry::default();
+        registry.request_cancel("gone");
+        registry.remove_cancel_flag_if("gone", &Arc::new(AtomicBool::new(false)));
+        assert!(registry.is_empty());
     }
 }

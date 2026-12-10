@@ -186,4 +186,15 @@ mod tests {
         let clone = auth.clone();
         assert!(Arc::ptr_eq(&auth.context, &clone.context));
     }
+
+    /// The port is chosen once: later callers get the same context, so the
+    /// client's redirect URI still names the port the server binds.
+    #[test]
+    fn the_context_is_initialized_once() {
+        let auth = AuthState::default();
+        let first = auth.context();
+        let second = auth.context();
+        assert!(std::ptr::eq(first, second));
+        assert_eq!(first.socket_addr, second.socket_addr);
+    }
 }

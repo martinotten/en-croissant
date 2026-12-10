@@ -2,81 +2,49 @@
 
 ## Goal
 
-Raise unit-test coverage around the repowise health findings: wire-pin
-the route files, then cover the pages behind them, then the components
-behind those pages.
+Land the four AppState pressure-point fixes from
+`.agent/plans/appstate-pressure-points.md` (P1 EngineRegistry, P2 lazy auth
+socket, P3 DB/PGN façade, P4 explicit imports), verify them in the graph and
+in an Opus review round.
 
 ## Current state
 
-- Done (`0b1c295c`): `src/routes/tests/__root.test.tsx` pins the root route
-  wiring; `vite.config.ts` gained
-  `routeFileIgnorePattern: "\\.test\\.[jt]sx?$"`; ADR `72d6aaf0`
-  ("Route files own wiring only; layout lives in components/root") in
-  force; `__root.tsx` left the ungoverned-hotspots list.
-- Done (`cab0c72d`): wiring tests for all seven sibling route files
-  (component identity + real behaviour for zod `validateSearch`, loaders,
-  and the databases `beforeLoad` redirect). All eight route files at 100%
-  function coverage; the residual uncovered lines are the router plugin's
-  SSR/HMR wrapper mapped to EOF, which v8 provably never attributes.
-- Done (this commit): `AccountsPage.test.tsx` (2 tests, both branches) and
-  `BoardsPage.test.tsx` (19 tests: strip rendering, boot repair, tab-bar
-  toggle, new/close/rename/duplicate/close-tab guards, drag reorder via a
-  captured `onDragEnd`, pending-close modal confirm/dismiss, cmd+W, hotkey
-  registration + invocation of every binding, per-type `TabSwitch`
-  rendering, mosaic layout persistence in both windows-state atoms,
-  compact-layout flag). `AccountsPage` 100/100/100; `BoardsPage` 100%
-  lines, 98.5% functions, 91% branches.
-- Done (this commit): the remaining 0% components behind the pages —
-  `ConfirmChangesModal` (100/100/100), `BoardTab` (100% lines),
-  `Accounts` (98% lines) and `Databases` (98% lines), 27 tests total.
-  The Databases tests drive the captured SWR fetchers directly and take
-  the LAST render's fetcher (earlier ones close over the empty
-  pre-effect `name`); the progress card's `isLoading` comes from the
-  personal-info SWR call, not the databases one.
-- Coverage floors raised again: UI gate now st 71.34 / br 63.26 / fn
-  63.89 / ln 72.14 (no headroom); repowise coverage store ingested.
-- An in-progress `origin/master` merge (5 commits) appeared mid-session
-  and was **aborted at the user's request** ("don't want to integrate
-  upstream master now"). Side effect of `git merge --abort`: the
-  uncommitted working-tree diffs on `.graphifyignore`,
-  `src-tauri/Cargo.lock`, `src-tauri/Cargo.toml`, `src-tauri/src/error.rs`
-  and `src-tauri/src/sound.rs` were dropped (the merge had staged
-  upstream versions). HEAD is verified healthy without them: `cargo fmt
-  --check` clean, lockfile in sync, the `NotDistinctPlayers` merge guard
-  and its tests present. The merge can be redone whenever wanted.
-- Test-harness lessons (costly to rediscover): mock paths in
-  `*/tests/` dirs are relative to the test file (`../../boards/...` from
-  `tabs/tests/`); React bails out on re-render with identical props, so a
-  render-time knob (e.g. a mocked `useElementSize` width) needs a fresh
-  mount, not `rerender(sameElement)`; hotkey-handler captures go stale —
-  flush between invocations and always read the newest captured binding;
-  Mantine mounts portal content (Modal children, Menu dropdowns) on a
-  LATER MACROTASK when opened through state — `waitFor` a piece of the
-  content, and wrap raw `dispatchEvent` in `act`.
+- All four fixes committed, one commit each: `83e2ca6b` (P3), `984cda65`
+  (P1), `1be3cab2` (P4), `654fb4e8` (P2). `1832fa12` landed the other
+  session's rustfmt-only files first; `e29fac85` is the plan record.
+- Per-commit gates: `cargo fmt --check` clean, `cargo test` 299 → 301
+  (P2's two new oauth tests), `cargo clippy --all-targets` 51 warnings,
+  `git diff --check` clean. The plan's "≥ 308" was stale; `HEAD` before the
+  work had the same 311 test attributes, so 299 was the real baseline.
+- Graphify rebuilt as a pure application graph: 2850 nodes / 7771 edges /
+  124 communities, 0 non-app leaks, all communities labelled.
+  `EngineRegistry` present; `AppState → EngineRegistry` EXTRACTED; the nine
+  P4 handler edges EXTRACTED; two `imports_from` edges added
+  (`game/commands.rs`, `progress.rs`).
+- Opus review round 2 running in `ses_da5f01305ffeJhqo43yLFQwznb`
+  (`claude-agent/opus`), prompt/result in `/tmp/opus-review-2.log`.
 
 ## Next steps
 
-1. None for this coverage stream — the route files and the components
-   behind them are all covered (the only systematic residual is the
-   router plugin's SSR/HMR wrapper tail, which v8 never attributes).
-2. Quality-gates stream: generate `quality/baseline/rust.linux.json` on a
-   native x86_64 Linux runner (see findings.md); those changes stay
-   uncommitted unless requested.
-3. Optional: redo the `origin/master` merge (5 commits) whenever wanted —
-   see Current state for the conflicts it would re-raise.
+1. Read the review verdict; apply any blocker/nit fixes as new commits and
+   re-run the Rust gates.
+2. Record the verdict in the plan's Implementation record.
+3. Update `.agent/current-task.md` down to the residual work (if any).
 
-## Done in a parallel session (Rust cleanup)
+## Relevant files
 
-`befbd585`/`b84d5716`/`7017194c`: dead-code warnings cleared, sound
-helpers moved to the Linux-only server module; `94f35aaa`:
-`merge_player_games` extracted + `NotDistinctPlayers` guard. 299/299 Rust
-tests, fmt/clippy clean. Full record: `git log -p -- .agent/current-task.md`.
+- `.agent/plans/appstate-pressure-points.md` — plan + implementation record.
+- `src-tauri/src/chess/registry.rs` — P1 `EngineRegistry`.
+- `src-tauri/src/oauth.rs` — P2 `AuthState`/`AuthContext` lazy bind.
+- `src-tauri/src/db/pool.rs` — P3 `with_pool_compaction`, extension path
+  accessors.
+- `graphify-out/.graphify_rebuild.py`, `.graphify_analyze.py`,
+  `.graphify_filter.py`, `.graphify_label.py` — the manual pure-app pipeline.
 
-## Deferred: quality gates port (prior session)
+## Untouched, still dirty (other session's work)
 
-Selective port of the reviewed quality gates into master (Rust module split
-and coverage safeguards intact). Remaining: the Linux Rust baseline above;
-keep those changes uncommitted unless a commit is requested. Relevant
-files: `.github/workflows/test.yml`, `quality/`, `scripts/quality/`,
-`scripts/mutate-rust.mjs`, `package.json`, `e2e/fixtures.ts`,
-`scripts/coverage.mjs`, `src-tauri/clippy.toml`.
+`src-tauri/src/engine/{process,types,uci}.rs`, `src-tauri/src/game/book.rs`,
+`.github/workflows/test.yml`, `.gitignore`, `e2e/fixtures.ts`,
+`package.json`, `pnpm-lock.yaml`, `scripts/*.mjs`, `src-tauri/.gitignore`;
+untracked `quality/`, `scripts/quality/`, `src-tauri/clippy.toml`. Never
+commit these from this task.

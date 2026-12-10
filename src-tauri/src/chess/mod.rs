@@ -13,13 +13,12 @@
 //! - [`analysis`] — `analyze_game`/`cancel_analysis` and the fen-expansion
 //!   helper that turns a move list into the positions to analyse.
 //! - [`commands`] — the engine-session Tauri commands (`get_best_moves`,
-//!   `kill_engines`, …), colocated with the process registry they drive.
+//!   `kill_engines`, …), reaching sessions through the registry.
 //! - [`testutil`] — shared `#[cfg(test)]` fixtures.
 //!
-//! The `pub use` re-exports below keep `main.rs`'s import paths
-//! (`collect_commands!`, `collect_events!`, `AppState`) and the generated
-//! TypeScript bindings unchanged, mirroring the `game/` and `db/` module
-//! pattern. (`main.rs` registers `get_best_moves`/`analyze_game` with a
+//! The `pub use` re-exports below keep `main.rs`'s command imports and the
+//! generated TypeScript bindings unchanged, mirroring the `game/` and `db/`
+//! module pattern. (`main.rs` registers `get_best_moves`/`analyze_game` with a
 //! `::<tauri::Wry>` turbofish only because those commands are generic over
 //! the tauri Runtime for the mock-runtime tests.)
 //!

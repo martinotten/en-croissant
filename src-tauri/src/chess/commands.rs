@@ -102,10 +102,10 @@ pub async fn get_best_moves<R: tauri::Runtime>(
 
     if state.engine_registry.contains(&key) {
         {
-            let process = state
-                .engine_registry
-                .process(&key)
-                .expect("registered session");
+            // the session can end (reader loop at EOF) while we waited above
+            let Some(process) = state.engine_registry.process(&key) else {
+                return Ok(None);
+            };
             let mut process = process.lock().await;
             if options == process.options && go_mode == process.go_mode && process.running {
                 // the client bumped its id for this request — adopt it, so
@@ -122,10 +122,9 @@ pub async fn get_best_moves<R: tauri::Runtime>(
         // give time for engine to stop and process previous lines
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         {
-            let process = state
-                .engine_registry
-                .process(&key)
-                .expect("registered session");
+            let Some(process) = state.engine_registry.process(&key) else {
+                return Ok(None);
+            };
             let mut process = process.lock().await;
             // the re-search belongs to the new request: the old search's
             // trailing lines, emitted until this point, carry the old id and
