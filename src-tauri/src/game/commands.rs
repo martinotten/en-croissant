@@ -2,7 +2,7 @@ use log::info;
 
 use tauri::AppHandle;
 
-use crate::{engine::EngineLog, error::Error};
+use crate::{engine::EngineLog, error::Error, AppState};
 
 use super::types::*;
 
@@ -12,7 +12,7 @@ pub async fn start_game(
     game_id: String,
     config: GameConfig,
     app: AppHandle,
-    state: tauri::State<'_, crate::AppState>,
+    state: tauri::State<'_, AppState>,
 ) -> Result<GameState, Error> {
     info!("Starting game with ID {}", game_id);
     state.game_manager.start_game(game_id, config, app).await
@@ -22,7 +22,7 @@ pub async fn start_game(
 #[specta::specta]
 pub async fn get_game_state(
     game_id: String,
-    state: tauri::State<'_, crate::AppState>,
+    state: tauri::State<'_, AppState>,
 ) -> Result<GameState, Error> {
     state.game_manager.get_game_state(&game_id).await
 }
@@ -33,7 +33,7 @@ pub async fn make_game_move(
     game_id: String,
     uci: String,
     app: AppHandle,
-    state: tauri::State<'_, crate::AppState>,
+    state: tauri::State<'_, AppState>,
 ) -> Result<GameState, Error> {
     state.game_manager.make_move(&game_id, &uci, &app).await
 }
@@ -44,7 +44,7 @@ pub async fn take_back_game_move(
     game_id: String,
     ply: Option<u32>,
     app: AppHandle,
-    state: tauri::State<'_, crate::AppState>,
+    state: tauri::State<'_, AppState>,
 ) -> Result<GameState, Error> {
     state
         .game_manager
@@ -58,17 +58,14 @@ pub async fn resign_game(
     game_id: String,
     color: String,
     app: AppHandle,
-    state: tauri::State<'_, crate::AppState>,
+    state: tauri::State<'_, AppState>,
 ) -> Result<GameState, Error> {
     state.game_manager.resign(&game_id, &color, &app).await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn abort_game(
-    game_id: String,
-    state: tauri::State<'_, crate::AppState>,
-) -> Result<(), Error> {
+pub async fn abort_game(game_id: String, state: tauri::State<'_, AppState>) -> Result<(), Error> {
     state.game_manager.abort_game(&game_id).await
 }
 
@@ -77,7 +74,7 @@ pub async fn abort_game(
 pub async fn get_game_engine_logs(
     game_id: String,
     color: String,
-    state: tauri::State<'_, crate::AppState>,
+    state: tauri::State<'_, AppState>,
 ) -> Result<Vec<EngineLog>, Error> {
     state.game_manager.get_engine_logs(&game_id, &color).await
 }

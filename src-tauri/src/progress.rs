@@ -3,7 +3,7 @@ use serde::Serialize;
 use specta::Type;
 use tauri_specta::Event;
 
-use crate::error::Error;
+use crate::{error::Error, AppState};
 
 #[derive(Clone, Debug, Serialize, Type)]
 pub struct ProgressItem {
@@ -48,13 +48,13 @@ pub fn update_progress<R: tauri::Runtime>(
 
 #[tauri::command]
 #[specta::specta]
-pub fn get_progress(id: String, state: tauri::State<'_, crate::AppState>) -> Option<ProgressItem> {
+pub fn get_progress(id: String, state: tauri::State<'_, AppState>) -> Option<ProgressItem> {
     state.progress_state.get(&id).map(|v| v.clone())
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn clear_progress(id: String, state: tauri::State<'_, crate::AppState>) {
+pub fn clear_progress(id: String, state: tauri::State<'_, AppState>) {
     state.progress_state.remove(&id);
 }
 
