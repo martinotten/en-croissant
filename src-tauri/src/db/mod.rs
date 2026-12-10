@@ -38,6 +38,8 @@ mod tests;
 mod testutil;
 mod tournaments;
 
+pub(crate) use pool::set_aixchess_extension_path;
+
 pub use export::export_to_pgn;
 pub use games::{delete_db_game, get_games, merge_players, write_db_game};
 pub use import::convert_pgn;

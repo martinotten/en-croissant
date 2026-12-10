@@ -430,7 +430,7 @@ mod tests {
             .parent()
             .unwrap()
             .join("aixchess.duckdb_extension");
-        *state.aixchess_extension_path.lock().unwrap() = Some(extension);
+        crate::db::pool::set_aixchess_extension_path(&state, extension);
 
         {
             let pool = get_duckdb_pool(&state, &path).unwrap();
@@ -500,7 +500,7 @@ mod command_tests {
             .parent()
             .unwrap()
             .join("aixchess.duckdb_extension");
-        *state.aixchess_extension_path.lock().unwrap() = Some(extension);
+        crate::db::pool::set_aixchess_extension_path(state, extension);
         {
             let pool = get_duckdb_pool(state, &path).unwrap();
             let db = pool.get().unwrap();

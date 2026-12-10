@@ -80,6 +80,7 @@ pub struct AppState {
     player_catalogs: DashMap<String, Arc<Mutex<Option<duckdb::Connection>>>>,
     aixchess_extension_path: Mutex<Option<PathBuf>>,
     position_caches: DashMap<String, Arc<Mutex<db::PositionCache>>>,
+    /// PGN reader offset cache, keyed by file path and written by `pgn.rs`.
     pgn_offsets: DashMap<String, Vec<u64>>,
 
     engine_processes: DashMap<(String, String), Arc<tokio::sync::Mutex<EngineProcess>>>,
@@ -278,10 +279,7 @@ fn main() {
                 resource_dir.join("../../libexec/en-croissant/aixchess.duckdb_extension")
             };
             let state = app.state::<AppState>();
-            *state
-                .aixchess_extension_path
-                .lock()
-                .expect("aixchess extension path mutex poisoned") = Some(aixchess_extension_path);
+            db::set_aixchess_extension_path(&state, aixchess_extension_path);
 
             #[cfg(any(target_os = "linux", windows))]
             {

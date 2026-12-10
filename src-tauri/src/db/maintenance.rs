@@ -3,17 +3,15 @@
 use std::{
     fs::{remove_file, OpenOptions},
     path::{Path, PathBuf},
-    sync::Arc,
 };
 
-use dashmap::mapref::entry::Entry;
 use duckdb::Connection;
 
 use crate::{error::Error, AppState};
 
 use super::{
     filters::sql_literal,
-    pool::{duckdb_pool_key, get_duckdb_pool, remove_duckdb_pool, DatabaseCacheInvalidation},
+    pool::{get_duckdb_pool, remove_duckdb_pool, with_pool_compaction, DatabaseCacheInvalidation},
 };
 
 #[tauri::command]
@@ -40,29 +38,7 @@ pub async fn compact_database(
 }
 
 fn compact_database_file(state: &AppState, file: &Path) -> Result<(), Error> {
-    let mut entry = state.duckdb_connection_pool.entry(duckdb_pool_key(file));
-    if let Entry::Occupied(entry) = &entry {
-        if let Some(pool) = entry.get() {
-            if Arc::strong_count(pool) != 1
-                || pool.state().connections != pool.state().idle_connections
-            {
-                return Err(std::io::Error::other(
-                    "The database is in use. Wait for other database operations to finish and try again.",
-                ).into());
-            }
-        }
-    }
-    // The guard brackets the compaction: its `new` removes the caches now,
-    // its `Drop` removes them again, so caches created mid-compaction die with it.
-    let _invalidate = DatabaseCacheInvalidation::new(state, file);
-    if let Entry::Occupied(entry) = &mut entry {
-        drop(entry.get_mut().take());
-    }
-    let result = compact_db(file);
-    if let Entry::Occupied(entry) = entry {
-        entry.remove();
-    }
-    result
+    with_pool_compaction(state, file, || compact_db(file))
 }
 
 pub(super) fn compact_db(file: &Path) -> Result<(), Error> {

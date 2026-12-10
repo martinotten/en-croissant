@@ -34,7 +34,7 @@ pub(crate) fn reference_db(state: &crate::AppState, path: &std::path::Path) {
         .parent()
         .unwrap()
         .join("aixchess.duckdb_extension");
-    *state.aixchess_extension_path.lock().unwrap() = Some(extension);
+    super::pool::set_aixchess_extension_path(state, extension);
     let pool = super::pool::get_duckdb_pool(state, path).unwrap();
     let db = pool.get().unwrap();
     db.execute_batch(include_str!("init-database.sql")).unwrap();

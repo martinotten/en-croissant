@@ -91,18 +91,7 @@ pub(super) fn database_pool(
     path: &Path,
 ) -> Result<Option<Arc<Pool<DuckdbConnectionManager>>>, Error> {
     get_or_create_database_pool(state, path, || {
-        let extension_path = state
-            .aixchess_extension_path
-            .lock()
-            .map_err(|_| std::io::Error::other("aixchess extension path mutex poisoned"))?
-            .clone()
-            .ok_or_else(|| {
-                std::io::Error::new(
-                    std::io::ErrorKind::NotFound,
-                    "aixchess extension resource path is not initialized",
-                )
-            })?;
-        create_duckdb_pool(path, &extension_path)
+        create_duckdb_pool(path, &aixchess_extension_path(state)?)
     })
 }
 
@@ -112,7 +101,7 @@ pub(super) fn database_pool(
 /// The `None`s are unambiguous because legacy SQLite files are never cached:
 /// the `is_sqlite` branch below returns `Ok(None)` without inserting, so a
 /// `None` value *in the map* is only ever the "compaction in progress" marker
-/// (left by `compact_database_file`'s `take()`), and `None` *returned here*
+/// (left by `with_pool_compaction`'s `take()`), and `None` *returned here*
 /// always means a legacy file. A future "cache the None" optimization would
 /// make the occupied branch report "being compacted" for legacy files too.
 pub(super) fn get_or_create_database_pool(
@@ -147,6 +136,29 @@ pub(super) fn remove_duckdb_pool(state: &AppState, path: &Path) {
     state.player_catalogs.remove(&key);
     state.position_caches.remove(&key);
     state.duckdb_connection_pool.remove(&key);
+}
+
+/// The aixchess extension path, resolved by the app at startup.
+pub(crate) fn aixchess_extension_path(state: &AppState) -> Result<PathBuf, Error> {
+    state
+        .aixchess_extension_path
+        .lock()
+        .map_err(|_| std::io::Error::other("aixchess extension path mutex poisoned"))?
+        .clone()
+        .ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "aixchess extension resource path is not initialized",
+            )
+            .into()
+        })
+}
+
+pub(crate) fn set_aixchess_extension_path(state: &AppState, path: PathBuf) {
+    *state
+        .aixchess_extension_path
+        .lock()
+        .expect("aixchess extension path mutex poisoned") = Some(path);
 }
 
 pub(super) fn player_catalog_cache(
@@ -215,6 +227,44 @@ impl Drop for DatabaseCacheInvalidation<'_> {
             .position_caches
             .remove(&duckdb_pool_key(self.path));
     }
+}
+
+/// Runs `compact` while holding `path`'s pool entry and bracketing its
+/// caches, refusing while the database is in use.
+///
+/// The invalidation guard removes the caches before compaction and again on
+/// drop, so caches created mid-compaction die with it; the occupied entry is
+/// left as the "compaction in progress" marker (via `take()`) and removed
+/// afterwards.
+pub(super) fn with_pool_compaction(
+    state: &AppState,
+    path: &Path,
+    compact: impl FnOnce() -> Result<(), Error>,
+) -> Result<(), Error> {
+    let mut entry = state.duckdb_connection_pool.entry(duckdb_pool_key(path));
+    if let Entry::Occupied(entry) = &entry {
+        if let Some(pool) = entry.get() {
+            if Arc::strong_count(pool) != 1
+                || pool.state().connections != pool.state().idle_connections
+            {
+                return Err(std::io::Error::other(
+                    "The database is in use. Wait for other database operations to finish and try again.",
+                )
+                .into());
+            }
+        }
+    }
+    // The guard brackets the compaction: its `new` removes the caches now,
+    // its `Drop` removes them again, so caches created mid-compaction die with it.
+    let _invalidate = DatabaseCacheInvalidation::new(state, path);
+    if let Entry::Occupied(entry) = &mut entry {
+        drop(entry.get_mut().take());
+    }
+    let result = compact();
+    if let Entry::Occupied(entry) = entry {
+        entry.remove();
+    }
+    result
 }
 
 #[cfg(test)]
