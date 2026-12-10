@@ -3,34 +3,41 @@
 ## Goal
 
 Fix the repowise health findings for `src/routes/__root.tsx` (coverage
-gradient at 0% lines) and give its churn hotspot a governing ADR.
+gradient at 0% lines), give its churn hotspot a governing ADR, and
+extend the same wiring treatment to the sibling route files.
 
 ## Current state
 
-- Done: `src/routes/tests/__root.test.tsx` pins the root route wiring
-  (root identity + `RootLayout` as the component every page renders
-  inside). The file's unit coverage went 0% → 50% lines / 100% functions
-  / 85.7% branches. The residual uncovered statement/branch is the router
-  plugin's SSR/HMR wrapper mapped to EOF — verified unreachable: the HMR
-  tail executes under vitest (a hoisted fake `window.__TSR_ROUTER__` makes
-  `handleRouteUpdate` run) yet v8 still attributes 0 hits to it.
-- `vite.config.ts`: `routeFileIgnorePattern: "\\.test\\.[jt]sx?$"` so spec
-  files under `src/routes/` are not scanned as route files.
-- ADR `72d6aaf0` ("Route files own wiring only; layout lives in
-  components/root") is in force; `__root.tsx` left the ungoverned-hotspots
-  list (76 → 75).
-- Pre-existing, not caused by this change: the UI coverage gate misses on
-  master (statements 66.86% vs floor 66.91, branches 59.34% vs 59.35) —
-  drift since the floor was last raised. `__root.tsx` at 50% sits below the
-  UI group average, so covering it moves the aggregate by ~0.0pp; closing
-  the gap needs coverage elsewhere in the UI group.
+- Done (commit `0b1c295c`): `src/routes/tests/__root.test.tsx` pins the
+  root route wiring. `vite.config.ts` gained
+  `routeFileIgnorePattern: "\\.test\\.[jt]sx?$"` so specs under
+  `src/routes/` are not scanned as route files. ADR `72d6aaf0`
+  ("Route files own wiring only; layout lives in components/root") is in
+  force; `__root.tsx` left the ungoverned-hotspots list.
+- v8 line coverage caps route files at ~50–83%: the residual uncovered
+  statement/branch is the router plugin's SSR/HMR wrapper mapped to EOF —
+  verified unreachable (the HMR tail executes under vitest, yet v8
+  attributes 0 hits to it). Functions reach 100% everywhere.
+- Done (follow-up): wiring tests for all seven sibling route files
+  (`accounts`, `engines`, `files`, `index`, `settings`,
+  `databases/index`, `databases/$databaseId`) — component identity
+  assertions plus real behaviour for the in-file logic (zod
+  `validateSearch`, loaders calling `loadDirs`/`getVersion`, the
+  databases `beforeLoad` redirect). Pages are sentinel-mocked (repo
+  precedent: RootLayout.test.tsx); route options are cast to the shapes
+  the files pass, because TanStack types every option as an optional
+  union.
+- UI coverage gates now pass with no headroom:
+  `scripts/coverage.mjs --ts --update-floor --repowise` raised
+  `coverage-thresholds.json` (st 66.94 / br 59.69 / fn 58.07 / ln 68)
+  and ingested the lcov into repowise (358 files).
+- Page-level coverage debt remains (separate concern): `AccountsPage`
+  and `BoardsPage` have no dedicated tests; the route tests sentinel them.
 
 ## Next steps
 
-1. None for this file. The sibling route files (`accounts.tsx`,
-   `index.tsx`, `engines.tsx`, `files.tsx`, `settings.tsx`,
-   `databases/*`) are still at 0% unit coverage and could get the same
-   wiring-test treatment if the health score demands it.
+1. None for the route files. Optionally re-run `repowise health` once the
+   index is refreshed to fold the new coverage into the defect scores.
 
 ## Deferred: quality gates port (prior session)
 
