@@ -150,12 +150,11 @@ re-adding a `path.length === 0` early return — it missed out-of-range paths.
   (diff 39) kills the cluster.
 - **NoCoverage** mutants (57) die by covering the code (coverage work), not by assertions.
 
-## Graphify exclusion rule: library stubs + tests (2026-12-07)
+## Graphify exclusion rule: library stubs + tests (2026-12-07, revised 2026-12-10)
 
-- User decision: the graphify graph excludes **library/external stub nodes** and **test nodes**. This is NOT a graphify feature — re-apply it manually after every `--update`, in two places:
-  1. Part C (AST+semantic merge): drop AST nodes whose `source_file` is empty AND whose id doesn't start with a project-file stem (`write`, `sortdirection`, …); drop nodes whose `source_file` matches a test path (`tests.rs`, `*/tests/`, `*.test.*`).
-  2. Post-`build_merge` filter on `.graphify_extract.json`: same library rule (stubs reappear from the base graph — 254 dropped this run) plus test **functions** whose id matches `(^|_)tests?(_|$)` and whose `source_file` is a code file (8 dropped: `db/legacy_encoding.rs`, `opening.rs` inline test mods). Keep test-named nodes from config/docs/workflows (`package_scripts_test*`, `github_workflows_test_*`, `_agent_*_test_harness`) — they are config/concept entities, not test code.
-- `to_json` refuses to overwrite when saved semantic node ids vanish; re-extraction id churn (subagents rename entities between runs) trips it even when content is preserved. Verified per-file equivalence, then `force=True` is acceptable (graph grew 3535→4081).
+- User decision: the graphify graph excludes **test nodes** and **external-dependency nodes**. This is NOT a graphify feature — re-apply it after every rebuild/`--update`.
+- Mechanism (2026-12-10): `.graphifyignore` excludes test files/configs (`*.test.*`, `e2e/`, `**/tests/`, `**/testutil.rs`, `**/tests.rs`, stryker/vite.e2e/playwright configs) and the dependency manifests (`package.json`, `Cargo.toml`). `graphify-out/.graphify_filter.py` then drops (1) inline `#[cfg(test)]` Rust modules by source-line range — 337 nodes this run, superseding the old id-matching heuristic that caught 8 — and (2) every no-source_file dependency placeholder (243), re-targeting uniquely-resolvable import edges to real symbols (194) and dropping edges to unknown endpoints so the build cannot re-materialize stub nodes. The label pass (`.graphify_label.py`) inherits community names by member overlap and names new communities manually.
+- `to_json` refuses to shrink (#479); a full rebuild with `force=True` is the answer when exclusions shrink the graph (4081 → 4032 nodes this run).
 - Coverage-check false positive: vision subagents report image coverage as `1` (one pass); the B3.5 line-count check flags every PNG as partial. Exclude image extensions before writing `.graphify_partial.txt`.
 - Chunk-03-style memory failures: a ~1.1MB rendered Archify HTML blows the oMLX prefill guard even condensed; extract the SVG region (`data-node-id`/`data-node-kind`/`data-edge-*` attributes) plus the `archify-source-evidence-data` JSON programmatically and emit the chunk fragment in-session.
 
