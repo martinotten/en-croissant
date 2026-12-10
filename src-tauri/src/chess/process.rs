@@ -20,6 +20,10 @@ pub struct EngineProcess {
     pub(super) running: bool,
     pub(super) real_multipv: u16,
     pub(super) start: Instant,
+    /// The search the running reader loop is emitting for (R-30). Updated on
+    /// every re-search of the reused process, so the loop — which lives in
+    /// the first `get_best_moves` call — echoes the current request's id.
+    pub(super) search_id: u32,
 }
 
 impl EngineProcess {
@@ -40,6 +44,7 @@ impl EngineProcess {
                 go_mode: GoMode::Infinite,
                 running: false,
                 start: Instant::now(),
+                search_id: 0,
             },
             reader,
         ))
@@ -179,6 +184,7 @@ mod tests {
         assert!(process.best_moves.is_empty());
         assert!(process.last_best_moves.is_empty());
         assert_eq!(process.real_multipv, 0);
+        assert_eq!(process.search_id, 0);
         assert!(process.options.fen.is_empty());
 
         let logs = process.base.get_logs();

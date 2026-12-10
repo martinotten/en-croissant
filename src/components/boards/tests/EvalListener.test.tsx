@@ -145,6 +145,24 @@ function invokeListener(payload: Record<string, unknown>) {
   act(() => listener({ payload }));
 }
 
+// The search id the most recent request carried. Ids are module-unique (they
+// survive remounts), so the tests read them from the mock instead of
+// spelling them out.
+function lastSearchId(): number {
+  const call = localGetBestMovesMock.mock.calls.at(-1);
+  if (!call) throw new Error("no getBestMoves request yet");
+  return call[4] as number;
+}
+
+// Let the throttled effect issue the current search, then read its id.
+async function requestAndReadSearchId(): Promise<number> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  });
+  await flush();
+  return lastSearchId();
+}
+
 function variationFor(jotai: ReturnType<typeof createStore>, engineId = "e1") {
   return jotai.get(engineMovesFamily({ tab: "t1", engine: engineId }));
 }
@@ -162,6 +180,7 @@ afterEach(() => {
 
 test("stores variation, progress and score when a payload matches engine, tab and search id", async () => {
   const { jotai, tree } = await mount();
+  const searchId = await requestAndReadSearchId();
 
   invokeListener({
     bestLines: [bestMove(30)],
@@ -170,7 +189,7 @@ test("stores variation, progress and score when a payload matches engine, tab an
     fen: INITIAL_FEN,
     moves: [],
     progress: 0.4,
-    searchId: 1,
+    searchId,
   });
   await flush();
 
@@ -199,6 +218,7 @@ test("ignores payloads for a different engine", async () => {
 
 test("the search id is the only correlation — fen and moves no longer filter", async () => {
   const { jotai, tree } = await mount();
+  const searchId = await requestAndReadSearchId();
 
   // the payload's fen and moves are stale, but its search id is the current
   // one: the fen+moves equality this replaces would have dropped it
@@ -209,7 +229,7 @@ test("the search id is the only correlation — fen and moves no longer filter",
     fen: "8/8/8/8/8/8/8/k6K w - - 0 1",
     moves: ["e2e4"],
     progress: 0.4,
-    searchId: 1,
+    searchId,
   });
   await flush();
 
@@ -219,6 +239,7 @@ test("the search id is the only correlation — fen and moves no longer filter",
 
 test("threat mode searches from the swapped final position and drops the stale unswapped key", async () => {
   const { jotai } = await mount({ threat: true });
+  const searchId = await requestAndReadSearchId();
   const swapped = swapMove(INITIAL_FEN);
 
   // pre-seed a stale unswapped entry that must be deleted
@@ -234,7 +255,7 @@ test("threat mode searches from the swapped final position and drops the stale u
     fen: swapped,
     moves: [],
     progress: 0.2,
-    searchId: 1,
+    searchId,
   });
   await flush();
 
@@ -245,6 +266,10 @@ test("threat mode searches from the swapped final position and drops the stale u
 
 test("an empty bestLines payload only advances progress", async () => {
   const { jotai, tree } = await mount();
+  // the request's cached result must not seed a variation: this test is
+  // about the empty payload alone
+  localGetBestMovesMock.mockResolvedValue(null);
+  const searchId = await requestAndReadSearchId();
 
   invokeListener({
     bestLines: [],
@@ -253,7 +278,7 @@ test("an empty bestLines payload only advances progress", async () => {
     fen: INITIAL_FEN,
     moves: [],
     progress: 0.9,
-    searchId: 1,
+    searchId,
   });
   await flush();
 
@@ -275,7 +300,7 @@ test("throttled effect asks the local engine for moves and stores the result", a
     "t1",
     { t: "Infinite" },
     expect.objectContaining({ fen: INITIAL_FEN, moves: [], extraOptions: [] }),
-    1,
+    expect.any(Number),
   );
   expect(variationFor(jotai).get(`${INITIAL_FEN}:`)).toEqual([bestMove(30)]);
   expect(jotai.get(engineProgressFamily({ tab: "t1", engine: "e1" }))).toBe(0.4);
@@ -315,7 +340,11 @@ test("a stale search's payload is ignored once a new request is in flight", asyn
   await flush();
 
   expect(localGetBestMovesMock).toHaveBeenCalledTimes(2);
-  expect(localGetBestMovesMock.mock.calls[1]).toEqual([
+  // the re-search bumped the module-wide counter by exactly one
+  const firstId = localGetBestMovesMock.mock.calls[0]?.[4] as number;
+  const secondId = localGetBestMovesMock.mock.calls[1]?.[4] as number;
+  expect(secondId).toBe(firstId + 1);
+  expect(localGetBestMovesMock.mock.calls[1]?.slice(0, 4)).toEqual([
     engine,
     "t1",
     { t: "Infinite" },
@@ -324,7 +353,6 @@ test("a stale search's payload is ignored once a new request is in flight", asyn
       moves: [],
       extraOptions: [{ name: "MultiPV", value: "2" }],
     }),
-    2,
   ]);
   expect(variationFor(jotai).get(`${INITIAL_FEN}:`)).toEqual([bestMove(50, ["d7d5"])]);
 
@@ -337,7 +365,7 @@ test("a stale search's payload is ignored once a new request is in flight", asyn
     fen: INITIAL_FEN,
     moves: [],
     progress: 0.4,
-    searchId: 1,
+    searchId: firstId,
   });
   await flush();
   expect(variationFor(jotai).get(`${INITIAL_FEN}:`)).toEqual([bestMove(50, ["d7d5"])]);
@@ -350,7 +378,7 @@ test("a stale search's payload is ignored once a new request is in flight", asyn
     fen: INITIAL_FEN,
     moves: [],
     progress: 0.4,
-    searchId: 2,
+    searchId: secondId,
   });
   await flush();
   expect(variationFor(jotai).get(`${INITIAL_FEN}:`)).toEqual([bestMove(99, ["d2d4"])]);
@@ -359,6 +387,7 @@ test("a stale search's payload is ignored once a new request is in flight", asyn
 test("a position in check keeps the stale swapped-fen key", async () => {
   const checkFen = "7k/8/8/7Q/8/8/8/8 w - - 0 1";
   const { jotai } = await mount({ fen: checkFen });
+  const searchId = await requestAndReadSearchId();
   const staleKey = `${swapMove(checkFen)}:`;
 
   jotai.set(engineMovesFamily({ tab: "t1", engine: "e1" }), new Map([[staleKey, [bestMove(10)]]]));
@@ -370,7 +399,7 @@ test("a position in check keeps the stale swapped-fen key", async () => {
     fen: checkFen,
     moves: [],
     progress: 0.3,
-    searchId: 1,
+    searchId,
   });
   await flush();
 

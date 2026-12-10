@@ -798,12 +798,16 @@ utils/application. Every cited line was verified by reading the file.
 - **R-29 `position fen … moves …` sends moves normalized to be legal from the FEN (castling rewritten to the engine's expected king-target form), and the FEN's detected castling mode is pushed as `UCI_Chess960`, overriding any user-supplied value.** — *assumed at* `engine/process.rs:131-139`, `engine/uci.rs:30-49`; *maintained at* `chess/process.rs:62-68`, `game/engine.rs:31-42`; *category* TEST-PINNED (`chess/process.rs:198,263`; `game/engine.rs:517`); *breaks* — an illegal move errors loudly (`Error::IllegalUciMove`). But `normalize_polyglot_uci` (`game/book.rs:220-228`) maps only the four standard castling strings; a Chess960 polyglot book whose entries use rook-target keys (e.g. `e1d1`) would be silently dropped by the `filter_map` at `book.rs:377-385`.
 - **R-30 `EngineProcess::set_options` tracks "already-sent" options by list equality and never re-sends an option already in `self.options.extra_options`; `UCI_Chess960` is excluded from that list to avoid duplication.** — *assumed at* `chess/process.rs:79-83`; *maintained at* same function (`self.options = options.clone()` `:89`); *category* TEST-PINNED (`chess/process.rs:230,263`); *breaks* — reordering `extra_options` changes which entries look "new" → a redundant `setoption` (harmless); a renamed option would be re-sent every position. The 50ms `sleep` after `stop` in `get_best_moves` (`chess/commands.rs:126`) is the timing-dependent cousin: it assumes the engine has quiesced so stale info lines can't interleave with the new search's lines under the same registry entry.
   - *closed 2026-12-09 (aggregate phase 5)* — every analysis request carries a
-    client-generated **search id** (the per-listener counter in `EvalListener`):
+    client-generated **search id** (the module-wide counter in `EvalListener`):
     `get_best_moves` takes it and echoes it on every `BestMovesPayload`
     (`searchId`); the listener correlates by id, so a stale search's lines can
-    no longer decorate a new search's fen — the fen+moves equality is gone. The
-    50 ms post-stop sleep stays: the id makes its staleness window harmless,
-    the timing assumption is documented.
+    no longer decorate a new search's fen — the fen+moves equality is gone.
+    The reader loop lives in the first call's frame, so the running process
+    carries the current id (`EngineProcess::search_id`, adopted on the cached
+    and restart paths) — pinned by
+    `a_re_search_of_a_reused_process_echoes_the_new_search_id`. The 50 ms
+    post-stop sleep stays: the id makes its staleness window harmless, the
+    timing assumption is documented.
 
 ### 4.7 Engine-process lifecycle & registries
 
@@ -816,9 +820,11 @@ utils/application. Every cited line was verified by reading the file.
   - *closed 2026-12-09 (aggregate phase 5)* — events stay full snapshots; with
     the search id (R-30), "treat each event as authoritative" is checkable: the
     listener applies a payload only when its id is the current search's, so the
-    newest event always wins and intermediate states may be skipped. The
-    `game_id` filter on the manager events was already in place
-    (`startLiveGame`'s listeners drop other games' updates).
+    newest event always wins and intermediate states may be skipped. The reused
+    process's reader loop emits `proc.search_id`, updated on every re-search,
+    so "current" survives process reuse. The `game_id` filter on the manager
+    events was already in place (`startLiveGame`'s listeners drop other games'
+    updates).
 
 ### 4.8 Eval / analysis / score conventions
 

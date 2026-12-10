@@ -120,6 +120,10 @@ pub async fn get_best_moves<R: tauri::Runtime>(
             let process = state.engine_processes.get_mut(&key).unwrap();
             let mut process = process.lock().await;
             if options == process.options && go_mode == process.go_mode && process.running {
+                // the client bumped its id for this request — adopt it, so
+                // the running loop's payloads correlate with the current
+                // search (R-30)
+                process.search_id = search_id;
                 return Ok(Some((
                     process.last_progress,
                     process.last_best_moves.clone(),
@@ -132,6 +136,10 @@ pub async fn get_best_moves<R: tauri::Runtime>(
         {
             let process = state.engine_processes.get_mut(&key).unwrap();
             let mut process = process.lock().await;
+            // the re-search belongs to the new request: the old search's
+            // trailing lines, emitted until this point, carry the old id and
+            // are dropped by the listener (R-30)
+            process.search_id = search_id;
             process.set_options(options.clone()).await?;
             process.go(&go_mode).await?;
         }
@@ -140,6 +148,7 @@ pub async fn get_best_moves<R: tauri::Runtime>(
 
     let (mut process, mut reader) = EngineProcess::new(path).await?;
     process.set_options(options.clone()).await?;
+    process.search_id = search_id;
     process.go(&go_mode).await?;
 
     let process = Arc::new(Mutex::new(process));
@@ -193,7 +202,7 @@ pub async fn get_best_moves<R: tauri::Runtime>(
                                             fen: proc.options.fen.clone(),
                                             moves: proc.options.moves.clone(),
                                             progress,
-                                            search_id,
+                                            search_id: proc.search_id,
                                         }
                                         .emit(&app)?;
                                     }
@@ -218,7 +227,7 @@ pub async fn get_best_moves<R: tauri::Runtime>(
                     fen: proc.options.fen.clone(),
                     moves: proc.options.moves.clone(),
                     progress: 100.0,
-                    search_id,
+                    search_id: proc.search_id,
                 }
                 .emit(&app)?;
                 proc.last_progress = 100.0;
@@ -265,7 +274,9 @@ pub async fn get_engine_config(path: PathBuf) -> Result<EngineConfig, Error> {
 
 #[cfg(test)]
 mod tests {
-    use tauri::Manager;
+    use std::sync::Mutex as StdMutex;
+
+    use tauri::{Listener, Manager};
 
     use super::*;
     use crate::{
@@ -294,6 +305,39 @@ mod tests {
         tokio::time::timeout(std::time::Duration::from_secs(10), fut)
             .await
             .expect("get_best_moves did not see the engine's stdout EOF within 10s")
+    }
+
+    /// Captures the raw emitted `BestMovesPayload` JSON — the payload types
+    /// are serialize-only (the engine's `Score` has no Deserialize), so the
+    /// typed listener is unavailable.
+    fn capture_best_moves_payloads(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        sink: Arc<StdMutex<Vec<serde_json::Value>>>,
+    ) {
+        app.listen("best-moves-payload", move |event| {
+            let payload: serde_json::Value = serde_json::from_str(event.payload()).unwrap();
+            sink.lock().unwrap().push(payload);
+        });
+    }
+
+    /// Polls the captured payloads every 50 ms until `pred` holds; false when
+    /// the 2 s budget runs out. A plain fn — inside `#[tokio::test]` the
+    /// macro's wrapper blocks would push the loop past the nesting lint.
+    async fn wait_for_payloads(
+        captured: &Arc<StdMutex<Vec<serde_json::Value>>>,
+        pred: impl Fn(&[serde_json::Value]) -> bool,
+    ) -> bool {
+        for _ in 0..40 {
+            let matched = {
+                let payloads = captured.lock().unwrap();
+                pred(&payloads)
+            };
+            if matched {
+                return true;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        false
     }
 
     #[cfg(unix)]
@@ -338,28 +382,17 @@ mod tests {
 
     /// Every emitted payload carries the search id the command was called
     /// with (R-30): the frontend correlates lines by it instead of by
-    /// fen+moves. The payload types are serialize-only (the engine's `Score`
-    /// has no Deserialize), so the raw emitted JSON is captured.
+    /// fen+moves.
     #[cfg(unix)]
     #[tokio::test]
     async fn best_moves_payloads_echo_the_search_id() {
-        use std::sync::Mutex as StdMutex;
-
-        use tauri::Listener;
-
         let dir = tempfile::tempdir().unwrap();
         let (script, _log) = search_engine_script(dir.path());
         let app = mock_app();
         let state = app.state::<crate::AppState>();
 
         let captured: Arc<StdMutex<Vec<serde_json::Value>>> = Arc::new(StdMutex::new(Vec::new()));
-        {
-            let sink = captured.clone();
-            app.listen("best-moves-payload", move |event| {
-                let payload: serde_json::Value = serde_json::from_str(event.payload()).unwrap();
-                sink.lock().unwrap().push(payload);
-            });
-        }
+        capture_best_moves_payloads(&app, captured.clone());
 
         within_eof_deadline(get_best_moves(
             "eng".to_string(),
@@ -380,6 +413,112 @@ mod tests {
             payloads.iter().all(|payload| payload["searchId"] == 7),
             "every payload carries the search id"
         );
+    }
+
+    /// The reader loop lives in the FIRST `get_best_moves` call for a key; a
+    /// later call reuses the running process (stop → sleep → re-search) and
+    /// the loop keeps emitting. So the loop must echo the CURRENT request's
+    /// search id, not the first call's — otherwise every payload after the
+    /// first position change carries a stale id and the listener drops all
+    /// lines (R-30).
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_re_search_of_a_reused_process_echoes_the_new_search_id() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("burst-engine.sh");
+        std::fs::write(
+            &script,
+            "#!/bin/sh\n\
+             while read -r cmd; do\n\
+             \tcase \"$cmd\" in\n\
+             \tuci) printf 'id name FakeEngine\\nuciok\\n' ;;\n\
+             \tisready) printf 'readyok\\n' ;;\n\
+             \tgo*)\n\
+             \t\ti=1\n\
+             \t\twhile [ $i -le 12 ]; do\n\
+             \t\t\tprintf 'info depth %s nodes 100 nps 1000 multipv 1 score cp %s pv e2e4\\n' \"$i\" \"$i\"\n\
+             \t\t\tsleep 0.02\n\
+             \t\t\ti=$((i + 1))\n\
+             \t\tdone\n\
+             \t\tprintf 'bestmove e2e4\\n'\n\
+             \t\t;;\n\
+             \tesac\n\
+             done\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let app = mock_app();
+        let state = app.state::<crate::AppState>();
+
+        let captured: Arc<StdMutex<Vec<serde_json::Value>>> = Arc::new(StdMutex::new(Vec::new()));
+        capture_best_moves_payloads(&app, captured.clone());
+
+        // the first search: Infinite mode against an engine that never exits,
+        // so this call's reader loop stays alive for the whole test. The task
+        // re-derives its `State` from the owned handle: `tauri::State` borrows
+        // the manager, so the outer one cannot be moved into a 'static future.
+        let engine_path = script.to_str().unwrap().to_string();
+        let task_engine_path = engine_path.clone();
+        let first_handle = app.handle().clone();
+        let first = tokio::spawn(async move {
+            let state = first_handle.state::<crate::AppState>();
+            get_best_moves(
+                "eng".to_string(),
+                task_engine_path,
+                "tab".to_string(),
+                GoMode::Infinite,
+                options(START_FEN, &[]),
+                1,
+                first_handle.clone(),
+                state,
+            )
+            .await
+        });
+
+        // one payload of the first search lands
+        assert!(
+            wait_for_payloads(&captured, |ps| ps.iter().any(|p| p["searchId"] == 1)).await,
+            "the first search should emit payloads"
+        );
+
+        // the second call reuses the running process: same key, new options,
+        // new search id — the restart path
+        let result = get_best_moves(
+            "eng".to_string(),
+            engine_path,
+            "tab".to_string(),
+            GoMode::Infinite,
+            options(START_FEN, &["e2e4"]),
+            2,
+            app.handle().clone(),
+            state.clone(),
+        )
+        .await
+        .unwrap();
+        assert!(result.is_none());
+
+        let count_before = captured.lock().unwrap().len();
+        // let the re-search's lines flow through the first call's reader loop
+        assert!(
+            wait_for_payloads(&captured, move |ps| ps.len() > count_before).await,
+            "the re-search should emit"
+        );
+
+        let payloads = captured.lock().unwrap();
+        assert!(payloads.len() > count_before, "the re-search should emit");
+        assert!(
+            payloads[count_before..]
+                .iter()
+                .all(|p| p["searchId"] == 2 && p["moves"] == serde_json::json!(["e2e4"])),
+            "every payload after the re-search carries the new search id and moves"
+        );
+        drop(payloads);
+        first.abort();
+        drop(app);
+        drop(dir);
     }
 
     #[cfg(unix)]

@@ -98,6 +98,11 @@ function EvalListener() {
     ));
 }
 
+// Search ids are unique module-wide, not per listener: a remounted
+// EngineListener would restart a per-instance counter at 0 and re-admit the
+// previous mount's in-flight payloads (R-30).
+let nextSearchId = 0;
+
 function EngineListener({
   engine,
   firstEngineWithLines,
@@ -147,7 +152,7 @@ function EngineListener({
   const settingsKey = JSON.stringify(settings.settings);
   const searchingMovesKey = JSON.stringify(searchingMoves);
   useEffect(() => {
-    searchIdRef.current += 1;
+    searchIdRef.current = ++nextSearchId;
   }, [
     settings.enabled,
     settingsKey,

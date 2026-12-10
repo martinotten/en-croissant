@@ -523,6 +523,64 @@ mod tests {
         drop(tmp);
     }
 
+    /// The book path's re-check: the book move is consulted under one read
+    /// lock and applied under a second. An even-ply take-back in between
+    /// restores the position — and with it the turn — the book move was
+    /// chosen for, so a turn re-check would apply the stale move; the
+    /// generation rejects it (R-46).
+    ///
+    /// The test stands in for the concurrent take-back between the two lock
+    /// acquisitions. tokio's RwLock is write-preferring FIFO: the book task's
+    /// read request queues behind the test's held write lock, the take-back
+    /// task's write request queues behind the book task's read — so the order
+    /// snapshot → take-back → re-check is deterministic.
+    #[tokio::test]
+    async fn book_move_is_discarded_after_an_even_ply_take_back() {
+        let (tmp, path) = startpos_e4_book();
+        let app = mock_app();
+        let handle = app.handle().clone();
+
+        let controller = Arc::new(RwLock::new({
+            let mut ctrl = controller(hvh_config());
+            ctrl.polyglot_book = Some(PolyglotBook::load(&path).unwrap());
+            ctrl.polyglot_max_ply = 40;
+            ctrl
+        }));
+
+        let guard = controller.write().await;
+        let book_controller = controller.clone();
+        let book_handle = handle.clone();
+        let book =
+            tokio::spawn(
+                async move { try_apply_book_move("g1", &book_controller, &book_handle).await },
+            );
+        // let the book path's read request queue behind the held write lock
+        tokio::task::yield_now().await;
+        let take_back_controller = controller.clone();
+        let take_back = tokio::spawn(async move {
+            let mut ctrl = take_back_controller.write().await;
+            // 1.e4 1...e5 then truncate to zero: the start position is back —
+            // the turn with it — while the generation moves on
+            ctrl.apply_move("e2e4").unwrap();
+            ctrl.apply_move("e7e5").unwrap();
+            ctrl.take_back_move(Some(0)).unwrap();
+        });
+        drop(guard);
+
+        let handled = book.await.unwrap().unwrap();
+        take_back.await.unwrap();
+
+        // the book move was found but discarded: nothing applied, and the
+        // position is exactly the one the snapshot saw
+        assert!(handled, "the book path reports the request as handled");
+        let ctrl = controller.read().await;
+        assert!(ctrl.moves.is_empty());
+        assert_eq!(ctrl.position.turn(), Color::White);
+        drop(ctrl);
+        drop(app);
+        drop(tmp);
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn spawn_configured_engine_filters_and_sets_chess960() {
