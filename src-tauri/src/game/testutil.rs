@@ -2,7 +2,6 @@
 use std::{
     fs::File,
     io::Write,
-    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -201,42 +200,10 @@ pub(crate) fn mock_app() -> tauri::App<MockRuntime> {
     app
 }
 
-/// An `AppState` for command tests that only need `game_manager`.
-/// `AppState::default()` initializes OAuth, which binds a loopback socket
-/// (unavailable in restricted test environments), so every field is set
-/// explicitly and the `AuthState` is built without opening a socket.
+/// An `AppState` for command tests: construction performs no I/O (the OAuth
+/// port is bound on first use), so the default state is the fixture.
 pub(crate) fn game_manager_app_state() -> crate::AppState {
-    use oauth2::{
-        basic::BasicClient, AuthUrl, ClientId, CsrfToken, PkceCodeChallenge, PkceCodeVerifier,
-        RedirectUrl, TokenUrl,
-    };
-    use std::net::SocketAddr;
-
-    let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
-    // `new` exists on the pristine EndpointNotSet shape; each setter
-    // transitions one marker, ending at HasAuthUrl + HasTokenUrl set
-    let client = BasicClient::new(ClientId::new("org.encroissant.app".to_string()))
-        .set_auth_uri(AuthUrl::new("https://lichess.org/oauth".to_string()).unwrap())
-        .set_token_uri(TokenUrl::new("https://lichess.org/api/token".to_string()).unwrap())
-        .set_redirect_uri(RedirectUrl::new("http://127.0.0.1/callback".to_string()).unwrap());
-
-    crate::AppState {
-        duckdb_connection_pool: Default::default(),
-        player_catalogs: Default::default(),
-        aixchess_extension_path: Default::default(),
-        position_caches: Default::default(),
-        pgn_offsets: Default::default(),
-        engine_registry: Default::default(),
-        auth: crate::oauth::AuthState {
-            csrf_token: CsrfToken::new_random(),
-            pkce: Arc::new((challenge, PkceCodeVerifier::secret(&verifier).to_string())),
-            client: Arc::new(client),
-            // parsing performs no syscall; nothing ever binds this address
-            socket_addr: "127.0.0.1:0".parse::<SocketAddr>().unwrap(),
-        },
-        game_manager: Default::default(),
-        progress_state: Default::default(),
-    }
+    crate::AppState::default()
 }
 
 /// Mock app with `AppState` managed, for exercising the `#[tauri::command]`

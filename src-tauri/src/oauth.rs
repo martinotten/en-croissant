@@ -7,7 +7,7 @@ use oauth2::{
 use serde::Deserialize;
 use std::{
     net::{SocketAddr, TcpListener},
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 use tauri::{Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
@@ -36,28 +36,54 @@ fn get_available_addr() -> SocketAddr {
     addr
 }
 
+/// The loopback binding the OAuth flow needs: the port the callback server
+/// listens on and the client whose redirect URI points at it.
+struct AuthContext {
+    client: LichessClient,
+    socket_addr: SocketAddr,
+}
+
+impl AuthContext {
+    /// The only path that binds the callback port. It runs when the OAuth
+    /// flow first needs the context, never during `AppState` construction.
+    fn bind() -> Self {
+        let socket_addr = get_available_addr();
+        let redirect_url = format!("http://{socket_addr}/callback");
+        AuthContext {
+            client: create_client(RedirectUrl::new(redirect_url).unwrap()),
+            socket_addr,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct AuthState {
     pub csrf_token: CsrfToken,
     pub pkce: Arc<(PkceCodeChallenge, String)>,
-    pub client: Arc<LichessClient>,
-    pub socket_addr: SocketAddr,
+    /// Built on first use by [`AuthState::context`]; cloning shares it.
+    context: Arc<OnceLock<AuthContext>>,
 }
 
 impl Default for AuthState {
+    /// Side-effect free: the callback port and the client bound to it are
+    /// created by [`AuthContext::bind`] when the OAuth flow starts.
     fn default() -> Self {
         let (pkce_code_challenge, pkce_code_verifier) = PkceCodeChallenge::new_random_sha256();
-        let socket_addr = get_available_addr();
-        let redirect_url = format!("http://{socket_addr}/callback");
         AuthState {
             csrf_token: CsrfToken::new_random(),
             pkce: Arc::new((
                 pkce_code_challenge,
                 PkceCodeVerifier::secret(&pkce_code_verifier).to_string(),
             )),
-            client: Arc::new(create_client(RedirectUrl::new(redirect_url).unwrap())),
-            socket_addr,
+            context: Arc::new(OnceLock::new()),
         }
+    }
+}
+
+impl AuthState {
+    /// The loopback context, binding a free port on the first call.
+    fn context(&self) -> &AuthContext {
+        self.context.get_or_init(AuthContext::bind)
     }
 }
 
@@ -69,13 +95,16 @@ pub async fn authenticate(
     app: tauri::AppHandle,
 ) -> Result<(), Error> {
     info!("Authenticating user {}", username);
-    let (auth_url, _) = state
-        .auth
+    let auth = &state.auth;
+    // Initialize before the browser opens: the callback server must find a
+    // ready context, and its redirect URI must be the one we advertise.
+    let context = auth.context();
+    let (auth_url, _) = context
         .client
-        .authorize_url(|| state.auth.csrf_token.clone())
+        .authorize_url(|| auth.csrf_token.clone())
         .add_scope(Scope::new("preference:read".to_string()))
         .add_extra_param("username", username)
-        .set_pkce_challenge(state.auth.pkce.0.clone())
+        .set_pkce_challenge(auth.pkce.0.clone())
         .url();
     app.opener().open_url(auth_url.as_str(), None::<&str>)?;
     let _server_handle = tauri::async_runtime::spawn(async move { run_server(app).await });
@@ -92,7 +121,9 @@ async fn authorize(
     app: Extension<tauri::AppHandle>,
     query: Query<CallbackQuery>,
 ) -> impl IntoResponse {
-    let auth = &app.state::<AppState>().auth;
+    let state = app.state::<AppState>();
+    let auth = &state.auth;
+    let context = auth.context();
 
     if query.state.secret() != auth.csrf_token.secret() {
         println!("Suspected Man in the Middle attack!");
@@ -103,7 +134,7 @@ async fn authorize(
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .expect("OAuth HTTP client should build");
-    let token = auth
+    let token = context
         .client
         .exchange_code(query.code.clone())
         .set_pkce_verifier(PkceCodeVerifier::new(auth.pkce.1.clone()))
@@ -122,9 +153,37 @@ async fn run_server(handle: tauri::AppHandle) -> Result<(), axum::Error> {
         .route("/callback", get(authorize))
         .layer(Extension(handle.clone()));
 
-    let _ = axum::Server::bind(&handle.state::<AppState>().auth.socket_addr.clone())
+    // `authenticate` initialized the context before spawning this server.
+    let socket_addr = handle.state::<AppState>().auth.context().socket_addr;
+    let _ = axum::Server::bind(&socket_addr)
         .serve(app.into_make_service())
         .await;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `AppState::default()` used to bind a loopback socket; the tests and
+    /// the app both construct state long before anyone signs in.
+    #[test]
+    fn default_auth_state_binds_nothing() {
+        let auth = AuthState::default();
+        assert!(
+            auth.context.get().is_none(),
+            "the callback port is bound on first use, not at construction"
+        );
+    }
+
+    /// `AuthState` is cloned into the app state; the clones must share the
+    /// one context, or the callback server would listen on a port the client
+    /// never used.
+    #[test]
+    fn cloned_auth_states_share_one_context() {
+        let auth = AuthState::default();
+        let clone = auth.clone();
+        assert!(Arc::ptr_eq(&auth.context, &clone.context));
+    }
 }
