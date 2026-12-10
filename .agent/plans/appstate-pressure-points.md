@@ -48,7 +48,7 @@ and `GameController.generation` (phase 5). In the graph, AppState points at
 `EngineRegistry` as a type; `EngineProcess` hangs off the registry.
 
 **Gates.** Behavior-preserving; all engine-command tests unchanged;
-`cargo test` ≥ 308; clippy ≤ 58.
+`cargo test` ≥ 301; clippy ≤ 58.
 
 ### P2 — Lazy socket bind in `AuthState`
 
@@ -95,7 +95,7 @@ accesses in one file is ceremony, and `pgn.rs` already owns every access).
 **Effect.** The façade claim becomes true; AppState's DB family reads as one
 subsystem.
 
-**Gates.** DB maintenance and search tests unchanged; `cargo test` ≥ 308.
+**Gates.** DB maintenance and search tests unchanged; `cargo test` ≥ 301.
 
 ### P4 — Explicit `AppState` imports
 
@@ -132,7 +132,7 @@ work first; never commit its files.
 
 ## Verification
 
-- Per commit: `cargo fmt --check`, `cargo test` (≥ 308), `cargo clippy
+- Per commit: `cargo fmt --check`, `cargo test` (≥ 301), `cargo clippy
   --all-targets` (≤ 58 warnings), `git diff --check`.
 - P2 pin: `AppState::default()` performs no bind; the fixture reduction is
   the regression check.
@@ -142,6 +142,41 @@ work first; never commit its files.
   edges, which is the point.
 - Opus review round on the plan and the implementation (same review thread),
   verdict recorded here.
+
+**Baseline note.** The tree runs **299** Rust tests, not the 308 this plan
+first recorded: `HEAD` before these changes has the identical 311 `#[test]` /
+`#[tokio::test]` attributes, so 308 was a stale count from an earlier tree,
+not a regression. The gate is the measured count: 299 before, 301 after P2's
+two new tests.
+
+## Implementation record
+
+Shipped in order **P3 → P1 → P4 → P2** instead of P4 → P2 → P3 → P1: the
+other session held `game/commands.rs`, `game/testutil.rs` and `progress.rs`
+uncommitted, which blocked P4 and P2 (P1's fixture edit too) while P3/P1's
+remaining files were clean. That session's diffs turned out to be pure
+`cargo fmt` output and landed first as `style(rust)`.
+
+| # | Commit | Gate |
+|---|--------|------|
+| P3 | `refactor(db): complete the DB/PGN façade (P3)` | 299 tests; 51 clippy warnings |
+| P1 | `refactor(chess): give the engine sessions a registry (P1)` | 299 tests; 51 |
+| P4 | `refactor(commands): import AppState explicitly in the nine handlers (P4)` | 299 tests; 51 |
+| P2 | `refactor(oauth): bind the callback port on first use (P2)` | 301 tests; 51 |
+
+Deviations from the sketches above:
+
+- **P1:** `process_mut` was dropped — every mutation goes through the inner
+  `Mutex`, so returning a cloned `Arc` is enough and stays valid across
+  `await`. Added `kill_tab` (the `kill_engines` loop, keyed by tab prefix),
+  which keeps the kill logic inside the registry instead of the command.
+  `shutdown_all` and the flag methods match the plan.
+- **P2:** `Arc<OnceLock<AuthContext>>` (open decision resolved); the fixture
+  is now literally `AppState::default()`.
+- **P3:** `with_pool_compaction` (not `compact_pool_if_unused`) wraps the
+  closure and returns its `Result` — the caller keeps deciding what to
+  compact. `aixchess_extension_path` also gained callers in `db/testutil.rs`,
+  so every read/write now goes through `pool.rs`.
 
 ## Open decisions
 
