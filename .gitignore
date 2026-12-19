@@ -12,6 +12,7 @@ node_modules
 coverage
 .stryker-tmp/
 reports/mutation/
+/reports/quality/
 mutants.out*/
 dist
 dist-ssr

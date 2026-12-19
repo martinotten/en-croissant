@@ -67,12 +67,56 @@ jobs:
           pnpm lint:deps:history "$comparison_sha" \
             --allow-additions-json "$authorized_file"
 
-      - name: Run tests with coverage gates
+      - name: Test quality tooling
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm quality:test
+
+      - name: Quality gates may only get stricter
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          comparison_sha="$(jq -r '.comparisonSha // empty' "$RUNNER_TEMP/deps-history.json" 2>/dev/null || true)"
+          if [ -z "$comparison_sha" ]; then
+            git fetch --quiet origin master
+            comparison_sha="$(git merge-base HEAD origin/master)"
+          fi
+          pnpm quality:guard "$comparison_sha"
+
+      - name: Run tests with coverage
+        id: tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm test:coverage
+
+      - name: Quality ratchet (TypeScript)
+        id: ratchet
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        run: pnpm quality:check:ts
+
+      - name: Upload measured TypeScript metrics
+        if: ${{ !cancelled() && steps.ratchet.outcome != 'skipped' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: quality-measured-ts
+          path: reports/quality/
+          retention-days: 7
+
+      - name: Prepare unit coverage artifact
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        run: cp coverage/lcov.info coverage/unit-lcov.info
+
+      - name: Upload unit coverage
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: coverage-unit
+          path: coverage/unit-lcov.info
+          retention-days: 7
 
   rust:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
+    env:
+      CARGO_LLVM_COV_TARGET_DIR: ${{ github.workspace }}/src-tauri/target-llvm-cov
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -94,11 +138,21 @@ jobs:
 
       - name: Rust setup
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          components: clippy, rustfmt, llvm-tools-preview
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-llvm-cov
 
       - name: Rust cache
         uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: "./src-tauri -> target"
+          workspaces: |
+            ./src-tauri -> target
+            ./src-tauri -> target-llvm-cov
 
       - name: Sync node version
         uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610 # v3
@@ -114,9 +168,34 @@ jobs:
           node scripts/prepare-aix-extension.mjs
           mkdir -p dist
 
-      - name: Run Rust tests
+      - name: Check Rust formatting
         working-directory: src-tauri
-        run: cargo test --locked
+        run: cargo fmt --check
+
+      - name: Run Rust tests with coverage
+        run: node scripts/coverage.mjs --rust
+
+      - name: Quality ratchet (Rust)
+        id: ratchet
+        run: node scripts/quality/quality.mjs check rust
+
+      - name: Upload measured Rust metrics
+        if: ${{ !cancelled() && steps.ratchet.outcome != 'skipped' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: quality-measured-rust
+          path: reports/quality/
+          retention-days: 7
+
+      - name: Prepare Rust coverage artifact
+        run: cp coverage/rust/lcov.info coverage/rust-lcov.info
+
+      - name: Upload Rust coverage
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: coverage-rust
+          path: coverage/rust-lcov.info
+          retention-days: 7
 
   e2e:
     runs-on: ubuntu-latest
@@ -141,7 +220,19 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium webkit
 
       - name: Run E2E tests
+        env:
+          E2E_COVERAGE: "1"
         run: pnpm test:e2e
+
+      - name: Convert E2E coverage
+        run: node scripts/quality/e2e-coverage.mjs
+
+      - name: Upload E2E coverage
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: coverage-e2e
+          path: coverage/e2e-lcov.info
+          retention-days: 7
 
       - name: Upload Playwright report
         if: ${{ failure() }}
@@ -152,3 +243,125 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+
+  diff-coverage:
+    if: ${{ github.event_name == 'pull_request' }}
+    needs: [test, rust, e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Download coverage
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: coverage-*
+          path: coverage
+          merge-multiple: true
+
+      - name: Diff coverage (unit + E2E + Rust)
+        run: |
+          base="$(git merge-base "origin/${{ github.base_ref }}" HEAD)"
+          node scripts/quality/diff-coverage.mjs "$base" \
+            coverage/unit-lcov.info coverage/e2e-lcov.info coverage/rust-lcov.info
+
+  mutation-ts:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - name: Sync node version and setup cache
+        uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610 # v3
+        with:
+          node-version: "24"
+          cache: "pnpm"
+
+      - name: Install app dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Mutation testing of changed TypeScript
+        run: pnpm quality:mutation ts "$(git merge-base "origin/${{ github.base_ref }}" HEAD)"
+
+  mutation-rust:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Check for Rust changes
+        id: changes
+        run: |
+          base="$(git merge-base "origin/${{ github.base_ref }}" HEAD)"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          if git diff --quiet "$base...HEAD" -- src-tauri/src; then
+            echo "rust=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install system dependencies
+        if: ${{ steps.changes.outputs.rust == 'true' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-0=2.44.0-2 \
+            libwebkit2gtk-4.1-dev=2.44.0-2 \
+            libjavascriptcoregtk-4.1-0=2.44.0-2 \
+            libjavascriptcoregtk-4.1-dev=2.44.0-2 \
+            gir1.2-javascriptcoregtk-4.1=2.44.0-2 \
+            gir1.2-webkit2-4.1=2.44.0-2 \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: Rust setup
+        if: ${{ steps.changes.outputs.rust == 'true' }}
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+
+      - name: Rust cache
+        if: ${{ steps.changes.outputs.rust == 'true' }}
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install cargo-mutants
+        if: ${{ steps.changes.outputs.rust == 'true' }}
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-mutants
+
+      - name: Setup Node
+        if: ${{ steps.changes.outputs.rust == 'true' }}
+        uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610 # v3
+        with:
+          node-version: "24"
+
+      - name: Prepare build inputs
+        if: ${{ steps.changes.outputs.rust == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          node scripts/prepare-aix-extension.mjs
+
+      - name: Mutation testing of changed Rust
+        if: ${{ steps.changes.outputs.rust == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/quality/mutation.mjs rust "${{ steps.changes.outputs.base }}"

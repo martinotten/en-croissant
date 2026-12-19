@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,6 +36,9 @@ try {
         dirname(path) !== crate ||
         !["target", "gen", "mutants.out", "mutants.out.old"].includes(basename(path)),
     });
+    const stagedBindings = join(scratch, "src", "bindings");
+    mkdirSync(stagedBindings, { recursive: true });
+    cpSync(join(root, "src", "bindings", "generated.ts"), join(stagedBindings, "generated.ts"));
     process.exitCode = run(
       "cargo",
       [

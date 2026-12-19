@@ -160,7 +160,7 @@ function measureInstrumentedBuild() {
     failed = true;
     return;
   }
-  const status = cargo(["llvm-cov", "--no-report"], { cwd: crate });
+  const status = cargo(["llvm-cov", "--locked", "--no-report"], { cwd: crate });
   if (status !== 0) failed = true;
   const lcov = join(rustReports, "lcov.info");
   const json = join(rustReports, "summary.json");
