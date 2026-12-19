@@ -11,8 +11,8 @@ use vampirc_uci::UciMessage;
 
 use crate::error::Error;
 
-use super::uci::normalize_uci_moves_for_fen;
 use super::types::GoMode;
+use super::uci::normalize_uci_moves_for_fen;
 
 #[cfg(target_os = "windows")]
 pub const CREATE_NO_WINDOW: u32 = 0x08000000;
@@ -188,7 +188,10 @@ mod tests {
     fn engine_log_engine_serializes_with_camel_case_tag() {
         let log = EngineLog::Engine("uciok\n".to_string());
         let json = serde_json::to_value(&log).unwrap();
-        assert_eq!(json, serde_json::json!({ "type": "engine", "value": "uciok\n" }));
+        assert_eq!(
+            json,
+            serde_json::json!({ "type": "engine", "value": "uciok\n" })
+        );
     }
 
     #[test]

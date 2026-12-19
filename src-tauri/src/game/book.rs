@@ -275,7 +275,9 @@ fn select_book_action(
         Some("epd") => Ok(BookAction::Selection(select_random_epd_entry(
             BufReader::new(File::open(path)?),
         )?)),
-        Some("pgn") => Ok(BookAction::Selection(select_random_pgn_entry(File::open(path)?)?)),
+        Some("pgn") => Ok(BookAction::Selection(select_random_pgn_entry(File::open(
+            path,
+        )?)?)),
         Some("bin") => {
             if is_human_vs_human {
                 Ok(BookAction::Skip)
@@ -286,12 +288,12 @@ fn select_book_action(
         Some("zip") => {
             let (inner_name, data) = read_zip_inner(path)?;
             match opening_book_ext(&inner_name) {
-                Some("epd") => Ok(BookAction::Selection(select_random_epd_entry(BufReader::new(
+                Some("epd") => Ok(BookAction::Selection(select_random_epd_entry(
+                    BufReader::new(Cursor::new(data)),
+                )?)),
+                Some("pgn") => Ok(BookAction::Selection(select_random_pgn_entry(
                     Cursor::new(data),
-                ))?)),
-                Some("pgn") => {
-                    Ok(BookAction::Selection(select_random_pgn_entry(Cursor::new(data))?))
-                }
+                )?)),
                 Some("bin") => {
                     if is_human_vs_human {
                         Ok(BookAction::Skip)
@@ -393,7 +395,6 @@ pub(crate) fn try_polyglot_book_move(controller: &GameController) -> Option<Stri
     Some(legal_moves[selected].0.clone())
 }
 
-
 #[cfg(test)]
 mod tests {
     use rand::rngs::StdRng;
@@ -480,8 +481,7 @@ mod tests {
         let fen_b = "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq c6 0 2";
         let input = format!("{}\n\n{}\n", START_FEN, fen_b);
         for _ in 0..20 {
-            let selection =
-                select_random_epd_entry(Cursor::new(input.as_bytes())).unwrap();
+            let selection = select_random_epd_entry(Cursor::new(input.as_bytes())).unwrap();
             assert!(selection.initial_fen == START_FEN || selection.initial_fen == fen_b);
             assert!(selection.initial_moves.is_empty());
         }
@@ -554,7 +554,13 @@ mod tests {
     #[test]
     fn read_zip_inner_rejects_multiple_files() {
         let (tmp, path) = temp_book(".zip");
-        write_zip(&path, &[("a.epd", START_FEN.as_bytes()), ("b.epd", START_FEN.as_bytes())]);
+        write_zip(
+            &path,
+            &[
+                ("a.epd", START_FEN.as_bytes()),
+                ("b.epd", START_FEN.as_bytes()),
+            ],
+        );
         assert!(read_zip_inner(&path).is_err());
         drop(tmp);
     }
@@ -567,7 +573,10 @@ mod tests {
     #[test]
     fn read_zip_inner_fails_for_non_zip() {
         let (tmp, path) = temp_book(".zip");
-        File::create(&path).unwrap().write_all(b"plain text").unwrap();
+        File::create(&path)
+            .unwrap()
+            .write_all(b"plain text")
+            .unwrap();
         assert!(read_zip_inner(&path).is_err());
         drop(tmp);
     }
@@ -599,7 +608,10 @@ mod tests {
     fn apply_opening_book_pgn_sets_fen_and_moves() {
         let (tmp, path) = temp_book(".pgn");
         let pgn = "[Event \"Test\"]\n\n1. e4 e5 1-0\n";
-        File::create(&path).unwrap().write_all(pgn.as_bytes()).unwrap();
+        File::create(&path)
+            .unwrap()
+            .write_all(pgn.as_bytes())
+            .unwrap();
         let config = config_with_book(&path, human("White"), human("Black"));
         let result = apply_opening_book(config).unwrap();
         assert_eq!(result.config.initial_fen.as_deref(), Some(START_FEN));
