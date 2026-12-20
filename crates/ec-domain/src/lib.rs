@@ -35,11 +35,11 @@ pub use report::{
     annotation_for_nag, annotation_info, annotations_from_nags, backrank_sparse,
     basic_annotation_index, eval_chart_series, eval_chart_series_with_wdl, get_game_phases,
     get_game_phases_for_tree, get_game_stats, gradient_offset, harmonic_mean, is_basic_annotation,
-    majors_and_minors, mean, mixedness, mixedness_region_score, node_score, parse_eval_comment,
-    AnnotationGroup, AnnotationInfo, AnnotationRow, EvalChartMode, EvalChartPlotValue,
-    EvalChartPoint, EvalChartSeries, GamePhase, GamePhases, GameStats, PhaseMarker, TerminalKind,
-    ADVANTAGE_ANNOTATIONS, ANNOTATION_INFO, BASIC_ANNOTATIONS, ENDGAME_LABEL_KEY,
-    EXTRA_ANNOTATIONS, INITIAL_SCORE, MIDDLEGAME_LABEL_KEY,
+    majors_and_minors, mean, mixedness, mixedness_region_score, node_score, node_wdl,
+    parse_eval_comment, AnnotationGroup, AnnotationInfo, AnnotationRow, EvalChartMode,
+    EvalChartPlotValue, EvalChartPoint, EvalChartSeries, GamePhase, GamePhases, GameStats,
+    PhaseMarker, TerminalKind, ADVANTAGE_ANNOTATIONS, ANNOTATION_INFO, BASIC_ANNOTATIONS,
+    ENDGAME_LABEL_KEY, EXTRA_ANNOTATIONS, INITIAL_SCORE, MIDDLEGAME_LABEL_KEY,
 };
 
 /// Standard initial position FEN.
@@ -81,7 +81,7 @@ impl std::error::Error for TreeError {}
 
 /// One position in a [`Tree`]. The root has an empty `san`; every other node
 /// is reached by playing `san` from its parent's position.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Node {
     /// Standard algebraic notation of the move leading to this node. Empty on
     /// the root.
@@ -98,6 +98,13 @@ pub struct Node {
     /// Position after the move leading to this node (or the starting FEN for
     /// the root).
     pub fen: String,
+    /// Engine evaluation from `[%eval ...]` markup or report analysis
+    /// (White's point of view), matching React's `node.score.value`.
+    pub score: Option<ScoreValue>,
+    /// Engine WDL triple `[White, Draw, Black]` in tenths of a percent when
+    /// the engine reports it, matching React's `node.score.wdl`. Kept in
+    /// memory only: React's PGN export writes only the score, not WDL.
+    pub wdl: Option<[u16; 3]>,
 }
 
 /// Options controlling PGN export (React `getPGN` options).
@@ -121,7 +128,7 @@ impl Default for PgnOptions {
 }
 
 /// An editable tree of chess positions.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Tree {
     nodes: Vec<Node>,
     parents: Vec<Option<usize>>,
@@ -146,6 +153,8 @@ impl Tree {
                 comments: Vec::new(),
                 nags: Vec::new(),
                 fen: root_fen,
+                score: None,
+                wdl: None,
             }],
             parents: vec![None],
             current: 0,
@@ -251,6 +260,7 @@ impl Tree {
         } else {
             node.comments = vec![comment];
         }
+        sync_node_score(node);
         Ok(())
     }
 
@@ -387,6 +397,7 @@ impl Tree {
                 let mut notes = std::mem::take(&mut node.starting_comments);
                 notes.append(&mut node.comments);
                 node.comments = notes;
+                sync_node_score(node);
             }
         }
     }
@@ -782,11 +793,32 @@ impl Tree {
             comments: Vec::new(),
             nags: Vec::new(),
             fen,
+            score: None,
+            wdl: None,
         });
         self.parents.push(Some(parent));
         self.nodes[parent].children.push(index);
         Ok(index)
     }
+}
+
+/// Last `[%eval ...]` score in `comments`, matching React's PGN parser
+/// (`node.score.wdl` is always `None` when restored from PGN).
+pub(crate) fn score_from_comments(comments: &[String]) -> Option<ScoreValue> {
+    comments
+        .iter()
+        .rev()
+        .find_map(|comment| crate::report::parse_eval_comment(comment))
+}
+
+/// Keeps the stored evaluation in sync with edited comment markup. A changed
+/// evaluation invalidates any WDL triple obtained from an earlier engine run.
+fn sync_node_score(node: &mut Node) {
+    let score = score_from_comments(&node.comments);
+    if node.score != score {
+        node.wdl = None;
+    }
+    node.score = score;
 }
 
 /// The readable part of a PGN comment: command markup such as
@@ -1125,7 +1157,11 @@ impl Visitor for PgnVisitor {
         ControlFlow::Continue(())
     }
 
-    fn end_game(&mut self, movetext: Self::Movetext) -> Self::Output {
+    fn end_game(&mut self, mut movetext: Self::Movetext) -> Self::Output {
+        for node in &mut movetext.tree.nodes {
+            node.score = score_from_comments(&node.comments);
+            node.wdl = None;
+        }
         Ok(movetext.tree)
     }
 }
@@ -1204,6 +1240,29 @@ mod tests {
         assert_eq!(tree.nodes()[1].comments, ["[%eval 0.25] my note"]);
         tree.set_comment(String::new()).unwrap();
         assert_eq!(tree.nodes()[1].comments, ["[%eval 0.25]"]);
+    }
+
+    #[test]
+    fn pgn_eval_markup_populates_stored_score_without_wdl() {
+        let pgn = "1. e4 {[%eval +0.35,18] best} e5 {[%eval #-2]} *";
+        let tree = Tree::parse(pgn).unwrap();
+        assert_eq!(tree.nodes()[1].score, Some(ScoreValue::Cp(35.0)));
+        assert_eq!(tree.nodes()[1].wdl, None);
+        assert_eq!(tree.nodes()[2].score, Some(ScoreValue::Mate(-2)));
+        assert_eq!(tree.nodes()[2].wdl, None);
+        // PGN export preserves the source eval comments byte for byte.
+        assert_eq!(tree.to_pgn(), pgn);
+
+        let mut edited = tree.clone();
+        edited.select(1);
+        edited.set_comment("new note".into()).unwrap();
+        assert_eq!(edited.nodes()[1].score, Some(ScoreValue::Cp(35.0)));
+        edited
+            .set_comment("[%clk 0:01:00] clock only".into())
+            .unwrap();
+        assert_eq!(edited.nodes()[1].score, None);
+        edited.set_comment("[%eval +1.25]".into()).unwrap();
+        assert_eq!(edited.nodes()[1].score, Some(ScoreValue::Cp(125.0)));
     }
 
     #[test]

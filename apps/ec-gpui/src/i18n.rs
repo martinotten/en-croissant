@@ -1383,6 +1383,11 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Prévisualisez ce qui sera importé, puis appliquez. Le profil Tauri est uniquement lu, jamais modifié.",
         ),
         ("Back", "Zurück", "Retour"),
+        (
+            "3D mode is unavailable: the bundled 3D board and piece assets have an unclear redistribution licence.",
+            "Der 3D-Modus ist nicht verfügbar: Die Weiterverbreitungslizenz der mitgelieferten 3D-Brett- und Figuren-Assets ist unklar.",
+            "Le mode 3D n’est pas disponible : la licence de redistribution des ressources 3D de plateau et de pièces fournies n’est pas claire.",
+        ),
     ]
 }
 
@@ -4748,6 +4753,20 @@ mod tests {
         );
         assert_eq!(text("Unpin engine"), "Détacher le moteur");
         assert_eq!(text("Export PNG"), "Exporter en PNG");
+        activate("de-DE");
+        assert_eq!(
+            text(
+                "3D mode is unavailable: the bundled 3D board and piece assets have an unclear redistribution licence."
+            ),
+            "Der 3D-Modus ist nicht verfügbar: Die Weiterverbreitungslizenz der mitgelieferten 3D-Brett- und Figuren-Assets ist unklar."
+        );
+        activate("fr-FR");
+        assert_eq!(
+            text(
+                "3D mode is unavailable: the bundled 3D board and piece assets have an unclear redistribution licence."
+            ),
+            "Le mode 3D n’est pas disponible : la licence de redistribution des ressources 3D de plateau et de pièces fournies n’est pas claire."
+        );
         activate("en");
         assert_eq!(text("Game is over"), "Game is over");
     }

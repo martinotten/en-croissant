@@ -568,32 +568,28 @@ fn draw_chart(
                 if run.len() < 2 {
                     continue;
                 }
-                let mut cumulative = [0.0f32; 4];
-                let mut bounds_by_band: [[(f32, f32); 2]; 3] = [[(0., 0.); 2]; 3];
-                for (band, slot) in bounds_by_band.iter_mut().enumerate() {
+                // Recharts percentage mode normalizes each point and stacks
+                // White, Draw and Black from the bottom up.
+                for (band, color) in bands.iter().enumerate() {
                     let mut lower = Vec::new();
                     let mut upper = Vec::new();
                     for &(index, wdl) in run {
                         let x = geometry.x_for_index(index, count);
-                        let bottom = cumulative[band];
-                        let top = bottom + wdl[band];
+                        let total: f32 = wdl.iter().sum();
+                        let scale = if total > 0.0 { 100.0 / total } else { 0.0 };
+                        let bottom: f32 = wdl[..band].iter().sum::<f32>() * scale;
+                        let top = bottom + wdl[band] * scale;
                         lower.push((x, y_from_percent(bottom)));
                         upper.push((x, y_from_percent(top)));
                     }
-                    slot[0] = lower[0];
-                    slot[1] = upper[0];
                     // Sample the band boundary curves for a smooth fill.
                     let lower_sampled = sample_monotone(&lower, 8);
                     let upper_sampled = sample_monotone(&upper, 8);
                     let mut polygon = lower_sampled;
                     polygon.extend(upper_sampled.into_iter().rev());
                     if let Some(path) = build_fill_path(&polygon, origin, 1.0) {
-                        window.paint_path(path, bands[band]);
+                        window.paint_path(path, *color);
                     }
-                }
-                for band in 0..3 {
-                    let total: f32 = run.iter().map(|(_, wdl)| wdl[band]).sum();
-                    cumulative[band + 1] = cumulative[band] + total;
                 }
             }
         }
@@ -1467,6 +1463,58 @@ mod tests {
         );
         assert_eq!(
             tooltip_eval_lines(&series.points[2], EvalChartMode::Cp),
+            vec!["Not analysed"]
+        );
+    }
+
+    #[test]
+    fn report_series_uses_stored_wdl_and_wdl_tooltip() {
+        let mut tree = Tree::parse("1. e4 {[%eval +0.50]} e5 {[%eval -0.20]} *").unwrap();
+        let analysis = vec![
+            ec_domain::AnalysisStep {
+                best: vec![ec_domain::AnalysisMove {
+                    score: ScoreValue::Cp(20.0),
+                    wdl: None,
+                    uci_moves: Vec::new(),
+                    san_moves: Vec::new(),
+                }],
+                novelty: false,
+                is_sacrifice: false,
+            },
+            ec_domain::AnalysisStep {
+                best: vec![ec_domain::AnalysisMove {
+                    score: ScoreValue::Cp(50.0),
+                    wdl: Some([650, 250, 100]),
+                    uci_moves: Vec::new(),
+                    san_moves: Vec::new(),
+                }],
+                novelty: false,
+                is_sacrifice: false,
+            },
+            ec_domain::AnalysisStep {
+                best: vec![ec_domain::AnalysisMove {
+                    score: ScoreValue::Cp(-20.0),
+                    wdl: None,
+                    uci_moves: Vec::new(),
+                    san_moves: Vec::new(),
+                }],
+                novelty: false,
+                is_sacrifice: false,
+            },
+        ];
+        tree.select(0);
+        tree.apply_analysis(&analysis, ec_domain::ApplyOptions::default());
+        let series = eval_chart_series(&tree, EvalChartMode::Wdl);
+        assert!(series.is_wdl_available());
+        assert_eq!(series.wdl_values(), vec![Some([650.0, 250.0, 100.0]), None]);
+        assert_eq!(
+            tooltip_eval_lines(&series.points[0], EvalChartMode::Wdl),
+            vec!["White: 65%", "Draw: 25%", "Black: 10%"]
+        );
+        // Like React's getEvalText("wdl"), a scored node without WDL falls
+        // back to "Not analysed".
+        assert_eq!(
+            tooltip_eval_lines(&series.points[1], EvalChartMode::Wdl),
             vec!["Not analysed"]
         );
     }

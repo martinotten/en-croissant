@@ -23,6 +23,9 @@ pub enum ScoreValue {
 #[derive(Clone, Debug, PartialEq)]
 pub struct AnalysisMove {
     pub score: ScoreValue,
+    /// Optional engine WDL triple `[White, Draw, Black]` in tenths of a
+    /// percent (`UCI_ShowWDL`), mirroring React's `Score.wdl`.
+    pub wdl: Option<[u16; 3]>,
     pub uci_moves: Vec<String>,
     pub san_moves: Vec<String>,
 }
@@ -372,7 +375,10 @@ fn apply_analysis_step(
         return false;
     }
 
-    let score = step.best[0].score;
+    let best = &step.best[0];
+    let score = best.score;
+    tree.nodes[cur].score = Some(score);
+    tree.nodes[cur].wdl = best.wdl;
     set_eval_markup(&mut tree.nodes[cur].comments, format_eval(score));
 
     let annotation = get_trend_annotation(analysis, i, &tree.nodes[cur].fen, &tree.nodes[cur].san);
@@ -437,6 +443,7 @@ mod tests {
     fn analysis_move(cp: f64, san: &str) -> AnalysisMove {
         AnalysisMove {
             score: score(cp),
+            wdl: None,
             uci_moves: Vec::new(),
             san_moves: vec![san.to_string()],
         }
@@ -445,6 +452,7 @@ mod tests {
     fn entry(uci: &str, cp: f64) -> AnalysisMove {
         AnalysisMove {
             score: score(cp),
+            wdl: None,
             uci_moves: vec![uci.to_string()],
             san_moves: Vec::new(),
         }
@@ -464,6 +472,126 @@ mod tests {
             tree.play(mv).unwrap();
         }
         tree
+    }
+
+    #[test]
+    fn apply_analysis_stores_eval_and_wdl_in_memory_only() {
+        let mut tree = tree_with_moves(&["e4"]);
+        let analysis = vec![
+            AnalysisStep {
+                best: vec![AnalysisMove {
+                    score: score(20.0),
+                    wdl: Some([500, 300, 200]),
+                    uci_moves: vec!["e2e4".to_string()],
+                    san_moves: vec!["e4".to_string()],
+                }],
+                novelty: false,
+                is_sacrifice: false,
+            },
+            AnalysisStep {
+                best: vec![AnalysisMove {
+                    score: score(50.0),
+                    wdl: Some([700, 200, 100]),
+                    uci_moves: Vec::new(),
+                    san_moves: Vec::new(),
+                }],
+                novelty: false,
+                is_sacrifice: false,
+            },
+        ];
+        tree.apply_analysis(&analysis, ApplyOptions::default());
+        assert_eq!(tree.nodes()[0].score, Some(score(20.0)));
+        assert_eq!(tree.nodes()[0].wdl, Some([500, 300, 200]));
+        assert_eq!(tree.nodes()[1].score, Some(score(50.0)));
+        assert_eq!(tree.nodes()[1].wdl, Some([700, 200, 100]));
+        // React writes only the eval score to PGN, never the WDL triple.
+        let pgn = tree.to_pgn();
+        assert!(pgn.contains("[%eval +0.20]"));
+        assert!(pgn.contains("[%eval +0.50]"));
+        assert!(!pgn.to_ascii_lowercase().contains("wdl"));
+        assert!(!pgn.contains("700"));
+        assert_eq!(pgn, "{[%eval +0.20]} 1. e4 {[%eval +0.50]} *");
+
+        // WDL does not round-trip through PGN; the eval score does.
+        let reparsed = Tree::parse(&pgn).unwrap();
+        assert_eq!(reparsed.to_pgn(), pgn);
+        assert_eq!(reparsed.nodes()[0].score, Some(score(20.0)));
+        assert_eq!(reparsed.nodes()[0].wdl, None);
+        assert_eq!(reparsed.nodes()[1].score, Some(score(50.0)));
+        assert_eq!(reparsed.nodes()[1].wdl, None);
+
+        // Re-applying equal evals still produces byte-identical PGN without WDL.
+        let mut without_wdl = tree.clone();
+        without_wdl.nodes[0].wdl = None;
+        without_wdl.nodes[1].wdl = None;
+        assert_eq!(without_wdl.to_pgn(), pgn);
+    }
+
+    #[test]
+    fn apply_analysis_without_wdl_clears_a_previous_triple() {
+        let mut tree = tree_with_moves(&["e4"]);
+        let with_wdl = vec![
+            AnalysisStep {
+                best: vec![AnalysisMove {
+                    score: score(20.0),
+                    wdl: Some([500, 300, 200]),
+                    uci_moves: vec!["e2e4".to_string()],
+                    san_moves: vec!["e4".to_string()],
+                }],
+                novelty: false,
+                is_sacrifice: false,
+            },
+            AnalysisStep {
+                best: vec![AnalysisMove {
+                    score: score(50.0),
+                    wdl: Some([700, 200, 100]),
+                    uci_moves: Vec::new(),
+                    san_moves: Vec::new(),
+                }],
+                novelty: false,
+                is_sacrifice: false,
+            },
+        ];
+        tree.apply_analysis(&with_wdl, ApplyOptions::default());
+        assert_eq!(tree.nodes()[0].wdl, Some([500, 300, 200]));
+        assert_eq!(tree.nodes()[1].wdl, Some([700, 200, 100]));
+        let without_wdl = vec![step("e2e4", 20.0), step("e2e4", 50.0)];
+        tree.apply_analysis(&without_wdl, ApplyOptions::default());
+        assert_eq!(tree.nodes()[0].wdl, None);
+        assert_eq!(tree.nodes()[1].wdl, None);
+        assert_eq!(tree.to_pgn(), "{[%eval +0.20]} 1. e4 {[%eval +0.50]} *");
+    }
+
+    #[test]
+    fn wdl_only_step_keeps_the_wdl_triple() {
+        let mut tree = tree_with_moves(&["e4"]);
+        let analysis = vec![
+            AnalysisStep {
+                best: vec![AnalysisMove {
+                    score: score(20.0),
+                    wdl: None,
+                    uci_moves: Vec::new(),
+                    san_moves: Vec::new(),
+                }],
+                novelty: false,
+                is_sacrifice: false,
+            },
+            AnalysisStep {
+                best: vec![AnalysisMove {
+                    score: score(50.0),
+                    wdl: Some([700, 200, 100]),
+                    uci_moves: Vec::new(),
+                    san_moves: Vec::new(),
+                }],
+                novelty: false,
+                is_sacrifice: false,
+            },
+        ];
+        tree.apply_analysis(&analysis, ApplyOptions::default());
+        assert_eq!(tree.nodes()[1].wdl, Some([700, 200, 100]));
+        let series = crate::eval_chart_series(&tree, crate::EvalChartMode::Wdl);
+        assert!(series.is_wdl_available());
+        assert_eq!(series.wdl_values(), vec![Some([700.0, 200.0, 100.0])]);
     }
 
     #[test]
@@ -689,6 +817,7 @@ mod tests {
             AnalysisStep {
                 best: vec![AnalysisMove {
                     score: score(10.0),
+                    wdl: None,
                     uci_moves: vec!["e2e4".to_string()],
                     san_moves: vec!["e4".to_string()],
                 }],
@@ -698,6 +827,7 @@ mod tests {
             AnalysisStep {
                 best: vec![AnalysisMove {
                     score: score(20.0),
+                    wdl: None,
                     uci_moves: vec!["d7d5".to_string()],
                     san_moves: vec!["d5".to_string()],
                 }],
@@ -718,6 +848,7 @@ mod tests {
             AnalysisStep {
                 best: vec![AnalysisMove {
                     score: score(500.0),
+                    wdl: None,
                     uci_moves: vec!["d2d4".to_string(), "d7d5".to_string()],
                     san_moves: vec!["d4".to_string(), "d5".to_string()],
                 }],
@@ -727,6 +858,7 @@ mod tests {
             AnalysisStep {
                 best: vec![AnalysisMove {
                     score: score(-500.0),
+                    wdl: None,
                     uci_moves: vec!["e2e4".to_string()],
                     san_moves: vec!["e4".to_string()],
                 }],
@@ -790,6 +922,7 @@ mod tests {
             AnalysisStep {
                 best: vec![AnalysisMove {
                     score: score(500.0),
+                    wdl: None,
                     uci_moves: vec!["d2d4".to_string(), "d7d5".to_string()],
                     san_moves: vec!["d4".to_string(), "d5".to_string()],
                 }],
@@ -821,6 +954,7 @@ mod tests {
             AnalysisStep {
                 best: vec![AnalysisMove {
                     score: score(500.0),
+                    wdl: None,
                     uci_moves: vec!["e1g1".to_string()],
                     san_moves: vec!["O-O".to_string()],
                 }],
@@ -922,6 +1056,7 @@ mod tests {
         let mut tree = tree_with_moves(&["e4"]);
         let best = AnalysisMove {
             score: score(500.0),
+            wdl: None,
             uci_moves: vec!["d2d4".to_string(), "e7e4".to_string(), "d7d5".to_string()],
             san_moves: Vec::new(),
         };
@@ -952,6 +1087,7 @@ mod tests {
             AnalysisStep {
                 best: vec![AnalysisMove {
                     score: score(500.0),
+                    wdl: None,
                     uci_moves: vec!["d2d4".to_string(), "d7d5".to_string()],
                     san_moves: vec!["d4".to_string()],
                 }],
@@ -1057,6 +1193,7 @@ mod tests {
             AnalysisStep {
                 best: vec![AnalysisMove {
                     score: score(500.0),
+                    wdl: None,
                     uci_moves: vec!["d2d4".to_string(), "d7d5".to_string()],
                     san_moves: Vec::new(),
                 }],
@@ -1086,6 +1223,7 @@ mod tests {
         let mut tree = tree_with_moves(&["d4"]);
         let best = AnalysisMove {
             score: score(500.0),
+            wdl: None,
             uci_moves: vec!["c2c4".to_string()],
             san_moves: vec!["c4".to_string()],
         };
@@ -1116,6 +1254,7 @@ mod tests {
         let mut tree = tree_with_moves(&["e4"]);
         let best = AnalysisMove {
             score: score(500.0),
+            wdl: None,
             uci_moves: vec!["d2d4".to_string(), "d7d5".to_string(), "g1f3".to_string()],
             san_moves: vec!["d4".to_string(), "d5".to_string(), "Nf3".to_string()],
         };
@@ -1207,6 +1346,7 @@ mod tests {
             AnalysisStep {
                 best: vec![AnalysisMove {
                     score: ScoreValue::Mate(3),
+                    wdl: None,
                     uci_moves: vec![],
                     san_moves: vec![],
                 }],
@@ -1216,6 +1356,7 @@ mod tests {
             AnalysisStep {
                 best: vec![AnalysisMove {
                     score: ScoreValue::Mate(-2),
+                    wdl: None,
                     uci_moves: vec![],
                     san_moves: vec![],
                 }],

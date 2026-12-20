@@ -44,7 +44,7 @@ while IFS= read -r cmd; do
     uci) printf 'id name FakeEngine\nuciok\n' ;;
     isready) printf 'readyok\n' ;;
     go*)
-      printf 'info depth 1 nodes 100 nps 1000 multipv 1 score cp 20 pv e2e4\n'
+      printf 'info depth 1 nodes 100 nps 1000 multipv 1 score cp 20 wdl 400 350 250 pv e2e4\n'
       printf 'info depth 1 nodes 200 nps 1000 multipv 2 score cp 10 pv e2e4 d7d5\n'
       printf 'bestmove e2e4\n'
       ;;
@@ -165,6 +165,7 @@ async fn covers_every_position_forces_multipv_and_finishes_progress() {
     );
     assert_eq!(result.len(), 2);
     assert!(!result[0].best.is_empty());
+    assert_eq!(result[0].best[0].score.wdl, Some((400, 350, 250)));
     assert!(result[1].best.is_empty());
     assert!(!result[0].is_sacrifice && !result[1].is_sacrifice);
 

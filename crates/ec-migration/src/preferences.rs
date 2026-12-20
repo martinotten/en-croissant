@@ -1731,7 +1731,7 @@ impl ImportedGameOrigin {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ImportedTree {
     pub tree: Tree,
     pub dirty: bool,
@@ -1739,7 +1739,7 @@ pub struct ImportedTree {
     pub practice_path: Option<Vec<usize>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ImportedTab {
     pub id: String,
     pub name: String,
@@ -1748,7 +1748,7 @@ pub struct ImportedTab {
     pub tree: Option<ImportedTree>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct TabPlan {
     pub tabs: Vec<ImportedTab>,
     pub active: Option<String>,
