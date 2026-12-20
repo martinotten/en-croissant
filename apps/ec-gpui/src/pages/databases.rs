@@ -56,8 +56,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const STATE_FILE: &str = "databases.json";
-const PANEL_OPTIONS_FILE: &str = "database-panel.json";
-const PANEL_OPTIONS_VERSION: u32 = 1;
+pub(crate) const PANEL_OPTIONS_FILE: &str = "database-panel.json";
+pub(crate) const PANEL_OPTIONS_VERSION: u32 = 1;
 const PANEL_DEBOUNCE_MS: u64 = 50;
 const PANEL_PAGE_SIZE: i32 = 20;
 const MIN_EXPLORER_YEAR: i32 = 1952;
@@ -163,13 +163,13 @@ impl Default for LocalPanelOptions {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-struct StoredPanelOptions {
+pub(crate) struct StoredPanelOptions {
     #[serde(default)]
-    version: u32,
+    pub(crate) version: u32,
     #[serde(default = "LichessExplorerOptions::react_defaults")]
-    lichess: LichessExplorerOptions,
+    pub(crate) lichess: LichessExplorerOptions,
     #[serde(default)]
-    masters: MastersExplorerOptions,
+    pub(crate) masters: MastersExplorerOptions,
 }
 
 impl Default for StoredPanelOptions {

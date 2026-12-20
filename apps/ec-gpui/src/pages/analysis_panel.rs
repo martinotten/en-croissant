@@ -1513,6 +1513,11 @@ impl Workspace {
         value: i64,
         cx: &mut Context<Self>,
     ) {
+        let value = if name == "Hash" {
+            value.clamp(1, crate::system::max_hash_mb(crate::system::memory_size()))
+        } else {
+            value
+        };
         self.update_analysis_settings(&key, cx, move |settings, _engine| {
             settings.set_setting(name, serde_json::Value::from(value));
         });
@@ -2555,9 +2560,11 @@ impl Workspace {
             ));
         }
 
-        // Hash (log2 slider in React; power-of-two stepper here).
+        // Hash (log2 slider in React; power-of-two stepper here, capped by
+        // half the host's physical memory like `HashSlider.tsx`).
         if settings.has_setting("Hash") {
-            let hash = settings.setting_i64("Hash", 16).max(1);
+            let max_hash = crate::system::max_hash_mb(crate::system::memory_size());
+            let hash = settings.setting_i64("Hash", 16).max(1).min(max_hash);
             let minus = activate_with_key(
                 chip_button(
                     format!("analysis-hash-minus-{index}"),
@@ -2592,7 +2599,7 @@ impl Workspace {
                 {
                     let key = key.to_string();
                     move |view, _, cx| {
-                        let next = (hash.saturating_mul(2)).min(32768);
+                        let next = (hash.saturating_mul(2)).min(max_hash);
                         view.analysis_set_setting_i64(key.clone(), "Hash", next, cx)
                     }
                 },
@@ -2600,7 +2607,7 @@ impl Workspace {
             .on_click(cx.listener({
                 let key = key.to_string();
                 move |view, _, _, cx| {
-                    let next = (hash.saturating_mul(2)).min(32768);
+                    let next = (hash.saturating_mul(2)).min(max_hash);
                     view.analysis_set_setting_i64(key.clone(), "Hash", next, cx)
                 }
             }));

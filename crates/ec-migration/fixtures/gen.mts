@@ -137,9 +137,13 @@ const fullLocal = {
     "lichess-all-options": json({
         ratings: [1600, 1800],
         speeds: ["blitz"],
+        since: new Date("2020-01-01T00:00:00.000Z"),
         color: "white",
     }),
-    "lichess-master-options": json({ since: 2020 }),
+    "lichess-master-options": json({
+        since: new Date("2019-01-01T00:00:00.000Z"),
+        moves: 12,
+    }),
     "detached-engine": json("/engines/stockfish"),
     "report-settings": json({
         novelty: true,
@@ -251,6 +255,8 @@ const invalidLocal = {
     "databases-dir": "42",
     "mantine-color-scheme": json("purple"),
     windowsState: json([1, 2]),
+    "lichess-all-options": json({ ratings: [1500], color: "white" }),
+    "lichess-master-options": json({ moves: -1 }),
     "move-highlight": "false",
     "puzzle-theme": json("fork"),
     "i18nextLng": json("fr-FR"),

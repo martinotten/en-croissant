@@ -618,7 +618,10 @@ impl Workspace {
     }
 
     pub(crate) fn status_line(&self, window: &Window, cx: &App) -> String {
-        if !self.move_input.is_empty() && self.focus.is_focused(window) {
+        if !self.move_input.is_empty()
+            && self.preferences.move_input
+            && self.focus.is_focused(window)
+        {
             t("Move: {input} · Enter to play · Esc to cancel").replace("{input}", &self.move_input)
         } else if let Some(job) = self.active_report_job() {
             t("{done} of {total} positions")
@@ -629,7 +632,10 @@ impl Workspace {
             let new_tab = self.documents[self.game].read(cx).new_tab;
             t(match self.page {
                 Page::Setup => "Choose a piece and click a square · Apply opens a new tab · Esc cancels",
-                Page::Play => "Play: click or drag a piece, type a move (e2e4) and press Enter · Esc cancels",
+                Page::Play if self.preferences.move_input => {
+                    "Play: click or drag a piece, type a move (e2e4) and press Enter · Esc cancels"
+                }
+                Page::Play => "Play: click or drag a piece · Esc cancels",
                 Page::Puzzles => "Puzzles: click or drag a move · Get a Hint or View Solution · Esc clears the selection",
                 Page::Databases => "Databases: select a database, double-click or Enter opens it · Esc closes dialogs",
                 Page::DatabaseView => "Database: select rows with the arrow keys · Enter or double-click opens a game · Esc returns to Databases",
@@ -640,7 +646,10 @@ impl Workspace {
                 Page::Settings => "Preview settings · Esc returns to the board",
                 Page::Board if new_tab => "Choose an action or open a recent file · Esc returns to the board",
                 Page::Board if split => "Click the second board to swap sides · Join hides it without closing its tab",
-                Page::Board => "Type a move (e2e4) and press Enter · Tab for comments · Ctrl/Cmd+S saves to the file · Save As creates a copy",
+                Page::Board if self.preferences.move_input => {
+                    "Type a move (e2e4) and press Enter · Tab for comments · Ctrl/Cmd+S saves to the file · Save As creates a copy"
+                }
+                Page::Board => "Tab for comments · Ctrl/Cmd+S saves to the file · Save As creates a copy",
             })
             .to_owned()
         } else {
@@ -930,6 +939,56 @@ impl Render for Workspace {
 mod tests {
     use super::*;
     use crate::bind_keys;
+
+    #[gpui::test]
+    fn typed_move_input_respects_move_input_preference(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let mut view = Workspace::new(cx);
+            if view.active_is_new_tab(cx) {
+                view.convert_new_tab_to_analysis(None, cx);
+            }
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            view.preferences.move_input = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("e");
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| assert_eq!(view.move_input, "e"));
+        let status = workspace.update_in(cx, |view, window, cx| view.status_line(window, cx));
+        assert!(status.contains("Move: e"), "{status}");
+
+        workspace.update(cx, |view, cx| {
+            view.preferences.move_input = false;
+            view.move_input.clear();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let status = workspace.update_in(cx, |view, window, cx| view.status_line(window, cx));
+        assert!(!status.contains("Type a move"), "{status}");
+        assert!(status.contains("Tab for comments"), "{status}");
+        cx.simulate_keystrokes("e");
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| assert!(view.move_input.is_empty()));
+
+        workspace.update(cx, |view, cx| view.open_play_tab(cx));
+        cx.run_until_parked();
+        let status = workspace.update_in(cx, |view, window, cx| view.status_line(window, cx));
+        assert!(status.contains("Play: click or drag a piece"), "{status}");
+        assert!(!status.contains("type a move"), "{status}");
+        workspace.update(cx, |view, cx| {
+            view.preferences.move_input = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let status = workspace.update_in(cx, |view, window, cx| view.status_line(window, cx));
+        assert!(status.contains("type a move (e2e4)"), "{status}");
+    }
 
     #[gpui::test]
     fn sidebar_places_home_first_and_keeps_relative_order(cx: &mut gpui::TestAppContext) {

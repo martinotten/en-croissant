@@ -7,6 +7,7 @@ use crate::preferences::{
     GameInputColor, PlayEngine, PlayGoMode, PlayOpponentSettings, PlayTimeControl, PlayTimeUnit,
     Preferences,
 };
+use crate::shapes;
 use crate::text_input::TextField;
 use crate::theme::{self, PieceSet};
 use crate::ui::{button, card, icon, icon_button, light_button, segment, segment_group, switch};
@@ -364,6 +365,11 @@ pub(crate) struct PlayTab {
     dismissed_result: bool,
     fen_editing: bool,
     fen_piece: Option<char>,
+    pub(crate) forced_en_passant: bool,
+    pub(crate) piece_animation_ms: u64,
+    pub(crate) shapes: Vec<shapes::Shape>,
+    pub(crate) piece_anim: Option<crate::pages::board::MoveAnimation>,
+    anim_counter: u64,
 }
 
 /// Owned snapshot of a play tab used while building the view.
@@ -397,6 +403,8 @@ struct PlayView {
     dismissed_result: bool,
     fen_editing: bool,
     fen_piece: Option<char>,
+    shapes: Vec<shapes::Shape>,
+    piece_anim: Option<crate::pages::board::MoveAnimation>,
 }
 
 fn field(
@@ -551,6 +559,13 @@ impl PlayTab {
             dismissed_result: false,
             fen_editing: false,
             fen_piece: None,
+            forced_en_passant: preferences.forced_en_passant,
+            piece_animation_ms: crate::pages::board::piece_animation_ms(
+                &preferences.piece_animation,
+            ),
+            shapes: Vec::new(),
+            piece_anim: None,
+            anim_counter: 0,
         }
     }
 
@@ -679,6 +694,11 @@ impl PlayTab {
             dismissed_result: true,
             fen_editing: false,
             fen_piece: None,
+            forced_en_passant: false,
+            piece_animation_ms: 200,
+            shapes: Vec::new(),
+            piece_anim: None,
+            anim_counter: 0,
         }
     }
 
@@ -819,7 +839,37 @@ impl PlayTab {
             dismissed_result: self.dismissed_result,
             fen_editing: self.fen_editing,
             fen_piece: self.fen_piece,
+            shapes: self.shapes.clone(),
+            piece_anim: self.piece_anim.clone(),
         }
+    }
+
+    fn board_preferences_differ(&self, preferences: &Preferences) -> bool {
+        self.flip_after_move != preferences.flip_board_after_move
+            || self.auto_promote != preferences.auto_promote
+            || self.forced_en_passant != preferences.forced_en_passant
+            || self.piece_animation_ms
+                != crate::pages::board::piece_animation_ms(&preferences.piece_animation)
+    }
+
+    pub(crate) fn sync_board_preferences(
+        &mut self,
+        preferences: &Preferences,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let changed = self.board_preferences_differ(preferences);
+        if changed {
+            self.flip_after_move = preferences.flip_board_after_move;
+            self.auto_promote = preferences.auto_promote;
+            self.forced_en_passant = preferences.forced_en_passant;
+            self.piece_animation_ms =
+                crate::pages::board::piece_animation_ms(&preferences.piece_animation);
+            if self.piece_animation_ms == 0 {
+                self.piece_anim = None;
+            }
+            cx.notify();
+        }
+        changed
     }
 
     pub(crate) fn cycle_color(&mut self, cx: &mut Context<Self>) {
@@ -1389,7 +1439,7 @@ impl PlayTab {
                     tab.white_name = state.white_player.clone();
                     tab.black_name = state.black_player.clone();
                     tab.phase = PlayPhase::Playing;
-                    tab.apply_snapshot(state);
+                    tab.apply_snapshot(state, cx);
                     tab.flipped = if tab.flip_after_move && tab.white_human && tab.black_human {
                         tab.turn == "black"
                     } else {
@@ -1421,7 +1471,7 @@ impl PlayTab {
                                 if this
                                     .update(cx, |tab, cx| {
                                         for event in drained {
-                                            tab.apply_event(event);
+                                            tab.apply_event(event, cx);
                                         }
                                         cx.notify();
                                     })
@@ -1458,7 +1508,71 @@ impl PlayTab {
         }
     }
 
-    fn apply_snapshot(&mut self, state: GameState) {
+    fn animate_last_move_if_grew(&mut self, old_len: usize, cx: &mut Context<Self>) {
+        if self.moves.len() <= old_len {
+            return;
+        }
+        if self.piece_animation_ms == 0 {
+            self.piece_anim = None;
+            return;
+        }
+        let Some(last) = self.moves.last() else {
+            return;
+        };
+        let before_fen = if self.moves.len() >= 2 {
+            self.moves[self.moves.len() - 2].fen_after.clone()
+        } else {
+            self.initial_fen.clone()
+        };
+        let Some((from, to, piece)) =
+            crate::pages::board::move_animation_parts(&before_fen, &last.uci)
+        else {
+            return;
+        };
+        self.anim_counter = self.anim_counter.wrapping_add(1);
+        let id = self.anim_counter;
+        let duration_ms = self.piece_animation_ms;
+        self.piece_anim = Some(crate::pages::board::MoveAnimation {
+            id,
+            from,
+            to,
+            piece,
+            fen: last.fen_after.clone(),
+            duration_ms,
+        });
+        let executor = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            executor.timer(Duration::from_millis(duration_ms)).await;
+            this.update(cx, |tab, cx| {
+                if tab.piece_anim.as_ref().is_some_and(|anim| anim.id == id) {
+                    tab.piece_anim = None;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(crate) fn toggle_shape(
+        &mut self,
+        color: char,
+        from: usize,
+        to: usize,
+        cx: &mut Context<Self>,
+    ) {
+        crate::pages::board::toggle_shape_in_list(&mut self.shapes, color, from, to);
+        cx.notify();
+    }
+
+    pub(crate) fn clear_shapes(&mut self, cx: &mut Context<Self>) {
+        if !self.shapes.is_empty() {
+            self.shapes.clear();
+            cx.notify();
+        }
+    }
+
+    fn apply_snapshot(&mut self, state: GameState, cx: &mut Context<Self>) {
         let old_len = self.moves.len();
         self.initial_fen = state.initial_fen.clone();
         self.fen = state.current_fen.clone();
@@ -1467,6 +1581,7 @@ impl PlayTab {
         self.moves = state.moves.clone();
         if self.moves.len() > old_len {
             self.play_new_moves(old_len);
+            self.animate_last_move_if_grew(old_len, cx);
         }
         self.white_time = state.white_time;
         self.black_time = state.black_time;
@@ -1480,9 +1595,10 @@ impl PlayTab {
             self.draw_offered = false;
             self.dismissed_result = false;
         }
+        cx.notify();
     }
 
-    pub(crate) fn apply_event(&mut self, event: GameEvent) {
+    pub(crate) fn apply_event(&mut self, event: GameEvent, cx: &mut Context<Self>) {
         if self.game_id.as_deref() != Some(event.game_id.as_str()) {
             return;
         }
@@ -1518,6 +1634,7 @@ impl PlayTab {
                 self.promotion = None;
                 self.selected = None;
                 self.dismissed_result = false;
+                self.animate_last_move_if_grew(old_len, cx);
             }
             GameEventKind::Clock(payload) => {
                 self.white_time = payload.white_time;
@@ -1543,8 +1660,10 @@ impl PlayTab {
                 self.selected = None;
                 self.draw_offered = false;
                 self.dismissed_result = false;
+                self.animate_last_move_if_grew(old_len, cx);
             }
         }
+        cx.notify();
     }
 
     fn spawn_move_task(&mut self, cx: &mut Context<Self>, id: String, uci: String, premove: bool) {
@@ -1564,13 +1683,13 @@ impl PlayTab {
                     .map_err(|error| error.to_string())
             }
         };
-        Self::spawn_call(cx, &service, future, move |tab, result, _cx| {
+        Self::spawn_call(cx, &service, future, move |tab, result, cx| {
             if tab.game_id.as_deref() != Some(id.as_str()) {
                 return;
             }
             match result {
                 Ok(Some(state)) => {
-                    tab.apply_snapshot(state);
+                    tab.apply_snapshot(state, cx);
                     if tab.flip_after_move && tab.white_human && tab.black_human {
                         tab.flipped = tab.turn == "black";
                     }
@@ -1611,6 +1730,19 @@ impl PlayTab {
         self.message.clear();
         self.spawn_move_task(cx, id, uci, premove);
         cx.notify();
+    }
+
+    fn human_color(&self) -> Option<&'static str> {
+        match (self.white_human, self.black_human) {
+            (true, false) => Some("white"),
+            (false, true) => Some("black"),
+            _ => None,
+        }
+    }
+
+    fn is_premove(&self) -> bool {
+        self.human_color()
+            .is_some_and(|color| self.turn.as_str() != color)
     }
 
     pub(crate) fn choose_square(&mut self, cell: usize, cx: &mut Context<Self>) {
@@ -1655,6 +1787,13 @@ impl PlayTab {
         let piece = pieces[from];
         let promotion = (piece == 'P' && cell / 8 == 0) || (piece == 'p' && cell / 8 == 7);
         let prefix = format!("{}{}", square(from), square(cell));
+        if self.forced_en_passant && !self.is_premove() {
+            let legal = crate::pages::board::legal_moves_for_board(&self.fen, true);
+            if !legal.iter().any(|mv| mv.starts_with(&prefix)) {
+                cx.notify();
+                return;
+            }
+        }
         if promotion {
             if self.auto_promote {
                 self.attempt_uci(format!("{prefix}q"), cx);
@@ -1732,13 +1871,13 @@ impl PlayTab {
         };
         self.selected = None;
         self.promotion = None;
-        Self::spawn_call(cx, &service, future, move |tab, result, _cx| {
+        Self::spawn_call(cx, &service, future, move |tab, result, cx| {
             if tab.game_id.as_deref() != Some(id.as_str()) {
                 return;
             }
             match result {
                 Ok(state) => {
-                    tab.apply_snapshot(state);
+                    tab.apply_snapshot(state, cx);
                     tab.message.clear();
                 }
                 Err(error) => tab.message = error,
@@ -1775,12 +1914,12 @@ impl PlayTab {
                 .await
                 .map_err(|error| error.to_string())
         };
-        Self::spawn_call(cx, &service, future, move |tab, result, _cx| {
+        Self::spawn_call(cx, &service, future, move |tab, result, cx| {
             if tab.game_id.as_deref() != Some(id.as_str()) {
                 return;
             }
             match result {
-                Ok(state) => tab.apply_snapshot(state),
+                Ok(state) => tab.apply_snapshot(state, cx),
                 Err(error) => tab.message = error,
             }
         });
@@ -1816,12 +1955,12 @@ impl PlayTab {
                 .map_err(|error| error.to_string())
         };
         self.draw_offered = false;
-        Self::spawn_call(cx, &service, future, move |tab, result, _cx| {
+        Self::spawn_call(cx, &service, future, move |tab, result, cx| {
             if tab.game_id.as_deref() != Some(id.as_str()) {
                 return;
             }
             match result {
-                Ok(state) => tab.apply_snapshot(state),
+                Ok(state) => tab.apply_snapshot(state, cx),
                 Err(error) => tab.message = error,
             }
         });
@@ -1954,6 +2093,12 @@ impl PlayTab {
             return;
         }
         let uci = input.trim().to_ascii_lowercase();
+        if self.forced_en_passant && !self.is_premove() {
+            let legal = crate::pages::board::legal_moves_for_board(&self.fen, true);
+            if !legal.iter().any(|mv| mv == &uci || mv.starts_with(&uci)) {
+                return;
+            }
+        }
         if uci.len() == 4
             && let (Some(from), Some(to)) = (parse_square(&uci[0..2]), parse_square(&uci[2..4]))
         {
@@ -2201,6 +2346,20 @@ impl Render for PlayDragged {
 }
 
 impl Workspace {
+    pub(crate) fn sync_play_board_preferences(&mut self, cx: &mut Context<Self>) {
+        let preferences = self.preferences.clone();
+        for doc in &self.documents {
+            let Some(play) = doc.read(cx).play.clone() else {
+                continue;
+            };
+            if play.read(cx).board_preferences_differ(&preferences) {
+                play.update(cx, |tab, cx| {
+                    tab.sync_board_preferences(&preferences, cx);
+                });
+            }
+        }
+    }
+
     fn apply_play_preferences(&mut self, snapshot: &PlayPreferencesSnapshot) -> bool {
         let changed = self.preferences.game_input_color != snapshot.game_input_color
             || self.preferences.game_player1_settings != snapshot.game_player1_settings
@@ -2234,6 +2393,10 @@ impl Workspace {
         self.play_sessions.push(Arc::clone(&session));
         let sound = Arc::clone(&self.sound);
         let play = cx.new(|cx| PlayTab::from_snapshot(cx, service, session, id, snapshot, sound));
+        let preferences = self.preferences.clone();
+        play.update(cx, |tab, cx| {
+            tab.sync_board_preferences(&preferences, cx);
+        });
         cx.observe(&play, |view, _, cx| {
             view.mark_session_dirty(cx);
             cx.notify();
@@ -2450,8 +2613,17 @@ impl Workspace {
         let view = play.read(cx).view(cx);
         let piece_set = self.piece_set();
         let board_image = crate::board_images::background_path(&self.preferences.board_image);
+        let board_image_key = self.preferences.board_image.clone();
         let (light, dark) = self.theme.colors();
         let move_highlight = self.preferences.move_highlight;
+        let move_method = self.preferences.move_method.clone();
+        let drag_enabled = move_method != "select";
+        let click_enabled = move_method != "drag";
+        let show_coordinates = self.preferences.show_coordinates.clone();
+        let show_dests = self.preferences.show_dests;
+        let material_mode = self.preferences.material_display.clone();
+        let snap_arrows = self.preferences.snap_arrows;
+        let erase_drawables = self.preferences.erase_drawables_on_click;
         let symbols = self.notation_symbols();
 
         let show_setup = view.phase == PlayPhase::Setup;
@@ -2495,6 +2667,19 @@ impl Workspace {
             None
         };
         let premove_squares = view.premove.as_deref().and_then(uci_squares);
+        let check_square = crate::pages::board::checked_king_square(&board_fen, move_highlight);
+        let legal = if view.phase == PlayPhase::Playing {
+            crate::pages::board::legal_moves_for_board(
+                &board_fen,
+                self.preferences.forced_en_passant,
+            )
+        } else {
+            Vec::new()
+        };
+        let material_top =
+            crate::pages::board::material_row(&board_fen, top_color, &material_mode, piece_set);
+        let material_bottom =
+            crate::pages::board::material_row(&board_fen, bottom_color, &material_mode, piece_set);
 
         let movable_color = if view.phase == PlayPhase::Playing {
             match (view.white_human, view.black_human) {
@@ -2529,16 +2714,23 @@ impl Workspace {
                 let is_last = last_move.is_some_and(|(from, to)| from == i || to == i);
                 let is_premove_from = premove_squares.is_some_and(|(from, _)| from == i);
                 let is_premove_to = premove_squares.is_some_and(|(_, to)| to == i);
-                let highlighted = is_selected || is_last || is_premove_from || is_premove_to;
-                let color = if is_selected {
-                    theme::mix(base, theme::BLUE_5, theme::SELECTED_ALPHA)
-                } else if is_last {
-                    theme::mix(base, theme::BLUE_5, theme::LAST_MOVE_ALPHA)
+                let is_check = check_square == Some(i);
+                let highlighted =
+                    is_selected || is_last || is_premove_from || is_premove_to || is_check;
+                let color = if is_selected || is_last {
+                    crate::pages::board::square_highlight_color(base, is_selected, is_last, false)
                 } else if is_premove_from || is_premove_to {
                     theme::mix(base, theme::GREEN_6, 0.4)
                 } else {
-                    base
+                    crate::pages::board::square_highlight_color(base, false, false, is_check)
                 };
+                let target = show_dests
+                    && !show_setup
+                    && view.selected.is_some_and(|from| {
+                        legal
+                            .iter()
+                            .any(|mv| mv.starts_with(&(square(from) + &name)))
+                    });
                 let movable_piece = movable_color.as_deref().is_some_and(|color| {
                     if piece == ' ' {
                         false
@@ -2573,41 +2765,109 @@ impl Workspace {
                     .cursor_pointer()
                     .on_mouse_down(
                         MouseButton::Right,
+                        cx.listener(move |view, event: &gpui::MouseDownEvent, window, cx| {
+                            view.focus.focus(window, cx);
+                            view.drawing = Some((
+                                i,
+                                crate::pages::board::annotation_shape_color(&event.modifiers),
+                            ));
+                        }),
+                    )
+                    .on_mouse_up(
+                        MouseButton::Right,
                         cx.listener({
                             let tab = play_for_board.clone();
-                            move |view, _, window, cx| {
-                                view.focus.focus(window, cx);
-                                tab.update(cx, |tab, cx| tab.cancel_selection(cx));
+                            move |view, _, _, cx| {
+                                if let Some((from, color)) = view.drawing.take() {
+                                    let dest = if snap_arrows {
+                                        crate::pages::board::snap_arrow_target(from, i)
+                                    } else {
+                                        i
+                                    };
+                                    tab.update(cx, |tab, cx| {
+                                        tab.toggle_shape(color, from, dest, cx)
+                                    });
+                                }
                             }
                         }),
                     )
-                    .when(movable_piece, |tile| {
+                    .when(movable_piece && drag_enabled, |tile| {
                         tile.on_drag(drag, |drag, _, _, cx| cx.new(|_| *drag))
                     })
                     .on_drop(cx.listener({
                         let tab = play_for_board.clone();
                         move |view, drag: &PlayDragged, window, cx| {
                             view.focus.focus(window, cx);
-                            tab.update(cx, |tab, cx| tab.drop_square(drag.from, i, cx));
+                            let auto_promote = view.preferences.auto_promote;
+                            let forced = view.preferences.forced_en_passant;
+                            tab.update(cx, |tab, cx| {
+                                tab.auto_promote = auto_promote;
+                                tab.forced_en_passant = forced;
+                                tab.drop_square(drag.from, i, cx);
+                            });
                         }
                     }))
                     .on_click(cx.listener({
                         let tab = play_for_board.clone();
                         move |view, _, window, cx| {
                             view.focus.focus(window, cx);
+                            if erase_drawables {
+                                tab.update(cx, |tab, cx| tab.clear_shapes(cx));
+                            }
                             if editing_position {
                                 tab.update(cx, |tab, cx| tab.edit_fen_square(i, cx));
-                            } else {
-                                tab.update(cx, |tab, cx| tab.choose_square(i, cx));
+                            } else if click_enabled {
+                                let auto_promote = view.preferences.auto_promote;
+                                let forced = view.preferences.forced_en_passant;
+                                tab.update(cx, |tab, cx| {
+                                    tab.auto_promote = auto_promote;
+                                    tab.forced_en_passant = forced;
+                                    tab.choose_square(i, cx);
+                                });
                             }
                         }
                     }));
+                tile = crate::pages::board::add_board_coordinates(
+                    tile,
+                    &show_coordinates,
+                    &board_image_key,
+                    rank,
+                    file,
+                    &name,
+                );
+                if target {
+                    tile = tile.child(crate::pages::board::destination_marker(
+                        piece, side_px, &name,
+                    ));
+                }
+                if is_check {
+                    tile = tile.child(crate::pages::board::check_marker(&name));
+                }
                 if piece != ' ' {
                     tile = tile.child(img(piece_path(piece_set, piece)).size(px(side_px)));
                 }
                 row = row.child(tile);
             }
             board = board.child(row);
+        }
+        if !view.shapes.is_empty() {
+            board = board.child(shapes::arrows(view.shapes.clone(), preview_flipped));
+        }
+        if let Some(anim) = view.piece_anim.as_ref()
+            && anim.fen == board_fen
+            && anim.duration_ms > 0
+        {
+            board = board.child(crate::pages::board::piece_animation_overlay(
+                anim.id,
+                anim.from,
+                anim.to,
+                anim.piece,
+                preview_flipped,
+                side,
+                side_px,
+                piece_set,
+                anim.duration_ms,
+            ));
         }
 
         if let Some(prefix) = &view.promotion {
@@ -2777,40 +3037,46 @@ impl Workspace {
         let bottom_human = player_is_human(bottom_color);
 
         let clock_visible = !show_setup && (view.white_time.is_some() || view.black_time.is_some());
-        let player_row = |name: String, human: bool, clock: gpui::Stateful<Div>| {
-            let mut row = div()
-                .w_full()
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(px(8.))
-                .min_h(px(48.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .min_w_0()
-                        .child(icon(
-                            if human { "user" } else { "cpu" },
-                            18.,
-                            theme::dimmed(),
-                        ))
-                        .child(
-                            div()
-                                .min_w_0()
-                                .truncate()
-                                .text_size(px(theme::scaled_font(theme::FONT_MD)))
-                                .font_weight(theme::WEIGHT_BOLD)
-                                .text_color(theme::text())
-                                .child(name),
-                        ),
-                );
-            if clock_visible {
-                row = row.child(clock);
-            }
-            row
-        };
+        let player_row =
+            |name: String, human: bool, material: Option<Div>, clock: gpui::Stateful<Div>| {
+                let mut row = div()
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.))
+                    .min_h(px(48.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .min_w_0()
+                            .child(icon(
+                                if human { "user" } else { "cpu" },
+                                18.,
+                                theme::dimmed(),
+                            ))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(theme::scaled_font(theme::FONT_MD)))
+                                    .font_weight(theme::WEIGHT_BOLD)
+                                    .text_color(theme::text())
+                                    .child(name),
+                            ),
+                    );
+                let mut right = div().flex().items_center().gap(px(8.));
+                if let Some(material) = material {
+                    right = right.child(material);
+                }
+                if clock_visible {
+                    right = right.child(clock);
+                }
+                row = row.child(right);
+                row
+            };
 
         let board_column = div()
             .flex()
@@ -2819,7 +3085,7 @@ impl Workspace {
             .h_full()
             .flex_none()
             .w(px(width))
-            .child(player_row(top_name, top_human, top_clock))
+            .child(player_row(top_name, top_human, material_top, top_clock))
             .child(
                 div()
                     .flex()
@@ -2830,7 +3096,12 @@ impl Workspace {
                     .w_full()
                     .child(board),
             )
-            .child(player_row(bottom_name, bottom_human, bottom_clock));
+            .child(player_row(
+                bottom_name,
+                bottom_human,
+                material_bottom,
+                bottom_clock,
+            ));
 
         let left_right = color_label(view.setup.color);
         let mut setup_panel = card()
@@ -3942,6 +4213,259 @@ mod tests {
             .expect("active play tab")
     }
 
+    fn open_play_workspace(
+        cx: &mut TestAppContext,
+    ) -> (Entity<Workspace>, tempfile::TempDir, &mut VisualTestContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let dir = profile.path().to_path_buf();
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let view = Workspace::new_with_profile_dir(cx, dir.clone());
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| view.open_play_tab(cx));
+        wait_until(cx, &workspace, |view, app| {
+            view.active_play_tab(app).is_some()
+        });
+        (workspace, profile, cx)
+    }
+
+    fn force_playing(play: &Entity<PlayTab>, cx: &mut VisualTestContext, fen: &str) {
+        play.update(cx, |tab, cx| {
+            tab.phase = PlayPhase::Playing;
+            tab.game_id = Some("play-test".into());
+            tab.initial_fen = fen.to_string();
+            tab.fen = fen.to_string();
+            tab.turn = "white".into();
+            tab.white_human = true;
+            tab.black_human = true;
+            tab.moves.clear();
+            tab.selected = None;
+            tab.premove = None;
+            tab.promotion = None;
+            tab.result = None;
+            cx.notify();
+        });
+    }
+
+    fn play_move_state(fen_after: &str) -> GameState {
+        GameState {
+            game_id: "play-test".into(),
+            status: GameStatus::Playing,
+            initial_fen: Tree::default().fen(),
+            moves: vec![GameMove {
+                uci: "e2e4".into(),
+                san: "e4".into(),
+                fen_after: fen_after.into(),
+                clock: None,
+                white_time: None,
+                black_time: None,
+            }],
+            current_fen: fen_after.into(),
+            ply: 1,
+            turn: "black".into(),
+            white_time: None,
+            black_time: None,
+            white_player: "White".into(),
+            black_player: "Black".into(),
+        }
+    }
+
+    #[gpui::test]
+    fn play_board_preferences_follow_settings(cx: &mut TestAppContext) {
+        let (workspace, _profile, cx) = open_play_workspace(cx);
+        workspace.update(cx, |view, cx| {
+            view.preferences.show_coordinates = "edge".into();
+            view.preferences.material_display = "all".into();
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("coord-file-a1").is_some());
+        assert!(cx.debug_bounds("coord-rank-a1").is_some());
+        assert!(cx.debug_bounds("coord-file-e4").is_none());
+        assert!(cx.debug_bounds("material-white").is_some());
+        assert!(cx.debug_bounds("material-black").is_some());
+
+        workspace.update(cx, |view, cx| {
+            view.preferences.show_coordinates = "all".into();
+            view.preferences.material_display = "none".into();
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("coord-file-e4").is_some());
+        assert!(cx.debug_bounds("coord-rank-e4").is_some());
+        assert!(cx.debug_bounds("material-white").is_none());
+        assert!(cx.debug_bounds("material-black").is_none());
+    }
+
+    #[gpui::test]
+    fn play_board_move_method_dests_forced_ep_and_check(cx: &mut TestAppContext) {
+        let (workspace, _profile, cx) = open_play_workspace(cx);
+        let play = active_play(&workspace, cx);
+        force_playing(&play, cx, &Tree::default().fen());
+        workspace.update(cx, |view, cx| {
+            view.preferences.move_method = "drag".into();
+            view.preferences.show_dests = true;
+            view.preferences.move_highlight = true;
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+
+        // Drag-only mode ignores board clicks.
+        let e2 = cx.debug_bounds("e2").unwrap().center();
+        cx.simulate_click(e2, Default::default());
+        cx.run_until_parked();
+        play.read_with(cx, |tab, _| assert!(tab.selected.is_none()));
+
+        // Both mode selects on click and shows legal destinations.
+        workspace.update(cx, |view, cx| {
+            view.preferences.move_method = "both".into();
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        let e2 = cx.debug_bounds("e2").unwrap().center();
+        cx.simulate_click(e2, Default::default());
+        cx.run_until_parked();
+        play.read_with(cx, |tab, _| assert_eq!(tab.selected, Some(52)));
+        assert!(cx.debug_bounds("dest-e4").is_some());
+        workspace.update(cx, |view, cx| {
+            view.preferences.show_dests = false;
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("dest-e4").is_none());
+        workspace.update(cx, |view, cx| {
+            view.preferences.show_dests = true;
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+
+        // Forced en passant restricts destinations and rejects other moves.
+        let ep_fen = "8/8/8/3pP3/8/8/8/4K2k w - d6 0 2";
+        force_playing(&play, cx, ep_fen);
+        workspace.update(cx, |view, cx| {
+            view.preferences.forced_en_passant = true;
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        let e5 = cx.debug_bounds("e5").unwrap().center();
+        let d6 = cx.debug_bounds("d6").unwrap().center();
+        let e6 = cx.debug_bounds("e6").unwrap().center();
+        cx.simulate_click(e5, Default::default());
+        cx.run_until_parked();
+        play.read_with(cx, |tab, _| assert_eq!(tab.selected, Some(28)));
+        assert!(cx.debug_bounds("dest-d6").is_some());
+        assert!(cx.debug_bounds("dest-e6").is_none());
+        cx.simulate_click(e6, Default::default());
+        cx.run_until_parked();
+        play.read_with(cx, |tab, _| {
+            assert!(tab.selected.is_none());
+            assert!(tab.moves.is_empty());
+        });
+        let _ = d6;
+
+        // Check highlighting follows the move-highlight preference.
+        let check_fen = "4k3/8/8/8/8/8/4r3/4K3 w - - 0 1";
+        force_playing(&play, cx, check_fen);
+        workspace.update(cx, |view, cx| {
+            view.preferences.move_highlight = true;
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("check-e1").is_some());
+        workspace.update(cx, |view, cx| {
+            view.preferences.move_highlight = false;
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("check-e1").is_none());
+    }
+
+    #[gpui::test]
+    fn play_board_shapes_snap_and_erase_preferences(cx: &mut TestAppContext) {
+        let (workspace, _profile, cx) = open_play_workspace(cx);
+        let play = active_play(&workspace, cx);
+        workspace.update(cx, |view, cx| {
+            view.preferences.snap_arrows = true;
+            view.preferences.move_method = "both".into();
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        let e2 = cx.debug_bounds("e2").unwrap().center();
+        let d5 = cx.debug_bounds("d5").unwrap().center();
+        cx.simulate_mouse_down(e2, MouseButton::Right, Default::default());
+        cx.simulate_mouse_up(d5, MouseButton::Right, Default::default());
+        cx.run_until_parked();
+        let from = crate::board::parse_square("e2").unwrap();
+        let to = crate::board::parse_square("d5").unwrap();
+        let snapped = crate::pages::board::snap_arrow_target(from, to);
+        play.read_with(cx, |tab, _| {
+            assert_eq!(tab.shapes.len(), 1);
+            assert_eq!((tab.shapes[0].from, tab.shapes[0].to), (from, snapped));
+        });
+
+        workspace.update(cx, |view, cx| {
+            view.preferences.snap_arrows = false;
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        play.update(cx, |tab, cx| tab.clear_shapes(cx));
+        cx.run_until_parked();
+        let e2 = cx.debug_bounds("e2").unwrap().center();
+        let d5 = cx.debug_bounds("d5").unwrap().center();
+        cx.simulate_mouse_down(e2, MouseButton::Right, Default::default());
+        cx.simulate_mouse_up(d5, MouseButton::Right, Default::default());
+        cx.run_until_parked();
+        play.read_with(cx, |tab, _| {
+            assert_eq!(tab.shapes.len(), 1);
+            assert_eq!((tab.shapes[0].from, tab.shapes[0].to), (from, to));
+        });
+
+        workspace.update(cx, |view, cx| {
+            view.preferences.erase_drawables_on_click = true;
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        let a3 = cx.debug_bounds("a3").unwrap().center();
+        cx.simulate_click(a3, Default::default());
+        cx.run_until_parked();
+        play.read_with(cx, |tab, _| assert!(tab.shapes.is_empty()));
+    }
+
+    #[gpui::test]
+    fn play_board_piece_animation_follows_preference(cx: &mut TestAppContext) {
+        let (workspace, _profile, cx) = open_play_workspace(cx);
+        let play = active_play(&workspace, cx);
+        force_playing(&play, cx, &Tree::default().fen());
+        workspace.update(cx, |view, cx| {
+            view.preferences.piece_animation = "fast".into();
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        let after = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+        play.update(cx, |tab, cx| {
+            tab.apply_snapshot(play_move_state(after), cx);
+        });
+        cx.run_until_parked();
+        play.read_with(cx, |tab, _| {
+            let anim = tab.piece_anim.as_ref().expect("move animation");
+            assert_eq!(anim.duration_ms, 120);
+            assert_eq!((anim.from, anim.to), (52, 36));
+        });
+        assert!(cx.debug_bounds("piece-animation").is_some());
+
+        workspace.update(cx, |view, cx| {
+            view.preferences.piece_animation = "none".into();
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        play.read_with(cx, |tab, _| {
+            assert_eq!(tab.piece_animation_ms, 0);
+            assert!(tab.piece_anim.is_none());
+        });
+    }
+
     #[test]
     fn clock_formats() {
         assert_eq!(format_clock(0), "00:00.0");
@@ -4028,53 +4552,63 @@ mod tests {
             black_time: None,
         };
         // Human move snapshot (white).
-        cx.update(|cx| tab.update(cx, |tab, _| tab.apply_snapshot(move_at(vec![e4.clone()]))));
+        cx.update(|cx| {
+            tab.update(cx, |tab, cx| {
+                tab.apply_snapshot(move_at(vec![e4.clone()]), cx)
+            })
+        });
         assert_eq!(played.lock().unwrap().len(), 1);
         assert_eq!(played.lock().unwrap()[0].kind, ec_sound::SoundKind::Move);
         clock.advance(Duration::from_millis(100));
         // Engine reply event (black).
         cx.update(|cx| {
-            tab.update(cx, |tab, _| {
-                tab.apply_event(GameEvent {
-                    game_id: "play-1-0".into(),
-                    generation: 1,
-                    kind: GameEventKind::Move(ec_game::GameMoveEvent {
-                        moves: vec![e4.clone(), d5.clone()],
-                        fen: d5.fen_after.clone(),
-                        white_time: None,
-                        black_time: None,
-                    }),
-                });
+            tab.update(cx, |tab, cx| {
+                tab.apply_event(
+                    GameEvent {
+                        game_id: "play-1-0".into(),
+                        generation: 1,
+                        kind: GameEventKind::Move(ec_game::GameMoveEvent {
+                            moves: vec![e4.clone(), d5.clone()],
+                            fen: d5.fen_after.clone(),
+                            white_time: None,
+                            black_time: None,
+                        }),
+                    },
+                    cx,
+                );
             })
         });
         assert_eq!(played.lock().unwrap().len(), 2);
         assert_eq!(played.lock().unwrap()[1].kind, ec_sound::SoundKind::Move);
         // The same snapshot/event data must not play twice.
         cx.update(|cx| {
-            tab.update(cx, |tab, _| {
-                tab.apply_snapshot(move_at(vec![e4.clone(), d5.clone()]))
+            tab.update(cx, |tab, cx| {
+                tab.apply_snapshot(move_at(vec![e4.clone(), d5.clone()]), cx)
             })
         });
         assert_eq!(played.lock().unwrap().len(), 2);
         clock.advance(Duration::from_millis(100));
         // Capture cue, plus a take-back (shorter move list) is silent.
         cx.update(|cx| {
-            tab.update(cx, |tab, _| {
-                tab.apply_event(GameEvent {
-                    game_id: "play-1-0".into(),
-                    generation: 2,
-                    kind: GameEventKind::Move(ec_game::GameMoveEvent {
-                        moves: vec![e4.clone(), d5.clone(), exd5.clone()],
-                        fen: exd5.fen_after.clone(),
-                        white_time: None,
-                        black_time: None,
-                    }),
-                });
+            tab.update(cx, |tab, cx| {
+                tab.apply_event(
+                    GameEvent {
+                        game_id: "play-1-0".into(),
+                        generation: 2,
+                        kind: GameEventKind::Move(ec_game::GameMoveEvent {
+                            moves: vec![e4.clone(), d5.clone(), exd5.clone()],
+                            fen: exd5.fen_after.clone(),
+                            white_time: None,
+                            black_time: None,
+                        }),
+                    },
+                    cx,
+                );
             })
         });
         assert_eq!(played.lock().unwrap().len(), 3);
         assert_eq!(played.lock().unwrap()[2].kind, ec_sound::SoundKind::Capture);
-        cx.update(|cx| tab.update(cx, |tab, _| tab.apply_snapshot(move_at(vec![e4, d5]))));
+        cx.update(|cx| tab.update(cx, |tab, cx| tab.apply_snapshot(move_at(vec![e4, d5]), cx)));
         assert_eq!(played.lock().unwrap().len(), 3);
     }
 
@@ -4120,27 +4654,33 @@ mod tests {
         );
         let game_id = play.read_with(cx, |tab, _| tab.game_id.clone()).unwrap();
         // Stale generation and foreign game events are ignored.
-        play.update(cx, |tab, _| {
-            tab.apply_event(GameEvent {
-                game_id: game_id.clone(),
-                generation: 0,
-                kind: GameEventKind::Move(ec_game::GameMoveEvent {
-                    moves: Vec::new(),
-                    fen: Tree::default().fen(),
-                    white_time: None,
-                    black_time: None,
-                }),
-            });
-            tab.apply_event(GameEvent {
-                game_id: "other-game".into(),
-                generation: 99,
-                kind: GameEventKind::GameOver(ec_game::GameOverEvent {
-                    result: GameResult::Draw {
-                        reason: ec_game::DrawReason::Agreement,
-                    },
-                    moves: Vec::new(),
-                }),
-            });
+        play.update(cx, |tab, cx| {
+            tab.apply_event(
+                GameEvent {
+                    game_id: game_id.clone(),
+                    generation: 0,
+                    kind: GameEventKind::Move(ec_game::GameMoveEvent {
+                        moves: Vec::new(),
+                        fen: Tree::default().fen(),
+                        white_time: None,
+                        black_time: None,
+                    }),
+                },
+                cx,
+            );
+            tab.apply_event(
+                GameEvent {
+                    game_id: "other-game".into(),
+                    generation: 99,
+                    kind: GameEventKind::GameOver(ec_game::GameOverEvent {
+                        result: GameResult::Draw {
+                            reason: ec_game::DrawReason::Agreement,
+                        },
+                        moves: Vec::new(),
+                    }),
+                },
+                cx,
+            );
         });
         assert_eq!(play.read_with(cx, |tab, _| tab.moves.len()), 1);
         assert_eq!(play.read_with(cx, |tab, _| tab.phase), PlayPhase::Playing);

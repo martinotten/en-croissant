@@ -16,6 +16,7 @@ pub struct ImportPlan {
     pub tabs: TabPlan,
     pub puzzles: PuzzleSettingsPatch,
     pub databases: DatabasesPatch,
+    pub database_panel: crate::database_panel::DatabasePanelPatch,
     pub practice: PracticeImport,
     pub report: ImportReport,
 }

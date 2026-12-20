@@ -162,6 +162,257 @@ pub(crate) fn coordinate_labels(show: &str, rank: usize, file: usize) -> (bool, 
     }
 }
 
+/// Adds the coordinate labels to one board square using the shared
+/// preference/board-image palette (React `Chessground.tsx` coordinates).
+pub(crate) fn add_board_coordinates<T: gpui::ParentElement + Sized>(
+    mut tile: T,
+    show_coordinates: &str,
+    board_image: &str,
+    rank: usize,
+    file: usize,
+    name: &str,
+) -> T {
+    if show_coordinates == "no" {
+        return tile;
+    }
+    let light_square = (rank + file).is_multiple_of(2);
+    let (on_dark, on_light) = board_coordinate_colors(board_image);
+    let (coord_hex, coord_alpha) = if light_square { on_light } else { on_dark };
+    let coord_color = rgb(coord_hex).opacity(coord_alpha);
+    let (show_file, show_rank) = coordinate_labels(show_coordinates, rank, file);
+    let file_char = name.chars().next().unwrap_or('a').to_string();
+    let rank_char = name.chars().nth(1).unwrap_or('1').to_string();
+    if show_file {
+        let debug = format!("coord-file-{name}");
+        tile = tile.child(
+            div()
+                .debug_selector(move || debug.clone())
+                .absolute()
+                .bottom(px(1.))
+                .right(px(3.))
+                .text_size(px(theme::scaled_font(10.)))
+                .font_weight(theme::WEIGHT_SEMIBOLD)
+                .text_color(coord_color)
+                .child(file_char),
+        );
+    }
+    if show_rank {
+        let debug = format!("coord-rank-{name}");
+        tile = tile.child(
+            div()
+                .debug_selector(move || debug.clone())
+                .absolute()
+                .top(px(1.))
+                .left(px(3.))
+                .text_size(px(theme::scaled_font(10.)))
+                .font_weight(theme::WEIGHT_SEMIBOLD)
+                .text_color(coord_color)
+                .child(rank_char),
+        );
+    }
+    tile
+}
+
+/// Zero-impact marker for tests that assert check highlighting.
+pub(crate) fn check_marker(name: &str) -> Div {
+    let debug = format!("check-{name}");
+    div()
+        .debug_selector(move || debug.clone())
+        .absolute()
+        .top(px(0.))
+        .left(px(0.))
+        .size(px(1.))
+}
+
+/// Destination marker shared by the analysis, Play and Puzzles boards.
+pub(crate) fn destination_marker(piece: char, side_px: f32, name: &str) -> Div {
+    let mark = if piece != ' ' {
+        div()
+            .absolute()
+            .inset_0()
+            .border(px(4.))
+            .border_color(theme::dim_black())
+    } else {
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .size(px(side_px * 0.28))
+                    .rounded_full()
+                    .bg(theme::dim_black()),
+            )
+    };
+    mark.debug_selector(move || format!("dest-{name}"))
+}
+
+/// Square tint precedence shared by all boards: selection, last move, check.
+pub(crate) fn square_highlight_color(
+    base: u32,
+    selected: bool,
+    last_move: bool,
+    check: bool,
+) -> u32 {
+    if selected {
+        theme::mix(base, theme::BLUE_5, theme::SELECTED_ALPHA)
+    } else if last_move {
+        theme::mix(base, theme::BLUE_5, theme::LAST_MOVE_ALPHA)
+    } else if check {
+        theme::mix(base, 0xE03131, 0.5)
+    } else {
+        base
+    }
+}
+
+/// King square to highlight when check highlighting is enabled (React
+/// `Board.tsx`: `check: prefs.moveHighlight && pos?.isCheck()`).
+pub(crate) fn checked_king_square(fen: &str, move_highlight: bool) -> Option<usize> {
+    if !move_highlight {
+        return None;
+    }
+    let parsed: shakmaty::fen::Fen = fen.parse().ok()?;
+    let setup = parsed.as_setup().clone();
+    let castling_mode = shakmaty::CastlingMode::detect(&setup);
+    use shakmaty::Position;
+    let position: shakmaty::Chess = match setup.position(castling_mode) {
+        Ok(position) => position,
+        Err(error) => error.ignore_too_much_material().ok()?,
+    };
+    if !position.is_check() {
+        return None;
+    }
+    let square = position.board().king_of(position.turn())?;
+    let raw = square.to_u32() as usize;
+    let file = raw % 8;
+    let rank = raw / 8;
+    Some((7 - rank) * 8 + file)
+}
+
+/// Legal destinations for a board position, honouring forced en passant.
+pub(crate) fn legal_moves_for_board(fen: &str, forced_en_passant: bool) -> Vec<String> {
+    let moves = Tree::from_fen(fen)
+        .map(|tree| tree.legal_moves())
+        .unwrap_or_default();
+    if forced_en_passant {
+        ec_domain::force_en_passant_moves(fen, &moves)
+    } else {
+        moves
+    }
+}
+
+/// Parses a UCI coordinate string (`e2e4`, `e7e8q`) into board indices.
+pub(crate) fn uci_squares(uci: &str) -> Option<(usize, usize)> {
+    if uci.len() < 4 {
+        return None;
+    }
+    Some((parse_square(&uci[0..2])?, parse_square(&uci[2..4])?))
+}
+
+/// Piece and endpoints for a move animation from the position before the
+/// move and the played UCI coordinate.
+pub(crate) fn move_animation_parts(before_fen: &str, uci: &str) -> Option<(usize, usize, char)> {
+    let (from, to) = uci_squares(uci)?;
+    let piece = position(before_fen).get(from).copied().unwrap_or(' ');
+    (piece != ' ').then_some((from, to, piece))
+}
+
+/// Shared piece slide overlay (React `Chessground.tsx` piece animation).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn piece_animation_overlay(
+    id: u64,
+    from: usize,
+    to: usize,
+    piece: char,
+    flipped: bool,
+    side: gpui::Pixels,
+    side_px: f32,
+    piece_set: PieceSet,
+    duration_ms: u64,
+) -> impl IntoElement {
+    let from_screen = index(from, flipped);
+    let to_screen = index(to, flipped);
+    let (fx, fy) = (
+        (from_screen % 8) as f32 * side_px,
+        (from_screen / 8) as f32 * side_px,
+    );
+    let (tx, ty) = (
+        (to_screen % 8) as f32 * side_px,
+        (to_screen / 8) as f32 * side_px,
+    );
+    let duration = Duration::from_millis(duration_ms);
+    div()
+        .debug_selector(|| "piece-animation".into())
+        .absolute()
+        .size(side)
+        .child(img(piece_path(piece_set, piece)).size_full())
+        .with_animation(
+            ("piece-anim", id),
+            Animation::new(duration).with_easing(gpui::ease_out_quint()),
+            move |element, progress| {
+                element
+                    .left(px(fx + (tx - fx) * progress))
+                    .top(px(fy + (ty - fy) * progress))
+            },
+        )
+}
+
+/// Modifier-to-annotation-colour mapping (React chessground brushes).
+pub(crate) fn annotation_shape_color(modifiers: &gpui::Modifiers) -> char {
+    if modifiers.shift {
+        'R'
+    } else if modifiers.alt {
+        'B'
+    } else if modifiers.control || modifiers.platform {
+        'Y'
+    } else {
+        'G'
+    }
+}
+
+/// Adds or removes an arrow in a Play/Puzzles shape list using the same
+/// color-keyed toggle semantics as `ec_domain::Tree::toggle_shape`.
+pub(crate) fn toggle_shape_in_list(
+    list: &mut Vec<shapes::Shape>,
+    color: char,
+    from: usize,
+    to: usize,
+) {
+    let color_value = match color {
+        'G' => theme::shape_green(),
+        'R' => theme::shape_red(),
+        'Y' => theme::shape_yellow(),
+        'B' => theme::shape_blue(),
+        _ => return,
+    };
+    if let Some(index) = list
+        .iter()
+        .position(|shape| shape.from == from && shape.to == to && shape.color == color_value)
+    {
+        list.remove(index);
+    } else {
+        list.push(shapes::Shape {
+            from,
+            to,
+            color: color_value,
+        });
+    }
+}
+
+/// Move animation stored by the Play and Puzzles boards (the analysis board
+/// keeps its revision/node-aware [`PieceAnimation`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct MoveAnimation {
+    pub id: u64,
+    pub from: usize,
+    pub to: usize,
+    pub piece: char,
+    pub fen: String,
+    pub duration_ms: u64,
+}
+
 impl Workspace {
     pub(crate) fn board(&self, width: f32, cx: &mut Context<Self>) -> impl IntoElement {
         let tree = self.tree(cx);
@@ -174,10 +425,8 @@ impl Workspace {
         let doc_revision = doc.revision;
         let fen = tree.fen();
         let pieces = position(&fen);
-        let mut legal = tree.legal_moves();
-        if self.preferences.forced_en_passant {
-            legal = ec_domain::force_en_passant_moves(&fen, &legal);
-        }
+        let legal = legal_moves_for_board(&fen, self.preferences.forced_en_passant);
+        let check_square = checked_king_square(&fen, self.preferences.move_highlight);
         let (light, dark) = self.theme.colors();
         let side = px(width / 8.);
         let side_px = f32::from(side);
@@ -253,6 +502,7 @@ impl Workspace {
                 let base = if (rank + file) % 2 == 0 { light } else { dark };
                 let is_selected = selected == Some(i);
                 let is_last = last_move.is_some_and(|(from, to)| from == i || to == i);
+                let is_check = check_square == Some(i);
                 let target = show_dests
                     && selected.is_some_and(|from| {
                         legal.iter().any(|m| m.starts_with(&(square(from) + &name)))
@@ -261,14 +511,10 @@ impl Workspace {
                 let color =
                     if let Some(mark) = shapes.iter().rev().find(|s| s.from == i && s.to == i) {
                         mark.color
-                    } else if is_selected {
-                        theme::mix(base, theme::BLUE_5, theme::SELECTED_ALPHA)
-                    } else if is_last {
-                        theme::mix(base, theme::BLUE_5, theme::LAST_MOVE_ALPHA)
                     } else {
-                        base
+                        square_highlight_color(base, is_selected, is_last, is_check)
                     };
-                let highlighted = has_shape || is_selected || is_last;
+                let highlighted = has_shape || is_selected || is_last || is_check;
                 let drag = Dragged {
                     from: i,
                     piece,
@@ -293,16 +539,7 @@ impl Workspace {
                         MouseButton::Right,
                         cx.listener(move |view, event: &gpui::MouseDownEvent, window, cx| {
                             view.focus.focus(window, cx);
-                            let m = event.modifiers;
-                            let color = if m.shift {
-                                'R'
-                            } else if m.alt {
-                                'B'
-                            } else if m.control || m.platform {
-                                'Y'
-                            } else {
-                                'G'
-                            };
+                            let color = annotation_shape_color(&event.modifiers);
                             view.drawing = Some((i, color));
                         }),
                     )
@@ -322,66 +559,19 @@ impl Workspace {
                             }
                         }),
                     );
-                if show_coordinates != "no" {
-                    let light_square = (rank + file) % 2 == 0;
-                    let (on_dark, on_light) =
-                        board_coordinate_colors(&self.preferences.board_image);
-                    let (coord_hex, coord_alpha) = if light_square { on_light } else { on_dark };
-                    let coord_color = rgb(coord_hex).opacity(coord_alpha);
-                    let (show_file, show_rank) = coordinate_labels(&show_coordinates, rank, file);
-                    let file_char = name.chars().next().unwrap_or('a').to_string();
-                    let rank_char = name.chars().nth(1).unwrap_or('1').to_string();
-                    if show_file {
-                        let debug = format!("coord-file-{name}");
-                        tile = tile.child(
-                            div()
-                                .debug_selector(move || debug.clone())
-                                .absolute()
-                                .bottom(px(1.))
-                                .right(px(3.))
-                                .text_size(px(theme::scaled_font(10.)))
-                                .font_weight(theme::WEIGHT_SEMIBOLD)
-                                .text_color(coord_color)
-                                .child(file_char),
-                        );
-                    }
-                    if show_rank {
-                        let debug = format!("coord-rank-{name}");
-                        tile = tile.child(
-                            div()
-                                .debug_selector(move || debug.clone())
-                                .absolute()
-                                .top(px(1.))
-                                .left(px(3.))
-                                .text_size(px(theme::scaled_font(10.)))
-                                .font_weight(theme::WEIGHT_SEMIBOLD)
-                                .text_color(coord_color)
-                                .child(rank_char),
-                        );
-                    }
-                }
+                tile = add_board_coordinates(
+                    tile,
+                    &show_coordinates,
+                    &self.preferences.board_image,
+                    rank,
+                    file,
+                    &name,
+                );
                 if target {
-                    let mark = if piece != ' ' {
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .border(px(4.))
-                            .border_color(theme::dim_black())
-                    } else {
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
-                                div()
-                                    .size(px(side_px * 0.28))
-                                    .rounded_full()
-                                    .bg(theme::dim_black()),
-                            )
-                    };
-                    tile = tile.child(mark);
+                    tile = tile.child(destination_marker(piece, side_px, &name));
+                }
+                if is_check {
+                    tile = tile.child(check_marker(&name));
                 }
                 if piece != ' ' {
                     tile = tile.child(img(piece_path(piece_set, piece)).size_full());
@@ -431,32 +621,17 @@ impl Workspace {
             && anim.fen == fen
             && anim.duration_ms > 0
         {
-            let from_screen = index(anim.from, flipped);
-            let to_screen = index(anim.to, flipped);
-            let (fx, fy) = (
-                (from_screen % 8) as f32 * side_px,
-                (from_screen / 8) as f32 * side_px,
-            );
-            let (tx, ty) = (
-                (to_screen % 8) as f32 * side_px,
-                (to_screen / 8) as f32 * side_px,
-            );
-            let piece = anim.piece;
-            let duration = Duration::from_millis(anim.duration_ms);
-            let overlay = div()
-                .absolute()
-                .size(side)
-                .child(img(piece_path(piece_set, piece)).size_full())
-                .with_animation(
-                    ("piece-anim", anim.id),
-                    Animation::new(duration).with_easing(gpui::ease_out_quint()),
-                    move |element, progress| {
-                        element
-                            .left(px(fx + (tx - fx) * progress))
-                            .top(px(fy + (ty - fy) * progress))
-                    },
-                );
-            board = board.child(overlay);
+            board = board.child(piece_animation_overlay(
+                anim.id,
+                anim.from,
+                anim.to,
+                anim.piece,
+                flipped,
+                side,
+                side_px,
+                piece_set,
+                anim.duration_ms,
+            ));
         }
         board
     }
@@ -1925,6 +2100,46 @@ mod tests {
         assert!(pairs.contains(&c5));
         // Existing arrows suppress duplicates.
         assert!(variation_arrow_pairs(&tree, &[e5, c5]).is_empty());
+    }
+
+    #[gpui::test]
+    fn analysis_check_highlight_follows_move_highlight_preference(cx: &mut TestAppContext) {
+        let (workspace, _dir, cx) = open_workspace(cx);
+        let fen = "4k3/8/8/8/8/8/4r3/4K3 w - - 0 1";
+        workspace.update(cx, |view, cx| {
+            view.documents[view.game].update(cx, |doc, _| {
+                doc.tree = Tree::from_fen(fen).unwrap();
+            });
+            view.preferences.move_highlight = true;
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("check-e1").is_some());
+        workspace.update(cx, |view, cx| {
+            view.preferences.move_highlight = false;
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("check-e1").is_none());
+    }
+
+    #[test]
+    fn checked_king_square_only_reports_checked_side_to_move() {
+        assert_eq!(
+            checked_king_square("4k3/8/8/8/8/8/4r3/4K3 w - - 0 1", true),
+            Some(60)
+        );
+        assert_eq!(
+            checked_king_square("4k3/8/8/8/8/8/4r3/4K3 w - - 0 1", false),
+            None
+        );
+        assert_eq!(
+            checked_king_square(
+                "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+                true
+            ),
+            None
+        );
     }
 
     #[gpui::test]

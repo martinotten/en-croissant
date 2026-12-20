@@ -11,6 +11,7 @@
 //! Nothing here depends on Tauri, Specta or GPUI.
 
 pub mod apply;
+pub mod database_panel;
 pub mod engines;
 pub mod error;
 pub mod folder;
@@ -22,7 +23,8 @@ pub mod report;
 pub mod snapshot;
 pub mod tree;
 
-pub use apply::{FileProfileWriter, ProfileWriter, ReferenceProfile};
+pub use apply::{DatabasePanelProfile, FileProfileWriter, ProfileWriter, ReferenceProfile};
+pub use database_panel::{DatabasePanelPatch, LichessPanelOptions, MastersPanelOptions};
 pub use error::{ApplyFault, MigrationError};
 pub use folder::plan_tauri_app_data_dir;
 pub use keys::{
