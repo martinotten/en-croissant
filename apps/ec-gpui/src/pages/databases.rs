@@ -17,7 +17,7 @@ use crate::text_input::TextField;
 use crate::theme;
 use crate::ui::{
     button, card, icon, icon_button, light_button, option_chip, primary_button, segment,
-    segment_group, select_option, select_trigger,
+    segment_group, select_option, select_trigger, tooltip_owned,
 };
 use crate::{Document, Page, PanelTab, Workspace};
 use chrono::{Datelike, NaiveDate};
@@ -220,6 +220,9 @@ pub(crate) struct DatabaseProfileState {
     pub(crate) opened: Vec<PathBuf>,
     #[serde(default)]
     pub(crate) reference: Option<PathBuf>,
+    /// Per-database persistence for the Games filter panel disclosure.
+    #[serde(default)]
+    pub(crate) filters_open: BTreeMap<String, bool>,
 }
 
 /// Owned runtime + `ec-db` service. All blocking DuckDB work runs on the
@@ -810,6 +813,7 @@ struct DatabaseViewState {
     games_direction: SortDirection,
     filter_sides: Sides,
     filter_outcome: Option<String>,
+    filters_open: bool,
     games_selection: GameSelection,
     selected_game: Option<usize>,
     selected_game_id: Option<i32>,
@@ -874,6 +878,7 @@ impl DatabaseViewState {
             games_direction: SortDirection::Desc,
             filter_sides: Sides::WhiteBlack,
             filter_outcome: None,
+            filters_open: false,
             games_selection: GameSelection::default(),
             selected_game: None,
             selected_game_id: None,
@@ -3395,7 +3400,16 @@ impl Workspace {
         let title = entry.title();
         let managed = entry.managed;
         self.databases.selected = Some(path.clone());
-        self.databases.view = Some(DatabaseViewState::new(path, title, managed));
+        let filters_open = self
+            .databases
+            .state
+            .filters_open
+            .get(&path.to_string_lossy().into_owned())
+            .copied()
+            .unwrap_or(false);
+        let mut view = DatabaseViewState::new(path, title, managed);
+        view.filters_open = filters_open;
+        self.databases.view = Some(view);
         self.reset_view_filters(cx);
         self.page = Page::DatabaseView;
         self.reload_games(cx);
@@ -3630,6 +3644,18 @@ impl Workspace {
             view.filter_outcome = None;
         }
         self.database_apply_filters(cx);
+    }
+
+    pub(crate) fn database_toggle_filters(&mut self, cx: &mut Context<Self>) {
+        let Some(view) = self.databases.view.as_mut() else {
+            return;
+        };
+        view.filters_open = !view.filters_open;
+        let open = view.filters_open;
+        let key = view.path.to_string_lossy().into_owned();
+        self.databases.state.filters_open.insert(key, open);
+        self.persist_database_state();
+        cx.notify();
     }
 
     pub(crate) fn database_toggle_position_editor(&mut self, cx: &mut Context<Self>) {
@@ -10272,6 +10298,147 @@ impl Workspace {
         );
         let position_active = self.databases.filter_position.is_some();
         let editor_open = self.databases.position_editor.open;
+        let text_of = |field: &Entity<TextField>| field.read(cx).text().trim().to_string();
+        let player1 = text_of(&fields.player1);
+        let player2 = text_of(&fields.player2);
+        let elo1_min = text_of(&fields.elo1_min);
+        let elo1_max = text_of(&fields.elo1_max);
+        let elo2_min = text_of(&fields.elo2_min);
+        let elo2_max = text_of(&fields.elo2_max);
+        let event = text_of(&fields.event);
+        let from = text_of(&fields.from);
+        let to = text_of(&fields.to);
+        let mut active_summary: Vec<String> = Vec::new();
+        if !player1.is_empty() {
+            active_summary.push(format!("{}: {player1}", t("Player 1")));
+        }
+        if !player2.is_empty() {
+            active_summary.push(format!("{}: {player2}", t("Player 2")));
+        }
+        if !elo1_min.is_empty() || !elo1_max.is_empty() {
+            active_summary.push(format!("Elo 1: {elo1_min}–{elo1_max}"));
+        }
+        if !elo2_min.is_empty() || !elo2_max.is_empty() {
+            active_summary.push(format!("Elo 2: {elo2_min}–{elo2_max}"));
+        }
+        if !event.is_empty() {
+            active_summary.push(format!("{}: {event}", t("Event")));
+        }
+        if !from.is_empty() || !to.is_empty() {
+            active_summary.push(format!("{}: {from}–{to}", t("Date")));
+        }
+        if sides_active {
+            active_summary.push(format!(
+                "{}: {}",
+                t("Sides"),
+                t(sides_label(&view.filter_sides))
+            ));
+        }
+        if outcome_active {
+            active_summary.push(format!(
+                "{}: {}",
+                t("Result"),
+                outcome_cycle_label(&view.filter_outcome)
+            ));
+        }
+        if position_active {
+            active_summary.push(t("Position FEN").to_string());
+        }
+        let filters_active = !active_summary.is_empty();
+        let toggle_color = if view.filters_open {
+            theme::primary_light_text()
+        } else {
+            theme::text()
+        };
+        let toggle_label = if view.filters_open {
+            t("Hide filters")
+        } else {
+            t("More filters")
+        };
+        let toggle_icon = if view.filters_open {
+            "chevron-down"
+        } else {
+            "chevron-right"
+        };
+        let toggle = div()
+            .id("db-filters-toggle")
+            .debug_selector(|| "db-filters-toggle".into())
+            .role(Role::Button)
+            .aria_label(t(toggle_label))
+            .aria_expanded(view.filters_open)
+            .tab_index(0)
+            .focus(|s| s.border_color(theme::focus_ring()))
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .h(px(30.))
+            .px(px(9.))
+            .rounded(px(theme::RADIUS_SM))
+            .border_1()
+            .border_color(if view.filters_open {
+                theme::primary()
+            } else {
+                theme::border()
+            })
+            .bg(if view.filters_open {
+                theme::primary_light()
+            } else {
+                theme::surface()
+            })
+            .cursor_pointer()
+            .hover(|s| s.bg(theme::surface_hover()))
+            .text_size(px(theme::scaled_font(theme::FONT_XS)))
+            .text_color(toggle_color)
+            .child(icon("filter", 14., toggle_color))
+            .child(t(toggle_label))
+            .child(icon(toggle_icon, 14., theme::dimmed()))
+            .on_click(cx.listener(|view, _, window, cx| {
+                view.focus.focus(window, cx);
+                view.database_toggle_filters(cx);
+            }));
+        let mut header_row = div()
+            .flex()
+            .items_center()
+            .flex_wrap()
+            .content_start()
+            .gap(px(6.))
+            .w_full()
+            .min_w_0()
+            .child(toggle);
+        if filters_active {
+            let summary = format!("{}: {}", t("Active filters"), active_summary.join(" · "));
+            header_row = header_row.child(
+                div()
+                    .id("db-filter-summary")
+                    .debug_selector(|| "db-filter-summary".into())
+                    .flex_1()
+                    .min_w(px(80.))
+                    .truncate()
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                    .text_color(theme::dimmed())
+                    .tooltip(tooltip_owned(summary.clone()))
+                    .child(summary),
+            );
+        } else {
+            header_row = header_row.child(div().flex_1());
+        }
+        header_row = header_row
+            .child(
+                button("Apply")
+                    .debug_selector(|| "db-apply-filters".into())
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        view.database_apply_filters(cx);
+                    })),
+            )
+            .child(
+                button("Clear filters")
+                    .debug_selector(|| "db-clear-filters".into())
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        view.database_clear_filters(cx);
+                    })),
+            );
         let filter_row = div()
             .flex()
             .flex_wrap()
@@ -10314,22 +10481,6 @@ impl Workspace {
                     view.focus.focus(window, cx);
                     view.database_cycle_outcome(cx);
                 })),
-            )
-            .child(
-                button("Apply")
-                    .debug_selector(|| "db-apply-filters".into())
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        view.focus.focus(window, cx);
-                        view.database_apply_filters(cx);
-                    })),
-            )
-            .child(
-                button("Clear filters")
-                    .debug_selector(|| "db-clear-filters".into())
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        view.focus.focus(window, cx);
-                        view.database_clear_filters(cx);
-                    })),
             );
         let position_row = div()
             .flex()
@@ -10396,15 +10547,25 @@ impl Workspace {
             });
         let mut filters = card()
             .id("db-games-filters")
+            .debug_selector(|| "db-games-filters".into())
             .flex_none()
             .gap(px(6.))
             .p(px(8.))
-            .max_h(px(480.))
-            .overflow_y_scroll()
-            .child(filter_row)
-            .child(position_row);
-        if editor_open {
-            filters = filters.child(self.position_editor_panel(cx));
+            .child(header_row);
+        if view.filters_open {
+            filters = filters.max_h(px(480.)).overflow_y_scroll().child(
+                div()
+                    .id("db-games-filters-body")
+                    .debug_selector(|| "db-games-filters-body".into())
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(filter_row)
+                    .child(position_row),
+            );
+            if editor_open {
+                filters = filters.child(self.position_editor_panel(cx));
+            }
         }
         let count = view.games_count.unwrap_or(view.games.len() as i32);
         let selected_count = view.games_selection.ids.len();
@@ -13771,6 +13932,13 @@ mod tests {
                 .as_ref()
                 .is_some_and(|view| !view.games_loading && view.games.len() == 3)
         });
+        // Filters start collapsed to leave room for the game table.
+        assert!(cx.debug_bounds("db-filters-toggle").is_some());
+        assert!(cx.debug_bounds("db-games-filters-body").is_none());
+        assert!(cx.debug_bounds("db-filter-sides").is_none());
+        click_id(cx, "db-filters-toggle");
+        assert!(cx.debug_bounds("db-games-filters-body").is_some());
+        assert!(cx.debug_bounds("db-filter-sides").is_some());
 
         // Invalid FEN is rejected with an error and leaves the filter clear.
         workspace.update(cx, |view, cx| {
@@ -13919,6 +14087,82 @@ mod tests {
                 .view
                 .as_ref()
                 .is_some_and(|view| !view.games_loading && view.games.len() == 3)
+        });
+    }
+
+    #[gpui::test]
+    fn database_games_filters_collapse_persists_per_view(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let pgn = write_fixture(scratch.path());
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        let db_path = start_import_and_wait(&workspace, cx, &pgn, "Collapse DB", "");
+        workspace.update(cx, |view, cx| view.database_open_view(db_path.clone(), cx));
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 3)
+        });
+        let collapsed_height = cx.debug_bounds("db-games-filters").unwrap().size.height;
+        assert!(cx.debug_bounds("db-games-filters-body").is_none());
+        workspace.read_with(cx, |view, _| {
+            assert!(!view.databases.view.as_ref().unwrap().filters_open);
+        });
+
+        // Expanding gives the filter body and makes the card taller.
+        click_id(cx, "db-filters-toggle");
+        let expanded_height = cx.debug_bounds("db-games-filters").unwrap().size.height;
+        assert!(
+            expanded_height > collapsed_height,
+            "expanded {expanded_height:?} vs collapsed {collapsed_height:?}"
+        );
+        assert!(cx.debug_bounds("db-games-filters-body").is_some());
+        workspace.read_with(cx, |view, _| {
+            assert!(view.databases.view.as_ref().unwrap().filters_open);
+        });
+
+        // Switching database tabs and back preserves the open state.
+        click_id(cx, "db-tab-players");
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.view.as_ref().is_some_and(|view| {
+                view.tab == DbTab::Players && !view.players_loading && !view.players.is_empty()
+            })
+        });
+        click_id(cx, "db-tab-games");
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.view.as_ref().is_some_and(|view| {
+                view.tab == DbTab::Games && !view.games_loading && view.games.len() == 3
+            })
+        });
+        assert!(cx.debug_bounds("db-games-filters-body").is_some());
+
+        // Collapse and reopen the database view: the closed state persists.
+        click_id(cx, "db-filters-toggle");
+        assert!(cx.debug_bounds("db-games-filters-body").is_none());
+        workspace.update(cx, |view, cx| view.database_back_to_list(cx));
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| view.database_open_view(db_path.clone(), cx));
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 3)
+        });
+        assert!(cx.debug_bounds("db-games-filters-body").is_none());
+        workspace.update(cx, |view, cx| view.database_toggle_filters(cx));
+        workspace.update(cx, |view, cx| view.database_back_to_list(cx));
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| view.database_open_view(db_path, cx));
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 3)
+        });
+        assert!(cx.debug_bounds("db-games-filters-body").is_some());
+        workspace.read_with(cx, |view, _| {
+            assert!(view.databases.state.filters_open.values().any(|open| *open));
         });
     }
 
