@@ -18,11 +18,16 @@
 //!
 //! Setting `EC_GPUI_PERF_AUTODRAG=1` additionally drives a scripted drag with
 //! synthetic `PlatformInput` mouse events through `Window::dispatch_event` so
-//! a run is reproducible without a human dragging the piece.
+//! a run is reproducible without a human dragging the piece. Because the user
+//! opted in through the environment, autodrag mode also enables the first
+//! loaded engine for the open tab, starts dragging only once analysis is
+//! streaming, and quits after `EC_GPUI_PERF_SECONDS` (default 30) seconds of
+//! dragging under analysis so the report is written without manual steps.
 
 use gpui::{
-    App, Context, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    PlatformInput, Point, Size, WeakEntity, Window, point, px,
+    App, Bounds, Context, IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ParentElement, Pixels, PlatformInput, Point, Size, Styled, WeakEntity, Window,
+    point, px,
 };
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -36,12 +41,46 @@ use crate::Workspace;
 const ENV_PATH: &str = "EC_GPUI_PERF";
 const ENV_AUTODRAG: &str = "EC_GPUI_PERF_AUTODRAG";
 const ENV_GPU: &str = "EC_GPUI_PERF_GPU";
+const ENV_SECONDS: &str = "EC_GPUI_PERF_SECONDS";
+const DEFAULT_AUTO_SECONDS: f64 = 30.0;
 const SCHEMA_VERSION: u32 = 1;
 const FRAME_BUDGET_MS: f64 = 16.7;
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static FINISHED: AtomicBool = AtomicBool::new(false);
 static RECORDER: OnceLock<Mutex<Recorder>> = OnceLock::new();
+static BOARD_BOUNDS: Mutex<Option<Bounds<Pixels>>> = Mutex::new(None);
+
+/// Invisible overlay placed inside the board surface while recording; it
+/// captures the real on-screen board rectangle for synthetic dragging, so the
+/// geometry stays correct with resizable panels or other layout changes.
+pub(crate) fn board_bounds_probe() -> impl IntoElement {
+    gpui::div().absolute().top_0().left_0().size_full().child(
+        gpui::canvas(
+            |bounds, _, _| {
+                if let Ok(mut slot) = BOARD_BOUNDS.lock() {
+                    *slot = Some(bounds);
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .size_full(),
+    )
+}
+
+fn probed_board_geometry(flipped: bool) -> Option<BoardGeometry> {
+    let bounds = (*BOARD_BOUNDS.lock().ok()?)?;
+    let width = f32::from(bounds.size.width);
+    if width <= 0.0 {
+        return None;
+    }
+    Some(BoardGeometry {
+        x: f32::from(bounds.origin.x),
+        y: f32::from(bounds.origin.y),
+        side: width / 8.0,
+        flipped,
+    })
+}
 
 // ---------------------------------------------------------------------------
 // Statistics
@@ -565,6 +604,9 @@ impl AutoDrag {
 fn board_geometry(view: &Workspace, cx: &App, viewport: Size<gpui::Pixels>) -> BoardGeometry {
     let doc = view.documents[view.game].read(cx);
     let flipped = doc.flipped;
+    if let Some(geometry) = probed_board_geometry(flipped) {
+        return geometry;
+    }
     let eval_open = doc.eval_open;
     let sidebar = if view.preferences.show_sidebar {
         crate::SIDEBAR_WIDTH
@@ -658,6 +700,13 @@ struct Recorder {
     display: DisplayInfo,
     workspace: Option<WeakEntity<Workspace>>,
     auto_drag: Option<AutoDrag>,
+    /// Autodrag: the engine has been enabled once (never re-enabled if the
+    /// user turns it off again).
+    auto_engine_requested: bool,
+    /// Autodrag: accumulated drag-under-analysis time and quit threshold.
+    auto_gate_ms: f64,
+    auto_seconds: f64,
+    auto_quit_requested: bool,
 }
 
 impl Recorder {
@@ -675,6 +724,14 @@ impl Recorder {
             display: DisplayInfo::default(),
             workspace: None,
             auto_drag: synthetic_autodrag.then(AutoDrag::default),
+            auto_engine_requested: false,
+            auto_gate_ms: 0.0,
+            auto_seconds: std::env::var(ENV_SECONDS)
+                .ok()
+                .and_then(|value| value.trim().parse::<f64>().ok())
+                .filter(|value| *value > 0.0)
+                .unwrap_or(DEFAULT_AUTO_SECONDS),
+            auto_quit_requested: false,
         }
     }
 
@@ -708,6 +765,9 @@ impl Recorder {
         self.last_frame = Some((now, cpu_ns));
         self.frame_index += 1;
         if let Some(sample) = sample {
+            if self.auto_drag.is_some() && sample.dragging && sample.analysing {
+                self.auto_gate_ms += sample.interval_ms;
+            }
             self.frames.push(sample);
         }
     }
@@ -789,7 +849,7 @@ fn frame_tick(window: &mut Window, cx: &mut App) {
     let Some(recorder) = RECORDER.get() else {
         return;
     };
-    let (weak, auto_needs_move, auto_enabled) = match recorder.lock() {
+    let (weak, auto_needs_move, auto_enabled, auto_engine_requested) = match recorder.lock() {
         Ok(recorder) => (
             recorder.workspace.clone(),
             recorder
@@ -797,6 +857,7 @@ fn frame_tick(window: &mut Window, cx: &mut App) {
                 .as_ref()
                 .is_some_and(AutoDrag::needs_move),
             recorder.auto_drag.is_some(),
+            recorder.auto_engine_requested,
         ),
         Err(_) => return,
     };
@@ -813,7 +874,9 @@ fn frame_tick(window: &mut Window, cx: &mut App) {
                     view.page == crate::Page::Board && !view.documents[view.game].read(cx).new_tab;
                 let geometry =
                     (auto_enabled && board_present).then(|| board_geometry(view, cx, viewport));
-                let legal_move = (auto_needs_move && board_present)
+                // Synthetic drags start only while analysis is streaming so
+                // every drag sample counts toward the drag-under-analysis gate.
+                let legal_move = (auto_needs_move && board_present && analysing)
                     .then(|| {
                         let geometry = geometry?;
                         let moves = view.tree(cx).legal_moves();
@@ -826,6 +889,12 @@ fn frame_tick(window: &mut Window, cx: &mut App) {
         })
         .unwrap_or((false, false, None, None));
     let (analysing, board_present, geometry, legal_move) = state;
+    if auto_enabled && board_present && !analysing && !auto_engine_requested {
+        start_first_engine(weak.as_ref(), cx);
+        if let Ok(mut recorder) = recorder.lock() {
+            recorder.auto_engine_requested = true;
+        }
+    }
     let auto_event = match recorder.lock() {
         Ok(mut recorder) => recorder
             .auto_drag
@@ -837,10 +906,42 @@ fn frame_tick(window: &mut Window, cx: &mut App) {
         let _ = window.dispatch_event(event, cx);
     }
     let dragging = cx.has_active_drag();
-    if let Ok(mut recorder) = recorder.lock() {
-        recorder.record(now, cpu_ns, dragging, analysing, board_present);
+    let quit = match recorder.lock() {
+        Ok(mut recorder) => {
+            recorder.record(now, cpu_ns, dragging, analysing, board_present);
+            let due = recorder.auto_drag.is_some()
+                && !recorder.auto_quit_requested
+                && recorder.auto_gate_ms >= recorder.auto_seconds * 1000.0;
+            if due {
+                recorder.auto_quit_requested = true;
+            }
+            due
+        }
+        Err(_) => false,
+    };
+    if quit {
+        eprintln!("perf: autodrag finished, quitting to write the report");
+        cx.quit();
+        return;
     }
     window.on_next_frame(frame_tick);
+}
+
+/// Autodrag only: enables the first loaded engine for the active tab, as if
+/// the user had pressed its play button in the Analysis panel.
+fn start_first_engine(weak: Option<&WeakEntity<Workspace>>, cx: &mut App) {
+    let Some(weak) = weak else {
+        return;
+    };
+    let _ = weak.update(cx, |view, cx| {
+        let Some(engine) = view.engines.iter().find(|engine| engine.loaded) else {
+            eprintln!("perf: no loaded engine to start for autodrag");
+            return;
+        };
+        let key = crate::review::engine_key(engine);
+        view.panel_tab = crate::PanelTab::Analysis;
+        view.analysis_toggle_engine(key, cx);
+    });
 }
 
 /// Writes the JSON report on quit; idempotent.

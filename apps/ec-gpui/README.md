@@ -560,10 +560,14 @@ the script (or run the binary directly). GPUI's public
 `Window::dispatch_event` accepts `PlatformInput` mouse events, so the recorder
 drives a scripted drag loop: press a legal piece, move it across the board in
 `MouseMove` steps (24 frames), release off the board so the position does not
-change, wait 6 frames, repeat. Start analysis from the Analysis panel (A, then
-the Stockfish card's play button) and quit when done; the script instructions
-adapt automatically. Synthetic dragging tags frames
-exactly like a human drag (`dragging=true`).
+change, wait 6 frames, repeat. Because the variable is an explicit opt-in, the
+recorder also enables the first loaded engine for the open tab (the same as
+pressing its play button), starts dragging only once analysis is streaming, and
+quits after `EC_GPUI_PERF_SECONDS` (default 30) seconds of drag-under-analysis
+so the report is written without manual steps. The drag targets come from the
+board's real on-screen bounds (an invisible probe inside the board surface,
+present only while recording). Synthetic dragging tags frames exactly like a
+human drag (`dragging=true`).
 
 ### Direct invocation
 

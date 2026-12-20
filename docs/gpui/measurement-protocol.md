@@ -186,12 +186,16 @@ GPUI next-frame callbacks on presented frames.
 | Date       | Commit     | Platform / GPU                      | Display          | Mode        | Drag + analysis p95 / p99 / max (ms) | n   | Analysis-only p95 | First board | Peak RSS | Gate |
 | ---------- | ---------- | ----------------------------------- | ---------------- | ----------- | ------------------------------------ | --- | ----------------- | ----------- | -------- | ---- |
 | 2026-12-20 | `e063c98f` | macOS 27.2.1, Apple M4 Max (aarch64) | 120 Hz, scale 2.0 | manual drag | 8.38 / 8.42 / 8.51                   | 321 | 8.38 ms           | 267 ms      | 180 MB   | PASS (single run) |
+| 2026-12-20 | `b9dd9099` | macOS 27.2.1, Apple M4 Max (aarch64) | 120 Hz, scale 2.0 | autodrag 30 s | 8.49 / 13.53 / 16.67                 | 3599 | 11.67 ms         | 298 ms      | 181 MB   | PASS |
 
 Notes: the first manual run held a frame every 8.33 ms (120 Hz) throughout
 dragging with Stockfish streaming. 3 of 6343 frames exceeded 16.7 ms, all
-outside dragging (the first frame at startup, 55 ms). The full protocol
-(scripted loop ×10, 60 Hz and 100% scale, Windows/Linux, Tauri baseline)
-is still outstanding.
+outside dragging (the first frame at startup, 55 ms). The hands-off autodrag
+run (engine auto-enabled, 30 s of drag under analysis) had no drag frame above
+16.7 ms (max 16.67 ms, p50 8.33 ms, UI-thread CPU p95 1.46 ms); the only slow
+frames were 14 idle startup frames (p95 31.7 ms) and one 54 ms analysis-only
+frame. Still outstanding for the full protocol: repeated runs (×10),
+60 Hz and 100% scale, Windows/Linux installs, and the Tauri baseline.
 
 ## Acceptance and reporting
 
