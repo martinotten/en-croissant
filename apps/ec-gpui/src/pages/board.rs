@@ -107,6 +107,51 @@ pub(crate) fn variation_arrow_pairs(
     pairs
 }
 
+/// Chessground coordinate colours for each board image
+/// (`src/chessground/Chessground.tsx` `BOARD_COORDINATE_COLORS`).
+///
+/// Returns `(on_dark_square, on_light_square)` as `(0xRRGGBB, alpha)`:
+/// chessground's `--board-coord-color-white` is painted on dark squares and
+/// `--board-coord-color-black` on light squares. Unknown images use the
+/// contrasting translucent fallback colours.
+pub(crate) fn board_coordinate_colors(board_image: &str) -> ((u32, f32), (u32, f32)) {
+    let key = board_image
+        .rsplit_once('.')
+        .map(|(stem, _)| stem)
+        .unwrap_or(board_image);
+    let (white, black) = match key {
+        "blue" => (0xdee3e6, 0x788a94),
+        "blue2" => (0x97b2c7, 0x546f82),
+        "blue3" => (0xd9e0e6, 0x315991),
+        "blue4" => (0xe9e9d1, 0x4e7293),
+        "blue-marble" => (0xeae6dd, 0x7c7f87),
+        "canvas2" => (0xd7daeb, 0x547388),
+        "wood" => (0xd8a45b, 0x9b4d0f),
+        "wood2" => (0xa38b5d, 0x6c5017),
+        "wood3" => (0xd0ceca, 0x755839),
+        "wood4" => (0xcaaf7d, 0x7b5330),
+        "maple" => (0xe8ceab, 0xbc7944),
+        "maple2" => (0xe2c89f, 0x996633),
+        "leather" => (0xd1d1c9, 0xc28e16),
+        "green" => (0xffffdd, 0x6d8753),
+        "brown" => (0xf0d9b5, 0x946f51),
+        "pink-pyramid" => (0xe8e9b7, 0xed7272),
+        "marble" => (0x93ab91, 0x4f644e),
+        "green-plastic" => (0xf2f9bb, 0x59935d),
+        "grey" => (0xb8b8b8, 0x7d7d7d),
+        "metal" => (0xc9c9c9, 0x727272),
+        "olive" => (0xb8b19f, 0x6d6655),
+        "newspaper" => (0xffffff, 0x8d8d8d),
+        "purple" => (0x9f90b0, 0x7d4a8d),
+        "purple-diag" => (0xe5daf0, 0x957ab0),
+        "ic" => (0xececec, 0xc1c18e),
+        "horsey" => (0xf0d9b5, 0x946f51),
+        "gray" => (0xe9ecef, 0x868e96),
+        _ => return ((0xffffff, 0.8), (0x484848, 0.8)),
+    };
+    ((white, 1.0), (black, 1.0))
+}
+
 /// Which coordinate labels are drawn on a screen cell for the preference
 /// (`no`, `edge` or `all`).
 pub(crate) fn coordinate_labels(show: &str, rank: usize, file: usize) -> (bool, bool) {
@@ -276,11 +321,10 @@ impl Workspace {
                     );
                 if show_coordinates != "no" {
                     let light_square = (rank + file) % 2 == 0;
-                    let coord_color = if light_square {
-                        rgb(theme::DARK_4).opacity(0.9)
-                    } else {
-                        rgb(theme::DARK_0).opacity(0.9)
-                    };
+                    let (on_dark, on_light) =
+                        board_coordinate_colors(&self.preferences.board_image);
+                    let (coord_hex, coord_alpha) = if light_square { on_light } else { on_dark };
+                    let coord_color = rgb(coord_hex).opacity(coord_alpha);
                     let (show_file, show_rank) = coordinate_labels(&show_coordinates, rank, file);
                     let file_char = name.chars().next().unwrap_or('a').to_string();
                     let rank_char = name.chars().nth(1).unwrap_or('1').to_string();
@@ -1726,6 +1770,48 @@ mod tests {
         });
         cx.run_until_parked();
         (workspace, dir, cx)
+    }
+
+    #[test]
+    fn coordinate_colors_match_chessground_per_board_image() {
+        // Chessground: light squares use the dark colour, dark squares the
+        // light colour for each board image.
+        assert_eq!(
+            board_coordinate_colors("wood.jpg"),
+            ((0xd8a45b, 1.0), (0x9b4d0f, 1.0))
+        );
+        assert_eq!(
+            board_coordinate_colors("blue.png"),
+            ((0xdee3e6, 1.0), (0x788a94, 1.0))
+        );
+        assert_eq!(
+            board_coordinate_colors("green.png"),
+            ((0xffffdd, 1.0), (0x6d8753, 1.0))
+        );
+        assert_eq!(
+            board_coordinate_colors("gray.svg"),
+            ((0xe9ecef, 1.0), (0x868e96, 1.0))
+        );
+        assert_eq!(
+            board_coordinate_colors("wood2.jpg"),
+            ((0xa38b5d, 1.0), (0x6c5017, 1.0))
+        );
+        assert_eq!(
+            board_coordinate_colors("maple2.jpg"),
+            ((0xe2c89f, 1.0), (0x996633, 1.0))
+        );
+        assert_eq!(
+            board_coordinate_colors("custom.png"),
+            ((0xffffff, 0.8), (0x484848, 0.8))
+        );
+        // Every embedded board image has a dedicated palette entry.
+        for file in crate::board_images::BOARD_IMAGES {
+            assert_ne!(
+                board_coordinate_colors(file),
+                ((0xffffff, 0.8), (0x484848, 0.8)),
+                "missing coordinate palette for {file}"
+            );
+        }
     }
 
     #[test]
