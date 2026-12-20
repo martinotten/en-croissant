@@ -8,9 +8,9 @@
 # with Stockfish and a bundled annotated sample PGN, runs the app with
 # EC_GPUI_PERF=<repo>/perf-results/gpui-<date>-<host-hash>.json, and prints
 # step-by-step instructions plus the resulting summary. Set
-# EC_GPUI_PERF_AUTODRAG=1 to run the scripted synthetic drag loop instead of
-# dragging by hand (you still start analysis from the Analysis panel with A and
-# the engine card's play button, and quit when done).
+# EC_GPUI_PERF_AUTODRAG=1 for a hands-off run: the app enables the Stockfish
+# card itself, drags only while analysis is streaming and quits after
+# EC_GPUI_PERF_SECONDS (default 30) seconds of drag-under-analysis.
 #
 # Optional, best-effort: if /Applications/En Croissant.app exists (and is not
 # already running) the installed Tauri app's cold start and sampled RSS are
@@ -32,7 +32,8 @@ Usage: $(basename "$0") [path-to-stockfish]
                       or \$EC_UCI_ENGINE).
 
 Environment:
-  EC_GPUI_PERF_AUTODRAG=1   drive a reproducible synthetic piece-drag loop
+  EC_GPUI_PERF_AUTODRAG=1   hands-off run: auto-start engine, synthetic drag, auto-quit
+  EC_GPUI_PERF_SECONDS=<n>  drag-under-analysis seconds before auto-quit (default 30)
   EC_GPUI_PERF_KEEP_PROFILE=1  keep the temporary isolated profile
   EC_GPUI_PERF_GPU=<name>   override the recorded GPU name
   CARGO_TARGET_DIR=<dir>    cargo target directory
@@ -193,21 +194,23 @@ echo "    Sample:  $SAMPLE_PGN"
 echo "    Report:  $OUT"
 echo
 echo "Steps:"
-echo "  1. Wait for the sample game and board to appear."
-echo "  2. Start engine analysis: press A to open the Analysis panel, then click the"
-echo "     play button on the Stockfish (perf) engine card (Start engine). The PV"
-echo "     lines/eval bar should update. (Cmd+A pauses/resumes analysis for the tab.)"
 if [ "${EC_GPUI_PERF_AUTODRAG:-}" = "1" ]; then
-    echo "  3. EC_GPUI_PERF_AUTODRAG=1 is set: a scripted drag loop will drag a piece"
-    echo "     back and forth automatically (release is off the board, so the position"
-    echo "     does not change). Let it run for ~30 seconds."
+    echo "  Hands-off run (EC_GPUI_PERF_AUTODRAG=1): the app starts the Stockfish (perf)"
+    echo "  engine itself, drags a piece back and forth only while analysis is streaming"
+    echo "  (released off the board, so the position does not change) and quits after"
+    echo "  ${EC_GPUI_PERF_SECONDS:-30} s of dragging under analysis. Don't touch the mouse"
+    echo "  over the window meanwhile."
 else
+    echo "  1. Wait for the sample game and board to appear."
+    echo "  2. Start engine analysis: press A to open the Analysis panel, then click the"
+    echo "     play button on the Stockfish (perf) engine card (Start engine). The PV"
+    echo "     lines/eval bar should update. (Cmd+A pauses/resumes analysis for the tab.)"
     echo "  3. Drag pieces continuously on the board for ~30 seconds (press on a piece,"
     echo "     move it around, release on a different square or off the board). Keep the"
     echo "     analysis running while you drag."
+    echo "  4. Scroll the move list/notation panel for a few seconds."
+    echo "  5. Quit with Cmd+Q (or close the window) so the JSON report is written."
 fi
-echo "  4. Scroll the move list/notation panel for a few seconds."
-echo "  5. Quit with Cmd+Q (or close the window) so the JSON report is written."
 echo
 echo "Running: $BIN \"$SAMPLE_PGN\""
 echo
