@@ -188,6 +188,10 @@ impl From<StoredPreferences> for Preferences {
     }
 }
 
+pub(crate) fn profile_dir_path() -> Result<PathBuf, String> {
+    profile_dir()
+}
+
 impl Preferences {
     /// Reads preferences from the native preview profile.
     pub fn load() -> Result<Self, String> {

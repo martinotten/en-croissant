@@ -7,6 +7,8 @@ publish = false
 [dependencies]
 base64 = "0.22"
 ec-domain = { path = "../../crates/ec-domain" }
+ec-game = { path = "../../crates/ec-game" }
+ec-puzzles = { path = "../../crates/ec-puzzles" }
 ec-services = { path = "../../crates/ec-services", features = ["vision"] }
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland", "x11"] }
@@ -15,8 +17,15 @@ unicode-segmentation = "1"
 tempfile = "3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 
 [dev-dependencies]
+duckdb = { git = "https://github.com/duckdb/duckdb-rs", rev = "4acbea84794582c4cd962ee971a3d7a5dcb72e39", features = [
+  "bundled",
+  "r2d2",
+  "chrono",
+  "appender-arrow",
+] }
 gpui = { version = "=0.3.0", features = ["test-support"] }
 
 [profile.dev]

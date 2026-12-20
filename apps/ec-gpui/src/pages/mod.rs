@@ -3,4 +3,6 @@
 
 pub mod board;
 pub mod home;
+pub mod play;
+pub mod puzzles;
 pub mod settings;

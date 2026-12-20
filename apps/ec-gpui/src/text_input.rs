@@ -79,6 +79,9 @@ pub struct TextField {
     marked_range: Option<Range<usize>>,
     last_layout: Option<CachedLayout>,
     is_selecting: bool,
+    debug_selector: &'static str,
+    aria_label: &'static str,
+    search_icon: bool,
 }
 
 impl TextField {
@@ -92,7 +95,21 @@ impl TextField {
             marked_range: None,
             last_layout: None,
             is_selecting: false,
+            debug_selector: "settings-search",
+            aria_label: "Search settings",
+            search_icon: true,
         }
+    }
+
+    pub fn with_identity(mut self, debug_selector: &'static str, aria_label: &'static str) -> Self {
+        self.debug_selector = debug_selector;
+        self.aria_label = aria_label;
+        self
+    }
+
+    pub fn without_icon(mut self) -> Self {
+        self.search_icon = false;
+        self
     }
 
     #[allow(dead_code)]
@@ -722,11 +739,15 @@ impl Element for TextFieldElement {
 
 impl Render for TextField {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let debug = self.debug_selector;
+        let aria = self.aria_label;
+        let search_icon = self.search_icon;
         div()
-            .id("text-field")
-            .debug_selector(|| "settings-search".into())
+            .id(debug)
+            .debug_selector(move || debug.into())
             .role(gpui::Role::SearchInput)
-            .aria_label(t("Search settings"))
+            .aria_label(t(aria))
+            .tab_index(0)
             .key_context(KEY_CONTEXT)
             .flex()
             .items_center()
@@ -762,7 +783,9 @@ impl Render for TextField {
                     .px(px(theme::SPACE_SM))
                     .flex_1()
                     .min_w_0()
-                    .child(crate::ui::icon("search", 16., theme::dimmed()))
+                    .when(search_icon, |row| {
+                        row.child(crate::ui::icon("search", 16., theme::dimmed()))
+                    })
                     .child(
                         div()
                             .flex_1()

@@ -41,6 +41,8 @@ pub(crate) use ui::button;
 #[derive(PartialEq, Eq, Clone, Copy)]
 enum Page {
     Board,
+    Play,
+    Puzzles,
     Home,
     Settings,
     Setup,
@@ -152,11 +154,17 @@ struct Workspace {
     generation: u64,
     evaluation: String,
     message: String,
+    play_clock: Arc<dyn ec_game::GameClock>,
+    play_service: Option<Arc<pages::play::PlayService>>,
+    play_sessions: Vec<Arc<std::sync::Mutex<Option<String>>>>,
+    play_counter: u64,
+    puzzles: pages::puzzles::Puzzles,
 }
 
 impl Drop for Workspace {
     fn drop(&mut self) {
         self.finish_analysis();
+        self.shutdown_play_games();
     }
 }
 
@@ -171,6 +179,7 @@ impl Workspace {
         initial.lines = preferences.lines.clamp(1, 5);
         cx.on_app_quit(|view, _| {
             view.finish_analysis();
+            view.shutdown_play_games();
             // Pending background writes are cancelled; write the final state.
             view.writes = None;
             if view.profile_error.is_none() && view.dirty_preferences {
@@ -184,7 +193,8 @@ impl Workspace {
         let settings_search = cx.new(|cx| text_input::TextField::new(cx, t("Search")));
         cx.observe(&settings_search, |_, _, cx| cx.notify())
             .detach();
-        Self {
+        let puzzles = pages::puzzles::Puzzles::new(cx);
+        let mut view = Self {
             comparison: None,
             setup_board: setup::Setup::new(&Tree::default().fen()),
             theme: theme::BoardTheme::from_key(&preferences.theme),
@@ -218,7 +228,16 @@ impl Workspace {
             generation: 0,
             evaluation: String::new(),
             message: String::new(),
+            play_clock: Arc::new(ec_game::SystemClock),
+            play_service: None,
+            play_sessions: Vec::new(),
+            play_counter: 0,
+            puzzles,
+        };
+        if let Ok(dir) = preferences::profile_dir_path() {
+            view.load_puzzle_state_from_dir(dir, cx);
         }
+        view
     }
 
     fn tree<'a>(&self, cx: &'a App) -> &'a Tree {
@@ -234,6 +253,9 @@ impl Workspace {
     }
 
     fn remember_note(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.documents[self.game].read(cx).is_play() {
+            return true;
+        }
         let note = self.editor.read(cx).text();
         if self.documents[self.game].read(cx).note() == note {
             return true;
@@ -259,7 +281,8 @@ impl Workspace {
         self.selected = None;
         self.promotion = None;
         self.message.clear();
-        self.page = Page::Board;
+        let play = self.documents[self.game].read(cx).is_play();
+        self.page = if play { Page::Play } else { Page::Board };
         let note = self.documents[self.game].read(cx).note();
         self.editor
             .update(cx, |editor, cx| editor.set_text(note, cx));
@@ -449,7 +472,7 @@ impl Workspace {
     }
 
     fn navigate(&mut self, edit: impl FnOnce(&mut Tree), cx: &mut Context<Self>) {
-        if !self.remember_note(cx) {
+        if self.documents[self.game].read(cx).is_play() || !self.remember_note(cx) {
             return;
         }
         self.documents[self.game].update(cx, |doc, _| edit(&mut doc.tree));
@@ -457,7 +480,7 @@ impl Workspace {
     }
 
     fn play(&mut self, uci: &str, cx: &mut Context<Self>) {
-        if !self.remember_note(cx) {
+        if self.documents[self.game].read(cx).is_play() || !self.remember_note(cx) {
             return;
         }
         let result = self.documents[self.game].update(cx, |doc, _| {
@@ -510,6 +533,29 @@ impl Workspace {
     }
 
     fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page == Page::Play {
+            self.move_input.clear();
+            self.selected = None;
+            self.promotion = None;
+            self.message.clear();
+            if let Some(play) = self.active_play_tab(cx) {
+                play.update(cx, |tab, cx| tab.cancel_selection(cx));
+            }
+            self.focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
+        if self.page == Page::Puzzles {
+            self.move_input.clear();
+            if self.puzzles.deleting.is_some() {
+                self.puzzle_cancel_delete(cx);
+            } else {
+                self.puzzle_cancel_selection(cx);
+            }
+            self.focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
         self.page = Page::Board;
         self.move_input.clear();
         self.selected = None;
@@ -527,16 +573,75 @@ impl Workspace {
     ) {
         let stroke = &event.keystroke;
         let mods = stroke.modifiers;
-        if self.page != Page::Board
-            || !self.focus.is_focused(window)
+        if !self.focus.is_focused(window)
             || mods.control
             || mods.platform
             || mods.alt
             || self.confirming
+            || !matches!(self.page, Page::Board | Page::Play | Page::Puzzles)
         {
             return;
         }
         let key = stroke.key.as_str();
+        if self.page == Page::Puzzles {
+            let promotion = self.puzzles.promotion.is_some();
+            if promotion {
+                if matches!(key, "q" | "r" | "b" | "n") {
+                    let piece = key.chars().next().unwrap();
+                    self.puzzle_choose_promotion(piece, cx);
+                }
+                return;
+            }
+            match key {
+                "enter" if !self.move_input.is_empty() => {
+                    let mv = std::mem::take(&mut self.move_input).to_ascii_lowercase();
+                    self.puzzle_typed_move(mv, cx);
+                }
+                "backspace" => {
+                    self.move_input.pop();
+                }
+                _ if key.len() == 1
+                    && self.move_input.len() < 5
+                    && "abcdefgh12345678qrn".contains(key) =>
+                {
+                    self.move_input.push_str(key)
+                }
+                _ => return,
+            }
+            cx.notify();
+            return;
+        }
+        if self.page == Page::Play {
+            let Some(play) = self.active_play_tab(cx) else {
+                return;
+            };
+            let promotion = play.read(cx).has_promotion();
+            if promotion {
+                if matches!(key, "q" | "r" | "b" | "n") {
+                    let piece = key.chars().next().unwrap();
+                    play.update(cx, |tab, cx| tab.choose_promotion(piece, cx));
+                }
+                return;
+            }
+            match key {
+                "enter" if !self.move_input.is_empty() => {
+                    let mv = std::mem::take(&mut self.move_input);
+                    play.update(cx, |tab, cx| tab.typed_move(mv, cx));
+                }
+                "backspace" => {
+                    self.move_input.pop();
+                }
+                _ if key.len() == 1
+                    && self.move_input.len() < 5
+                    && "abcdefgh12345678qrn".contains(key) =>
+                {
+                    self.move_input.push_str(key)
+                }
+                _ => return,
+            }
+            cx.notify();
+            return;
+        }
         if let Some(prefix) = &self.promotion {
             if matches!(key, "q" | "r" | "b" | "n") {
                 self.play(&format!("{prefix}{key}"), cx);
@@ -599,6 +704,15 @@ impl Workspace {
         );
     }
     fn flip(&mut self, _: &Flip, _: &mut Window, cx: &mut Context<Self>) {
+        if self.page == Page::Play {
+            if let Some(play) = self.active_play_tab(cx) {
+                play.update(cx, |tab, cx| tab.toggle_flip(cx));
+            }
+            return;
+        }
+        if self.documents[self.game].read(cx).is_play() {
+            return;
+        }
         self.documents[self.game].update(cx, |doc, _| doc.flipped = !doc.flipped);
         cx.notify();
     }

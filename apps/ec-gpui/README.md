@@ -10,12 +10,13 @@ automatically.
 There is no profile import, URL registration, update feed or access to the Tauri profile.
 
 The window follows the Tauri structure: a narrow left sidebar switches between
-Board, Home and Settings; tabs have per-tab close buttons and a `+` new-game
-button; the board shows player names and Elo, with Analysis, Annotate and Info
-panels above an inline move list and start/previous/next/end navigation. Home
-uses cards for new games, import, clipboard FEN setup and recent files, and
-Settings uses section navigation with title/description rows, a search box that
-filters rows, and Mantine dark-theme controls.
+Board, Play, Home, Puzzles and Settings; tabs have per-tab close buttons and a
+`+` new-game button; the board shows player names and Elo, with Analysis,
+Annotate and Info panels above an inline move list and
+start/previous/next/end navigation. Home uses cards for Play Chess, Puzzles,
+new games, import, clipboard FEN setup and recent files, and Settings uses
+section navigation with title/description rows, a search box that filters rows,
+and Mantine dark-theme controls.
 
 The default board is the Tauri gray board with the Staunty piece set; Sage,
 Walnut and Blue board palettes and the Cburnett piece set remain in Settings →
@@ -32,9 +33,14 @@ are embedded in the combined `AssetSource`.
 - `src/ui.rs`: shared controls (buttons, icon buttons with tooltips, cards,
   setting rows, switches, segmented controls).
 - `src/shell.rs`: sidebar, tab bar, status line and root layout.
-- `src/pages/`: one module per page (`board.rs`, `home.rs`, `settings.rs`).
-  Setup and Report remain in `setup.rs` and `review.rs`/`report.rs`.
+- `src/pages/`: one module per page (`board.rs`, `play.rs`, `puzzles.rs`,
+  `home.rs`, `settings.rs`). Setup and Report remain in `setup.rs` and
+  `review.rs`/`report.rs`.
 - `src/board.rs`: combined asset source (pieces and icons) and board helpers.
+- `pages/play.rs`: Play tab (`PlayTab`) and shared `PlayService` Tokio runtime
+  + `ec-game::GameManager`; setup form, clocks, live board and analysis handoff.
+- `pages/puzzles.rs`: DuckDB puzzle databases through `ec-puzzles`, solving
+  flow, persisted puzzle settings/session and puzzle board.
 
 ### Adding a page
 
@@ -104,6 +110,33 @@ requires a desktop portal with a file chooser backend.
   at least 1.5 pawns between consecutive scores. Click a plot column to navigate.
   Navigating or switching tabs cancels an unfinished report. Engine scores
   stay in the tab and are excluded from PGN exports.
+- Play Chess opens a play tab from the Home card or the Play sidebar entry. Setup
+  configures human/engine players, sides, time-control presets (`1+0` … `15+10`)
+  or custom minutes/increment, a starting FEN, optional `.pgn`/`.epd`/`.bin`/
+  `.zip` opening book, engine library selection and engine go mode (time,
+  depth or nodes). In a live game the clocks, move list and board are driven by
+  `ec-game::GameManager`; clicks/drags send moves to the manager (never local
+  legality), coordinate moves can be typed (`e2e4`, `a7a8q` + Enter), premoves
+  queue for the human side while an engine thinks, and takeback, resign,
+  draw offer/accept/decline, abort and engine logs are available. Game over
+  shows the result and reason in a dialog; **Analyze** opens the game in a new
+  analysis tab. Events are tagged by game id/generation and stale or foreign
+  events are ignored. Closing a play tab or quitting waits for `abort_game`, so
+  engine processes are reaped. The preview has no audio facility, so game
+  sounds are not played; the result/reason is shown instead.
+- Puzzles loads existing Lichess-style DuckDB puzzle files read-only through
+  `ec-puzzles`. Add databases with the file picker (or place `.duckdb`/`.db3`
+  files in the profile's `puzzles/` directory); select one, filter by rating
+  range and theme, and solve with the opponent's first move auto-played.
+  Correct/incorrect feedback, progressive hints (square, arrow, off), view
+  solution, replay, new puzzle, history, stats, analyze and clear session are
+  available. Delete database asks for confirmation. Settings (database list,
+  selection, rating range, theme, progressive, hide rating, jump to next,
+  track time) are saved to `puzzles.json` in the preview profile, and the
+  resumable queue/results to `puzzle-session.json` using `ec_puzzles::PuzzleSession`;
+  both reload on restart. FSRS is only used by the Tauri practice/repertoire
+  trainer, not by the puzzle screen, so puzzle solving does not force an FSRS
+  schedule.
 
 ## Verify
 
@@ -113,6 +146,13 @@ cargo test --manifest-path crates/ec-services/Cargo.toml
 cargo test --locked --manifest-path apps/ec-gpui/Cargo.toml
 EC_UCI_ENGINE=/path/to/stockfish cargo test --locked --manifest-path apps/ec-gpui/Cargo.toml --test local_engine -- --ignored --nocapture
 ```
+
+The GPUI tests cover Play with `ManualClock` and scripted engines (timed move,
+takeback, timeout/game over dialog, premove while an engine thinks, and closing
+a tab during engine thinking reaps engine and helper processes) and Puzzles
+with a temporary DuckDB database built in the test (rating/theme filter,
+correct/incorrect solving, hint, solution, delete confirmation, and session
+resume from a fresh workspace after restart).
 
 The fixture test checks ordered SAN and FEN, raw annotations and shapes,
 and six edit scenarios including selection and variation changes. Invalid starting positions and

@@ -8,6 +8,18 @@ use gpui::{Context, Div, div, prelude::*, px};
 
 impl Workspace {
     pub(crate) fn home_page(&self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+        let play = light_button("home-play", "Play", "Play").on_click(cx.listener(
+            |view, _, window, cx| {
+                view.focus.focus(window, cx);
+                view.open_play_tab(cx);
+            },
+        ));
+        let puzzles = light_button("home-puzzles", "Train", "Train").on_click(cx.listener(
+            |view, _, window, cx| {
+                view.focus.focus(window, cx);
+                view.navigate_sidebar(crate::Page::Puzzles, cx);
+            },
+        ));
         let analysis = light_button("home-new", "New game", "New game").on_click(cx.listener(
             |view, _, window, cx| {
                 view.focus.focus(window, cx);
@@ -141,6 +153,18 @@ impl Workspace {
                 .grid()
                 .grid_cols(2)
                 .gap(px(theme::SPACE_MD))
+                .child(home_card(
+                    "swords",
+                    "Play Chess",
+                    "Play against an engine or a friend",
+                    play,
+                ))
+                .child(home_card(
+                    "puzzle",
+                    "Puzzles",
+                    "Train your chess skills",
+                    puzzles,
+                ))
                 .child(home_card(
                     "chess",
                     "Analysis Board",

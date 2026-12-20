@@ -12,6 +12,7 @@ macro_rules! asset_files {
 
 const ICONS: &[(&str, &[u8])] = asset_files!(
     "icons",
+    "alert-triangle.svg",
     "arrow-back-up.svg",
     "arrow-forward-up.svg",
     "arrows-exchange.svg",
@@ -39,7 +40,19 @@ const ICONS: &[(&str, &[u8])] = asset_files!(
     "switch-vertical.svg",
     "target.svg",
     "x.svg",
+    "book.svg",
+    "bulb.svg",
+    "circle-check.svg",
+    "circle-x.svg",
+    "eye.svg",
+    "flag.svg",
+    "puzzle.svg",
+    "refresh.svg",
+    "swords.svg",
+    "trash.svg",
+    "user.svg",
     "zoom-check.svg",
+    "zoom-in.svg",
 );
 
 /// Combined asset source: Staunty and Cburnett piece sets plus Tabler outline
@@ -126,6 +139,16 @@ pub fn position(fen: &str) -> Vec<char> {
 
 pub fn square(index: usize) -> String {
     format!("{}{}", (b'a' + (index % 8) as u8) as char, 8 - index / 8)
+}
+
+/// Parses a square name such as `e4` into the array index used by the board.
+pub fn parse_square(name: &str) -> Option<usize> {
+    let bytes = name.as_bytes();
+    if bytes.len() != 2 || !(b'a'..=b'h').contains(&bytes[0]) || !(b'1'..=b'8').contains(&bytes[1])
+    {
+        return None;
+    }
+    Some(((b'8' - bytes[1]) * 8 + bytes[0] - b'a') as usize)
 }
 
 pub fn index(cell: usize, flipped: bool) -> usize {

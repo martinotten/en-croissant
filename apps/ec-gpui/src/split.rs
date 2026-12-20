@@ -72,7 +72,7 @@ impl Workspace {
             }
             board = board.child(row);
         }
-        let name = doc.title();
+        let name = doc.title(cx);
         let tab = other.clone();
         let (top, bottom) = if doc.flipped {
             ("White", "Black")

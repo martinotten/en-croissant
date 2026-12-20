@@ -1,0 +1,3358 @@
+//! Play page: live games backed by the authoritative `ec-game` service.
+
+use crate::board::{index, parse_square, piece_path, position, square};
+use crate::i18n::text as t;
+use crate::text_input::TextField;
+use crate::theme::{self, PieceSet};
+use crate::ui::{button, card, icon, icon_button, light_button, segment, segment_group, switch};
+use crate::{Document, Page, Workspace};
+use ec_domain::Tree;
+use ec_game::{
+    GameClock, GameConfig, GameEndReason, GameEvent, GameEventKind, GameManager, GameMove,
+    GameResult, GameState, GameStatus, GoMode, OpeningBookConfig, PlayerConfig, TimeControl,
+    channel_sink,
+};
+use gpui::{
+    App, Context, Div, Entity, IntoElement, MouseButton, Render, Task, Window, div, img,
+    prelude::*, px, relative,
+};
+use std::collections::VecDeque;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+const DEFAULT_INITIAL_MINUTES: &str = "3";
+const DEFAULT_INCREMENT_SECONDS: &str = "2";
+const MAX_PLY: &str = "40";
+
+/// Runtime and manager shared by every play tab in a workspace.
+pub(crate) struct PlayService {
+    pub(crate) runtime: tokio::runtime::Runtime,
+    pub(crate) manager: Arc<GameManager>,
+}
+
+impl PlayService {
+    pub(crate) fn new(clock: Arc<dyn GameClock>) -> Self {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .thread_name("ec-play")
+            .enable_all()
+            .build()
+            .expect("failed to create play runtime");
+        Self {
+            runtime,
+            manager: Arc::new(GameManager::with_clock(clock)),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PlayPhase {
+    Setup,
+    Playing,
+    Finished,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PlayerKind {
+    Human,
+    Engine,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GoKind {
+    Time,
+    Depth,
+    Nodes,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GameColor {
+    White,
+    Black,
+    Random,
+}
+
+impl GameColor {
+    fn next(self) -> Self {
+        match self {
+            Self::White => Self::Black,
+            Self::Black => Self::Random,
+            Self::Random => Self::White,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct OpponentSetup {
+    kind: PlayerKind,
+    engine: Option<PathBuf>,
+    go_kind: GoKind,
+    use_time: bool,
+}
+
+#[derive(Clone, Debug)]
+struct PlaySetup {
+    color: GameColor,
+    p1: OpponentSetup,
+    p2: OpponentSetup,
+    same_time: bool,
+    book_enabled: bool,
+    book_path: Option<PathBuf>,
+}
+
+impl Default for PlaySetup {
+    fn default() -> Self {
+        let opponent = OpponentSetup {
+            kind: PlayerKind::Human,
+            engine: None,
+            go_kind: GoKind::Depth,
+            use_time: true,
+        };
+        Self {
+            color: GameColor::White,
+            p1: opponent.clone(),
+            p2: opponent,
+            same_time: true,
+            book_enabled: false,
+            book_path: None,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct SetupFields {
+    fen: Entity<TextField>,
+    p1_minutes: Entity<TextField>,
+    p1_increment: Entity<TextField>,
+    p2_minutes: Entity<TextField>,
+    p2_increment: Entity<TextField>,
+    p1_go: Entity<TextField>,
+    p2_go: Entity<TextField>,
+    max_ply: Entity<TextField>,
+}
+
+#[derive(Clone)]
+struct ActivePlayers {
+    white_human: bool,
+    black_human: bool,
+    white_initial: Option<u64>,
+    black_initial: Option<u64>,
+}
+
+/// Owned by a play document. It holds the setup form and the live game state.
+pub(crate) struct PlayTab {
+    service: Arc<PlayService>,
+    session: Arc<Mutex<Option<String>>>,
+    closed: Arc<AtomicBool>,
+    id: u64,
+    next_game: u64,
+    setup: PlaySetup,
+    fields: SetupFields,
+    phase: PlayPhase,
+    starting: bool,
+    game_id: Option<String>,
+    initial_fen: String,
+    fen: String,
+    turn: String,
+    ply: u32,
+    moves: Vec<GameMove>,
+    white_time: Option<u64>,
+    black_time: Option<u64>,
+    white_initial: Option<u64>,
+    black_initial: Option<u64>,
+    white_human: bool,
+    black_human: bool,
+    white_name: String,
+    black_name: String,
+    result: Option<GameResult>,
+    last_generation: u64,
+    flipped: bool,
+    selected: Option<usize>,
+    premove: Option<String>,
+    pub(crate) promotion: Option<String>,
+    message: String,
+    events_task: Option<Task<()>>,
+    show_logs: bool,
+    log_color: String,
+    logs: Vec<ec_game::EngineLog>,
+    draw_offered: bool,
+    dismissed_result: bool,
+}
+
+/// Owned snapshot of a play tab used while building the view.
+struct PlayView {
+    phase: PlayPhase,
+    starting: bool,
+    setup: PlaySetup,
+    fields: SetupFields,
+    fen_text: String,
+    fen: String,
+    turn: String,
+    moves: Vec<GameMove>,
+    white_time: Option<u64>,
+    black_time: Option<u64>,
+    white_initial: Option<u64>,
+    black_initial: Option<u64>,
+    white_human: bool,
+    black_human: bool,
+    white_name: String,
+    black_name: String,
+    result: Option<GameResult>,
+    flipped: bool,
+    selected: Option<usize>,
+    premove: Option<String>,
+    promotion: Option<String>,
+    message: String,
+    show_logs: bool,
+    log_color: String,
+    logs: Vec<ec_game::EngineLog>,
+    draw_offered: bool,
+    dismissed_result: bool,
+}
+
+fn field(
+    cx: &mut Context<PlayTab>,
+    debug: &'static str,
+    aria: &'static str,
+    placeholder: &'static str,
+    value: &str,
+) -> Entity<TextField> {
+    cx.new(|cx| {
+        let mut field = TextField::new(cx, t(placeholder))
+            .with_identity(debug, aria)
+            .without_icon();
+        field.set_text(value.to_string(), cx);
+        field
+    })
+}
+
+impl PlayTab {
+    pub(crate) fn new(
+        cx: &mut Context<Self>,
+        service: Arc<PlayService>,
+        session: Arc<Mutex<Option<String>>>,
+        id: u64,
+        initial_fen: String,
+    ) -> Self {
+        let fields = SetupFields {
+            fen: field(
+                cx,
+                "play-fen",
+                "Starting position FEN",
+                "Starting FEN",
+                &initial_fen,
+            ),
+            p1_minutes: field(
+                cx,
+                "play-p1-minutes",
+                "Player 1 minutes",
+                "Minutes",
+                DEFAULT_INITIAL_MINUTES,
+            ),
+            p1_increment: field(
+                cx,
+                "play-p1-increment",
+                "Player 1 increment seconds",
+                "Seconds",
+                DEFAULT_INCREMENT_SECONDS,
+            ),
+            p2_minutes: field(
+                cx,
+                "play-p2-minutes",
+                "Player 2 minutes",
+                "Minutes",
+                DEFAULT_INITIAL_MINUTES,
+            ),
+            p2_increment: field(
+                cx,
+                "play-p2-increment",
+                "Player 2 increment seconds",
+                "Seconds",
+                DEFAULT_INCREMENT_SECONDS,
+            ),
+            p1_go: field(cx, "play-p1-go", "Player 1 engine setting", "Value", "20"),
+            p2_go: field(cx, "play-p2-go", "Player 2 engine setting", "Value", "20"),
+            max_ply: field(
+                cx,
+                "play-max-ply",
+                "Polyglot max plies",
+                "Max plies",
+                MAX_PLY,
+            ),
+        };
+        for entity in [
+            &fields.fen,
+            &fields.p1_minutes,
+            &fields.p1_increment,
+            &fields.p2_minutes,
+            &fields.p2_increment,
+            &fields.p1_go,
+            &fields.p2_go,
+            &fields.max_ply,
+        ] {
+            cx.observe(entity, |_, _, cx| cx.notify()).detach();
+        }
+        Self {
+            service,
+            session,
+            closed: Arc::new(AtomicBool::new(false)),
+            id,
+            next_game: 0,
+            setup: PlaySetup::default(),
+            fields,
+            phase: PlayPhase::Setup,
+            starting: false,
+            game_id: None,
+            initial_fen: initial_fen.clone(),
+            fen: initial_fen,
+            turn: "white".into(),
+            ply: 0,
+            moves: Vec::new(),
+            white_time: None,
+            black_time: None,
+            white_initial: None,
+            black_initial: None,
+            white_human: true,
+            black_human: true,
+            white_name: "Player".into(),
+            black_name: "Player".into(),
+            result: None,
+            last_generation: 0,
+            flipped: false,
+            selected: None,
+            premove: None,
+            promotion: None,
+            message: String::new(),
+            events_task: None,
+            show_logs: false,
+            log_color: "white".into(),
+            logs: Vec::new(),
+            draw_offered: false,
+            dismissed_result: false,
+        }
+    }
+
+    pub(crate) fn has_promotion(&self) -> bool {
+        self.promotion.is_some()
+    }
+
+    pub(crate) fn title(&self) -> String {
+        if self.phase == PlayPhase::Setup || self.moves.is_empty() && self.result.is_none() {
+            t("Play Chess").to_string()
+        } else {
+            format!("{} vs. {}", self.white_name, self.black_name)
+        }
+    }
+
+    fn view(&self, cx: &App) -> PlayView {
+        let text = |field: &Entity<TextField>| field.read(cx).text();
+        PlayView {
+            phase: self.phase,
+            starting: self.starting,
+            setup: self.setup.clone(),
+            fields: self.fields.clone(),
+            fen_text: text(&self.fields.fen),
+            fen: self.fen.clone(),
+            turn: self.turn.clone(),
+            moves: self.moves.clone(),
+            white_time: self.white_time,
+            black_time: self.black_time,
+            white_initial: self.white_initial,
+            black_initial: self.black_initial,
+            white_human: self.white_human,
+            black_human: self.black_human,
+            white_name: self.white_name.clone(),
+            black_name: self.black_name.clone(),
+            result: self.result.clone(),
+            flipped: self.flipped,
+            selected: self.selected,
+            premove: self.premove.clone(),
+            promotion: self.promotion.clone(),
+            message: self.message.clone(),
+            show_logs: self.show_logs,
+            log_color: self.log_color.clone(),
+            logs: self.logs.clone(),
+            draw_offered: self.draw_offered,
+            dismissed_result: self.dismissed_result,
+        }
+    }
+
+    pub(crate) fn cycle_color(&mut self, cx: &mut Context<Self>) {
+        self.setup.color = self.setup.color.next();
+        cx.notify();
+    }
+
+    pub(crate) fn set_kind(
+        &mut self,
+        first: bool,
+        kind: PlayerKind,
+        default_engine: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        let opponent = if first {
+            &mut self.setup.p1
+        } else {
+            &mut self.setup.p2
+        };
+        opponent.kind = kind;
+        if kind == PlayerKind::Engine && opponent.engine.is_none() {
+            opponent.engine = default_engine;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn set_engine(&mut self, first: bool, path: PathBuf, cx: &mut Context<Self>) {
+        let opponent = if first {
+            &mut self.setup.p1
+        } else {
+            &mut self.setup.p2
+        };
+        opponent.kind = PlayerKind::Engine;
+        opponent.engine = Some(path);
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_same_time(&mut self, cx: &mut Context<Self>) {
+        self.setup.same_time = !self.setup.same_time;
+        if self.setup.same_time {
+            let minutes = self.fields.p1_minutes.read(cx).text();
+            let increment = self.fields.p1_increment.read(cx).text();
+            self.fields
+                .p2_minutes
+                .update(cx, |field, cx| field.set_text(minutes, cx));
+            self.fields
+                .p2_increment
+                .update(cx, |field, cx| field.set_text(increment, cx));
+            self.setup.p2.use_time = self.setup.p1.use_time;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn set_time_enabled(&mut self, first: bool, enabled: bool, cx: &mut Context<Self>) {
+        if first || self.setup.same_time {
+            self.setup.p1.use_time = enabled;
+        }
+        if !first || self.setup.same_time {
+            self.setup.p2.use_time = enabled;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn apply_preset(
+        &mut self,
+        first: bool,
+        minutes: u64,
+        increment: u64,
+        cx: &mut Context<Self>,
+    ) {
+        let (minutes_field, increment_field) = if first {
+            (&self.fields.p1_minutes, &self.fields.p1_increment)
+        } else {
+            (&self.fields.p2_minutes, &self.fields.p2_increment)
+        };
+        minutes_field.update(cx, |field, cx| field.set_text(minutes.to_string(), cx));
+        increment_field.update(cx, |field, cx| field.set_text(increment.to_string(), cx));
+        if first || self.setup.same_time {
+            self.setup.p1.use_time = true;
+        }
+        if !first || self.setup.same_time {
+            self.setup.p2.use_time = true;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn set_go_kind(&mut self, first: bool, kind: GoKind, cx: &mut Context<Self>) {
+        let opponent = if first {
+            &mut self.setup.p1
+        } else {
+            &mut self.setup.p2
+        };
+        opponent.go_kind = kind;
+        let value = match kind {
+            GoKind::Time => "8000",
+            GoKind::Depth => "20",
+            GoKind::Nodes => "1000000",
+        };
+        let field = if first {
+            &self.fields.p1_go
+        } else {
+            &self.fields.p2_go
+        };
+        field.update(cx, |field, cx| field.set_text(value.to_string(), cx));
+        cx.notify();
+    }
+
+    pub(crate) fn reset_start_fen(&mut self, cx: &mut Context<Self>) {
+        let fen = Tree::default().fen();
+        self.fields
+            .fen
+            .update(cx, |field, cx| field.set_text(fen, cx));
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_book(&mut self, cx: &mut Context<Self>) {
+        self.setup.book_enabled = !self.setup.book_enabled;
+        cx.notify();
+    }
+
+    pub(crate) fn set_book_path(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.setup.book_path = Some(path);
+        self.setup.book_enabled = true;
+        cx.notify();
+    }
+
+    pub(crate) fn choose_book(&mut self, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(t("Choose an opening book").into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let result = paths.await;
+            this.update(cx, |tab, cx| match result {
+                Ok(Ok(Some(mut paths))) => {
+                    if let Some(path) = paths.pop() {
+                        tab.set_book_path(path, cx);
+                    }
+                }
+                Ok(Err(error)) => {
+                    tab.message = error.to_string();
+                    cx.notify();
+                }
+                _ => {}
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn parse_number(text: &str, default: Option<u64>) -> Result<u64, ()> {
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            return default.ok_or(());
+        }
+        trimmed.parse::<u64>().map_err(|_| ())
+    }
+
+    fn parse_time_fields(minutes: &str, increment: &str) -> Result<(u64, u64), String> {
+        let minutes =
+            Self::parse_number(minutes, None).map_err(|_| t("Invalid time control").to_string())?;
+        let increment = Self::parse_number(increment, Some(0))
+            .map_err(|_| t("Invalid time control").to_string())?;
+        Ok((
+            minutes.saturating_mul(60_000),
+            increment.saturating_mul(1_000),
+        ))
+    }
+
+    fn build_config(&self, cx: &App) -> Result<(GameConfig, ActivePlayers), String> {
+        let fen_text = self.fields.fen.read(cx).text().trim().to_string();
+        let initial_fen = if fen_text.is_empty() {
+            Tree::default().fen()
+        } else {
+            fen_text
+        };
+        if Tree::from_fen(&initial_fen).is_err() {
+            return Err(t("Invalid starting position").to_string());
+        }
+
+        let first_is_white = match self.setup.color {
+            GameColor::White => true,
+            GameColor::Black => false,
+            GameColor::Random => {
+                let nanos = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|duration| duration.subsec_nanos())
+                    .unwrap_or(0);
+                nanos.is_multiple_of(2)
+            }
+        };
+
+        let time_for = |first: bool| -> Result<Option<TimeControl>, String> {
+            let source_first = if self.setup.same_time { true } else { first };
+            let source = if source_first {
+                &self.setup.p1
+            } else {
+                &self.setup.p2
+            };
+            if !source.use_time {
+                return Ok(None);
+            }
+            let (minutes, increment) = if source_first {
+                (
+                    self.fields.p1_minutes.read(cx).text(),
+                    self.fields.p1_increment.read(cx).text(),
+                )
+            } else {
+                (
+                    self.fields.p2_minutes.read(cx).text(),
+                    self.fields.p2_increment.read(cx).text(),
+                )
+            };
+            let (initial_time, increment) = Self::parse_time_fields(&minutes, &increment)?;
+            Ok(Some(TimeControl {
+                initial_time,
+                increment,
+            }))
+        };
+
+        let player_for = |first: bool| -> Result<(PlayerConfig, Option<TimeControl>), String> {
+            let opponent = if first {
+                &self.setup.p1
+            } else {
+                &self.setup.p2
+            };
+            let time_control = time_for(first)?;
+            let player = match opponent.kind {
+                PlayerKind::Human => PlayerConfig::Human {
+                    name: t("Player").to_string(),
+                },
+                PlayerKind::Engine => {
+                    let path = opponent
+                        .engine
+                        .as_ref()
+                        .ok_or_else(|| t("Choose an engine").to_string())?;
+                    let name = path
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .filter(|name| !name.is_empty())
+                        .unwrap_or_else(|| t("Engine").to_string());
+                    let go = if time_control.is_some() {
+                        None
+                    } else {
+                        let raw = if first {
+                            self.fields.p1_go.read(cx).text()
+                        } else {
+                            self.fields.p2_go.read(cx).text()
+                        };
+                        let value = Self::parse_number(&raw, None)
+                            .ok()
+                            .filter(|value| *value > 0)
+                            .ok_or_else(|| t("Invalid engine setting").to_string())?;
+                        let value = u32::try_from(value)
+                            .map_err(|_| t("Invalid engine setting").to_string())?;
+                        Some(match opponent.go_kind {
+                            GoKind::Time => GoMode::Time(value),
+                            GoKind::Depth => GoMode::Depth(value),
+                            GoKind::Nodes => GoMode::Nodes(value),
+                        })
+                    };
+                    PlayerConfig::Engine {
+                        name,
+                        path: path.to_string_lossy().into_owned(),
+                        options: Vec::new(),
+                        go,
+                    }
+                }
+            };
+            Ok((player, time_control))
+        };
+
+        let (first_player, first_tc) = player_for(true)?;
+        let (second_player, second_tc) = player_for(false)?;
+        let (white, black, white_tc, black_tc) = if first_is_white {
+            (first_player, second_player, first_tc, second_tc)
+        } else {
+            (second_player, first_player, second_tc, first_tc)
+        };
+
+        let opening_book = if self.setup.book_enabled {
+            let path = self
+                .setup
+                .book_path
+                .as_ref()
+                .filter(|path| !path.as_os_str().is_empty())
+                .ok_or_else(|| t("Choose an opening book file").to_string())?;
+            let max_ply = Self::parse_number(&self.fields.max_ply.read(cx).text(), Some(40))
+                .ok()
+                .filter(|value| *value > 0)
+                .unwrap_or(40) as usize;
+            Some(OpeningBookConfig {
+                path: path.to_string_lossy().into_owned(),
+                max_ply,
+            })
+        } else {
+            None
+        };
+
+        let human_of = |player: &PlayerConfig| matches!(player, PlayerConfig::Human { .. });
+        let active = ActivePlayers {
+            white_human: human_of(&white),
+            black_human: human_of(&black),
+            white_initial: white_tc.as_ref().map(|tc| tc.initial_time),
+            black_initial: black_tc.as_ref().map(|tc| tc.initial_time),
+        };
+        Ok((
+            GameConfig {
+                white,
+                black,
+                white_time_control: white_tc,
+                black_time_control: black_tc,
+                initial_fen: Some(initial_fen),
+                initial_moves: Vec::new(),
+                opening_book,
+            },
+            active,
+        ))
+    }
+
+    fn spawn_call<T, Fut>(
+        cx: &mut Context<Self>,
+        service: &Arc<PlayService>,
+        future: Fut,
+        handler: impl FnOnce(&mut Self, Result<T, String>, &mut Context<Self>) + 'static,
+    ) where
+        T: Send + 'static,
+        Fut: std::future::Future<Output = Result<T, String>> + Send + 'static,
+    {
+        let slot: Arc<Mutex<Option<Result<T, String>>>> = Arc::new(Mutex::new(None));
+        let task_slot = Arc::clone(&slot);
+        service.runtime.spawn(async move {
+            let result = future.await;
+            if let Ok(mut slot) = task_slot.lock() {
+                *slot = Some(result);
+            }
+        });
+        let executor = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            loop {
+                let value = slot.lock().ok().and_then(|mut slot| slot.take());
+                if let Some(result) = value {
+                    this.update(cx, |tab, cx| {
+                        handler(tab, result, cx);
+                        cx.notify();
+                    })
+                    .ok();
+                    return;
+                }
+                executor.timer(Duration::from_millis(10)).await;
+                if this.update(cx, |_, _| ()).is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn clear_session_slot(&self, id: &str) {
+        if let Ok(mut slot) = self.session.lock()
+            && slot.as_deref() == Some(id)
+        {
+            *slot = None;
+        }
+    }
+
+    pub(crate) fn start_game(&mut self, cx: &mut Context<Self>) {
+        if self.starting || self.phase == PlayPhase::Playing {
+            return;
+        }
+        let (config, active) = match self.build_config(cx) {
+            Ok(value) => value,
+            Err(message) => {
+                self.message = message;
+                cx.notify();
+                return;
+            }
+        };
+        self.abort_blocking();
+        let id = format!("play-{}-{}", self.id, self.next_game);
+        self.next_game += 1;
+        self.game_id = Some(id.clone());
+        if let Ok(mut slot) = self.session.lock() {
+            *slot = Some(id.clone());
+        }
+        self.closed.store(false, Ordering::SeqCst);
+        self.starting = true;
+        self.phase = PlayPhase::Setup;
+        self.result = None;
+        self.moves.clear();
+        self.white_time = None;
+        self.black_time = None;
+        self.white_initial = None;
+        self.black_initial = None;
+        self.selected = None;
+        self.premove = None;
+        self.promotion = None;
+        self.show_logs = false;
+        self.logs.clear();
+        self.draw_offered = false;
+        self.dismissed_result = false;
+        self.events_task = None;
+        self.last_generation = 0;
+        self.message = t("Starting game…").to_string();
+
+        let service = Arc::clone(&self.service);
+        let manager = Arc::clone(&service.manager);
+        let closed = Arc::clone(&self.closed);
+        let task_id = id.clone();
+        let future = async move {
+            let (rx, sink) = channel_sink(256);
+            let started = manager
+                .start_game(task_id.clone(), config, sink)
+                .await
+                .map_err(|error| error.to_string());
+            if started.is_ok() && closed.load(Ordering::SeqCst) {
+                let _ = manager.abort_game(&task_id).await;
+                return Err("cancelled".to_string());
+            }
+            started.map(|state| (state, rx))
+        };
+        let id_for_ui = id.clone();
+        Self::spawn_call(cx, &service, future, move |tab, result, cx| {
+            if tab.game_id.as_deref() != Some(id_for_ui.as_str())
+                || tab.closed.load(Ordering::SeqCst)
+            {
+                return;
+            }
+            tab.starting = false;
+            match result {
+                Ok((state, rx)) => {
+                    tab.white_human = active.white_human;
+                    tab.black_human = active.black_human;
+                    tab.white_initial = active.white_initial;
+                    tab.black_initial = active.black_initial;
+                    tab.white_name = state.white_player.clone();
+                    tab.black_name = state.black_player.clone();
+                    tab.phase = PlayPhase::Playing;
+                    tab.apply_snapshot(state);
+                    tab.flipped = !tab.white_human && tab.black_human;
+                    tab.result = None;
+                    tab.message.clear();
+                    let queue = Arc::new(Mutex::new(VecDeque::<GameEvent>::new()));
+                    let task_queue = Arc::clone(&queue);
+                    let event_service = Arc::clone(&tab.service);
+                    event_service.runtime.spawn(async move {
+                        let mut rx = rx;
+                        while let Some(event) = rx.recv().await {
+                            if let Ok(mut queue) = task_queue.lock() {
+                                queue.push_back(event);
+                            }
+                        }
+                    });
+                    let executor = cx.background_executor().clone();
+                    let events = cx.spawn(async move |this, cx| {
+                        loop {
+                            executor.timer(Duration::from_millis(10)).await;
+                            let drained: Vec<GameEvent> = queue
+                                .lock()
+                                .ok()
+                                .map(|mut queue| queue.drain(..).collect())
+                                .unwrap_or_default();
+                            if !drained.is_empty() {
+                                if this
+                                    .update(cx, |tab, cx| {
+                                        for event in drained {
+                                            tab.apply_event(event);
+                                        }
+                                        cx.notify();
+                                    })
+                                    .is_err()
+                                {
+                                    break;
+                                }
+                            } else if this.update(cx, |_, _| ()).is_err() {
+                                break;
+                            }
+                        }
+                    });
+                    tab.events_task = Some(events);
+                }
+                Err(error) => {
+                    tab.phase = PlayPhase::Setup;
+                    tab.clear_session_slot(&id_for_ui);
+                    tab.game_id = None;
+                    tab.message = if error == "cancelled" {
+                        String::new()
+                    } else {
+                        format!("{}: {error}", t("Failed to start game"))
+                    };
+                }
+            }
+        });
+        cx.notify();
+    }
+
+    fn apply_snapshot(&mut self, state: GameState) {
+        self.initial_fen = state.initial_fen.clone();
+        self.fen = state.current_fen.clone();
+        self.turn = state.turn.clone();
+        self.ply = state.ply;
+        self.moves = state.moves.clone();
+        self.white_time = state.white_time;
+        self.black_time = state.black_time;
+        self.white_name = state.white_player;
+        self.black_name = state.black_player;
+        self.selected = None;
+        self.promotion = None;
+        if let GameStatus::Finished { result } = state.status {
+            self.phase = PlayPhase::Finished;
+            self.result = Some(result);
+            self.draw_offered = false;
+            self.dismissed_result = false;
+        }
+    }
+
+    pub(crate) fn apply_event(&mut self, event: GameEvent) {
+        if self.game_id.as_deref() != Some(event.game_id.as_str()) {
+            return;
+        }
+        if event.generation < self.last_generation {
+            return;
+        }
+        match event.kind {
+            GameEventKind::Move(payload) => {
+                self.last_generation = event.generation;
+                self.moves = payload.moves;
+                self.fen = payload.fen;
+                self.white_time = payload.white_time;
+                self.black_time = payload.black_time;
+                self.ply = self.moves.len() as u32;
+                self.turn = if self
+                    .fen
+                    .split_whitespace()
+                    .nth(1)
+                    .is_some_and(|side| side == "b")
+                {
+                    "black".into()
+                } else {
+                    "white".into()
+                };
+                self.premove = None;
+                self.promotion = None;
+                self.selected = None;
+                self.dismissed_result = false;
+            }
+            GameEventKind::Clock(payload) => {
+                self.white_time = payload.white_time;
+                self.black_time = payload.black_time;
+            }
+            GameEventKind::GameOver(payload) => {
+                self.last_generation = event.generation;
+                self.moves = payload.moves;
+                self.fen = self
+                    .moves
+                    .last()
+                    .map(|mv| mv.fen_after.clone())
+                    .unwrap_or_else(|| self.fen.clone());
+                self.ply = self.moves.len() as u32;
+                self.result = Some(payload.result);
+                self.phase = PlayPhase::Finished;
+                self.premove = None;
+                self.promotion = None;
+                self.selected = None;
+                self.draw_offered = false;
+                self.dismissed_result = false;
+            }
+        }
+    }
+
+    fn spawn_move_task(&mut self, cx: &mut Context<Self>, id: String, uci: String, premove: bool) {
+        let service = Arc::clone(&self.service);
+        let manager = Arc::clone(&service.manager);
+        let task_id = id.clone();
+        let task_uci = uci.clone();
+        let future = async move {
+            if premove {
+                let _ = manager.set_premove(&task_id, &task_uci).await;
+                Ok(None)
+            } else {
+                manager
+                    .make_move(&task_id, &task_uci)
+                    .await
+                    .map(Some)
+                    .map_err(|error| error.to_string())
+            }
+        };
+        Self::spawn_call(cx, &service, future, move |tab, result, _cx| {
+            if tab.game_id.as_deref() != Some(id.as_str()) {
+                return;
+            }
+            match result {
+                Ok(Some(state)) => {
+                    tab.apply_snapshot(state);
+                    tab.message.clear();
+                }
+                Ok(None) => {
+                    if tab.premove.is_none() {
+                        tab.premove = Some(uci.clone());
+                    }
+                    tab.message = format!("{} {}", t("Premove queued:"), uci);
+                }
+                Err(error) => {
+                    if premove {
+                        tab.premove = None;
+                    }
+                    tab.message = format!("{}: {error}", t("Move rejected"));
+                }
+            }
+        });
+    }
+
+    fn attempt_uci(&mut self, uci: String, cx: &mut Context<Self>) {
+        if self.phase != PlayPhase::Playing || self.starting {
+            return;
+        }
+        let Some(id) = self.game_id.clone() else {
+            return;
+        };
+        let human_color = match (self.white_human, self.black_human) {
+            (true, false) => Some("white"),
+            (false, true) => Some("black"),
+            _ => None,
+        };
+        let premove = human_color.is_some() && self.turn.as_str() != human_color.unwrap_or("");
+        self.premove = if premove { Some(uci.clone()) } else { None };
+        self.selected = None;
+        self.promotion = None;
+        self.message.clear();
+        self.spawn_move_task(cx, id, uci, premove);
+        cx.notify();
+    }
+
+    pub(crate) fn choose_square(&mut self, cell: usize, cx: &mut Context<Self>) {
+        if self.phase != PlayPhase::Playing || self.promotion.is_some() {
+            return;
+        }
+        let pieces = position(&self.fen);
+        let piece = pieces[cell];
+        let movable = match (self.white_human, self.black_human) {
+            (true, true) => Some(self.turn.clone()),
+            (true, false) => Some("white".to_string()),
+            (false, true) => Some("black".to_string()),
+            _ => None,
+        };
+        let Some(movable) = movable else {
+            return;
+        };
+        let piece_color = if piece == ' ' {
+            None
+        } else if piece.is_ascii_uppercase() {
+            Some("white")
+        } else {
+            Some("black")
+        };
+        if piece_color == Some(movable.as_str()) {
+            if self.selected == Some(cell) {
+                self.selected = None;
+            } else {
+                self.selected = Some(cell);
+            }
+            cx.notify();
+            return;
+        }
+        let Some(from) = self.selected.take() else {
+            cx.notify();
+            return;
+        };
+        if from == cell {
+            cx.notify();
+            return;
+        }
+        let piece = pieces[from];
+        let promotion = (piece == 'P' && cell / 8 == 0) || (piece == 'p' && cell / 8 == 7);
+        let prefix = format!("{}{}", square(from), square(cell));
+        if promotion {
+            self.promotion = Some(prefix);
+        } else {
+            self.attempt_uci(prefix, cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn drop_square(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+        if self.phase != PlayPhase::Playing || self.promotion.is_some() {
+            return;
+        }
+        if from == to {
+            self.selected = None;
+            cx.notify();
+            return;
+        }
+        self.selected = Some(from);
+        self.choose_square(to, cx);
+    }
+
+    pub(crate) fn choose_promotion(&mut self, piece: char, cx: &mut Context<Self>) {
+        let Some(prefix) = self.promotion.take() else {
+            return;
+        };
+        self.attempt_uci(format!("{prefix}{piece}"), cx);
+    }
+
+    pub(crate) fn cancel_selection(&mut self, cx: &mut Context<Self>) {
+        self.selected = None;
+        self.promotion = None;
+        if let Some(id) = self.game_id.clone()
+            && (self.premove.is_some() || self.phase == PlayPhase::Playing)
+        {
+            let service = Arc::clone(&self.service);
+            let manager = Arc::clone(&service.manager);
+            let task_id = id.clone();
+            let future = async move {
+                manager
+                    .cancel_premove(&task_id)
+                    .await
+                    .map_err(|error| error.to_string())
+            };
+            Self::spawn_call(cx, &service, future, move |tab, result, _cx| {
+                if tab.game_id.as_deref() == Some(id.as_str())
+                    && let Err(error) = result
+                {
+                    tab.message = error;
+                }
+            });
+        }
+        self.premove = None;
+        cx.notify();
+    }
+
+    pub(crate) fn take_back(&mut self, cx: &mut Context<Self>) {
+        if self.phase != PlayPhase::Playing || self.moves.is_empty() {
+            return;
+        }
+        let Some(id) = self.game_id.clone() else {
+            return;
+        };
+        let service = Arc::clone(&self.service);
+        let manager = Arc::clone(&service.manager);
+        let task_id = id.clone();
+        let future = async move {
+            manager
+                .take_back_move(&task_id, None)
+                .await
+                .map_err(|error| error.to_string())
+        };
+        self.selected = None;
+        self.promotion = None;
+        Self::spawn_call(cx, &service, future, move |tab, result, _cx| {
+            if tab.game_id.as_deref() != Some(id.as_str()) {
+                return;
+            }
+            match result {
+                Ok(state) => {
+                    tab.apply_snapshot(state);
+                    tab.message.clear();
+                }
+                Err(error) => tab.message = error,
+            }
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn resign(&mut self, cx: &mut Context<Self>) {
+        if self.phase != PlayPhase::Playing {
+            return;
+        }
+        let Some(id) = self.game_id.clone() else {
+            return;
+        };
+        let color = match (self.white_human, self.black_human) {
+            (true, false) => "white",
+            (false, true) => "black",
+            _ => {
+                if self.turn == "white" {
+                    "white"
+                } else {
+                    "black"
+                }
+            }
+        }
+        .to_string();
+        let service = Arc::clone(&self.service);
+        let manager = Arc::clone(&service.manager);
+        let task_id = id.clone();
+        let future = async move {
+            manager
+                .resign(&task_id, &color)
+                .await
+                .map_err(|error| error.to_string())
+        };
+        Self::spawn_call(cx, &service, future, move |tab, result, _cx| {
+            if tab.game_id.as_deref() != Some(id.as_str()) {
+                return;
+            }
+            match result {
+                Ok(state) => tab.apply_snapshot(state),
+                Err(error) => tab.message = error,
+            }
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn offer_draw(&mut self, cx: &mut Context<Self>) {
+        if self.phase == PlayPhase::Playing {
+            self.draw_offered = true;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn decline_draw(&mut self, cx: &mut Context<Self>) {
+        self.draw_offered = false;
+        cx.notify();
+    }
+
+    pub(crate) fn accept_draw(&mut self, cx: &mut Context<Self>) {
+        if self.phase != PlayPhase::Playing {
+            return;
+        }
+        let Some(id) = self.game_id.clone() else {
+            return;
+        };
+        let service = Arc::clone(&self.service);
+        let manager = Arc::clone(&service.manager);
+        let task_id = id.clone();
+        let future = async move {
+            manager
+                .declare_draw(&task_id)
+                .await
+                .map_err(|error| error.to_string())
+        };
+        self.draw_offered = false;
+        Self::spawn_call(cx, &service, future, move |tab, result, _cx| {
+            if tab.game_id.as_deref() != Some(id.as_str()) {
+                return;
+            }
+            match result {
+                Ok(state) => tab.apply_snapshot(state),
+                Err(error) => tab.message = error,
+            }
+        });
+        cx.notify();
+    }
+
+    fn abort_blocking(&mut self) {
+        self.closed.store(true, Ordering::SeqCst);
+        self.events_task = None;
+        self.starting = false;
+        if let Some(id) = self.game_id.take() {
+            let _ = self
+                .service
+                .runtime
+                .block_on(self.service.manager.abort_game(&id));
+            self.clear_session_slot(&id);
+        }
+        self.premove = None;
+        self.selected = None;
+        self.promotion = None;
+        self.draw_offered = false;
+    }
+
+    pub(crate) fn abort_to_setup(&mut self, cx: &mut Context<Self>) {
+        self.abort_blocking();
+        self.phase = PlayPhase::Setup;
+        self.moves.clear();
+        self.result = None;
+        self.message = t("Game aborted").to_string();
+        cx.notify();
+    }
+
+    pub(crate) fn new_game(&mut self, cx: &mut Context<Self>) {
+        self.abort_blocking();
+        self.phase = PlayPhase::Setup;
+        self.moves.clear();
+        self.result = None;
+        self.white_time = None;
+        self.black_time = None;
+        self.message.clear();
+        cx.notify();
+    }
+
+    pub(crate) fn shutdown(&mut self) {
+        self.abort_blocking();
+        self.phase = PlayPhase::Setup;
+        self.moves.clear();
+        self.result = None;
+        self.show_logs = false;
+        self.logs.clear();
+    }
+
+    pub(crate) fn toggle_flip(&mut self, cx: &mut Context<Self>) {
+        self.flipped = !self.flipped;
+        cx.notify();
+    }
+
+    pub(crate) fn dismiss_result(&mut self, cx: &mut Context<Self>) {
+        self.dismissed_result = true;
+        cx.notify();
+    }
+
+    pub(crate) fn open_logs(&mut self, cx: &mut Context<Self>) {
+        self.show_logs = true;
+        self.refresh_logs(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn close_logs(&mut self, cx: &mut Context<Self>) {
+        self.show_logs = false;
+        cx.notify();
+    }
+
+    pub(crate) fn set_log_color(&mut self, color: &str, cx: &mut Context<Self>) {
+        self.log_color = color.to_string();
+        self.refresh_logs(cx);
+        cx.notify();
+    }
+
+    fn log_side(&self) -> String {
+        if !self.white_human && !self.black_human {
+            self.log_color.clone()
+        } else if !self.white_human {
+            "white".into()
+        } else {
+            "black".into()
+        }
+    }
+
+    pub(crate) fn refresh_logs(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.game_id.clone() else {
+            return;
+        };
+        let color = self.log_side();
+        let service = Arc::clone(&self.service);
+        let manager = Arc::clone(&service.manager);
+        let task_id = id.clone();
+        let task_color = color.clone();
+        let future = async move {
+            manager
+                .get_engine_logs(&task_id, &task_color)
+                .await
+                .map_err(|error| error.to_string())
+        };
+        Self::spawn_call(cx, &service, future, move |tab, result, _cx| {
+            if tab.game_id.as_deref() != Some(id.as_str()) || tab.log_side() != color {
+                return;
+            }
+            match result {
+                Ok(logs) => tab.logs = logs,
+                Err(error) => tab.message = error,
+            }
+        });
+    }
+
+    pub(crate) fn typed_move(&mut self, input: String, cx: &mut Context<Self>) {
+        if self.phase != PlayPhase::Playing || self.promotion.is_some() {
+            return;
+        }
+        let uci = input.trim().to_ascii_lowercase();
+        if uci.len() == 4
+            && let (Some(from), Some(to)) = (parse_square(&uci[0..2]), parse_square(&uci[2..4]))
+        {
+            let pieces = position(&self.fen);
+            let piece = pieces.get(from).copied().unwrap_or(' ');
+            let promotion = (piece == 'P' && to / 8 == 0) || (piece == 'p' && to / 8 == 7);
+            if promotion {
+                self.promotion = Some(uci);
+                self.selected = None;
+                cx.notify();
+                return;
+            }
+        }
+        self.attempt_uci(uci, cx);
+    }
+
+    pub(crate) fn analyze_data(
+        &self,
+        cx: &App,
+    ) -> Option<(String, Vec<String>, Option<GameResult>)> {
+        if self.phase == PlayPhase::Setup && self.game_id.is_none() {
+            return None;
+        }
+        let moves = self.moves.iter().map(|mv| mv.uci.clone()).collect();
+        let result = self.result.clone();
+        let _ = cx;
+        Some((self.initial_fen.clone(), moves, result))
+    }
+}
+
+pub(crate) fn format_clock(ms: u64) -> String {
+    let total_ms = ms;
+    let total_secs = total_ms / 1000;
+    let hours = total_secs / 3600;
+    let minutes = (total_secs % 3600) / 60;
+    let seconds = total_secs % 60;
+    if total_ms < 60_000 {
+        format!("{:02}:{:02}.{}", minutes, seconds, (total_ms % 1000) / 100)
+    } else if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes:02}:{seconds:02}")
+    }
+}
+
+fn outcome_text(result: &GameResult) -> String {
+    match result {
+        GameResult::WhiteWins { .. } => t("White wins").to_string(),
+        GameResult::BlackWins { .. } => t("Black wins").to_string(),
+        GameResult::Draw { .. } => t("Draw").to_string(),
+    }
+}
+
+fn reason_text(result: &GameResult) -> String {
+    match result {
+        GameResult::WhiteWins { reason } | GameResult::BlackWins { reason } => match reason {
+            GameEndReason::Checkmate => t("Checkmate"),
+            GameEndReason::Timeout => t("Timeout"),
+            GameEndReason::Resignation => t("Resignation"),
+            GameEndReason::Abandonment => t("Abandonment"),
+        },
+        GameResult::Draw { reason } => match reason {
+            ec_game::DrawReason::Stalemate => t("Stalemate"),
+            ec_game::DrawReason::InsufficientMaterial => t("Insufficient material"),
+            ec_game::DrawReason::ThreefoldRepetition => t("Threefold repetition"),
+            ec_game::DrawReason::FiftyMoveRule => t("Fifty-move rule"),
+            ec_game::DrawReason::Agreement => t("Draw agreement"),
+        },
+    }
+    .to_string()
+}
+
+pub(crate) fn result_pgn(result: &GameResult) -> &'static str {
+    match result {
+        GameResult::WhiteWins { .. } => "1-0",
+        GameResult::BlackWins { .. } => "0-1",
+        GameResult::Draw { .. } => "1/2-1/2",
+    }
+}
+
+fn uci_squares(uci: &str) -> Option<(usize, usize)> {
+    if uci.len() < 4 {
+        return None;
+    }
+    Some((parse_square(&uci[0..2])?, parse_square(&uci[2..4])?))
+}
+
+fn setup_preview_fen(fen: &str) -> String {
+    let trimmed = fen.trim();
+    if Tree::from_fen(trimmed).is_ok() {
+        trimmed.to_string()
+    } else {
+        Tree::default().fen()
+    }
+}
+
+fn setup_names(view: &PlayView) -> (String, String, bool, bool) {
+    let first_name = match view.setup.p1.kind {
+        PlayerKind::Human => t("Player").to_string(),
+        PlayerKind::Engine => view
+            .setup
+            .p1
+            .engine
+            .as_ref()
+            .and_then(|path| path.file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| t("Engine").to_string()),
+    };
+    let second_name = match view.setup.p2.kind {
+        PlayerKind::Human => t("Player").to_string(),
+        PlayerKind::Engine => view
+            .setup
+            .p2
+            .engine
+            .as_ref()
+            .and_then(|path| path.file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| t("Engine").to_string()),
+    };
+    let first_human = view.setup.p1.kind == PlayerKind::Human;
+    let second_human = view.setup.p2.kind == PlayerKind::Human;
+    match view.setup.color {
+        GameColor::White => (first_name, second_name, first_human, second_human),
+        GameColor::Black => (second_name, first_name, second_human, first_human),
+        GameColor::Random => (
+            format!("{} / {}", first_name, second_name),
+            format!("{} / {}", second_name, first_name),
+            first_human,
+            second_human,
+        ),
+    }
+}
+
+fn color_label(color: GameColor) -> (&'static str, &'static str) {
+    match color {
+        GameColor::White => ("White", "Black"),
+        GameColor::Black => ("Black", "White"),
+        GameColor::Random => ("Random", "Random"),
+    }
+}
+
+fn field_label(label: &'static str, field: Entity<TextField>, width: Option<f32>) -> Div {
+    let mut column = div()
+        .flex()
+        .flex_col()
+        .gap(px(4.))
+        .min_w_0()
+        .child(
+            div()
+                .text_size(px(theme::FONT_XS))
+                .text_color(theme::dimmed())
+                .child(t(label)),
+        )
+        .child(field);
+    if let Some(width) = width {
+        column = column.w(px(width));
+    } else {
+        column = column.flex_1();
+    }
+    column
+}
+
+fn preset_button(
+    id: &'static str,
+    label: &'static str,
+    cx: &mut Context<Workspace>,
+    tab: Entity<PlayTab>,
+    first: bool,
+    minutes: u64,
+    increment: u64,
+) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .debug_selector(move || id.into())
+        .role(gpui::Role::Button)
+        .aria_label(label)
+        .tab_index(0)
+        .focus(|s| s.border_1().border_color(theme::focus_ring()))
+        .px(px(8.))
+        .py(px(4.))
+        .rounded(px(theme::RADIUS_SM))
+        .border_1()
+        .border_color(theme::border())
+        .bg(theme::surface())
+        .cursor_pointer()
+        .hover(|s| s.bg(theme::surface_hover()))
+        .text_size(px(theme::FONT_XS))
+        .text_color(theme::text())
+        .child(label)
+        .on_click(cx.listener(move |view, _, window, cx| {
+            view.focus.focus(window, cx);
+            tab.update(cx, |tab, cx| {
+                tab.apply_preset(first, minutes, increment, cx)
+            });
+        }))
+}
+
+#[derive(Clone, Copy)]
+struct PlayDragged {
+    from: usize,
+    piece: char,
+    side: gpui::Pixels,
+    piece_set: PieceSet,
+}
+
+impl Render for PlayDragged {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        img(piece_path(self.piece_set, self.piece)).size(self.side)
+    }
+}
+
+impl Workspace {
+    pub(crate) fn ensure_play_service(&mut self) -> Arc<PlayService> {
+        if let Some(service) = &self.play_service {
+            return Arc::clone(service);
+        }
+        let service = Arc::new(PlayService::new(Arc::clone(&self.play_clock)));
+        self.play_service = Some(Arc::clone(&service));
+        service
+    }
+
+    pub(crate) fn shutdown_play_games(&mut self) {
+        let Some(service) = &self.play_service else {
+            return;
+        };
+        for session in &self.play_sessions {
+            let id = session.lock().ok().and_then(|mut slot| slot.take());
+            if let Some(id) = id {
+                let _ = service.runtime.block_on(service.manager.abort_game(&id));
+            }
+        }
+    }
+
+    pub(crate) fn active_play_tab(&self, cx: &App) -> Option<Entity<PlayTab>> {
+        self.documents.get(self.game)?.read(cx).play.clone()
+    }
+
+    pub(crate) fn open_play_tab(&mut self, cx: &mut Context<Self>) {
+        let fen = if let Some(tab) = self.active_play_tab(cx) {
+            let tab = tab.read(cx);
+            if tab.phase == PlayPhase::Setup {
+                Tree::default().fen()
+            } else {
+                tab.fen.clone()
+            }
+        } else {
+            let doc = self.documents[self.game].read(cx);
+            if doc.play.is_some() {
+                Tree::default().fen()
+            } else {
+                doc.tree.fen()
+            }
+        };
+        let service = self.ensure_play_service();
+        self.play_counter += 1;
+        let id = self.play_counter;
+        let session = Arc::new(Mutex::new(None));
+        self.play_sessions.push(Arc::clone(&session));
+        let play = cx.new(|cx| PlayTab::new(cx, service, session, id, fen));
+        cx.observe(&play, |_, _, cx| cx.notify()).detach();
+        let blank = {
+            let doc = self.documents[self.game].read(cx);
+            doc.play.is_none()
+                && doc.source.is_none()
+                && doc.path.is_none()
+                && doc.engine.is_none()
+                && doc.tree == Tree::default()
+                && !doc.dirty()
+                && self.editor.read(cx).text().is_empty()
+        };
+        if blank {
+            let mut doc = Document::new(Tree::default(), None, 0, None);
+            doc.play = Some(play);
+            self.documents[self.game] = cx.new(|_| doc);
+            self.page = Page::Play;
+            self.selected = None;
+            self.promotion = None;
+            self.move_input.clear();
+            self.message.clear();
+            self.editor
+                .update(cx, |editor, cx| editor.set_text(String::new(), cx));
+            cx.notify();
+        } else if self.remember_note(cx) {
+            let mut doc = Document::new(Tree::default(), None, 0, None);
+            doc.play = Some(play);
+            self.game = self.documents.len();
+            self.documents.push(cx.new(|_| doc));
+            self.refresh(true, cx);
+        }
+    }
+
+    pub(crate) fn show_play_page(&mut self, cx: &mut Context<Self>) {
+        if let Some(index) = self
+            .documents
+            .iter()
+            .position(|doc| doc.read(cx).play.is_some())
+        {
+            if index != self.game {
+                self.switch(index, cx);
+            } else {
+                self.page = Page::Play;
+                cx.notify();
+            }
+        } else {
+            self.open_play_tab(cx);
+        }
+    }
+
+    pub(crate) fn show_board_page(&mut self, cx: &mut Context<Self>) {
+        if self.documents[self.game].read(cx).play.is_some() {
+            if let Some(index) = self
+                .documents
+                .iter()
+                .position(|doc| doc.read(cx).play.is_none())
+            {
+                self.switch(index, cx);
+            } else {
+                self.add_tab(Document::new(Tree::default(), None, 0, None), cx);
+            }
+        } else {
+            self.page = Page::Board;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn analyze_play_tab(&mut self, cx: &mut Context<Self>) {
+        let Some(play) = self.active_play_tab(cx) else {
+            return;
+        };
+        let Some((initial_fen, moves, result)) = play.read(cx).analyze_data(cx) else {
+            return;
+        };
+        let mut tree = Tree::from_fen(&initial_fen).unwrap_or_default();
+        for mv in moves {
+            if tree.play(&mv).is_err() {
+                // Ignore moves that cannot be replayed into the tree.
+                break;
+            }
+        }
+        if let Some(result) = result {
+            tree.set_result(result_pgn(&result));
+        }
+        let flipped = play.read(cx).flipped;
+        play.update(cx, |tab, _| tab.shutdown());
+        let mut doc = Document::new(tree, None, 0, None);
+        doc.flipped = flipped;
+        self.add_tab(doc, cx);
+    }
+
+    fn choose_play_engine(&mut self, tab: Entity<PlayTab>, first: bool, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(t("Run trusted UCI executable").into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let result = paths.await;
+            this.update(cx, |view, cx| match result {
+                Ok(Ok(Some(mut paths))) => {
+                    if let Some(path) = paths.pop() {
+                        Self::recent_entry(&mut view.engines, path.clone());
+                        view.persist(cx);
+                        tab.update(cx, |tab, cx| tab.set_engine(first, path, cx));
+                    }
+                }
+                Ok(Err(error)) => {
+                    tab.update(cx, |tab, cx| {
+                        tab.message = error.to_string();
+                        cx.notify();
+                    });
+                }
+                _ => {}
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(crate) fn play_page(&self, width: f32, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+        let Some(play) = self.active_play_tab(cx) else {
+            return div()
+                .id("play-page")
+                .debug_selector(|| "play-page".into())
+                .flex()
+                .flex_col()
+                .flex_1()
+                .items_center()
+                .justify_center()
+                .gap(px(theme::SPACE_SM))
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_LG))
+                        .text_color(theme::text())
+                        .child(t("Play Chess")),
+                )
+                .child(
+                    light_button("play-open", "Start playing", "Start playing").on_click(
+                        cx.listener(|view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            view.open_play_tab(cx);
+                        }),
+                    ),
+                );
+        };
+        let view = play.read(cx).view(cx);
+        let piece_set = self.piece_set();
+        let (light, dark) = self.theme.colors();
+        let move_highlight = self.preferences.move_highlight;
+        let symbols = self.notation_symbols();
+
+        let show_setup = view.phase == PlayPhase::Setup;
+        let setup = show_setup;
+        let (display_white_name, display_black_name, display_white_human, display_black_human) =
+            if show_setup {
+                setup_names(&view)
+            } else {
+                (
+                    view.white_name.clone(),
+                    view.black_name.clone(),
+                    view.white_human,
+                    view.black_human,
+                )
+            };
+        let preview_fen = if show_setup {
+            setup_preview_fen(&view.fen_text)
+        } else {
+            view.fen.clone()
+        };
+        let preview_flipped = if show_setup {
+            view.setup.color == GameColor::Black
+        } else {
+            view.flipped
+        };
+        let top_color = if preview_flipped { "white" } else { "black" };
+        let bottom_color = if preview_flipped { "black" } else { "white" };
+        let board_fen = preview_fen;
+        let pieces = position(&board_fen);
+        let side = px(width / 8.);
+        let side_px = f32::from(side);
+        let last_move = if move_highlight {
+            view.moves.last().and_then(|mv| uci_squares(&mv.uci))
+        } else {
+            None
+        };
+        let premove_squares = view.premove.as_deref().and_then(uci_squares);
+
+        let movable_color = if view.phase == PlayPhase::Playing {
+            match (view.white_human, view.black_human) {
+                (true, true) => Some(view.turn.clone()),
+                (true, false) => Some("white".to_string()),
+                (false, true) => Some("black".to_string()),
+                _ => None,
+            }
+        } else {
+            None
+        };
+
+        let play_for_board = play.clone();
+        let mut board = div()
+            .id("play-board")
+            .relative()
+            .flex()
+            .flex_col()
+            .size(px(width))
+            .flex_none();
+        for rank in 0..8 {
+            let mut row = div().flex().h(side);
+            for file in 0..8 {
+                let i = index(rank * 8 + file, preview_flipped);
+                let name = square(i);
+                let piece = pieces.get(i).copied().unwrap_or(' ');
+                let base = if (rank + file) % 2 == 0 { light } else { dark };
+                let is_selected = view.selected == Some(i);
+                let is_last = last_move.is_some_and(|(from, to)| from == i || to == i);
+                let is_premove_from = premove_squares.is_some_and(|(from, _)| from == i);
+                let is_premove_to = premove_squares.is_some_and(|(_, to)| to == i);
+                let color = if is_selected {
+                    theme::mix(base, theme::BLUE_5, theme::SELECTED_ALPHA)
+                } else if is_last {
+                    theme::mix(base, theme::BLUE_5, theme::LAST_MOVE_ALPHA)
+                } else if is_premove_from || is_premove_to {
+                    theme::mix(base, theme::GREEN_6, 0.4)
+                } else {
+                    base
+                };
+                let movable_piece = movable_color.as_deref().is_some_and(|color| {
+                    if piece == ' ' {
+                        false
+                    } else if color == "white" {
+                        piece.is_ascii_uppercase()
+                    } else {
+                        piece.is_ascii_lowercase()
+                    }
+                });
+                let drag = PlayDragged {
+                    from: i,
+                    piece,
+                    side,
+                    piece_set,
+                };
+                let square_label = format!("{} {}", t("Square"), name);
+                let mut tile = div()
+                    .id(("play-square", i))
+                    .debug_selector(|| name.clone())
+                    .role(gpui::Role::Button)
+                    .aria_label(square_label)
+                    .tab_index(0)
+                    .relative()
+                    .size(side)
+                    .bg(gpui::rgb(color))
+                    .cursor_pointer()
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener({
+                            let tab = play_for_board.clone();
+                            move |view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                tab.update(cx, |tab, cx| tab.cancel_selection(cx));
+                            }
+                        }),
+                    )
+                    .when(movable_piece, |tile| {
+                        tile.on_drag(drag, |drag, _, _, cx| cx.new(|_| *drag))
+                    })
+                    .on_drop(cx.listener({
+                        let tab = play_for_board.clone();
+                        move |view, drag: &PlayDragged, window, cx| {
+                            view.focus.focus(window, cx);
+                            tab.update(cx, |tab, cx| tab.drop_square(drag.from, i, cx));
+                        }
+                    }))
+                    .on_click(cx.listener({
+                        let tab = play_for_board.clone();
+                        move |view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            tab.update(cx, |tab, cx| tab.choose_square(i, cx));
+                        }
+                    }));
+                if piece != ' ' {
+                    tile = tile.child(img(piece_path(piece_set, piece)).size(px(side_px)));
+                }
+                row = row.child(tile);
+            }
+            board = board.child(row);
+        }
+
+        if let Some(prefix) = &view.promotion {
+            let _ = prefix;
+            let choices = [
+                (t("Queen"), 'q', "play-promote-q"),
+                (t("Rook"), 'r', "play-promote-r"),
+                (t("Bishop"), 'b', "play-promote-b"),
+                (t("Knight"), 'n', "play-promote-n"),
+            ];
+            let mut dialog = div()
+                .id("play-promotion")
+                .debug_selector(|| "play-promotion".into())
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    card().gap(px(8.)).p(px(theme::SPACE_MD)).child(
+                        div()
+                            .text_size(px(theme::FONT_SM))
+                            .font_weight(theme::WEIGHT_MEDIUM)
+                            .child(t("Promote to")),
+                    ),
+                );
+            for (label, piece, debug) in choices {
+                let tab = play.clone();
+                dialog = dialog.child(
+                    div()
+                        .id(debug)
+                        .debug_selector(move || debug.into())
+                        .role(gpui::Role::Button)
+                        .aria_label(label)
+                        .tab_index(0)
+                        .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                        .px(px(12.))
+                        .py(px(6.))
+                        .rounded(px(theme::RADIUS_SM))
+                        .border_1()
+                        .border_color(theme::border())
+                        .bg(theme::surface())
+                        .cursor_pointer()
+                        .hover(|s| s.bg(theme::surface_hover()))
+                        .child(label)
+                        .on_click(cx.listener({
+                            let tab = tab.clone();
+                            move |view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                tab.update(cx, |tab, cx| tab.choose_promotion(piece, cx));
+                            }
+                        })),
+                );
+            }
+            board = board.child(dialog);
+        }
+
+        let clock_widget = |color: &str, ms: Option<u64>, initial: Option<u64>, active: bool| {
+            let label = if color == "white" {
+                t("White clock")
+            } else {
+                t("Black clock")
+            };
+            let debug = if color == "white" {
+                "play-clock-white"
+            } else {
+                "play-clock-black"
+            };
+            let (bg, fg) = if color == "white" {
+                (gpui::rgb(theme::DARK_0), gpui::rgb(theme::DARK_9))
+            } else {
+                (gpui::rgb(theme::DARK_6), theme::text_bright())
+            };
+            let fraction = match (ms, initial) {
+                (Some(ms), Some(initial)) if initial > 0 => {
+                    (ms as f32 / initial as f32).clamp(0., 1.)
+                }
+                _ => 1.,
+            };
+            div()
+                .id(debug)
+                .debug_selector(move || debug.into())
+                .aria_label(label)
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .px(px(8.))
+                .py(px(4.))
+                .rounded(px(theme::RADIUS_SM))
+                .border_1()
+                .border_color(if active {
+                    theme::primary()
+                } else {
+                    theme::border()
+                })
+                .bg(bg)
+                .min_w(px(86.))
+                .opacity(if active || ms.is_none() { 1. } else { 0.55 })
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_MD))
+                        .font_weight(theme::WEIGHT_BOLD)
+                        .text_color(fg)
+                        .child(format_clock(ms.unwrap_or(0))),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .h(px(3.))
+                        .rounded_full()
+                        .bg(fg.opacity(0.2))
+                        .child(
+                            div()
+                                .h_full()
+                                .w(relative(fraction))
+                                .rounded_full()
+                                .bg(theme::primary_5()),
+                        ),
+                )
+        };
+
+        let player_side_name = |color: &str| -> String {
+            if color == "white" {
+                display_white_name.clone()
+            } else {
+                display_black_name.clone()
+            }
+        };
+        let player_is_human = |color: &str| -> bool {
+            if color == "white" {
+                display_white_human
+            } else {
+                display_black_human
+            }
+        };
+        let top_clock = clock_widget(
+            top_color,
+            if top_color == "white" {
+                view.white_time
+            } else {
+                view.black_time
+            },
+            if top_color == "white" {
+                view.white_initial
+            } else {
+                view.black_initial
+            },
+            !setup && view.phase == PlayPhase::Playing && view.turn == top_color,
+        );
+        let bottom_clock = clock_widget(
+            bottom_color,
+            if bottom_color == "white" {
+                view.white_time
+            } else {
+                view.black_time
+            },
+            if bottom_color == "white" {
+                view.white_initial
+            } else {
+                view.black_initial
+            },
+            !setup && view.phase == PlayPhase::Playing && view.turn == bottom_color,
+        );
+        let top_name = player_side_name(top_color);
+        let bottom_name = player_side_name(bottom_color);
+        let top_human = player_is_human(top_color);
+        let bottom_human = player_is_human(bottom_color);
+
+        let clock_visible = !show_setup && (view.white_time.is_some() || view.black_time.is_some());
+        let player_row = |name: String, human: bool, clock: gpui::Stateful<Div>| {
+            let mut row = div()
+                .w_full()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.))
+                .min_h(px(48.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .min_w_0()
+                        .child(icon(
+                            if human { "user" } else { "cpu" },
+                            18.,
+                            theme::dimmed(),
+                        ))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(theme::FONT_MD))
+                                .font_weight(theme::WEIGHT_BOLD)
+                                .text_color(theme::text())
+                                .child(name),
+                        ),
+                );
+            if clock_visible {
+                row = row.child(clock);
+            }
+            row
+        };
+
+        let board_column = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .h_full()
+            .flex_none()
+            .w(px(width))
+            .child(player_row(top_name, top_human, top_clock))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .items_center()
+                    .justify_center()
+                    .min_h_0()
+                    .w_full()
+                    .child(board),
+            )
+            .child(player_row(bottom_name, bottom_human, bottom_clock));
+
+        let left_right = color_label(view.setup.color);
+        let mut setup_panel = card()
+            .gap(px(theme::SPACE_SM))
+            .p(px(theme::SPACE_MD))
+            .flex_none();
+
+        // Color selector.
+        let mut color_row = div().flex().items_center().gap(px(theme::SPACE_SM)).child(
+            div()
+                .flex_1()
+                .text_size(px(theme::FONT_LG))
+                .font_weight(theme::WEIGHT_BOLD)
+                .text_align(gpui::TextAlign::Center)
+                .child(t(left_right.0)),
+        );
+        let play_swap = play.clone();
+        color_row = color_row.child(
+            icon_button(
+                "play-color-swap",
+                "arrows-exchange",
+                "Swap sides",
+                false,
+                32.,
+            )
+            .debug_selector(|| "play-color-swap".into())
+            .on_click(cx.listener(move |view, _, window, cx| {
+                view.focus.focus(window, cx);
+                play_swap.update(cx, |tab, cx| tab.cycle_color(cx));
+            })),
+        );
+        color_row = color_row.child(
+            div()
+                .flex_1()
+                .text_size(px(theme::FONT_LG))
+                .font_weight(theme::WEIGHT_BOLD)
+                .text_align(gpui::TextAlign::Center)
+                .child(t(left_right.1)),
+        );
+        setup_panel = setup_panel.child(color_row);
+
+        // Player setup columns.
+        let engine_list = self.engines.clone();
+        let mut players_row = div().flex().gap(px(theme::SPACE_SM)).items_start();
+        for first in [true, false] {
+            let opponent = if first {
+                &view.setup.p1
+            } else {
+                &view.setup.p2
+            };
+            let mut col = div()
+                .flex()
+                .flex_col()
+                .gap(px(theme::SPACE_SM))
+                .flex_1()
+                .min_w_0();
+            let play_kind_h = play.clone();
+            let play_kind_e = play.clone();
+            let default_engine2 = engine_list.first().cloned();
+            let kind_group = segment_group([
+                segment(
+                    ("play-kind-human", if first { 0usize } else { 1usize }),
+                    "Human",
+                    opponent.kind == PlayerKind::Human,
+                )
+                .debug_selector(move || format!("play-p{}-human", if first { 1 } else { 2 }))
+                .on_click(cx.listener(move |view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    play_kind_h.update(cx, |tab, cx| {
+                        tab.set_kind(first, PlayerKind::Human, None, cx)
+                    });
+                })),
+                segment(
+                    ("play-kind-engine", if first { 0usize } else { 1usize }),
+                    "Engine",
+                    opponent.kind == PlayerKind::Engine,
+                )
+                .debug_selector(move || format!("play-p{}-engine", if first { 1 } else { 2 }))
+                .on_click(cx.listener(move |view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    play_kind_e.update(cx, |tab, cx| {
+                        tab.set_kind(first, PlayerKind::Engine, default_engine2.clone(), cx)
+                    });
+                })),
+            ]);
+            col = col.child(kind_group);
+
+            if opponent.kind == PlayerKind::Engine {
+                let selected_path = opponent.engine.clone();
+                let mut engine_choices = div().flex().flex_wrap().gap(px(4.));
+                if engine_list.is_empty() {
+                    engine_choices = engine_choices.child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(t("No engines saved")),
+                    );
+                }
+                for (index, path) in engine_list.iter().enumerate() {
+                    let label = path
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| path.display().to_string());
+                    let active = selected_path.as_ref() == Some(path);
+                    let play_engine = play.clone();
+                    let path_clone = path.clone();
+                    engine_choices = engine_choices.child(
+                        div()
+                            .id(("play-engine", if first { index } else { index + 1000 }))
+                            .debug_selector(move || {
+                                format!("play-p{}-engine-{index}", if first { 1 } else { 2 })
+                            })
+                            .role(gpui::Role::Button)
+                            .aria_label(label.clone())
+                            .tab_index(0)
+                            .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                            .px(px(6.))
+                            .py(px(3.))
+                            .rounded(px(theme::RADIUS_SM))
+                            .border_1()
+                            .border_color(if active {
+                                theme::primary()
+                            } else {
+                                theme::border()
+                            })
+                            .bg(if active {
+                                theme::primary_light()
+                            } else {
+                                theme::surface()
+                            })
+                            .cursor_pointer()
+                            .hover(|s| s.bg(theme::surface_hover()))
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(if active {
+                                theme::primary_light_text()
+                            } else {
+                                theme::text()
+                            })
+                            .truncate()
+                            .child(label)
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                play_engine.update(cx, |tab, cx| {
+                                    tab.set_engine(first, path_clone.clone(), cx)
+                                });
+                            })),
+                    );
+                }
+                col = col.child(engine_choices);
+                let play_choose = play.clone();
+                col = col.child(
+                    button("Choose engine…")
+                        .debug_selector(move || {
+                            format!("play-p{}-choose-engine", if first { 1 } else { 2 })
+                        })
+                        .on_click(cx.listener(move |view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            view.choose_play_engine(play_choose.clone(), first, cx);
+                        })),
+                );
+            }
+
+            // Time controls.
+            let play_time = play.clone();
+            let play_unlimited = play.clone();
+            let use_time = if first || !view.setup.same_time {
+                opponent.use_time
+            } else {
+                view.setup.p1.use_time
+            };
+            col = col.child(segment_group([
+                segment(
+                    ("play-time", if first { 0usize } else { 1usize }),
+                    "Time",
+                    use_time,
+                )
+                .debug_selector(move || format!("play-p{}-time", if first { 1 } else { 2 }))
+                .on_click(cx.listener(move |view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    play_time.update(cx, |tab, cx| tab.set_time_enabled(first, true, cx));
+                })),
+                segment(
+                    ("play-unlimited", if first { 0usize } else { 1usize }),
+                    "Unlimited",
+                    !use_time,
+                )
+                .debug_selector(move || format!("play-p{}-unlimited", if first { 1 } else { 2 }))
+                .on_click(cx.listener(move |view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    play_unlimited.update(cx, |tab, cx| tab.set_time_enabled(first, false, cx));
+                })),
+            ]));
+            if use_time {
+                if !first && view.setup.same_time {
+                    col = col.child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(t("Same as player 1")),
+                    );
+                } else {
+                    let mut presets = div().flex().flex_wrap().gap(px(4.));
+                    for (id, label, minutes, increment) in [
+                        ("play-preset-1-0", "1+0", 1u64, 0u64),
+                        ("play-preset-3-2", "3+2", 3, 2),
+                        ("play-preset-5-0", "5+0", 5, 0),
+                        ("play-preset-10-0", "10+0", 10, 0),
+                        ("play-preset-15-10", "15+10", 15, 10),
+                    ] {
+                        let static_id = if first {
+                            match id {
+                                "play-preset-1-0" => "play-p1-preset-1-0",
+                                "play-preset-3-2" => "play-p1-preset-3-2",
+                                "play-preset-5-0" => "play-p1-preset-5-0",
+                                "play-preset-10-0" => "play-p1-preset-10-0",
+                                _ => "play-p1-preset-15-10",
+                            }
+                        } else {
+                            match id {
+                                "play-preset-1-0" => "play-p2-preset-1-0",
+                                "play-preset-3-2" => "play-p2-preset-3-2",
+                                "play-preset-5-0" => "play-p2-preset-5-0",
+                                "play-preset-10-0" => "play-p2-preset-10-0",
+                                _ => "play-p2-preset-15-10",
+                            }
+                        };
+                        presets = presets.child(preset_button(
+                            static_id,
+                            t(label),
+                            cx,
+                            play.clone(),
+                            first,
+                            minutes,
+                            increment,
+                        ));
+                    }
+                    col = col.child(presets);
+                    let (minutes_field, increment_field) = if first {
+                        (
+                            view.fields.p1_minutes.clone(),
+                            view.fields.p1_increment.clone(),
+                        )
+                    } else {
+                        (
+                            view.fields.p2_minutes.clone(),
+                            view.fields.p2_increment.clone(),
+                        )
+                    };
+                    col = col.child(
+                        div()
+                            .flex()
+                            .gap(px(6.))
+                            .child(field_label("Minutes", minutes_field, None))
+                            .child(field_label("Increment (s)", increment_field, None)),
+                    );
+                }
+            }
+            if opponent.kind == PlayerKind::Engine && !use_time {
+                let mut go_row = div().flex().items_center().gap(px(6.));
+                for (kind_index, (kind, label, debug)) in [
+                    (GoKind::Time, "Time", "time"),
+                    (GoKind::Depth, "Depth", "depth"),
+                    (GoKind::Nodes, "Nodes", "nodes"),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let play_go = play.clone();
+                    let go_id = kind_index + if first { 0usize } else { 100usize };
+                    go_row = go_row.child(
+                        segment(("play-go", go_id), label, opponent.go_kind == kind)
+                            .debug_selector(move || {
+                                format!("play-p{}-go-{debug}", if first { 1 } else { 2 })
+                            })
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                play_go.update(cx, |tab, cx| tab.set_go_kind(first, kind, cx));
+                            })),
+                    );
+                }
+                col = col.child(go_row);
+                let go_value_label = match opponent.go_kind {
+                    GoKind::Time => "Time (ms)",
+                    GoKind::Depth => "Depth",
+                    GoKind::Nodes => "Nodes",
+                };
+                let go_field = if first {
+                    view.fields.p1_go.clone()
+                } else {
+                    view.fields.p2_go.clone()
+                };
+                col = col.child(field_label(go_value_label, go_field, None));
+            }
+            players_row = players_row.child(col);
+        }
+        setup_panel = setup_panel.child(players_row);
+
+        // Same time control.
+        let play_same = play.clone();
+        setup_panel = setup_panel.child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.))
+                .pt(px(theme::SPACE_SM))
+                .border_t_1()
+                .border_color(theme::border_subtle())
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_SM))
+                        .text_color(theme::text())
+                        .child(t("Same time control")),
+                )
+                .child(
+                    switch("play-same-time", "Same time control", view.setup.same_time)
+                        .debug_selector(|| "play-same-time".into())
+                        .on_click(cx.listener(move |view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            play_same.update(cx, |tab, cx| tab.toggle_same_time(cx));
+                        })),
+                ),
+        );
+
+        // Opening book.
+        let play_book_toggle = play.clone();
+        setup_panel = setup_panel.child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_SM))
+                        .text_color(theme::text())
+                        .child(t("Enable opening book")),
+                )
+                .child(
+                    switch(
+                        "play-book-toggle",
+                        "Enable opening book",
+                        view.setup.book_enabled,
+                    )
+                    .debug_selector(|| "play-book-toggle".into())
+                    .on_click(cx.listener(move |view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        play_book_toggle.update(cx, |tab, cx| tab.toggle_book(cx));
+                    })),
+                ),
+        );
+        if view.setup.book_enabled {
+            let play_book = play.clone();
+            let path_label = view
+                .setup
+                .book_path
+                .as_ref()
+                .map(|path| {
+                    path.file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| path.display().to_string())
+                })
+                .unwrap_or_else(|| t("Choose an opening book…").to_string());
+            setup_panel = setup_panel.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(if view.setup.book_path.is_some() {
+                                theme::text()
+                            } else {
+                                theme::dimmed()
+                            })
+                            .child(path_label),
+                    )
+                    .child(
+                        button("Choose book…")
+                            .debug_selector(|| "play-book-choose".into())
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                play_book.update(cx, |tab, cx| tab.choose_book(cx));
+                            })),
+                    ),
+            );
+            if view
+                .setup
+                .book_path
+                .as_ref()
+                .and_then(|path| path.extension())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("bin"))
+            {
+                setup_panel = setup_panel.child(field_label(
+                    "Polyglot max plies",
+                    view.fields.max_ply.clone(),
+                    None,
+                ));
+            }
+        }
+
+        // Starting position.
+        let play_reset = play.clone();
+        setup_panel = setup_panel.child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .pt(px(theme::SPACE_SM))
+                .border_t_1()
+                .border_color(theme::border_subtle())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .text_color(theme::text())
+                                .child(t("Starting position")),
+                        )
+                        .child(
+                            button("Standard")
+                                .debug_selector(|| "play-fen-standard".into())
+                                .on_click(cx.listener(move |view, _, window, cx| {
+                                    view.focus.focus(window, cx);
+                                    play_reset.update(cx, |tab, cx| tab.reset_start_fen(cx));
+                                })),
+                        ),
+                )
+                .child(view.fields.fen.clone()),
+        );
+
+        if !view.message.is_empty() {
+            setup_panel = setup_panel.child(
+                div()
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::danger())
+                    .child(view.message.clone()),
+            );
+        }
+        let play_start = play.clone();
+        setup_panel = setup_panel.child(
+            light_button("play-start", "Start game", "Start game")
+                .debug_selector(|| "play-start".into())
+                .when(view.starting, |div| div.opacity(0.5))
+                .on_click(cx.listener(move |view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    play_start.update(cx, |tab, cx| tab.start_game(cx));
+                })),
+        );
+
+        // Game summary / logs panel.
+        let mut side_panel = card()
+            .gap(px(theme::SPACE_SM))
+            .p(px(theme::SPACE_MD))
+            .flex_none();
+        if view.show_logs {
+            let mut logs_header = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_MD))
+                        .font_weight(theme::WEIGHT_MEDIUM)
+                        .child(t("Engine logs")),
+                );
+            let mut header_actions = div().flex().items_center().gap(px(4.));
+            if !view.white_human && !view.black_human {
+                let play_white = play.clone();
+                let play_black = play.clone();
+                header_actions = header_actions.child(segment_group([
+                    segment("logs-white", "White", view.log_color == "white").on_click(
+                        cx.listener(move |view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            play_white.update(cx, |tab, cx| tab.set_log_color("white", cx));
+                        }),
+                    ),
+                    segment("logs-black", "Black", view.log_color == "black").on_click(
+                        cx.listener(move |view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            play_black.update(cx, |tab, cx| tab.set_log_color("black", cx));
+                        }),
+                    ),
+                ]));
+            }
+            let play_refresh = play.clone();
+            header_actions = header_actions.child(
+                icon_button("play-logs-refresh", "refresh", "Refresh", false, 28.).on_click(
+                    cx.listener(move |view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        play_refresh.update(cx, |tab, cx| tab.refresh_logs(cx));
+                    }),
+                ),
+            );
+            let play_close = play.clone();
+            header_actions = header_actions.child(
+                icon_button("play-logs-close", "x", "Close", false, 28.).on_click(cx.listener(
+                    move |view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        play_close.update(cx, |tab, cx| tab.close_logs(cx));
+                    },
+                )),
+            );
+            logs_header = logs_header.child(header_actions);
+            side_panel = side_panel.child(logs_header);
+            let mut log_body = div()
+                .id("play-logs")
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .text_size(px(theme::FONT_XS));
+            if view.logs.is_empty() {
+                log_body = log_body.child(
+                    div()
+                        .text_color(theme::dimmed())
+                        .child(t("No engine logs yet")),
+                );
+            }
+            for (index, log) in view.logs.iter().enumerate() {
+                let (prefix, text) = match log {
+                    ec_game::EngineLog::Gui(text) => (t("GUI"), text),
+                    ec_game::EngineLog::Engine(text) => (t("Engine"), text),
+                };
+                log_body = log_body.child(
+                    div()
+                        .id(("play-log", index))
+                        .flex()
+                        .gap(px(6.))
+                        .child(div().flex_none().text_color(theme::dimmed()).child(prefix))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .text_color(theme::text())
+                                .child(text.trim_end().to_string()),
+                        ),
+                );
+            }
+            side_panel = side_panel.child(log_body);
+        } else if view.phase != PlayPhase::Setup || view.starting {
+            let status = if view.starting {
+                t("Starting game…").to_string()
+            } else if let Some(result) = &view.result {
+                format!("{} · {}", outcome_text(result), reason_text(result))
+            } else if view.turn == "white" {
+                t("White to move").to_string()
+            } else {
+                t("Black to move").to_string()
+            };
+            side_panel = side_panel.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_MD))
+                                    .font_weight(theme::WEIGHT_MEDIUM)
+                                    .text_color(theme::text_bright())
+                                    .child(t("Live game")),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_SM))
+                                    .text_color(theme::dimmed())
+                                    .child(status),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(format!("{} {}", t("Moves:"), view.moves.len())),
+                    ),
+            );
+            let mut actions = div().flex().flex_wrap().gap(px(6.));
+            if view.phase == PlayPhase::Playing {
+                let play_resign = play.clone();
+                actions = actions.child(
+                    button("Resign")
+                        .debug_selector(|| "play-resign".into())
+                        .on_click(cx.listener(move |view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            play_resign.update(cx, |tab, cx| tab.resign(cx));
+                        })),
+                );
+                if view.draw_offered {
+                    let play_accept = play.clone();
+                    let play_decline = play.clone();
+                    actions = actions.child(
+                        button("Accept draw")
+                            .debug_selector(|| "play-accept-draw".into())
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                play_accept.update(cx, |tab, cx| tab.accept_draw(cx));
+                            })),
+                    );
+                    actions = actions.child(
+                        button("Decline")
+                            .debug_selector(|| "play-decline-draw".into())
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                play_decline.update(cx, |tab, cx| tab.decline_draw(cx));
+                            })),
+                    );
+                } else {
+                    let play_draw = play.clone();
+                    actions = actions.child(
+                        button("Offer draw")
+                            .debug_selector(|| "play-draw".into())
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                play_draw.update(cx, |tab, cx| tab.offer_draw(cx));
+                            })),
+                    );
+                }
+                let play_abort = play.clone();
+                actions = actions.child(
+                    button("Abort")
+                        .debug_selector(|| "play-abort".into())
+                        .on_click(cx.listener(move |view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            play_abort.update(cx, |tab, cx| tab.abort_to_setup(cx));
+                        })),
+                );
+            } else if view.phase == PlayPhase::Finished {
+                let play_new = play.clone();
+                actions = actions.child(
+                    button("New game")
+                        .debug_selector(|| "play-setup-new".into())
+                        .on_click(cx.listener(move |view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            play_new.update(cx, |tab, cx| tab.new_game(cx));
+                        })),
+                );
+                actions = actions.child(
+                    button("Analyze")
+                        .debug_selector(|| "play-analyze".into())
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            view.analyze_play_tab(cx);
+                        })),
+                );
+            }
+            if !view.white_human || !view.black_human {
+                let play_logs = play.clone();
+                actions = actions.child(
+                    button("Engine logs")
+                        .debug_selector(|| "play-open-logs".into())
+                        .on_click(cx.listener(move |view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            play_logs.update(cx, |tab, cx| tab.open_logs(cx));
+                        })),
+                );
+            }
+            side_panel = side_panel.child(actions);
+            if view.phase == PlayPhase::Playing && !view.moves.is_empty() {
+                let label = if let Some(premove) = &view.premove {
+                    format!("{} {}", t("Premove:"), premove)
+                } else {
+                    String::new()
+                };
+                if !label.is_empty() {
+                    side_panel = side_panel.child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::warning())
+                            .child(label),
+                    );
+                }
+            }
+            if !view.message.is_empty() {
+                side_panel = side_panel.child(
+                    div()
+                        .text_size(px(theme::FONT_XS))
+                        .text_color(theme::danger())
+                        .child(view.message.clone()),
+                );
+            }
+        }
+
+        // Move list and live game controls.
+        let mut notation = card()
+            .flex_1()
+            .min_h_0()
+            .flex_col()
+            .p(px(theme::SPACE_SM))
+            .gap(px(6.));
+        if view.phase == PlayPhase::Setup && !view.starting {
+            notation = notation.child(
+                div()
+                    .text_size(px(theme::FONT_SM))
+                    .text_color(theme::dimmed())
+                    .child(t("Start a game to see the moves and clocks.")),
+            );
+        } else {
+            let mut toolbar = div().flex().items_center().gap(px(6.));
+            let play_takeback = play.clone();
+            let can_takeback = view.phase == PlayPhase::Playing && !view.moves.is_empty();
+            toolbar = toolbar.child(
+                button("Take back")
+                    .debug_selector(|| "play-takeback".into())
+                    .when(!can_takeback, |d| d.opacity(0.45))
+                    .on_click(cx.listener(move |view, _, window, cx| {
+                        if !can_takeback {
+                            return;
+                        }
+                        view.focus.focus(window, cx);
+                        play_takeback.update(cx, |tab, cx| tab.take_back(cx));
+                    })),
+            );
+            let play_flip = play.clone();
+            toolbar = toolbar.child(
+                button("Flip")
+                    .debug_selector(|| "play-flip".into())
+                    .on_click(cx.listener(move |view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        play_flip.update(cx, |tab, cx| tab.toggle_flip(cx));
+                    })),
+            );
+            if !view.white_human || !view.black_human {
+                let play_logs = play.clone();
+                toolbar = toolbar.child(
+                    button("Logs")
+                        .debug_selector(|| "play-logs".into())
+                        .on_click(cx.listener(move |view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            play_logs.update(cx, |tab, cx| tab.open_logs(cx));
+                        })),
+                );
+            }
+            notation = notation.child(toolbar);
+            let mut move_list = div()
+                .id("play-moves")
+                .debug_selector(|| "play-moves".into())
+                .flex()
+                .flex_wrap()
+                .content_start()
+                .items_center()
+                .gap(px(2.))
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .text_size(px(theme::FONT_SM))
+                .text_color(theme::text());
+            if view.moves.is_empty() {
+                move_list = move_list.child(
+                    div()
+                        .text_size(px(theme::FONT_SM))
+                        .text_color(theme::dimmed())
+                        .child(t("No moves yet")),
+                );
+            }
+            for (index, mv) in view.moves.iter().enumerate() {
+                let san = if symbols {
+                    crate::pages::board::add_piece_symbol(&mv.san)
+                } else {
+                    mv.san.clone()
+                };
+                let token = if index % 2 == 0 {
+                    format!("{}. {}", index / 2 + 1, san)
+                } else {
+                    san
+                };
+                let is_last = index + 1 == view.moves.len();
+                move_list = move_list.child(
+                    div()
+                        .id(("play-move", index))
+                        .px(px(5.))
+                        .py(px(3.))
+                        .rounded(px(theme::RADIUS_SM))
+                        .when(is_last, |d| d.bg(theme::surface_hover()))
+                        .child(token),
+                );
+            }
+            notation = notation.child(move_list);
+            if let Some(result) = &view.result {
+                notation = notation.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(8.))
+                        .pt(px(4.))
+                        .border_t_1()
+                        .border_color(theme::border_subtle())
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .font_weight(theme::WEIGHT_MEDIUM)
+                                .child(format!(
+                                    "{} · {}",
+                                    outcome_text(result),
+                                    reason_text(result)
+                                )),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .text_color(theme::dimmed())
+                                .child(result_pgn(result)),
+                        ),
+                );
+            }
+        }
+
+        let mut page = div()
+            .id("play-page")
+            .debug_selector(|| "play-page".into())
+            .relative()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .h_full()
+            .px(px(12.))
+            .pt(px(8.))
+            .child(board_column)
+            .child(div().w(px(12.)).flex_none())
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .gap(px(8.))
+                    .when(show_setup, |col| col.child(setup_panel))
+                    .when(!show_setup, |col| col.child(side_panel).child(notation)),
+            );
+
+        if view.phase == PlayPhase::Finished
+            && !view.dismissed_result
+            && let Some(result) = &view.result
+        {
+            let play_new = play.clone();
+            let play_close = play.clone();
+            let dialog = div()
+                .id("play-game-over")
+                .debug_selector(|| "play-game-over".into())
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(theme::dim_black())
+                .child(
+                    card()
+                        .w(px(360.))
+                        .gap(px(theme::SPACE_SM))
+                        .p(px(theme::SPACE_LG))
+                        .bg(theme::surface())
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_XL))
+                                .font_weight(theme::WEIGHT_BOLD)
+                                .text_color(theme::text_bright())
+                                .child(t("Game over")),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_LG))
+                                .font_weight(theme::WEIGHT_MEDIUM)
+                                .child(outcome_text(result)),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .text_color(theme::dimmed())
+                                .child(format!("{} · {}", reason_text(result), result_pgn(result))),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .child(
+                                    light_button("game-over-analyze", "Analyze", "Analyze")
+                                        .debug_selector(|| "game-over-analyze".into())
+                                        .on_click(cx.listener(move |view, _, window, cx| {
+                                            view.focus.focus(window, cx);
+                                            view.analyze_play_tab(cx);
+                                        })),
+                                )
+                                .child(
+                                    button("New game")
+                                        .debug_selector(|| "game-over-new".into())
+                                        .on_click(cx.listener(move |view, _, window, cx| {
+                                            view.focus.focus(window, cx);
+                                            play_new.update(cx, |tab, cx| tab.new_game(cx));
+                                        })),
+                                )
+                                .child(
+                                    button("Close")
+                                        .debug_selector(|| "game-over-close".into())
+                                        .on_click(cx.listener(move |view, _, window, cx| {
+                                            view.focus.focus(window, cx);
+                                            play_close.update(cx, |tab, cx| tab.dismiss_result(cx));
+                                        })),
+                                ),
+                        ),
+                );
+            page = page.child(dialog);
+        }
+        page
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bind_keys;
+    use gpui::{Entity, TestAppContext, VisualTestContext};
+    use std::time::{Duration, Instant};
+
+    fn wait_until(
+        cx: &mut VisualTestContext,
+        workspace: &Entity<Workspace>,
+        mut check: impl FnMut(&Workspace, &App) -> bool,
+    ) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            cx.executor().advance_clock(Duration::from_millis(25));
+            cx.run_until_parked();
+            if workspace.read_with(cx, |view, app| check(view, app)) {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for play state"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn active_play(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Entity<PlayTab> {
+        workspace
+            .read_with(cx, |view, app| view.active_play_tab(app))
+            .expect("active play tab")
+    }
+
+    #[test]
+    fn clock_formats() {
+        assert_eq!(format_clock(0), "00:00.0");
+        assert_eq!(format_clock(5_200), "00:05.2");
+        assert_eq!(format_clock(180_000), "03:00");
+        assert_eq!(format_clock(3_725_000), "1:02:05");
+    }
+
+    #[test]
+    fn stale_generation_and_other_game_events_are_ignored() {
+        assert_eq!(
+            result_pgn(&GameResult::BlackWins {
+                reason: GameEndReason::Timeout
+            }),
+            "0-1"
+        );
+    }
+
+    #[gpui::test]
+    fn timed_game_move_takeback_timeout_shows_game_over(cx: &mut TestAppContext) {
+        cx.update(bind_keys);
+        let clock = Arc::new(ec_game::ManualClock::new());
+        let clock_for_view = Arc::clone(&clock);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let mut view = Workspace::new(cx);
+            view.play_clock = clock_for_view;
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| view.open_play_tab(cx));
+        wait_until(cx, &workspace, |view, app| {
+            view.active_play_tab(app).is_some()
+        });
+        let play = active_play(&workspace, cx);
+        play.update(cx, |tab, cx| tab.apply_preset(true, 1, 0, cx));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("play-start").is_some());
+        let start = cx.debug_bounds("play-start").unwrap().center();
+        cx.simulate_click(start, Default::default());
+        wait_until(cx, &workspace, |_, app| {
+            play.read_with(app, |tab, _| tab.phase == PlayPhase::Playing)
+        });
+        assert_eq!(play.read_with(cx, |tab, _| tab.white_initial), Some(60_000));
+        assert_eq!(play.read_with(cx, |tab, _| tab.black_initial), Some(60_000));
+        assert_eq!(play.read_with(cx, |tab, _| tab.white_time), Some(60_000));
+        // Click e2 then e4.
+        let from = cx.debug_bounds("e2").unwrap().center();
+        let to = cx.debug_bounds("e4").unwrap().center();
+        cx.simulate_click(from, Default::default());
+        cx.run_until_parked();
+        cx.simulate_click(to, Default::default());
+        wait_until(cx, &workspace, |_, app| {
+            play.read_with(app, |tab, _| tab.moves.len() == 1)
+        });
+        assert_eq!(
+            play.read_with(cx, |tab, _| tab.moves[0].uci.clone()),
+            "e2e4"
+        );
+        let game_id = play.read_with(cx, |tab, _| tab.game_id.clone()).unwrap();
+        // Stale generation and foreign game events are ignored.
+        play.update(cx, |tab, _| {
+            tab.apply_event(GameEvent {
+                game_id: game_id.clone(),
+                generation: 0,
+                kind: GameEventKind::Move(ec_game::GameMoveEvent {
+                    moves: Vec::new(),
+                    fen: Tree::default().fen(),
+                    white_time: None,
+                    black_time: None,
+                }),
+            });
+            tab.apply_event(GameEvent {
+                game_id: "other-game".into(),
+                generation: 99,
+                kind: GameEventKind::GameOver(ec_game::GameOverEvent {
+                    result: GameResult::Draw {
+                        reason: ec_game::DrawReason::Agreement,
+                    },
+                    moves: Vec::new(),
+                }),
+            });
+        });
+        assert_eq!(play.read_with(cx, |tab, _| tab.moves.len()), 1);
+        assert_eq!(play.read_with(cx, |tab, _| tab.phase), PlayPhase::Playing);
+        // Take back the move.
+        let takeback = cx.debug_bounds("play-takeback").unwrap().center();
+        cx.simulate_click(takeback, Default::default());
+        wait_until(cx, &workspace, |_, app| {
+            play.read_with(app, |tab, _| tab.moves.is_empty())
+        });
+        assert_eq!(play.read_with(cx, |tab, _| tab.turn.clone()), "white");
+        // Advance the manual clock to flag White.
+        clock.advance(Duration::from_millis(60_001));
+        wait_until(cx, &workspace, |_, app| {
+            play.read_with(app, |tab, _| {
+                tab.phase == PlayPhase::Finished
+                    && matches!(
+                        tab.result,
+                        Some(GameResult::BlackWins {
+                            reason: GameEndReason::Timeout
+                        })
+                    )
+            })
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("play-game-over").is_some());
+        assert!(cx.debug_bounds("game-over-analyze").is_some());
+        play.update(cx, |tab, _cx| tab.shutdown());
+    }
+
+    #[cfg(unix)]
+    fn write_engine_script(dir: &std::path::Path, name: &str, body: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let path = dir.join(name);
+        std::fs::write(&path, body).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    #[cfg(unix)]
+    fn process_alive(pid: u32) -> bool {
+        std::process::Command::new("/bin/sh")
+            .arg("-c")
+            .arg(format!("kill -0 {pid} 2>/dev/null"))
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false)
+    }
+
+    #[cfg(unix)]
+    #[gpui::test]
+    fn premove_is_queued_while_engine_thinks_and_applied(cx: &mut TestAppContext) {
+        cx.update(bind_keys);
+        let dir = tempfile::tempdir().unwrap();
+        let script = write_engine_script(
+            dir.path(),
+            "release-engine.sh",
+            "#!/bin/sh\n\
+             DIR=\"$(dirname \"$0\")\"\n\
+             while IFS= read -r cmd; do\n\
+             \tcase \"$cmd\" in\n\
+             \tuci) printf 'id name ReleaseEngine\\nuciok\\n' ;;\n\
+             \tisready) printf 'readyok\\n' ;;\n\
+             \tposition*) : ;;\n\
+             \tgo*)\n\
+             \t\twhile [ ! -f \"$DIR/release\" ]; do sleep 0.02; done\n\
+             \t\tprintf 'bestmove e7e5\\n'\n\
+             \t\t;;\n\
+             \tquit) exit 0 ;;\n\
+             \tesac\n\
+             \tdone\n",
+        );
+        let clock = Arc::new(ec_game::ManualClock::new());
+        let clock_for_view = Arc::clone(&clock);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let mut view = Workspace::new(cx);
+            view.play_clock = clock_for_view;
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| view.open_play_tab(cx));
+        wait_until(cx, &workspace, |view, app| {
+            view.active_play_tab(app).is_some()
+        });
+        let play = active_play(&workspace, cx);
+        play.update(cx, |tab, cx| {
+            tab.set_kind(false, PlayerKind::Engine, Some(script.clone()), cx);
+            tab.set_time_enabled(false, false, cx);
+        });
+        cx.run_until_parked();
+        let start = cx.debug_bounds("play-start").unwrap().center();
+        cx.simulate_click(start, Default::default());
+        wait_until(cx, &workspace, |_, app| {
+            play.read_with(app, |tab, _| tab.phase == PlayPhase::Playing)
+        });
+        // White plays e2e4.
+        let e2 = cx.debug_bounds("e2").unwrap().center();
+        let e4 = cx.debug_bounds("e4").unwrap().center();
+        cx.simulate_click(e2, Default::default());
+        cx.run_until_parked();
+        cx.simulate_click(e4, Default::default());
+        wait_until(cx, &workspace, |_, app| {
+            play.read_with(app, |tab, _| tab.moves.len() == 1 && tab.turn == "black")
+        });
+        // While the engine is thinking, queue a premove Nf3.
+        let g1 = cx.debug_bounds("g1").unwrap().center();
+        let f3 = cx.debug_bounds("f3").unwrap().center();
+        cx.simulate_click(g1, Default::default());
+        cx.run_until_parked();
+        cx.simulate_click(f3, Default::default());
+        wait_until(cx, &workspace, |_, app| {
+            play.read_with(app, |tab, _| tab.premove.as_deref() == Some("g1f3"))
+        });
+        std::fs::write(dir.path().join("release"), "1").unwrap();
+        wait_until(cx, &workspace, |_, app| {
+            play.read_with(app, |tab, _| tab.moves.len() == 3)
+        });
+        let moves: Vec<String> = play.read_with(cx, |tab, _| {
+            tab.moves.iter().map(|mv| mv.uci.clone()).collect()
+        });
+        assert_eq!(moves, vec!["e2e4", "e7e5", "g1f3"]);
+        assert_eq!(play.read_with(cx, |tab, _| tab.premove.clone()), None);
+        play.update(cx, |tab, cx| tab.abort_to_setup(cx));
+        assert_eq!(play.read_with(cx, |tab, _| tab.phase), PlayPhase::Setup);
+    }
+
+    #[cfg(unix)]
+    #[gpui::test]
+    fn closing_tab_during_engine_thinking_reaps_processes(cx: &mut TestAppContext) {
+        cx.update(bind_keys);
+        let dir = tempfile::tempdir().unwrap();
+        let script = write_engine_script(
+            dir.path(),
+            "slow-engine.sh",
+            "#!/bin/sh\n\
+             DIR=\"$(dirname \"$0\")\"\n\
+             echo $$ > \"$DIR/engine.pid\"\n\
+             while IFS= read -r cmd; do\n\
+             \tcase \"$cmd\" in\n\
+             \tuci) printf 'id name SlowEngine\\nuciok\\n' ;;\n\
+             \tisready) printf 'readyok\\n' ;;\n\
+             \tposition*) : ;;\n\
+             \tgo*)\n\
+             \t\tsleep 60 &\n\
+             \t\techo $! > \"$DIR/child.pid\"\n\
+             \t\twait\n\
+             \t\t;;\n\
+             \tquit) exit 0 ;;\n\
+             \tesac\n\
+             \tdone\n",
+        );
+        let clock = Arc::new(ec_game::ManualClock::new());
+        let clock_for_view = Arc::clone(&clock);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let mut view = Workspace::new(cx);
+            view.play_clock = clock_for_view;
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| view.open_play_tab(cx));
+        wait_until(cx, &workspace, |view, app| {
+            view.active_play_tab(app).is_some()
+        });
+        let play = active_play(&workspace, cx);
+        play.update(cx, |tab, cx| {
+            tab.set_kind(true, PlayerKind::Engine, Some(script.clone()), cx);
+            tab.set_time_enabled(false, false, cx);
+        });
+        cx.run_until_parked();
+        let start = cx.debug_bounds("play-start").unwrap().center();
+        cx.simulate_click(start, Default::default());
+        wait_until(cx, &workspace, |_, app| {
+            play.read_with(app, |tab, _| tab.phase == PlayPhase::Playing)
+        });
+        let pid_path = dir.path().join("engine.pid");
+        let child_path = dir.path().join("child.pid");
+        let read_pid = |path: &std::path::Path| {
+            std::fs::read_to_string(path)
+                .ok()
+                .and_then(|text| text.trim().parse::<u32>().ok())
+        };
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let (pid, child_pid) = loop {
+            if let (Some(pid), Some(child_pid)) = (read_pid(&pid_path), read_pid(&child_path)) {
+                break (pid, child_pid);
+            }
+            assert!(
+                Instant::now() < deadline,
+                "engine did not start thinking in time"
+            );
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        assert!(process_alive(pid), "engine should be running");
+        assert!(process_alive(child_pid), "helper should be running");
+        // Close the play tab (index 0: the initial blank tab became play).
+        let close = cx.debug_bounds("tab-close-0").unwrap().center();
+        cx.simulate_click(close, Default::default());
+        cx.run_until_parked();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while process_alive(pid) || process_alive(child_pid) {
+            assert!(
+                Instant::now() < deadline,
+                "engine processes ({pid}, {child_pid}) survived tab close"
+            );
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.documents.len(), 1);
+            assert!(view.active_play_tab(cx).is_none());
+        });
+    }
+}

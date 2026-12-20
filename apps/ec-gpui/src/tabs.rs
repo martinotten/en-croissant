@@ -31,6 +31,9 @@ impl Workspace {
 
     pub(super) fn dirty(&self, index: usize, cx: &App) -> bool {
         let doc = self.documents[index].read(cx);
+        if doc.is_play() {
+            return false;
+        }
         doc.dirty() || (self.game == index && self.editor.read(cx).text() != doc.note())
     }
 
@@ -67,6 +70,9 @@ impl Workspace {
             return;
         }
         self.load = None;
+        if let Some(play) = self.documents[index].read(cx).play.clone() {
+            play.update(cx, |tab, _| tab.shutdown());
+        }
         let removed = self.documents.remove(index);
         if self.comparison.as_ref() == Some(&removed) {
             self.comparison = None;
@@ -195,6 +201,9 @@ impl Workspace {
         self.export(true, cx);
     }
     fn export(&mut self, image: bool, cx: &mut Context<Self>) {
+        if self.documents[self.game].read(cx).is_play() {
+            return;
+        }
         let colors = self.theme.colors();
         let target = self.documents[self.game].clone();
         if target.read(cx).saving || !self.remember_note(cx) {
@@ -274,7 +283,7 @@ impl Workspace {
     }
 
     pub(super) fn change(&mut self, edit: impl FnOnce(&mut Tree), cx: &mut Context<Self>) {
-        if !self.remember_note(cx) {
+        if self.documents[self.game].read(cx).is_play() || !self.remember_note(cx) {
             return;
         }
         self.documents[self.game].update(cx, |doc, _| {
@@ -334,6 +343,17 @@ impl Workspace {
             }
         }
     }
+    pub(super) fn navigate_sidebar(&mut self, page: crate::Page, cx: &mut Context<Self>) {
+        match page {
+            crate::Page::Board => self.show_board_page(cx),
+            crate::Page::Play => self.show_play_page(cx),
+            _ => {
+                self.page = page;
+                cx.notify();
+            }
+        }
+    }
+
     pub(super) fn home(&mut self, _: &Home, _: &mut Window, cx: &mut Context<Self>) {
         self.page = if self.page == Page::Home {
             Page::Board

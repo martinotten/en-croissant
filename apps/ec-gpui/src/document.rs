@@ -1,5 +1,7 @@
 use crate::collection::Collection;
+use crate::pages::play::PlayTab;
 use ec_domain::{Tree, TreeError};
+use gpui::{App, Entity};
 use std::{collections::VecDeque, path::PathBuf, sync::Arc};
 
 struct Snapshot {
@@ -21,6 +23,7 @@ pub struct Document {
     pub revision: u64,
     pub saved: u64,
     pub saving: bool,
+    pub play: Option<Entity<PlayTab>>,
     next_revision: u64,
     undo: VecDeque<Snapshot>,
     redo: Vec<Snapshot>,
@@ -50,7 +53,14 @@ impl Document {
         }
     }
 
-    pub fn title(&self) -> String {
+    pub fn is_play(&self) -> bool {
+        self.play.is_some()
+    }
+
+    pub fn title(&self, cx: &App) -> String {
+        if let Some(play) = &self.play {
+            return play.read(cx).title();
+        }
         let name = self
             .path
             .as_deref()

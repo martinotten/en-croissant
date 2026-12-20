@@ -55,9 +55,9 @@ fn sidebar_item(
                 theme::text()
             },
         ))
-        .on_click(cx.listener(move |view, _, _, cx| {
-            view.page = page;
-            cx.notify();
+        .on_click(cx.listener(move |view, _, window, cx| {
+            view.focus.focus(window, cx);
+            view.navigate_sidebar(page, cx);
         }))
 }
 
@@ -82,11 +82,27 @@ impl Workspace {
                 cx,
             ))
             .child(sidebar_item(
+                "sidebar-play",
+                "swords",
+                "Play",
+                self.page == Page::Play,
+                Page::Play,
+                cx,
+            ))
+            .child(sidebar_item(
                 "sidebar-home",
                 "files",
                 "Home",
                 self.page == Page::Home,
                 Page::Home,
+                cx,
+            ))
+            .child(sidebar_item(
+                "sidebar-puzzles",
+                "puzzle",
+                "Puzzles",
+                self.page == Page::Puzzles,
+                Page::Puzzles,
                 cx,
             ))
             .child(div().flex_1())
@@ -110,7 +126,7 @@ impl Workspace {
             .flex_1()
             .overflow_x_scroll();
         for (i, tab) in self.documents.iter().enumerate() {
-            let title = tab.read(cx).title();
+            let title = tab.read(cx).title(cx);
             let dirty = self.dirty(i, cx);
             let display = if dirty {
                 format!("● {title}")
@@ -118,7 +134,9 @@ impl Workspace {
                 title.clone()
             };
             let close_label = format!("{}: {title}", t("Close tab"));
-            let tab_icon = if tab.read(cx).source.is_some() {
+            let tab_icon = if tab.read(cx).is_play() {
+                "swords"
+            } else if tab.read(cx).source.is_some() {
                 "chess"
             } else {
                 "zoom-check"
@@ -274,6 +292,8 @@ impl Workspace {
             t(match self.page {
                 Page::Setup => "Choose a piece and click a square · Apply opens a new tab · Esc cancels",
                 Page::Report => "Click a column to open a position · Esc returns to the board",
+                Page::Play => "Play: click or drag a piece, type a move (e2e4) and press Enter · Esc cancels",
+                Page::Puzzles => "Puzzles: click or drag a move · Get a Hint or View Solution · Esc clears the selection",
                 Page::Home => "Open a PGN or an exported SVG · Esc returns to the board",
                 Page::Settings => "Preview settings · Esc returns to the board",
                 Page::Board if split => "Click the second board to swap sides · Join hides it without closing its tab",
@@ -336,6 +356,28 @@ impl Render for Workspace {
                 .pt(px(8.))
                 .child(self.review_page(cx)),
             Page::Board => self.board_page_canvas(width, cx),
+            Page::Play => {
+                let play_width = ((f32::from(viewport.width) - SIDEBAR_WIDTH) * 0.44)
+                    .min(f32::from(viewport.height) - 230.)
+                    .max(220.);
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .child(self.play_page(play_width, cx))
+            }
+            Page::Puzzles => {
+                let board_width = ((f32::from(viewport.width) - SIDEBAR_WIDTH) * 0.42)
+                    .min(f32::from(viewport.height) - 190.)
+                    .max(220.);
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .child(self.puzzle_page(board_width, cx))
+            }
             Page::Home => div().flex().flex_1().min_h_0().child(self.home_page(cx)),
             Page::Settings => div()
                 .flex()
