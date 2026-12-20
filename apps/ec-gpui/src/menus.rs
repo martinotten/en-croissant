@@ -1,6 +1,7 @@
 //! Application menu model: native macOS menus via `cx.set_menus` and the
 //! in-app menu bar fallback for Linux/Windows.
 
+use crate::brand;
 use crate::i18n::text as t;
 use crate::theme;
 use crate::ui::{activate_with_key, icon};
@@ -167,13 +168,13 @@ pub(crate) fn menu_groups(
             MenuGroupDef {
                 label: "Application Menu",
                 items: vec![
-                    MenuEntry::item("About En Croissant", MenuCommand::About),
+                    MenuEntry::item(brand::MENU_ABOUT_LABEL, MenuCommand::About),
                     MenuEntry::item("Check for updates", MenuCommand::CheckForUpdates),
                     MenuEntry::Separator,
                     MenuEntry::item("Settings...", MenuCommand::Settings),
-                    MenuEntry::item("Hide En Croissant", MenuCommand::Hide),
+                    MenuEntry::item(brand::MENU_HIDE_LABEL, MenuCommand::Hide),
                     MenuEntry::Separator,
-                    MenuEntry::item("Quit En Croissant", MenuCommand::Quit),
+                    MenuEntry::item(brand::MENU_QUIT_LABEL, MenuCommand::Quit),
                 ],
             },
             MenuGroupDef {
@@ -617,7 +618,7 @@ impl Workspace {
                 .font_weight(theme::WEIGHT_SEMIBOLD)
                 .text_color(theme::dimmed())
                 .child(icon("chess", 14., theme::dimmed()))
-                .child("En Croissant"),
+                .child(brand::SHORT_NAME),
         )
     }
 
@@ -799,7 +800,7 @@ impl Workspace {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        cx.open_url("https://encroissant.org/docs/");
+        cx.open_url(brand::DOCS_URL);
     }
 
     pub(crate) fn menu_clear_saved_data(

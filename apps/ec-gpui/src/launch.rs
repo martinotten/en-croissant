@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 
-pub(crate) const DEEP_LINK_SCHEMES: &[&str] = &["encroissant-preview", "encroissant"];
+pub(crate) const DEEP_LINK_SCHEMES: &[&str] = crate::brand::DEEP_LINK_SCHEMES;
 const MAX_URL_BYTES: usize = 4096;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -188,7 +188,10 @@ pub(crate) fn parse_deep_link(url: &str, scheme: &str) -> Result<Option<String>,
         return Ok(None);
     }
     let Some(query) = query else {
-        return Err("No URL parameter provided in encroissant://import".into());
+        return Err(format!(
+            "No URL parameter provided in {}://import",
+            crate::brand::LEGACY_DEEP_LINK_SCHEME
+        ));
     };
     let mut game_url: Option<String> = None;
     for pair in query.split('&') {
@@ -205,7 +208,10 @@ pub(crate) fn parse_deep_link(url: &str, scheme: &str) -> Result<Option<String>,
         }
     }
     let Some(game_url) = game_url.filter(|url| !url.trim().is_empty()) else {
-        return Err("No URL parameter provided in encroissant://import".into());
+        return Err(format!(
+            "No URL parameter provided in {}://import",
+            crate::brand::LEGACY_DEEP_LINK_SCHEME
+        ));
     };
     let lower = game_url.to_ascii_lowercase();
     if !(lower.starts_with("https://") || lower.starts_with("http://")) {

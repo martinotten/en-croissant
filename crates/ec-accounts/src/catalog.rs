@@ -26,9 +26,9 @@ use crate::error::{AccountsError, HttpError};
 use crate::http::{HttpClient, HttpRequest, NetworkClient, NetworkPolicy};
 use crate::ports::{LogSink, ProgressEvent, ProgressSink};
 
-pub const PUZZLE_CATALOG_URL: &str = "https://www.encroissant.org/puzzle_databases";
-pub const DATABASE_CATALOG_URL: &str = "https://www.encroissant.org/databases";
-pub const ENGINE_CATALOG_BASE_URL: &str = "https://www.encroissant.org/engines";
+pub const PUZZLE_CATALOG_URL: &str = crate::brand::PUZZLE_CATALOG_URL;
+pub const DATABASE_CATALOG_URL: &str = crate::brand::DATABASE_CATALOG_URL;
+pub const ENGINE_CATALOG_BASE_URL: &str = crate::brand::ENGINE_CATALOG_BASE_URL;
 
 /// Entry from the puzzle catalog (`GET /puzzle_databases`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

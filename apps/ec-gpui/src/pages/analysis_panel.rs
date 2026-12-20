@@ -2982,25 +2982,29 @@ impl Workspace {
             |view, _, cx| view.analysis_toggle_selection(cx),
         )
         .on_click(cx.listener(|view, _, _, cx| view.analysis_toggle_selection(cx)));
+        let choose_control = div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .flex_none()
+            .child(choose)
+            .child(selector);
         let action_buttons = div()
             .flex()
             .flex_wrap()
             .items_center()
             .justify_between()
             .gap(px(8.))
-            .flex_1()
+            .w_full()
             .min_w_0()
             .child(manage)
-            .child(choose);
+            .child(choose_control);
         let mut actions = div()
             .flex()
-            .items_center()
-            .gap(px(8.))
             .flex_none()
             .min_w_0()
             .w_full()
-            .child(action_buttons)
-            .child(selector);
+            .child(action_buttons);
         if selection_open {
             let mut list = div()
                 .id("analysis-engine-selection")

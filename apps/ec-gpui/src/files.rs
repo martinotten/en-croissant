@@ -171,9 +171,9 @@ pub(crate) fn default_document_dir() -> PathBuf {
         Some(home) => {
             let documents = home.join("Documents");
             let base = if documents.is_dir() { documents } else { home };
-            base.join("EnCroissant")
+            base.join(crate::brand::DOCUMENTS_FOLDER_NAME)
         }
-        None => PathBuf::from("EnCroissant"),
+        None => PathBuf::from(crate::brand::DOCUMENTS_FOLDER_NAME),
     }
 }
 

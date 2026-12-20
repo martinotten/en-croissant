@@ -2942,7 +2942,7 @@ impl Workspace {
                     .text_color(theme::text())
                     .child(format!(
                         "{}: {}",
-                        t("Are you sure you want to remove this engine from En Croissant?"),
+                        t(crate::brand::REMOVE_ENGINE_MESSAGE),
                         name
                     )),
             )

@@ -127,7 +127,7 @@ pub struct KeyringCredentialStore {
 }
 
 impl KeyringCredentialStore {
-    pub const DEFAULT_SERVICE: &'static str = "org.encroissant.accounts";
+    pub const DEFAULT_SERVICE: &'static str = crate::brand::KEYRING_SERVICE_NAME;
 
     pub fn new() -> Self {
         Self::with_service(Self::DEFAULT_SERVICE)

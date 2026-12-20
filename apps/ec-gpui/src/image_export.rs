@@ -16,7 +16,7 @@ pub fn import(path: &Path) -> Result<(ec_domain::Tree, bool), String> {
     std::fs::File::open(path)
         .and_then(|f| f.take(1024).read_to_end(&mut prefix))
         .map_err(|e| e.to_string())?;
-    let error = "Expected an SVG with En Croissant position metadata.";
+    let error = crate::brand::SVG_METADATA_ERROR;
     let content = String::from_utf8_lossy(&prefix);
     let (_, rest) = content
         .split_once("<metadata id=\"ec-fen-v1\">")

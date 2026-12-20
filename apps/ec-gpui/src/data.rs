@@ -87,7 +87,8 @@ impl Workspace {
     pub(crate) fn log_startup(&self) {
         if let Some(dir) = &self.profile_dir {
             let line = format!(
-                "en-croissant gpui {} started ({} {})",
+                "{} gpui {} started ({} {})",
+                crate::brand::LEGACY_SLUG,
                 env!("CARGO_PKG_VERSION"),
                 std::env::consts::OS,
                 std::env::consts::ARCH
@@ -222,10 +223,20 @@ impl Workspace {
             ))
             .child(
                 div()
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                    .text_color(theme::dimmed())
+                    .child(format!(
+                        "{} · {}",
+                        crate::brand::ABOUT_ATTRIBUTION,
+                        crate::brand::LICENSE
+                    )),
+            )
+            .child(
+                div()
                     .id("about-link")
                     .debug_selector(|| "about-link".into())
                     .role(gpui::Role::Link)
-                    .aria_label("www.encroissant.org")
+                    .aria_label(crate::brand::CATALOG_HOST)
                     .track_focus(&self.dialog_focus)
                     .tab_index(0)
                     .focus(|s| s.border_1().border_color(theme::focus_ring()))
@@ -234,9 +245,9 @@ impl Workspace {
                     .text_color(theme::primary_light_text())
                     .cursor_pointer()
                     .hover(|s| s.text_color(theme::text_bright()))
-                    .child("www.encroissant.org")
+                    .child(crate::brand::CATALOG_HOST)
                     .on_click(cx.listener(|_, _, _, cx| {
-                        cx.open_url("https://www.encroissant.org");
+                        cx.open_url(crate::brand::WEBSITE_URL);
                     })),
             )
             .child(
@@ -283,7 +294,7 @@ impl Workspace {
                                     .text_size(px(theme::scaled_font(theme::FONT_LG)))
                                     .font_weight(theme::WEIGHT_BOLD)
                                     .text_color(theme::text_bright())
-                                    .child("En Croissant"),
+                                    .child(crate::brand::SHORT_NAME),
                             )
                             .child(icon_button("about-x", "x", "Close", false, 26.).on_click(
                                 cx.listener(|view, _, window, cx| view.close_about(window, cx)),

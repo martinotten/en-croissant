@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use crate::http::HttpHeaders;
 
-pub const APP_NAME: &str = "EnCroissant";
-pub const APP_REPO: &str = "https://github.com/franciscoBSalgueiro/en-croissant";
+pub const APP_NAME: &str = crate::brand::HTTP_USER_AGENT_TOKEN;
+pub const APP_REPO: &str = crate::brand::HTTP_REPO_URL;
 
 /// Builds the `User-Agent` value: `EnCroissant/<version> (repo)` when a
 /// version is available, otherwise `EnCroissant (repo)`.
