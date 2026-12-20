@@ -136,6 +136,52 @@ def pids_in(directory):
     return [pid for pid, _, command in processes() if command.startswith(prefix)]
 
 
+# Waits for an on-screen, normal-layer window owned by one of `pids` using the
+# CoreGraphics window list (no Accessibility permission needed, unlike
+# System Events' `count windows`; window titles aren't read, so no Screen
+# Recording permission either). Prints the epoch time in ms when the window is
+# visible, or "timeout". kCGWindowListOptionOnScreenOnly (1) |
+# kCGWindowListExcludeDesktopElements (16); kCGNullWindowID is 0.
+WINDOW_PROBE_JXA = """
+function run(argv) {
+    ObjC.import("CoreGraphics");
+    var pids = argv[0].split(",").map(function (v) { return parseInt(v, 10); });
+    var deadline = Date.now() + parseFloat(argv[1]);
+    while (true) {
+        var ref = $.CGWindowListCopyWindowInfo(17, 0);
+        var windows = ObjC.deepUnwrap(ObjC.castRefToObject(ref)) || [];
+        for (var i = 0; i < windows.length; i++) {
+            var w = windows[i];
+            if (pids.indexOf(w.kCGWindowOwnerPID) >= 0 && w.kCGWindowLayer === 0) {
+                return String(Date.now());
+            }
+        }
+        if (Date.now() >= deadline) {
+            return "timeout";
+        }
+        delay(0.01);
+    }
+}
+"""
+
+
+def window_probe(pids, timeout_ms):
+    """Returns (epoch_ms or None, error or None) for the first visible window."""
+    try:
+        result = run(
+            ["osascript", "-l", "JavaScript", "-e", WINDOW_PROBE_JXA, ",".join(str(p) for p in pids), str(int(timeout_ms))],
+            timeout=timeout_ms / 1000.0 + 15,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        return None, str(error)
+    text = result.stdout.strip()
+    if result.returncode == 0 and text.isdigit():
+        return int(text), None
+    if result.returncode == 0 and text == "timeout":
+        return None, "no visible window within {} ms".format(int(timeout_ms))
+    return None, (result.stderr.strip() or text or "osascript exit {}".format(result.returncode))[:300]
+
+
 # ---------------------------------------------------------------------------
 # Suite state
 # ---------------------------------------------------------------------------
@@ -275,11 +321,11 @@ def preflight(args, engine):
     if TAURI_APP.exists() and not args.no_tauri:
         if pids_in(str(TAURI_APP / "Contents" / "MacOS")):
             problems.append("{} (Tauri) is running; quit it first".format(TAURI_APP.name))
-        probe = run(["osascript", "-e", 'tell application "System Events" to count processes'], timeout=30)
-        if probe.returncode != 0:
+        _, probe_error = window_probe([os.getpid()], 0)
+        if probe_error and not probe_error.startswith("no visible window"):
             problems.append(
-                "Terminal may not control System Events (needed to time the Tauri window). Allow it in "
-                "System Settings → Privacy & Security → Automation/Accessibility, or pass --no-tauri"
+                "the window-list probe used to time the Tauri window failed ({}); pass --no-tauri "
+                "to skip the Tauri baseline".format(probe_error)
             )
     elif not TAURI_APP.exists():
         warnings.append("{} not installed: no Tauri baseline this time".format(TAURI_APP))
@@ -415,17 +461,26 @@ class Runner:
         start_wall = time.time()
         subprocess.run(["open", "-a", str(TAURI_APP)], check=False)
         window_ms = None
+        probe_error = None
         deadline = start + 30
-        while time.monotonic() < deadline:
-            probe = run(
-                ["osascript", "-e", 'tell application "System Events" to tell process "{}" to count windows'.format(TAURI_PROCESS)],
-                timeout=10,
-            )
-            if probe.returncode == 0 and probe.stdout.strip().isdigit() and int(probe.stdout.strip()) > 0:
-                window_ms = round((time.monotonic() - start) * 1000.0, 1)
-                break
-            time.sleep(0.05)
+        pids = []
+        while time.monotonic() < deadline and not pids:
+            pids = pids_in(macos_dir)
+            if not pids:
+                time.sleep(0.01)
+        if not pids:
+            probe_error = "Tauri process did not start within 30 s"
+        else:
+            # The Tauri window is created hidden and shown once the web UI has
+            # loaded, so "visible on screen" is the user-facing first window.
+            remaining_ms = max(0.0, (deadline - time.monotonic()) * 1000.0)
+            visible_epoch_ms, probe_error = window_probe(pids, remaining_ms)
+            if visible_epoch_ms is not None:
+                window_ms = round(visible_epoch_ms - start_wall * 1000.0, 1)
         sample = {"id": run_id, "kind": kind, "cache": cache, "window_ms": window_ms, "app_version": tauri_version()}
+        if probe_error:
+            sample["window_probe_error"] = probe_error
+            log("    window not timed: {}".format(probe_error))
         if kind == "memory":
             time.sleep(10)
             sample.update(self.tauri_rss(macos_dir, start_wall))

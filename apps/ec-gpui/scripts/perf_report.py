@@ -382,6 +382,10 @@ def aggregate(reports, suites):
             (s.get("app_version") for samples in tauri.values() for s in samples if s.get("app_version")),
             None,
         ),
+        "samples": sum(len(samples) for samples in tauri.values()),
+        "window_errors": [
+            s.get("window_probe_error") for samples in tauri.values() for s in samples
+        ],
     }
     result["environment"] = next((s.get("environment") for s in reversed(suites) if s.get("environment")), None)
     result["missing"] = missing(result)
@@ -418,7 +422,13 @@ def missing(result):
         if not entry or entry["n"] < 3:
             todo.append("{}: {} runs".format(label, entry["n"] if entry else 0))
     if not result["tauri"]["warm_window"]:
-        todo.append("Tauri baseline (install the Tauri app as /Applications/en-croissant.app, or set EC_GPUI_PERF_TAURI_APP, and rerun the suite)")
+        if result["tauri"].get("samples"):
+            errors = sorted({e for e in result["tauri"].get("window_errors", []) if e})
+            todo.append(
+                "Tauri window time not measured{}".format(": " + "; ".join(errors) if errors else "")
+            )
+        else:
+            todo.append("Tauri baseline (install the Tauri app as /Applications/en-croissant.app, or set EC_GPUI_PERF_TAURI_APP, and rerun the suite)")
     return todo
 
 

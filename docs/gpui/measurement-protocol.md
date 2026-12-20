@@ -200,11 +200,14 @@ and is the recommended way to produce gate numbers. It drives
    install the Tauri app in `/Applications` (its bundle is `en-croissant.app`;
    `En Croissant.app` is also found, and `EC_GPUI_PERF_TAURI_APP=/path/to/app`
    overrides). The suite starts
-   it with its own user profile, times the first window via System Events and
-   samples app + WebKit RSS; it never changes that profile.
-3. Allow your terminal to control **System Events** (System Settings →
-   Privacy & Security → Automation, and Accessibility if asked). The
-   preflight checks this and tells you if it is missing.
+   it with its own user profile, times the first visible window (the Tauri
+   window starts hidden and is shown once the web UI has loaded) from the
+   CoreGraphics window list, and samples app + WebKit RSS; it never changes
+   that profile.
+3. No Automation/Accessibility permission is needed for the window timing
+   (it reads only window owner and layer, not titles). The preflight checks
+   that the probe works; if a run can't time the window, the summary's
+   "Still missing" list shows the reason.
 4. Display modes (optional): `brew install jakehilborn/jakehilborn/displayplacer`,
    then `displayplacer list` shows each screen's `id` and available modes.
 

@@ -189,6 +189,24 @@ class AggregateTests(unittest.TestCase):
         self.assertIn("orphan engine", text)
         self.assertIn("En Croissant 0.16.1", text)
 
+    def test_tauri_installed_but_window_not_timed_reports_the_probe_error(self):
+        with tempfile.TemporaryDirectory() as folder:
+            suite = {
+                "kind": "ec-gpui-perf-suite",
+                "runs": [],
+                "tauri": [
+                    {"id": "t1", "kind": "launch", "cache": "warm", "window_ms": None,
+                     "window_probe_error": "no visible window within 30000 ms"},
+                    {"id": "t2", "kind": "memory", "cache": "warm", "total_rss_mb": 325.5},
+                ],
+            }
+            self.write(folder, "suite.json", suite)
+            result = perf_report.aggregate(*perf_report.load([folder]))
+        todo = "\n".join(result["missing"])
+        self.assertIn("Tauri window time not measured: no visible window within 30000 ms", todo)
+        self.assertNotIn("install the Tauri app", todo)
+        self.assertEqual(result["tauri"]["rss_after_launch"]["median"], 325.5)
+
 
 if __name__ == "__main__":
     unittest.main()
