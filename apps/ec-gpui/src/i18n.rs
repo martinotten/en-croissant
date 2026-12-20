@@ -1335,6 +1335,54 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Aktuelle Stellung bearbeiten · Übernehmen ersetzt die Partie · Esc bricht ab",
             "Modifier la position actuelle · Appliquer remplace la partie · Échap annule",
         ),
+        // Round 10 first-run welcome and Help import action.
+        (
+            "Welcome to En Croissant",
+            "Willkommen bei En Croissant",
+            "Bienvenue dans En Croissant",
+        ),
+        (
+            "This app keeps its own profile. Bring your data from En Croissant, or start fresh.",
+            "Diese App verwendet ein eigenes Profil. Übernimm deine Daten aus En Croissant oder starte neu.",
+            "Cette application utilise son propre profil. Importez vos données depuis En Croissant ou repartez de zéro.",
+        ),
+        (
+            "Existing En Croissant data found at {path}",
+            "Vorhandene En-Croissant-Daten gefunden unter {path}",
+            "Données En Croissant existantes trouvées dans {path}",
+        ),
+        (
+            "No existing En Croissant data found at the default location.",
+            "Keine vorhandenen En-Croissant-Daten am Standardspeicherort gefunden.",
+            "Aucune donnée En Croissant existante trouvée à l’emplacement par défaut.",
+        ),
+        (
+            "For open tabs and unsaved trees, export a migration JSON from En Croissant (Tauri).",
+            "Für offene Tabs und ungespeicherte Zugbäume exportiere eine Migrations-JSON aus En Croissant (Tauri).",
+            "Pour les onglets ouverts et les arbres non enregistrés, exportez un JSON de migration depuis En Croissant (Tauri).",
+        ),
+        (
+            "Import from En Croissant…",
+            "Aus En Croissant importieren…",
+            "Importer depuis En Croissant…",
+        ),
+        (
+            "Choose a Tauri folder or export JSON, then apply.",
+            "Tauri-Ordner oder Export-JSON wählen, dann anwenden.",
+            "Choisissez un dossier Tauri ou un JSON d’export, puis appliquez.",
+        ),
+        ("Start fresh", "Neu beginnen", "Commencer à zéro"),
+        (
+            "Use a clean profile. Import later from Settings.",
+            "Sauberes Profil starten. Import später in den Einstellungen möglich.",
+            "Utiliser un profil vierge. Import ultérieur depuis les paramètres.",
+        ),
+        (
+            "Preview what will be imported, then apply. The Tauri profile is only read, never modified.",
+            "Vorschau der zu importierenden Daten anzeigen und dann anwenden. Das Tauri-Profil wird nur gelesen, nie verändert.",
+            "Prévisualisez ce qui sera importé, puis appliquez. Le profil Tauri est uniquement lu, jamais modifié.",
+        ),
+        ("Back", "Zurück", "Retour"),
     ]
 }
 

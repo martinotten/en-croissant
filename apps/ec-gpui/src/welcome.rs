@@ -468,7 +468,7 @@ impl Workspace {
             .gap(px(theme::SPACE_SM))
             .w_full()
             .max_w(px(theme::scaled_font(760.)))
-            .max_h(relative(0.96))
+            .max_h(relative(1.0))
             .overflow_y_scroll()
             .p(px(24.))
             .rounded(px(theme::RADIUS_LG))
@@ -605,7 +605,7 @@ impl Workspace {
             "welcome-import",
             "file-import",
             brand::WELCOME_IMPORT_LABEL,
-            "Choose a Tauri folder or export JSON, preview, then apply.",
+            "Choose a Tauri folder or export JSON, then apply.",
             true,
         )
         .on_click(cx.listener(|view, _, window, cx| {
@@ -618,7 +618,7 @@ impl Workspace {
             "welcome-start-fresh",
             "player-play",
             "Start fresh",
-            "Use a clean profile. You can import later from Settings.",
+            "Use a clean profile. Import later from Settings.",
             false,
         )
         .on_click(cx.listener(|view, _, window, cx| {
@@ -656,7 +656,7 @@ impl Workspace {
             .gap(px(theme::SPACE_SM))
             .w_full()
             .max_w(px(theme::scaled_font(860.)))
-            .max_h(relative(0.96))
+            .max_h(relative(1.0))
             .overflow_y_scroll()
             .p(px(24.))
             .rounded(px(theme::RADIUS_LG))
