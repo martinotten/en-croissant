@@ -38,6 +38,8 @@ mod pieces;
 mod player_card;
 mod preferences;
 mod profile;
+#[cfg(gpui_channel_stable)]
+mod profile_migration;
 mod report;
 mod resources;
 mod review;
@@ -1776,6 +1778,10 @@ fn main() {
     perf::init_process();
     let raw_args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     let cwd = std::env::current_dir().unwrap_or_default();
+    #[cfg(gpui_channel_stable)]
+    if let Err(error) = profile_migration::prepare_stable_profile_on_startup() {
+        eprintln!("Preview profile migration failed: {error}");
+    }
     let initial_actions = launch::parse_launch_args(&raw_args, &cwd);
     let inbox = LaunchInbox::default();
     let mut server = None;
@@ -2905,7 +2911,7 @@ mod tests {
             );
 
             // Invalid deep links surface a message instead of opening anything.
-            let bad = launch::parse_urls(&["encroissant-preview://import".into()]);
+            let bad = launch::parse_urls(&[format!("{}://import", brand::DEEP_LINK_SCHEMES[0])]);
             view.handle_launch_actions(bad, cx);
             assert!(view.message.contains("No URL parameter"));
             assert_eq!(view.documents.len(), 2);

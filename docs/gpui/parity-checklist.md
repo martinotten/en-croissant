@@ -19,7 +19,10 @@ coverage, including the first-run welcome/import path for users coming from
 Tauri, but it is **not ready to become the default** yet. Keep React as the
 release default until the functional gaps below are closed or explicitly
 waived, the installed-build gates are exercised on every target, and CI covers
-the GPUI/quality gates.
+the GPUI/quality gates. The default-switch channel flag (`EC_GPUI_CHANNEL=preview|stable`,
+default `preview`), stable profile migration and exact release/upgrade/rollback
+runbook are implemented behind that gate in
+[`docs/gpui/packaging.md#default-switch`](./packaging.md#default-switch).
 
 ### (a) Remaining functional gaps, ranked by user impact
 
@@ -102,10 +105,13 @@ the GPUI/quality gates.
   Linux `.deb`/`.AppImage` remain unsigned.
 - **Upgrade/rollback rehearsal.** Test a signed Tauri → GPUI upgrade and GPUI →
   Tauri downgrade with real profiles, exclusive access, verified backups and
-  old-app reopen; verify preview/stable identifiers, URL scheme flip
-  (`encroissant-preview://` → `encroissant://` at switch), update channel flip
-  (`updates::CHANNEL`) and manual-installer fallback. In-app updater
-  download/install/rollback is still absent.
+  old-app reopen; verify preview/stable identifiers and schemes selected by
+  `EC_GPUI_CHANNEL` (`encroissant-preview://` → `encroissant://` at switch),
+  stable profile migration from the untouched preview profile
+  (`profile_migration::tests::*`), update channel flip
+  (`brand::UPDATE_CHANNEL` / `updates::CHANNEL`: `gpui-v*` vs `v*`), and
+  manual-installer fallback. In-app updater download/install/rollback is still
+  absent.
 - **File associations and deep links.** Verify installed `.pgn` association
   registration and delivery, `file://`/CLI/single-instance forwarding, and
   `encroissant-preview://import` (later `encroissant://`) end to end on

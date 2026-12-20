@@ -1,6 +1,19 @@
 name: GPUI release
+# Preview releases are built from gpui-v* tags (unchanged). Stable installers
+# are manual-only: dispatch this workflow with channel=stable. Tauri's
+# release.yml still owns v* tags and its updater feed/keys today; do not add a
+# push v* trigger here until the documented default-switch handover.
 on:
   workflow_dispatch:
+    inputs:
+      channel:
+        description: "Package channel (stable is manual-only; Tauri owns v* tags)"
+        required: true
+        default: preview
+        type: choice
+        options:
+          - preview
+          - stable
   push:
     tags:
       - "gpui-v*"
@@ -45,6 +58,7 @@ jobs:
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/apps/ec-gpui/target
       RUST_BACKTRACE: "1"
+      EC_GPUI_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' && 'stable' || 'preview' }}
     defaults:
       run:
         shell: bash
@@ -118,6 +132,9 @@ jobs:
 
       - name: Install cargo-packager
         run: cargo install cargo-packager --locked --version 0.11.8
+
+      - name: Configure package identity
+        run: node scripts/gpui/configure-packager.mjs --channel "$EC_GPUI_CHANNEL"
 
       - name: Configure macOS signing and notarization
         if: runner.os == 'macOS'
@@ -198,7 +215,11 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           cd apps/ec-gpui/dist
-          ditto -c -k --keepParent "En Croissant Preview.app" "En Croissant Preview.app.zip"
+          app="En Croissant Preview.app"
+          if [ "$EC_GPUI_CHANNEL" = "stable" ]; then
+            app="En Croissant.app"
+          fi
+          ditto -c -k --keepParent "$app" "$app.zip"
 
       - name: Upload packages
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -209,7 +230,7 @@ jobs:
           retention-days: 14
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/gpui-v')
+    if: startsWith(github.ref, 'refs/tags/gpui-v') && (github.event_name != 'workflow_dispatch' || inputs.channel != 'stable')
     needs: build
     runs-on: ubuntu-24.04
     permissions:

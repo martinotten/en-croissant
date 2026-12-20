@@ -25,18 +25,10 @@ use std::cmp::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum UpdateChannel {
-    /// Published `gpui-v*` GitHub releases (preview builds).
-    Preview,
-    /// Published `v*` releases (after the default switch; exercised by tests
-    /// until `CHANNEL` flips).
-    #[cfg_attr(not(test), allow(dead_code))]
-    Stable,
-}
+pub(crate) use crate::brand::UpdateChannel;
 
-/// Channel used by this build. Flip to `Stable` only at the default switch.
-pub(crate) const CHANNEL: UpdateChannel = UpdateChannel::Preview;
+/// Channel used by this build (`EC_GPUI_CHANNEL`, exposed via `brand`).
+pub(crate) const CHANNEL: UpdateChannel = crate::brand::UPDATE_CHANNEL;
 /// GitHub releases API listing (newest first), shared by both channels.
 pub(crate) const RELEASES_ENDPOINT: &str = crate::brand::RELEASES_ENDPOINT;
 /// Tag prefix of preview releases (`gpui-release.yml` runs on `gpui-v*`).
@@ -609,8 +601,15 @@ mod tests {
     }
 
     #[test]
-    fn this_build_uses_the_preview_channel_and_its_own_version() {
-        assert_eq!(CHANNEL, UpdateChannel::Preview);
+    fn this_build_uses_the_configured_channel_and_its_own_version() {
+        assert_eq!(CHANNEL, crate::brand::UPDATE_CHANNEL);
+        if cfg!(gpui_channel_stable) {
+            assert_eq!(CHANNEL, UpdateChannel::Stable);
+            assert_eq!(CHANNEL.tag_prefix(), STABLE_TAG_PREFIX);
+        } else {
+            assert_eq!(CHANNEL, UpdateChannel::Preview);
+            assert_eq!(CHANNEL.tag_prefix(), PREVIEW_TAG_PREFIX);
+        }
         assert_eq!(APP_VERSION, env!("CARGO_PKG_VERSION"));
     }
 
@@ -701,18 +700,17 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(workspace.read_with(cx, |view, _| view.page), Page::Board);
+        let channel_prefix = CHANNEL.tag_prefix();
+        let current_tag = format!("{channel_prefix}{APP_VERSION}");
+        let newer_tag = format!("{channel_prefix}99.0.0");
+        let newer_url = format!("{RELEASES_BASE_URL}/tag/{newer_tag}");
         let http = TestHttp::new(vec![
             MockReply::json(serde_json::json!([])),
             MockReply::json(serde_json::json!([
-                {"tag_name": format!("gpui-v{APP_VERSION}"), "draft": false}
+                {"tag_name": current_tag, "draft": false}
             ])),
             MockReply::json(serde_json::json!([
-                {"tag_name": "v99.0.0", "draft": false},
-                {
-                    "tag_name": "gpui-v99.0.0",
-                    "draft": false,
-                    "html_url": format!("{RELEASES_BASE_URL}/tag/gpui-v99.0.0")
-                }
+                {"tag_name": newer_tag, "draft": false, "html_url": newer_url}
             ])),
         ]);
         workspace.update(cx, |view, _| {
@@ -744,7 +742,7 @@ mod tests {
         cx.run_until_parked();
         assert!(cx.debug_bounds("update-dialog").is_none());
 
-        // Enabled network, nothing published on the preview channel yet.
+        // Enabled network, nothing published on this channel yet.
         workspace.update(cx, |view, cx| {
             view.preferences.network_enabled = true;
             view.check_for_updates(cx);
@@ -790,7 +788,7 @@ mod tests {
                 view.updates.outcome,
                 Some(UpdateOutcome::Available {
                     version: "99.0.0".into(),
-                    release_url: format!("{RELEASES_BASE_URL}/tag/gpui-v99.0.0"),
+                    release_url: newer_url.clone(),
                 })
             );
         });

@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 
-// Applies optional release signing identity overrides to apps/ec-gpui/Packager.toml
-// for CI runs. The checked-in config keeps ad-hoc macOS signing ("-") and no
-// Windows certificate so local builds stay unsigned; CI only patches the
-// values when the corresponding secrets are provided.
+// Applies optional release signing overrides and an optional package channel
+// identity to apps/ec-gpui/Packager.toml for CI runs. The checked-in config
+// stays preview/ad-hoc/unsigned; CI patches only its checkout.
+//
+// Usage: node scripts/gpui/configure-packager.mjs [--channel preview|stable]
+// With no --channel argument only the optional signing overrides are applied
+// (the committed preview identity is left unchanged).
 //
 // Inputs (all optional, empty values are ignored):
 //   APPLE_SIGNING_IDENTITY
@@ -18,6 +21,26 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = dirname(dirname(scriptDir));
 const configPath = join(repoRoot, "apps", "ec-gpui", "Packager.toml");
 
+let channel = null;
+const args = process.argv.slice(2);
+for (let index = 0; index < args.length; index += 1) {
+  const arg = args[index];
+  if (arg === "--channel") {
+    if (index + 1 >= args.length) {
+      throw new Error("--channel requires preview or stable");
+    }
+    channel = args[index + 1];
+    index += 1;
+  } else if (arg.startsWith("--channel=")) {
+    channel = arg.slice("--channel=".length);
+  } else {
+    throw new Error(`Unknown argument: ${arg}`);
+  }
+}
+if (channel !== null && channel !== "preview" && channel !== "stable") {
+  throw new Error(`Unsupported channel ${JSON.stringify(channel)}; expected preview or stable`);
+}
+
 function nonEmpty(name) {
   const value = process.env[name];
   return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
@@ -26,20 +49,112 @@ function nonEmpty(name) {
 let content = readFileSync(configPath, "utf8");
 let changed = false;
 
-const appleIdentity = nonEmpty("APPLE_SIGNING_IDENTITY");
-if (appleIdentity) {
-  const pattern = /^signing-identity\s*=\s*"[^"\n]*"$/m;
+function replaceRequired(label, pattern, replacement) {
   if (!pattern.test(content)) {
-    throw new Error("Could not find macOS signing-identity in Packager.toml");
+    throw new Error(`Could not find ${label} in Packager.toml`);
   }
-  const next = content.replace(
-    pattern,
-    `signing-identity = ${JSON.stringify(appleIdentity)}`,
-  );
+  const next = content.replace(pattern, replacement);
   if (next !== content) {
     content = next;
     changed = true;
   }
+}
+
+function replaceFieldInSection(header, label, pattern, replacement) {
+  const headerIndex = content.indexOf(header);
+  if (headerIndex < 0) {
+    throw new Error(`Could not find ${header} in Packager.toml`);
+  }
+  const start = headerIndex + header.length;
+  const rest = content.slice(start);
+  const nextHeader = rest.search(/\n\[/);
+  const end = nextHeader === -1 ? content.length : start + nextHeader;
+  const section = content.slice(start, end);
+  if (!pattern.test(section)) {
+    throw new Error(`Could not find ${label} in ${header} in Packager.toml`);
+  }
+  const nextSection = section.replace(pattern, replacement);
+  if (nextSection !== section) {
+    content = content.slice(0, start) + nextSection + content.slice(end);
+    changed = true;
+  }
+}
+
+// Stable identity mirrors apps/ec-gpui/src/brand.rs stable channel values
+// (pending final rename). The committed Packager.toml keeps preview values.
+const identities = {
+  preview: {
+    productName: "En Croissant Preview",
+    identifier: "org.encroissant.preview",
+    fileAssociationDescription: "Portable Game Notation chess game",
+    fileAssociationName: "PGN chess game",
+    deepLinkScheme: "encroissant-preview",
+    deepLinkName: "En Croissant Preview link",
+    debPackageName: "en-croissant-preview",
+  },
+  stable: {
+    productName: "En Croissant",
+    identifier: "org.encroissant.app",
+    fileAssociationDescription: "En Croissant Portable Game Notation chess game",
+    fileAssociationName: "En Croissant PGN chess game",
+    deepLinkScheme: "encroissant",
+    deepLinkName: "En Croissant link",
+    debPackageName: "en-croissant",
+  },
+};
+
+if (channel !== null) {
+  const identity = identities[channel];
+  replaceRequired(
+    "product-name",
+    /^product-name\s*=\s*"[^"\n]*"$/m,
+    `product-name = ${JSON.stringify(identity.productName)}`,
+  );
+  replaceRequired(
+    "identifier",
+    /^identifier\s*=\s*"[^"\n]*"$/m,
+    `identifier = ${JSON.stringify(identity.identifier)}`,
+  );
+  replaceFieldInSection(
+    "[[file-associations]]",
+    "file-association description",
+    /^description\s*=\s*"[^"\n]*"$/m,
+    `description = ${JSON.stringify(identity.fileAssociationDescription)}`,
+  );
+  replaceFieldInSection(
+    "[[file-associations]]",
+    "file-association name",
+    /^name\s*=\s*"[^"\n]*"$/m,
+    `name = ${JSON.stringify(identity.fileAssociationName)}`,
+  );
+  replaceFieldInSection(
+    "[[deep-link-protocols]]",
+    "deep-link schemes",
+    /^schemes\s*=\s*\[[^\]\n]*\]$/m,
+    `schemes = [${JSON.stringify(identity.deepLinkScheme)}]`,
+  );
+  replaceFieldInSection(
+    "[[deep-link-protocols]]",
+    "deep-link name",
+    /^name\s*=\s*"[^"\n]*"$/m,
+    `name = ${JSON.stringify(identity.deepLinkName)}`,
+  );
+  replaceFieldInSection(
+    "[deb]",
+    "deb package-name",
+    /^package-name\s*=\s*"[^"\n]*"$/m,
+    `package-name = ${JSON.stringify(identity.debPackageName)}`,
+  );
+  console.log(`Using ${channel} package identity.`);
+}
+
+const appleIdentity = nonEmpty("APPLE_SIGNING_IDENTITY");
+if (appleIdentity) {
+  replaceRequired(
+    "macOS signing-identity",
+    /^signing-identity\s*=\s*"[^"\n]*"$/m,
+    `signing-identity = ${JSON.stringify(appleIdentity)}`,
+  );
   console.log("Using macOS signing identity from APPLE_SIGNING_IDENTITY.");
 } else {
   console.log("APPLE_SIGNING_IDENTITY not set; keeping ad-hoc macOS signing (\"-\").");
@@ -55,30 +170,39 @@ if (windowsThumbprint) {
   if (!sectionPattern.test(content)) {
     content = `${content.trimEnd()}\n\n[windows]\ncertificate-thumbprint = ${JSON.stringify(windowsThumbprint)}\ndigest-algorithm = "sha256"\ntimestamp-url = ${JSON.stringify(timestampUrl)}\n`;
   } else {
+    const sectionStart = content.indexOf("[windows]");
+    const afterHeader = content.slice(sectionStart);
+    const nextHeader = afterHeader.slice("[windows]".length).search(/\n\[/);
+    const end =
+      nextHeader === -1
+        ? content.length
+        : sectionStart + "[windows]".length + nextHeader;
+    let section = content.slice(sectionStart, end);
     const thumbprintPattern = /^certificate-thumbprint\s*=\s*"[^"\n]*"$/m;
-    if (thumbprintPattern.test(content)) {
-      content = content.replace(
+    if (thumbprintPattern.test(section)) {
+      section = section.replace(
         thumbprintPattern,
         `certificate-thumbprint = ${JSON.stringify(windowsThumbprint)}`,
       );
     } else {
-      content = content.replace(
-        sectionPattern,
+      section = section.replace(
+        "[windows]",
         `[windows]\ncertificate-thumbprint = ${JSON.stringify(windowsThumbprint)}`,
       );
     }
     const timestampPattern = /^timestamp-url\s*=\s*"[^"\n]*"$/m;
-    if (timestampPattern.test(content)) {
-      content = content.replace(
+    if (timestampPattern.test(section)) {
+      section = section.replace(
         timestampPattern,
         `timestamp-url = ${JSON.stringify(timestampUrl)}`,
       );
-    } else if (/^\[windows\]/m.test(content)) {
-      content = content.replace(
-        /^(\[windows\][^\n]*\n)/m,
-        `$1timestamp-url = ${JSON.stringify(timestampUrl)}\n`,
+    } else {
+      section = section.replace(
+        "[windows]",
+        `[windows]\ntimestamp-url = ${JSON.stringify(timestampUrl)}`,
       );
     }
+    content = content.slice(0, sectionStart) + section + content.slice(end);
   }
   changed = true;
   console.log("Using Windows certificate thumbprint from secrets.");
