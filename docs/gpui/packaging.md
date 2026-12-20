@@ -103,11 +103,12 @@ created and no update signing key is used.
 
 There is **no updater** for the preview and no update feed of its own. Help →
 Check for updates (`apps/ec-gpui/src/updates.rs`) only runs when the user asks
-and network access is enabled. It reads the public GitHub releases list,
-picks the newest published `gpui-v*` release and offers to open its release
-page. It never reads Tauri's feed while the preview channel is active, and
-never downloads anything. `UpdateChannel::Stable` (the Tauri endpoint) is
-for the final switch. Manual installers are the distribution mechanism:
+and network access is enabled. It reads the public GitHub releases list of
+this project's own repository (`releases_repo!` in `updates.rs`; the project is
+a fork of `franciscoBSalgueiro/en-croissant` and never uses upstream's or
+Tauri's update feed), picks the newest published `gpui-v*` release (`v*` once
+the `Stable` channel is enabled) and offers to open its release page. It never
+downloads anything. Manual installers are the distribution mechanism:
 
 - `workflow_dispatch` produces per-platform workflow artifacts.
 - Pushing a `gpui-v*` tag builds all platforms and attaches the installers to a
