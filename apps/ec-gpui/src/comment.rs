@@ -2,13 +2,16 @@
 
 use std::ops::Range;
 
+use crate::i18n::text as t;
 use crate::theme;
+use crate::ui::{activate_with_key, icon_button, tooltip};
 use gpui::{
     App, Bounds, ClipboardItem, Context, CursorStyle, ElementId, ElementInputHandler, Entity,
     EntityInputHandler, FocusHandle, Focusable, FontStyle, FontWeight, GlobalElementId, Hsla,
     KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad,
-    Pixels, Point, SharedString, Style, StyledText, TextLayout, TextRun, TextStyle, UTF16Selection,
-    UnderlineStyle, Window, actions, div, fill, hsla, point, prelude::*, px, relative, size,
+    Pixels, Point, SharedString, Stateful, Style, StyledText, TextLayout, TextRun, TextStyle,
+    UTF16Selection, UnderlineStyle, Window, actions, div, fill, hsla, point, prelude::*, px,
+    relative, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -35,6 +38,9 @@ actions!(
         Paste,
         Cut,
         Copy,
+        Undo,
+        Redo,
+        ToggleLink,
     ]
 );
 
@@ -58,8 +64,12 @@ pub fn init(cx: &mut App) {
         KeyBinding::new(shortcut!("v"), Paste, scope),
         KeyBinding::new(shortcut!("c"), Copy, scope),
         KeyBinding::new(shortcut!("x"), Cut, scope),
+        KeyBinding::new(shortcut!("z"), Undo, scope),
+        KeyBinding::new(shortcut!("shift-z"), Redo, scope),
+        KeyBinding::new("ctrl-y", Redo, scope),
         KeyBinding::new(shortcut!("b"), ToggleBold, scope),
         KeyBinding::new(shortcut!("i"), ToggleItalic, scope),
+        KeyBinding::new(shortcut!("k"), ToggleLink, scope),
         KeyBinding::new("home", Home, scope),
         KeyBinding::new("end", End, scope),
         KeyBinding::new("enter", Enter, scope),
@@ -72,6 +82,8 @@ pub fn init(cx: &mut App) {
 struct SpanStyle {
     bold: bool,
     italic: bool,
+    link: bool,
+    underline: bool,
     marker: bool,
 }
 
@@ -118,6 +130,25 @@ fn find_italic_closer(text: &str, from: usize, end: usize) -> Option<usize> {
     None
 }
 
+/// Finds a Markdown link `[label](url)` starting at `start`. Returns
+/// `(label_start, label_end, link_end)` byte offsets.
+fn link_parts(text: &str, start: usize, end: usize) -> Option<(usize, usize, usize)> {
+    if !text[start..end].starts_with('[') {
+        return None;
+    }
+    let label_start = start + 1;
+    let close_label = text[label_start..end].find("](")? + label_start;
+    if close_label == label_start {
+        return None;
+    }
+    let url_start = close_label + 2;
+    let close_paren = text[url_start..end].find(')')? + url_start;
+    if close_paren == url_start {
+        return None;
+    }
+    Some((label_start, close_label, close_paren + 1))
+}
+
 fn parse_spans(
     text: &str,
     start: usize,
@@ -129,6 +160,61 @@ fn parse_spans(
     let mut plain_start = start;
     while i < end {
         let rest = &text[i..end];
+        if rest.starts_with('[')
+            && let Some((label_start, close_label, link_end)) = link_parts(text, i, end)
+        {
+            push_span(spans, plain_start..i, style);
+            let marker_style = SpanStyle {
+                marker: true,
+                ..SpanStyle::default()
+            };
+            push_span(spans, i..label_start, marker_style);
+            parse_spans(
+                text,
+                label_start,
+                close_label,
+                SpanStyle {
+                    bold: style.bold,
+                    italic: style.italic,
+                    link: true,
+                    underline: true,
+                    marker: false,
+                },
+                spans,
+            );
+            push_span(spans, close_label..link_end, marker_style);
+            i = link_end;
+            plain_start = i;
+            continue;
+        }
+        if rest.starts_with("++")
+            && let Some(close) = find_marker_closer(text, i + 2, end, "++")
+            && close > i + 2
+        {
+            push_span(spans, plain_start..i, style);
+            let marker_style = SpanStyle {
+                marker: true,
+                ..SpanStyle::default()
+            };
+            push_span(spans, i..i + 2, marker_style);
+            parse_spans(
+                text,
+                i + 2,
+                close,
+                SpanStyle {
+                    bold: style.bold,
+                    italic: style.italic,
+                    link: style.link,
+                    underline: true,
+                    marker: false,
+                },
+                spans,
+            );
+            push_span(spans, close..close + 2, marker_style);
+            i = close + 2;
+            plain_start = i;
+            continue;
+        }
         let opener = if rest.starts_with("***") {
             find_marker_closer(text, i + 3, end, "***").map(|close| {
                 (
@@ -137,6 +223,8 @@ fn parse_spans(
                     SpanStyle {
                         bold: true,
                         italic: true,
+                        link: false,
+                        underline: false,
                         marker: false,
                     },
                 )
@@ -149,6 +237,8 @@ fn parse_spans(
                     SpanStyle {
                         bold: true,
                         italic: false,
+                        link: false,
+                        underline: false,
                         marker: false,
                     },
                 )
@@ -161,6 +251,8 @@ fn parse_spans(
                     SpanStyle {
                         bold: false,
                         italic: true,
+                        link: false,
+                        underline: false,
                         marker: false,
                     },
                 )
@@ -185,6 +277,8 @@ fn parse_spans(
                 SpanStyle {
                     bold: style.bold || inner_style.bold,
                     italic: style.italic || inner_style.italic,
+                    link: style.link,
+                    underline: style.underline,
                     marker: false,
                 },
                 spans,
@@ -299,6 +393,52 @@ fn toggle_markers(text: &str, selected: Range<usize>, bold: bool) -> (String, Ra
     (updated, (start + marker_len)..(end + marker_len))
 }
 
+fn toggle_link_markdown(text: &str, selected: Range<usize>, url: &str) -> (String, Range<usize>) {
+    let start = selected.start.min(text.len());
+    let end = selected.end.max(start).min(text.len());
+    let before = &text[..start];
+    let selected_text = &text[start..end];
+    let after = &text[end..];
+    let url = {
+        let url = url.trim();
+        if url.starts_with("http://") || url.starts_with("https://") {
+            url
+        } else {
+            "https://example.com"
+        }
+    };
+
+    if start == end {
+        let insertion = format!("[text]({url})");
+        let mut updated = String::with_capacity(text.len() + insertion.len());
+        updated.push_str(before);
+        updated.push_str(&insertion);
+        updated.push_str(after);
+        return (updated, start + 1..start + 5);
+    }
+
+    if let Some((label_start, label_end, link_end)) =
+        link_parts(selected_text, 0, selected_text.len())
+        && link_end == selected_text.len()
+    {
+        let label = &selected_text[label_start..label_end];
+        let mut updated =
+            String::with_capacity(text.len().saturating_sub(selected_text.len() - label.len()));
+        updated.push_str(before);
+        updated.push_str(label);
+        updated.push_str(after);
+        return (updated, start..start + label.len());
+    }
+
+    let insertion = format!("[{selected_text}]({url})");
+    let mut updated = String::with_capacity(text.len() + insertion.len());
+    updated.push_str(before);
+    updated.push_str(&insertion);
+    updated.push_str(after);
+    let url_start = start + selected_text.len() + 3;
+    (updated, url_start..url_start + url.len())
+}
+
 fn build_runs(
     display_text: &str,
     style: &TextStyle,
@@ -340,7 +480,9 @@ fn build_runs(
             let marked_piece =
                 marked.is_some_and(|marked| marked.start <= range.start && range.end <= marked.end);
             let color = if span.style.marker {
-                hsla(0., 0., 1., 0.4)
+                Hsla::from(theme::dimmed().opacity(0.45))
+            } else if span.style.link {
+                Hsla::from(theme::primary_light_text())
             } else {
                 base_color
             };
@@ -356,16 +498,32 @@ fn build_runs(
                 font,
                 color,
                 background_color: None,
-                underline: marked_piece.then_some(UnderlineStyle {
-                    color: Some(color),
-                    thickness: px(1.0),
-                    wavy: false,
-                }),
+                underline: (!span.style.marker
+                    && (marked_piece || span.style.link || span.style.underline))
+                    .then_some(UnderlineStyle {
+                        color: Some(color),
+                        thickness: px(1.0),
+                        wavy: false,
+                    }),
                 strikethrough: None,
             });
         }
     }
     runs
+}
+
+#[derive(Clone)]
+struct CommentSnapshot {
+    content: SharedString,
+    selected_range: Range<usize>,
+    selection_reversed: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EditGroup {
+    Insert,
+    Delete,
+    Ime,
 }
 
 #[derive(Clone)]
@@ -385,12 +543,15 @@ pub struct Comment {
     marked_range: Option<Range<usize>>,
     last_layout: Option<CachedLayout>,
     is_selecting: bool,
+    undo_stack: Vec<CommentSnapshot>,
+    redo_stack: Vec<CommentSnapshot>,
+    last_edit: Option<EditGroup>,
 }
 
 impl Comment {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
-            focus_handle: cx.focus_handle(),
+            focus_handle: cx.focus_handle().tab_stop(true),
             content: "".into(),
             placeholder: "Add a comment...".into(),
             selected_range: 0..0,
@@ -398,6 +559,9 @@ impl Comment {
             marked_range: None,
             last_layout: None,
             is_selecting: false,
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
+            last_edit: None,
         }
     }
 
@@ -408,7 +572,46 @@ impl Comment {
         self.marked_range = None;
         self.last_layout = None;
         self.is_selecting = false;
+        self.undo_stack.clear();
+        self.redo_stack.clear();
+        self.last_edit = None;
         cx.notify();
+    }
+
+    fn snapshot(&self) -> CommentSnapshot {
+        CommentSnapshot {
+            content: self.content.clone(),
+            selected_range: self.selected_range.clone(),
+            selection_reversed: self.selection_reversed,
+        }
+    }
+
+    fn restore_snapshot(
+        &mut self,
+        snapshot: CommentSnapshot,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.content = snapshot.content;
+        self.selected_range = snapshot.selected_range;
+        self.selection_reversed = snapshot.selection_reversed;
+        self.marked_range = None;
+        self.last_edit = None;
+        window.notify_text_input_changed(&self.focus_handle);
+        window.notify_text_selection_changed(&self.focus_handle);
+        cx.notify();
+    }
+
+    fn record_undo(&mut self, group: Option<EditGroup>) {
+        let coalesce = group.is_some() && group == self.last_edit && !self.undo_stack.is_empty();
+        if !coalesce {
+            if self.undo_stack.len() >= 128 {
+                self.undo_stack.remove(0);
+            }
+            self.undo_stack.push(self.snapshot());
+        }
+        self.redo_stack.clear();
+        self.last_edit = group;
     }
 
     pub fn text(&self) -> String {
@@ -420,6 +623,7 @@ impl Comment {
     }
 
     fn left(&mut self, _: &Left, window: &mut Window, cx: &mut Context<Self>) {
+        self.last_edit = None;
         if self.selected_range.is_empty() {
             self.move_to(self.previous_boundary(self.cursor_offset()), window, cx);
         } else {
@@ -428,6 +632,7 @@ impl Comment {
     }
 
     fn right(&mut self, _: &Right, window: &mut Window, cx: &mut Context<Self>) {
+        self.last_edit = None;
         if self.selected_range.is_empty() {
             self.move_to(self.next_boundary(self.selected_range.end), window, cx);
         } else {
@@ -468,34 +673,41 @@ impl Comment {
     }
 
     fn up(&mut self, _: &Up, window: &mut Window, cx: &mut Context<Self>) {
+        self.last_edit = None;
         let offset = self.vertical_index(-1);
         self.move_to(offset, window, cx);
     }
 
     fn down(&mut self, _: &Down, window: &mut Window, cx: &mut Context<Self>) {
+        self.last_edit = None;
         let offset = self.vertical_index(1);
         self.move_to(offset, window, cx);
     }
 
     fn select_up(&mut self, _: &SelectUp, window: &mut Window, cx: &mut Context<Self>) {
+        self.last_edit = None;
         let offset = self.vertical_index(-1);
         self.select_to(offset, window, cx);
     }
 
     fn select_down(&mut self, _: &SelectDown, window: &mut Window, cx: &mut Context<Self>) {
+        self.last_edit = None;
         let offset = self.vertical_index(1);
         self.select_to(offset, window, cx);
     }
 
     fn select_left(&mut self, _: &SelectLeft, window: &mut Window, cx: &mut Context<Self>) {
+        self.last_edit = None;
         self.select_to(self.previous_boundary(self.cursor_offset()), window, cx);
     }
 
     fn select_right(&mut self, _: &SelectRight, window: &mut Window, cx: &mut Context<Self>) {
+        self.last_edit = None;
         self.select_to(self.next_boundary(self.cursor_offset()), window, cx);
     }
 
     fn select_all(&mut self, _: &SelectAll, window: &mut Window, cx: &mut Context<Self>) {
+        self.last_edit = None;
         self.move_to(0, window, cx);
         self.select_to(self.content.len(), window, cx);
     }
@@ -516,11 +728,13 @@ impl Comment {
     }
 
     fn home(&mut self, _: &Home, window: &mut Window, cx: &mut Context<Self>) {
+        self.last_edit = None;
         let offset = self.line_start(self.cursor_offset());
         self.move_to(offset, window, cx);
     }
 
     fn end(&mut self, _: &End, window: &mut Window, cx: &mut Context<Self>) {
+        self.last_edit = None;
         let offset = self.line_end(self.cursor_offset());
         self.move_to(offset, window, cx);
     }
@@ -530,6 +744,7 @@ impl Comment {
     }
 
     fn apply_toggle(&mut self, bold: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.record_undo(None);
         let (text, selection) = toggle_markers(&self.content, self.selected_range.clone(), bold);
         self.content = text.into();
         self.selected_range = selection;
@@ -538,6 +753,43 @@ impl Comment {
         window.notify_text_input_changed(&self.focus_handle);
         window.notify_text_selection_changed(&self.focus_handle);
         cx.notify();
+    }
+
+    fn apply_link(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let url = cx
+            .read_from_clipboard()
+            .and_then(|item| item.text())
+            .unwrap_or_default();
+        self.record_undo(None);
+        let (text, selection) =
+            toggle_link_markdown(&self.content, self.selected_range.clone(), &url);
+        self.content = text.into();
+        self.selected_range = selection;
+        self.selection_reversed = false;
+        self.marked_range = None;
+        window.notify_text_input_changed(&self.focus_handle);
+        window.notify_text_selection_changed(&self.focus_handle);
+        cx.notify();
+    }
+
+    fn toggle_link(&mut self, _: &ToggleLink, window: &mut Window, cx: &mut Context<Self>) {
+        self.apply_link(window, cx);
+    }
+
+    fn undo(&mut self, _: &Undo, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(previous) = self.undo_stack.pop() {
+            let current = self.snapshot();
+            self.redo_stack.push(current);
+            self.restore_snapshot(previous, window, cx);
+        }
+    }
+
+    fn redo(&mut self, _: &Redo, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(next) = self.redo_stack.pop() {
+            let current = self.snapshot();
+            self.undo_stack.push(current);
+            self.restore_snapshot(next, window, cx);
+        }
     }
 
     fn toggle_bold(&mut self, _: &ToggleBold, window: &mut Window, cx: &mut Context<Self>) {
@@ -579,6 +831,7 @@ impl Comment {
         cx: &mut Context<Self>,
     ) {
         self.focus(window, cx);
+        self.last_edit = None;
         self.is_selecting = true;
         window.request_virtual_keyboard();
         if event.modifiers.shift {
@@ -636,6 +889,7 @@ impl Comment {
     }
 
     fn move_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
+        self.last_edit = None;
         self.selected_range = offset..offset;
         self.selection_reversed = false;
         window.notify_text_selection_changed(&self.focus_handle);
@@ -860,6 +1114,7 @@ impl EntityInputHandler for Comment {
     ) {
         self.selected_range = self.range_from_utf16(&range_utf16);
         self.selection_reversed = false;
+        self.last_edit = None;
         window.notify_text_selection_changed(&self.focus_handle);
         cx.notify();
     }
@@ -884,6 +1139,7 @@ impl EntityInputHandler for Comment {
 
     fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.marked_range = None;
+        self.last_edit = None;
         window.notify_text_input_changed(&self.focus_handle);
         cx.notify();
     }
@@ -901,6 +1157,16 @@ impl EntityInputHandler for Comment {
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
         let new_text = normalize_newlines(new_text);
+        let group = if self.marked_range.is_some() {
+            Some(EditGroup::Ime)
+        } else if new_text.is_empty() {
+            Some(EditGroup::Delete)
+        } else if new_text.chars().count() == 1 && !new_text.contains('\n') {
+            Some(EditGroup::Insert)
+        } else {
+            None
+        };
+        self.record_undo(group);
 
         self.content =
             (self.content[0..range.start].to_owned() + &new_text + &self.content[range.end..])
@@ -927,6 +1193,7 @@ impl EntityInputHandler for Comment {
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
         let new_text = normalize_newlines(new_text);
+        self.record_undo(Some(EditGroup::Ime));
 
         self.content =
             (self.content[0..range.start].to_owned() + &new_text + &self.content[range.end..])
@@ -1219,10 +1486,39 @@ impl Element for CommentElement {
     }
 }
 
+fn comment_toolbar_button(
+    id: &'static str,
+    label: &'static str,
+    spoken: &'static str,
+) -> Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .debug_selector(move || id.into())
+        .role(gpui::Role::Button)
+        .aria_label(t(spoken))
+        .tab_index(0)
+        .focus(|s| s.border_1().border_color(theme::focus_ring()))
+        .px_1()
+        .rounded_md()
+        .border_1()
+        .border_color(theme::border().opacity(0.0))
+        .bg(theme::surface_hover())
+        .cursor(CursorStyle::PointingHand)
+        .text_xs()
+        .line_height(px(theme::scaled_font(18.)))
+        .child(t(label))
+        .tooltip(tooltip(spoken))
+}
+
 impl Render for Comment {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
+            .id("comment-field")
             .key_context(KEY_CONTEXT)
+            .role(gpui::Role::MultilineTextInput)
+            .aria_label(t("Comment"))
+            .tab_index(0)
+            .focus(|s| s.border_color(theme::focus_ring()))
             .flex()
             .w_full()
             .items_start()
@@ -1249,6 +1545,9 @@ impl Render for Comment {
             .on_action(cx.listener(Self::enter))
             .on_action(cx.listener(Self::toggle_bold))
             .on_action(cx.listener(Self::toggle_italic))
+            .on_action(cx.listener(Self::toggle_link))
+            .on_action(cx.listener(Self::undo))
+            .on_action(cx.listener(Self::redo))
             .on_action(cx.listener(Self::show_character_palette))
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::cut))
@@ -1271,43 +1570,73 @@ impl Render for Comment {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_end()
                     .gap_1()
                     .pt(px(4.))
                     .pr(px(4.))
-                    .child(
-                        div()
-                            .id("comment-bold")
-                            .debug_selector(|| "comment-bold".into())
-                            .px_1()
-                            .rounded_md()
-                            .bg(theme::surface_hover())
-                            .cursor(CursorStyle::PointingHand)
-                            .text_xs()
-                            .line_height(px(theme::scaled_font(18.)))
+                    .child({
+                        let button =
+                            icon_button("comment-undo", "arrow-back-up", "Undo", false, 22.)
+                                .debug_selector(|| "comment-undo".into())
+                                .on_click(cx.listener(|view, _, window, cx| {
+                                    view.focus(window, cx);
+                                    view.undo(&Undo, window, cx);
+                                }));
+                        activate_with_key(button, cx, |view, window, cx| {
+                            view.focus(window, cx);
+                            view.undo(&Undo, window, cx);
+                        })
+                    })
+                    .child({
+                        let button =
+                            icon_button("comment-redo", "arrow-forward-up", "Redo", false, 22.)
+                                .debug_selector(|| "comment-redo".into())
+                                .on_click(cx.listener(|view, _, window, cx| {
+                                    view.focus(window, cx);
+                                    view.redo(&Redo, window, cx);
+                                }));
+                        activate_with_key(button, cx, |view, window, cx| {
+                            view.focus(window, cx);
+                            view.redo(&Redo, window, cx);
+                        })
+                    })
+                    .child({
+                        let button = comment_toolbar_button("comment-bold", "B", "Bold")
                             .font_weight(FontWeight::BOLD)
-                            .child("B")
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.focus(window, cx);
                                 view.apply_toggle(true, window, cx);
-                            })),
-                    )
-                    .child(
-                        div()
-                            .id("comment-italic")
-                            .debug_selector(|| "comment-italic".into())
-                            .px_1()
-                            .rounded_md()
-                            .bg(theme::surface_hover())
-                            .cursor(CursorStyle::PointingHand)
-                            .text_xs()
-                            .line_height(px(theme::scaled_font(18.)))
+                            }));
+                        activate_with_key(button, cx, |view, window, cx| {
+                            view.focus(window, cx);
+                            view.apply_toggle(true, window, cx);
+                        })
+                    })
+                    .child({
+                        let button = comment_toolbar_button("comment-italic", "I", "Italic")
                             .italic()
-                            .child("I")
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.focus(window, cx);
                                 view.apply_toggle(false, window, cx);
-                            })),
-                    ),
+                            }));
+                        activate_with_key(button, cx, |view, window, cx| {
+                            view.focus(window, cx);
+                            view.apply_toggle(false, window, cx);
+                        })
+                    })
+                    .child({
+                        let button = comment_toolbar_button("comment-link", "Link", "Link")
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.focus(window, cx);
+                                view.apply_link(window, cx);
+                            }));
+                        activate_with_key(button, cx, |view, window, cx| {
+                            view.focus(window, cx);
+                            view.apply_link(window, cx);
+                        })
+                    }),
             )
     }
 }
@@ -1465,6 +1794,145 @@ mod tests {
         cx.simulate_keystrokes("home");
         view.update(cx, |view, _| {
             assert_eq!(view.selected_range, "*hello*\n".len().."*hello*\n".len());
+        });
+    }
+
+    #[test]
+    fn markdown_links_and_underlines_style_labels_without_showing_markers() {
+        let text = "see [docs](https://example.test/a) and ++this++";
+        let spans = styled_spans(text);
+        let combined: String = spans.iter().map(|span| span_text(text, span)).collect();
+        assert_eq!(combined, text);
+        let link = spans
+            .iter()
+            .find(|span| span_text(text, span) == "docs")
+            .unwrap();
+        assert!(link.style.link && link.style.underline && !link.style.marker);
+        for delimiter in ["[", "](https://example.test/a)"] {
+            let marker = spans
+                .iter()
+                .find(|span| span_text(text, span) == delimiter)
+                .unwrap();
+            assert!(marker.style.marker, "delimiter {delimiter:?}");
+        }
+        let underlined = spans
+            .iter()
+            .find(|span| span_text(text, span) == "this")
+            .unwrap();
+        assert!(underlined.style.underline && !underlined.style.marker);
+        assert_eq!(
+            toggle_link_markdown("text", 0..4, "https://x.test").0,
+            "[text](https://x.test)"
+        );
+        let (linked, selection) = toggle_link_markdown("text", 0..4, "https://x.test");
+        assert_eq!(&linked[selection], "https://x.test");
+        let (unlinked, selection) = toggle_link_markdown(&linked, 0..linked.len(), "");
+        assert_eq!(unlinked, "text");
+        assert_eq!(selection, 0..4);
+        assert_eq!(
+            toggle_link_markdown("note", 2..2, "not a url").0,
+            "no[text](https://example.com)te"
+        );
+    }
+
+    #[gpui::test]
+    fn undo_redo_stays_inside_comment_field(cx: &mut gpui::TestAppContext) {
+        cx.update(init);
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let view = Comment::new(cx);
+            view.focus(window, cx);
+            view
+        });
+        cx.simulate_input("hello");
+        view.update(cx, |view, _| assert_eq!(view.text(), "hello"));
+        cx.simulate_keystrokes(shortcut!("z"));
+        view.update(cx, |view, _| assert_eq!(view.text(), ""));
+        cx.simulate_keystrokes(shortcut!("shift-z"));
+        view.update(cx, |view, _| assert_eq!(view.text(), "hello"));
+
+        cx.simulate_keystrokes(shortcut!("a"));
+        cx.simulate_keystrokes(shortcut!("b"));
+        view.update(cx, |view, _| assert_eq!(view.text(), "**hello**"));
+        cx.simulate_keystrokes(shortcut!("z"));
+        view.update(cx, |view, _| {
+            assert_eq!(view.text(), "hello");
+            assert_eq!(view.selected_range, 0..5);
+        });
+        cx.simulate_keystrokes(shortcut!("z"));
+        view.update(cx, |view, _| assert_eq!(view.text(), ""));
+        cx.simulate_keystrokes(shortcut!("shift-z"));
+        cx.simulate_keystrokes(shortcut!("shift-z"));
+        view.update(cx, |view, _| assert_eq!(view.text(), "**hello**"));
+        // A fresh edit clears redo.
+        cx.simulate_keystrokes("right");
+        cx.simulate_input("!");
+        cx.simulate_keystrokes(shortcut!("shift-z"));
+        view.update(cx, |view, _| assert_eq!(view.text(), "**hello!**"));
+    }
+
+    #[gpui::test]
+    fn copy_cut_paste_and_link_actions_work_with_unicode(cx: &mut gpui::TestAppContext) {
+        cx.update(init);
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let view = Comment::new(cx);
+            view.focus(window, cx);
+            view
+        });
+        cx.simulate_input("棋♟");
+        cx.simulate_keystrokes(shortcut!("a"));
+        cx.simulate_keystrokes(shortcut!("c"));
+        let copied = cx.read_from_clipboard().and_then(|item| item.text());
+        assert_eq!(copied.as_deref(), Some("棋♟"));
+        cx.simulate_keystrokes(shortcut!("x"));
+        view.update(cx, |view, _| assert_eq!(view.text(), ""));
+        cx.simulate_keystrokes(shortcut!("v"));
+        view.update(cx, |view, _| assert_eq!(view.text(), "棋♟"));
+
+        // Link action uses a URL from the clipboard and wraps the selection.
+        cx.write_to_clipboard(ClipboardItem::new_string("https://example.test/棋".into()));
+        cx.simulate_keystrokes(shortcut!("a"));
+        cx.simulate_keystrokes(shortcut!("k"));
+        view.update(cx, |view, _| {
+            assert_eq!(view.text(), "[棋♟](https://example.test/棋)");
+            assert_eq!(
+                &view.text()[view.selected_range.clone()],
+                "https://example.test/棋"
+            );
+        });
+        cx.simulate_keystrokes(shortcut!("z"));
+        view.update(cx, |view, _| assert_eq!(view.text(), "棋♟"));
+    }
+
+    #[gpui::test]
+    fn comment_edits_preserve_hidden_shape_markup_roundtrip(cx: &mut gpui::TestAppContext) {
+        cx.update(init);
+        let mut tree =
+            ec_domain::Tree::parse("1. e4 {[%cal Ge2e4] [%eval 0.25] strong note} *").unwrap();
+        tree.select(1);
+        let note = ec_domain::comment_text(&tree.nodes()[1].comments.join(" "));
+        assert_eq!(note, "strong note");
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let mut view = Comment::new(cx);
+            view.set_text(note, cx);
+            view.focus(window, cx);
+            view
+        });
+        cx.simulate_input("!");
+        view.update(cx, |view, cx| {
+            let mut edited = ec_domain::Tree::parse(&tree.to_pgn()).unwrap();
+            edited.select(1);
+            edited.set_comment(view.text()).unwrap();
+            assert_eq!(
+                edited.nodes()[1].comments,
+                ["[%cal Ge2e4] [%eval 0.25] strong note!"]
+            );
+            // Bold/italic markdown round-trips in the PGN comment like React.
+            view.set_text("**bold** *italic* [docs](https://example.test)".into(), cx);
+            edited.set_comment(view.text()).unwrap();
+            assert_eq!(
+                edited.nodes()[1].comments,
+                ["[%cal Ge2e4] [%eval 0.25] **bold** *italic* [docs](https://example.test)"]
+            );
         });
     }
 

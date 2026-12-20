@@ -850,6 +850,9 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
         ),
         ("Play again", "Erneut spielen", "Rejouer"),
         ("Saved game", "Gespeicherte Partie", "Partie enregistrée"),
+        ("Bold", "Fett", "Gras"),
+        ("Italic", "Kursiv", "Italique"),
+        ("Link", "Link", "Lien"),
         ("Piece", "Figur", "Pièce"),
         ("Clear square", "Feld leeren", "Effacer la case"),
         (
