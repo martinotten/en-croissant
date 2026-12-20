@@ -614,7 +614,7 @@ impl Comment {
         Self {
             focus_handle: cx.focus_handle().tab_stop(true),
             content: "".into(),
-            placeholder: "Add a comment...".into(),
+            placeholder: crate::i18n::text_owned("Add a comment...").into(),
             selected_range: 0..0,
             selection_reversed: false,
             marked_range: None,

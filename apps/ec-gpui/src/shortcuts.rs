@@ -613,9 +613,9 @@ pub fn panel(view: &Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful<gp
         let has_override = view.preferences.shortcuts.contains_key(id)
             || tauri_alias(id).is_some_and(|alias| view.preferences.shortcuts.contains_key(alias));
         let binding_text = if is_recording {
-            "Press shortcut…".to_string()
+            crate::i18n::text("Press shortcut…").to_string()
         } else if item.bindings.is_empty() {
-            "Unassigned".to_string()
+            crate::i18n::text("Unassigned").to_string()
         } else {
             item.bindings.join(" / ")
         };
@@ -804,21 +804,22 @@ fn resolve(prefs: &Preferences, os: OperatingSystem) -> Vec<ResolvedAction> {
         match canonical_binding(raw, os) {
             Ok(normalized) => {
                 if let Some(&(_, owner_label)) = override_owner.get(&normalized) {
-                    warnings[index] = Some(format!(
-                        "Saved shortcut `{}` conflicts with {}; using default.",
-                        truncate(raw, 64),
-                        owner_label
-                    ));
+                    warnings[index] = Some(
+                        crate::i18n::text("Saved shortcut `{}` conflicts with {}; using default.")
+                            .replacen("{}", &truncate(raw, 64), 1)
+                            .replacen("{}", crate::i18n::text(owner_label), 1),
+                    );
                 } else {
                     override_owner.insert(normalized.clone(), (index, spec.label));
                     accepted_overrides[index] = Some(normalized);
                 }
             }
             Err(error) => {
-                warnings[index] = Some(format!(
-                    "Saved shortcut `{}` is invalid ({error}); using default.",
-                    truncate(raw, 64)
-                ));
+                warnings[index] = Some(
+                    crate::i18n::text("Saved shortcut `{}` is invalid ({error}); using default.")
+                        .replacen("{}", &truncate(raw, 64), 1)
+                        .replace("{error}", &error),
+                );
             }
         }
     }
@@ -844,9 +845,11 @@ fn resolve(prefs: &Preferences, os: OperatingSystem) -> Vec<ResolvedAction> {
                 if owner != index {
                     append_warning(
                         &mut binding_warning,
-                        format!(
-                            "Default shortcut `{binding}` conflicts with {owner_label}; skipped."
-                        ),
+                        crate::i18n::text(
+                            "Default shortcut `{binding}` conflicts with {owner_label}; skipped.",
+                        )
+                        .replace("{binding}", binding)
+                        .replace("{owner_label}", crate::i18n::text(owner_label)),
                     );
                 }
             } else {
@@ -888,20 +891,22 @@ fn truncate(value: &str, max: usize) -> String {
 /// Formats a raw keystroke in a canonical, persistence-safe form.
 fn canonical_binding(raw: &str, os: OperatingSystem) -> Result<String, String> {
     if raw.is_empty() || raw.len() > 64 {
-        return Err("shortcut must be 1..=64 printable characters".into());
+        return Err(crate::i18n::text("shortcut must be 1..=64 printable characters").to_string());
     }
     if !raw.bytes().all(|byte| byte.is_ascii_graphic()) {
-        return Err("shortcut must contain printable ASCII without spaces".into());
+        return Err(
+            crate::i18n::text("shortcut must contain printable ASCII without spaces").to_string(),
+        );
     }
     let stroke = Keystroke::parse_with_os(raw, os)
-        .map_err(|_| "unrecognized key combination".to_string())?;
+        .map_err(|_| crate::i18n::text("unrecognized key combination").to_string())?;
     keystroke_to_binding(&stroke)
 }
 
 fn keystroke_to_binding(stroke: &Keystroke) -> Result<String, String> {
     let key = stroke.key.to_ascii_lowercase();
     if key.is_empty() {
-        return Err("press a key together with any modifiers".into());
+        return Err(crate::i18n::text("press a key together with any modifiers").to_string());
     }
     if matches!(
         key.as_str(),
@@ -910,11 +915,11 @@ fn keystroke_to_binding(stroke: &Keystroke) -> Result<String, String> {
         return Err("press a key together with any modifiers".into());
     }
     if !key.bytes().all(|byte| byte.is_ascii_graphic()) {
-        return Err("that key cannot be saved as a shortcut".into());
+        return Err(crate::i18n::text("that key cannot be saved as a shortcut").to_string());
     }
     let binding = format_binding_parts(&stroke.modifiers, &key);
     if binding.is_empty() || binding.len() > 64 {
-        return Err("that key combination is too long".into());
+        return Err(crate::i18n::text("that key combination is too long").to_string());
     }
     Ok(binding)
 }
@@ -949,7 +954,7 @@ fn set_override(
     os: OperatingSystem,
 ) -> Result<String, String> {
     let Some(spec) = action_spec(action_id) else {
-        return Err("Unknown shortcut action.".into());
+        return Err(crate::i18n::text("Unknown shortcut action.").to_string());
     };
     let normalized = canonical_binding(raw, os)?;
 
@@ -958,10 +963,11 @@ fn set_override(
             continue;
         }
         if item.bindings.iter().any(|binding| binding == &normalized) {
-            return Err(format!(
-                "`{normalized}` is already assigned to {}. Choose another combination.",
-                item.spec.label
-            ));
+            return Err(crate::i18n::text(
+                "`{normalized}` is already assigned to {action}. Choose another combination.",
+            )
+            .replace("{normalized}", &normalized)
+            .replace("{action}", crate::i18n::text(item.spec.label)));
         }
     }
 
@@ -972,10 +978,10 @@ fn set_override(
         .any(|binding| binding == normalized);
     if is_default {
         prefs.shortcuts.remove(action_id);
-        Ok("Default shortcut kept.".into())
+        Ok(crate::i18n::text("Default shortcut kept.").to_string())
     } else {
         prefs.shortcuts.insert(action_id.to_string(), normalized);
-        Ok("Shortcut saved.".into())
+        Ok(crate::i18n::text("Shortcut saved.").to_string())
     }
 }
 
@@ -1091,9 +1097,9 @@ fn reset_action(view: &mut Workspace, action_id: &str, cx: &mut Context<Workspac
         ui.recording = None;
     }
     let message = if changed {
-        "Shortcut reset to default."
+        crate::i18n::text("Shortcut reset to default.")
     } else {
-        "Shortcut is already the default."
+        crate::i18n::text("Shortcut is already the default.")
     };
     ui.notice = Some(Notice::Info(message.into()));
     if changed {
@@ -1110,9 +1116,9 @@ fn reset_all(view: &mut Workspace, cx: &mut Context<Workspace>) {
     let ui = cx.default_global::<ShortcutUi>();
     ui.recording = None;
     let message = if changed {
-        "All shortcuts reset to defaults."
+        crate::i18n::text("All shortcuts reset to defaults.")
     } else {
-        "Shortcuts are already at their defaults."
+        crate::i18n::text("Shortcuts are already at their defaults.")
     };
     ui.notice = Some(Notice::Info(message.into()));
     if changed {

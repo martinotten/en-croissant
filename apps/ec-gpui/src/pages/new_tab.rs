@@ -99,7 +99,7 @@ fn recent_file_row(
                             .text_size(px(theme::scaled_font(10.)))
                             .text_color(theme::warning())
                             .child(icon("target", 10., theme::warning()))
-                            .child(format!("{due} due")),
+                            .child(t("{due} due").replace("{due}", &due.to_string())),
                     )
                 }),
         )

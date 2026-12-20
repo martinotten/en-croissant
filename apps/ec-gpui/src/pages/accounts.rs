@@ -220,8 +220,8 @@ fn field(
     placeholder: &'static str,
 ) -> Entity<TextField> {
     cx.new(|cx| {
-        TextField::new(cx, placeholder)
-            .with_identity(debug, aria)
+        TextField::new(cx, t(placeholder))
+            .with_identity(debug, t(aria))
             .without_icon()
             .with_font_size(theme::scaled_font(theme::FONT_SM))
     })
@@ -288,8 +288,8 @@ impl AccountsState {
             "https://lichess.org/… or https://chess.com/game/…",
         );
         let home_import_pgn = cx.new(|cx| {
-            accounts_import::PgnInput::new(cx, "Paste a PGN game here…")
-                .with_identity("home-import-pgn", "PGN game")
+            accounts_import::PgnInput::new(cx, t("Paste a PGN game here…"))
+                .with_identity("home-import-pgn", t("PGN game"))
         });
         let home_import_name = field(cx, "home-import-name", "Name", "Enter your filename");
         let home_import_fen = field(cx, "home-import-fen", "FEN", "FEN");
