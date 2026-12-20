@@ -139,7 +139,7 @@ impl Analysis {
     /// [`try_recv`](Self::try_recv).
     pub fn start(engine: PathBuf, fen: String) -> Result<Self, AnalysisError> {
         let (ready_tx, ready_rx) = mpsc::sync_channel(1);
-        let mut analysis = Self::spawn_worker(engine, fen, None, Some(ready_tx))?;
+        let mut analysis = Self::spawn_worker(engine, fen, None, Vec::new(), Some(ready_tx))?;
         match ready_rx.recv() {
             Ok(Ok(())) => Ok(analysis),
             Ok(Err(error)) => {
@@ -163,7 +163,7 @@ impl Analysis {
     /// guard cancels startup/search and reaps the engine off the caller's
     /// thread.
     pub fn launch(engine: PathBuf, fen: String) -> Self {
-        Self::spawn_worker(engine, fen, None, None).unwrap_or_else(Self::failed)
+        Self::spawn_worker(engine, fen, None, Vec::new(), None).unwrap_or_else(Self::failed)
     }
 
     /// Launch a non-blocking multi-PV analysis with between 1 and 5 lines.
@@ -178,7 +178,42 @@ impl Analysis {
                 "MultiPV lines must be between 1 and 5 (got {lines})"
             )));
         }
-        Self::spawn_worker(engine, fen, Some(lines), None).unwrap_or_else(Self::failed)
+        Self::launch_configured(engine, fen, lines, Vec::new())
+    }
+
+    /// Like [`launch_multi`](Self::launch_multi), but first sends the user's
+    /// saved engine options (`setoption name <name> value <value>`), such as
+    /// `Threads` or `Hash`. `MultiPV` and `UCI_Chess960` stay controlled by
+    /// `lines` and the position. Names or values containing a line break are
+    /// rejected because they would inject further UCI commands.
+    pub fn launch_configured(
+        engine: PathBuf,
+        fen: String,
+        lines: u16,
+        options: Vec<(String, String)>,
+    ) -> Self {
+        if !(1..=5).contains(&lines) {
+            return Self::failed(AnalysisError::Engine(format!(
+                "MultiPV lines must be between 1 and 5 (got {lines})"
+            )));
+        }
+        let mut sent = Vec::with_capacity(options.len());
+        for (name, value) in options {
+            if [&name, &value]
+                .iter()
+                .any(|text| text.contains(['\n', '\r']))
+                || name.trim().is_empty()
+            {
+                return Self::failed(AnalysisError::Engine(format!(
+                    "invalid engine option {name:?}"
+                )));
+            }
+            if name.eq_ignore_ascii_case("MultiPV") || name.eq_ignore_ascii_case("UCI_Chess960") {
+                continue;
+            }
+            sent.push((name, value));
+        }
+        Self::spawn_worker(engine, fen, Some(lines), sent, None).unwrap_or_else(Self::failed)
     }
 
     /// Drain the next event without blocking.
@@ -228,6 +263,7 @@ impl Analysis {
         engine: PathBuf,
         fen: String,
         multipv: Option<u16>,
+        options: Vec<(String, String)>,
         ready: Option<SyncSender<Result<(), AnalysisError>>>,
     ) -> Result<Self, AnalysisError> {
         let mailbox = Arc::new(Mailbox::default());
@@ -255,6 +291,7 @@ impl Analysis {
                     engine,
                     fen,
                     multipv,
+                    options,
                     cancel_rx,
                     ready,
                     worker_mailbox,
@@ -398,6 +435,7 @@ async fn run_worker(
     engine: PathBuf,
     fen: String,
     multipv: Option<u16>,
+    options: Vec<(String, String)>,
     mut cancel: watch::Receiver<bool>,
     ready: Option<SyncSender<Result<(), AnalysisError>>>,
     mailbox: Arc<Mailbox>,
@@ -476,6 +514,9 @@ async fn run_worker(
         let setup = async {
             send_line(&mut stdin, "uci").await?;
             wait_for(&mut reader, "uciok").await?;
+            for (name, value) in &options {
+                send_line(&mut stdin, &format!("setoption name {name} value {value}")).await?;
+            }
             let chess960 = if chess960 { "true" } else { "false" };
             send_line(
                 &mut stdin,

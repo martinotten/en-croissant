@@ -414,6 +414,74 @@ done
     }
 
     #[test]
+    fn launch_configured_sends_saved_options_before_multipv() {
+        let dir = TempDir::new().unwrap();
+        let engine = script(
+            dir.path(),
+            r#"#!/bin/sh
+LOG="$(dirname "$0")/engine.log"
+while IFS= read -r cmd; do
+  printf '%s\n' "$cmd" >> "$LOG"
+  case "$cmd" in
+    uci) printf 'uciok\n' ;;
+    isready) printf 'readyok\n' ;;
+    go*) printf 'info depth 1 multipv 1 score cp 35 pv e2e4\nbestmove e2e4\n' ;;
+    quit) exit 0 ;;
+  esac
+done
+"#,
+        );
+        let options = vec![
+            ("Threads".to_string(), "4".to_string()),
+            ("Hash".to_string(), "256".to_string()),
+            ("MultiPV".to_string(), "5".to_string()),
+            ("SyzygyPath".to_string(), "/tb with spaces".to_string()),
+        ];
+        let mut analysis = Analysis::launch_configured(engine, START_FEN.to_string(), 2, options);
+        drain_until(
+            &mut analysis,
+            Duration::from_secs(5),
+            |events| matches!(events.last(), Some(Ok(line)) if line.starts_with("bestmove")),
+        );
+        drop(analysis);
+        let log = fs::read_to_string(dir.path().join("engine.log")).unwrap();
+        let sent: Vec<&str> = log.lines().take_while(|line| *line != "isready").collect();
+        assert_eq!(
+            sent,
+            [
+                "uci",
+                "setoption name Threads value 4",
+                "setoption name Hash value 256",
+                "setoption name SyzygyPath value /tb with spaces",
+                "setoption name UCI_Chess960 value false",
+                "setoption name MultiPV value 2",
+            ]
+        );
+    }
+
+    #[test]
+    fn launch_configured_rejects_options_that_inject_commands() {
+        let dir = TempDir::new().unwrap();
+        let engine = script(
+            dir.path(),
+            "#!/bin/sh\necho started >> \"$(dirname \"$0\")/ran\"\n",
+        );
+        let options = vec![("Hash".to_string(), "16\ngo infinite".to_string())];
+        let mut analysis = Analysis::launch_configured(engine, START_FEN.to_string(), 1, options);
+        let events = drain_until(&mut analysis, Duration::from_secs(5), |events| {
+            !events.is_empty()
+        });
+        assert!(
+            matches!(&events[0], Err(error) if error.contains("invalid engine option")),
+            "{events:?}"
+        );
+        assert!(
+            !dir.path().join("ran").exists(),
+            "the engine must not start"
+        );
+    }
+
+    #[test]
     fn launch_multi_with_one_line_preserves_single_pv_formatting() {
         let dir = TempDir::new().unwrap();
         let engine = script(

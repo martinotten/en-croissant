@@ -66,10 +66,7 @@ impl ReportMailbox {
     }
 
     fn try_recv(&self) -> Option<Result<(String, f32), String>> {
-        match self.lock().try_recv() {
-            Ok(result) => Some(result),
-            Err(mpsc::TryRecvError::Empty | mpsc::TryRecvError::Disconnected) => None,
-        }
+        self.lock().try_recv().ok()
     }
 }
 
@@ -452,12 +449,11 @@ async fn run_worker(
                                             UciInfoAttribute::MultiPv(value) => {
                                                 info_multipv = value;
                                             }
-                                            UciInfoAttribute::Score(score) => {
+                                            UciInfoAttribute::Score(score)
                                                 if score.lower_bound != Some(true)
-                                                    && score.upper_bound != Some(true)
-                                                {
-                                                    info_score = Some(score);
-                                                }
+                                                    && score.upper_bound != Some(true) =>
+                                            {
+                                                info_score = Some(score);
                                             }
                                             _ => {}
                                         }

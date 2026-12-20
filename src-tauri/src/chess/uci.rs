@@ -8,7 +8,7 @@ impl From<UciParseError> for Error {
     fn from(value: UciParseError) -> Self {
         match value {
             UciParseError::Fen(error) => Self::Fen(Box::new(error)),
-            UciParseError::ChessPosition(error) => Self::ChessPosition(Box::new(error)),
+            UciParseError::ChessPosition(error) => Self::ChessPosition(error),
             UciParseError::IllegalUciMove(error) => Self::IllegalUciMove(Box::new(error)),
             UciParseError::ParseUciMove(error) => Self::ParseUciMove(Box::new(error)),
             UciParseError::NoMoves => Self::NoMovesFound,

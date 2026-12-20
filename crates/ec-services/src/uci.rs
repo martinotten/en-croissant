@@ -28,7 +28,7 @@ pub struct ParsedInfo {
 #[derive(Debug)]
 pub enum UciParseError {
     Fen(shakmaty::fen::ParseFenError),
-    ChessPosition(shakmaty::PositionError<Chess>),
+    ChessPosition(Box<shakmaty::PositionError<Chess>>),
     IllegalUciMove(shakmaty::uci::IllegalUciMoveError),
     ParseUciMove(shakmaty::uci::ParseUciMoveError),
     NoMoves,
@@ -50,7 +50,7 @@ impl std::error::Error for UciParseError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Fen(error) => Some(error),
-            Self::ChessPosition(error) => Some(error),
+            Self::ChessPosition(error) => Some(error.as_ref()),
             Self::IllegalUciMove(error) => Some(error),
             Self::ParseUciMove(error) => Some(error),
             Self::NoMoves => None,
@@ -90,7 +90,7 @@ pub fn parse_uci_attrs(
         Ok(position) => position,
         Err(error) => error
             .ignore_too_much_material()
-            .map_err(UciParseError::ChessPosition)?,
+            .map_err(|error| UciParseError::ChessPosition(Box::new(error)))?,
     };
 
     for mv in moves {
