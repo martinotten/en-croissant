@@ -1811,6 +1811,7 @@ impl Workspace {
         };
         let view = play.read(cx).view(cx);
         let piece_set = self.piece_set();
+        let board_image = crate::board_images::background_path(&self.preferences.board_image);
         let (light, dark) = self.theme.colors();
         let move_highlight = self.preferences.move_highlight;
         let symbols = self.notation_symbols();
@@ -1870,6 +1871,9 @@ impl Workspace {
             .flex_col()
             .size(px(width))
             .flex_none();
+        if let Some(path) = board_image {
+            board = board.child(img(path).absolute().inset_0().size_full());
+        }
         for rank in 0..8 {
             let mut row = div().flex().h(side);
             for file in 0..8 {
@@ -1881,6 +1885,7 @@ impl Workspace {
                 let is_last = last_move.is_some_and(|(from, to)| from == i || to == i);
                 let is_premove_from = premove_squares.is_some_and(|(from, _)| from == i);
                 let is_premove_to = premove_squares.is_some_and(|(_, to)| to == i);
+                let highlighted = is_selected || is_last || is_premove_from || is_premove_to;
                 let color = if is_selected {
                     theme::mix(base, theme::BLUE_5, theme::SELECTED_ALPHA)
                 } else if is_last {
@@ -1914,7 +1919,13 @@ impl Workspace {
                     .tab_index(0)
                     .relative()
                     .size(side)
-                    .bg(gpui::rgb(color))
+                    .when(board_image.is_none() || highlighted, |tile| {
+                        tile.bg(if board_image.is_some() {
+                            gpui::rgb(color).opacity(0.55)
+                        } else {
+                            gpui::rgb(color)
+                        })
+                    })
                     .cursor_pointer()
                     .on_mouse_down(
                         MouseButton::Right,

@@ -1481,6 +1481,7 @@ impl Workspace {
     pub(crate) fn puzzle_page(&self, width: f32, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         let puzzles = &self.puzzles;
         let piece_set = self.piece_set();
+        let board_image = crate::board_images::background_path(&self.preferences.board_image);
         let (light, dark) = self.theme.colors();
         let move_highlight = self.preferences.move_highlight;
         let show_dests = self.preferences.show_dests;
@@ -1532,6 +1533,9 @@ impl Workspace {
             .flex_col()
             .size(px(width))
             .flex_none();
+        if let Some(path) = board_image {
+            board = board.child(img(path).absolute().inset_0().size_full());
+        }
         for rank in 0..8 {
             let mut row = div().flex().h(side);
             for file in 0..8 {
@@ -1542,6 +1546,7 @@ impl Workspace {
                 let is_selected = selected == Some(i);
                 let is_last = last_move.is_some_and(|(from, to)| from == i || to == i);
                 let is_hint_from = hint_move.is_some_and(|(from, _)| from == i);
+                let highlighted = is_selected || is_last;
                 let color = if is_selected {
                     theme::mix(base, theme::BLUE_5, theme::SELECTED_ALPHA)
                 } else if is_last {
@@ -1574,7 +1579,13 @@ impl Workspace {
                     .tab_index(0)
                     .relative()
                     .size(side)
-                    .bg(gpui::rgb(color))
+                    .when(board_image.is_none() || highlighted, |tile| {
+                        tile.bg(if board_image.is_some() {
+                            gpui::rgb(color).opacity(0.55)
+                        } else {
+                            gpui::rgb(color)
+                        })
+                    })
                     .cursor_pointer()
                     .when(movable_piece, |tile| {
                         tile.on_drag(drag, |drag, _, _, cx| cx.new(|_| *drag))
