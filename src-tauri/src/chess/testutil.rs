@@ -1,8 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use shakmaty::{fen::Fen, CastlingMode, Chess, FromSetup};
-
 /// Reads the engine log, retrying briefly: a command is written to the
 /// pipe before the script appends it, so the newest line may lag.
 #[cfg(unix)]
@@ -30,14 +28,6 @@ pub(super) async fn engine_log_containing(log: &Path, needle: &str) -> String {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("engine log never contained {needle:?}; last content:\n{last}")
-}
-
-/// Build a `Chess` position from a FEN string, always through the Chess960
-/// castling mode (the setup carries the castling rights, so this matches how
-/// the engine itself interprets the position).
-pub(super) fn pos(fen: &str) -> Chess {
-    let fen: Fen = fen.parse().unwrap();
-    Chess::from_setup(fen.into_setup(), CastlingMode::Chess960).unwrap()
 }
 
 /// Mock Tauri app with an `AppState` managed, the chess events mounted and

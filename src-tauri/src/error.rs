@@ -96,6 +96,12 @@ pub enum Error {
     #[error("Analysis cancelled")]
     AnalysisCancelled,
 
+    #[error("Engine error: {0}")]
+    Engine(String),
+
+    #[error("Invalid engine option: {0}")]
+    InvalidEngineOption(String),
+
     #[error("Operation cancelled")]
     Cancelled,
 }

@@ -4,14 +4,12 @@
 //!
 //! - [`types`] — the Tauri-boundary DTOs (`BestMoves`, `BestMovesPayload`,
 //!   `EngineOptions`, `MoveAnalysis`, `AnalysisOptions`, `EngineConfig`).
-//! - [`eval`] — the naive static evaluator (material + quiescence search)
-//!   that flags candidate sacrifices during analysis.
 //! - [`uci`] — UCI info-line parsing (`parse_uci_attrs`) and score inversion.
 //! - [`process`] — the `EngineProcess` wrapper around a spawned UCI engine.
 //! - [`registry`] — the `EngineRegistry` that owns the running sessions and
 //!   the analysis cancellation flags.
-//! - [`analysis`] — `analyze_game`/`cancel_analysis` and the fen-expansion
-//!   helper that turns a move list into the positions to analyse.
+//! - [`analysis`] — `analyze_game`/`cancel_analysis` wrappers over the shared
+//!   `ec-services` game-report service.
 //! - [`commands`] — the engine-session Tauri commands (`get_best_moves`,
 //!   `kill_engines`, …), reaching sessions through the registry.
 //! - [`testutil`] — shared `#[cfg(test)]` fixtures.
@@ -22,12 +20,11 @@
 //! `::<tauri::Wry>` turbofish only because those commands are generic over
 //! the tauri Runtime for the mock-runtime tests.)
 //!
-//! Dependency graph (acyclic): `types ◄── eval/uci/process ◄── registry
+//! Dependency graph (acyclic): `types ◄── uci/process ◄── registry
 //! ◄── analysis/commands`.
 
 mod analysis;
 mod commands;
-mod eval;
 mod process;
 mod registry;
 #[cfg(test)]

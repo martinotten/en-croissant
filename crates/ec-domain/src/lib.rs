@@ -16,6 +16,13 @@ use shakmaty::san::SanPlus;
 use shakmaty::uci::UciMove;
 use shakmaty::{CastlingMode, Chess, EnPassantMode, Move, Position};
 
+mod analysis;
+
+pub use analysis::{
+    annotation_nag, get_accuracy, get_annotation, get_cp_loss, get_win_chance, normalize_score,
+    AnalysisMove, AnalysisStep, ApplyOptions, MoveAnalysisLike, ScoreValue,
+};
+
 /// Standard initial position FEN.
 pub const INITIAL_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
@@ -522,7 +529,7 @@ impl Tree {
         &self.nodes
     }
 
-    fn add_move(
+    pub(crate) fn add_move(
         &mut self,
         parent: usize,
         mv: Move,
@@ -579,7 +586,7 @@ fn push_token(out: &mut String, token: &str) {
     out.push_str(token);
 }
 
-fn position_from_fen(fen: &str) -> Result<Chess, TreeError> {
+pub(crate) fn position_from_fen(fen: &str) -> Result<Chess, TreeError> {
     let parsed = Fen::from_str(fen.trim()).map_err(|_| TreeError::InvalidFen(fen.to_string()))?;
     parsed
         .into_position::<Chess>(CastlingMode::Standard)

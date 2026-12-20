@@ -1853,6 +1853,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ec-domain"
+version = "0.1.0"
+dependencies = [
+ "pgn-reader",
+ "shakmaty",
+]
+
+[[package]]
 name = "ec-game"
 version = "0.1.0"
 dependencies = [
@@ -1887,8 +1895,10 @@ version = "0.1.0"
 dependencies = [
  "candle-core",
  "candle-nn",
+ "ec-domain",
  "image",
  "libc",
+ "serde",
  "shakmaty",
  "tokio",
  "vampirc-uci",
