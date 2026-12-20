@@ -1,0 +1,26 @@
+[package]
+name = "ec-game"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "UI-framework-free live game manager, clocks, opening books and engine play for En Croissant"
+
+[dependencies]
+dashmap = "6.0.1"
+log = "0.4.20"
+pgn-reader = "0.29.0"
+polyglot-book-rs = "0.1.0"
+rand = "0.8.5"
+serde = { version = "1.0", features = ["derive"] }
+shakmaty = "0.30.0"
+tempfile = "3.6.0"
+thiserror = "2"
+tokio = { version = "1.33", features = ["full"] }
+vampirc-uci = { git = "https://github.com/franciscoBSalgueiro/vampirc-uci", rev = "0d2b70d1e9cc6fb2159717a7252e1e080c25bd53" }
+zip = "9.5.0"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+serde_json = "1.0"
