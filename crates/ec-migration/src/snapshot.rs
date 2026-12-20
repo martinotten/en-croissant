@@ -267,6 +267,16 @@ fn unsupported(reason: impl Into<String>) -> MappedOutcome {
     MappedOutcome::Unsupported(reason.into())
 }
 
+fn plan_bool(raw: &str, slot: &mut Option<bool>, field: &str) -> MappedOutcome {
+    match parse_bool(raw) {
+        Ok(value) => {
+            *slot = Some(value);
+            MappedOutcome::Imported(format!("preferences.{field} = {value}"))
+        }
+        Err(error) => invalid(error),
+    }
+}
+
 fn plan_mapped_local_key(
     key: &str,
     raw: &str,
@@ -303,6 +313,12 @@ fn plan_mapped_local_key(
         },
         "board-image" => match parse_json_string(raw) {
             Ok(value) => {
+                let known = TAURI_BOARD_IMAGES_2D.contains(&value.as_str())
+                    || TAURI_BOARD_IMAGES_3D.contains(&value.as_str());
+                if !known {
+                    return invalid(format!("unknown board image `{value}`"));
+                }
+                plan.preferences.board_image = Some(value.clone());
                 let mate = match value.as_str() {
                     "gray.svg" => Some("gray"),
                     "blue.png" | "blue2.jpg" | "blue3.jpg" | "blue4.svg" | "blue-marble.jpg" => {
@@ -311,35 +327,26 @@ fn plan_mapped_local_key(
                     "wood.jpg" | "wood2.jpg" | "wood3.jpg" | "wood4.jpg" | "maple.jpg"
                     | "maple2.jpg" | "leather.jpg" | "brown.png" | "olive.jpg" => Some("walnut"),
                     "green.png" | "green-plastic.png" => Some("sage"),
-                    other
-                        if TAURI_BOARD_IMAGES_2D.contains(&other)
-                            || TAURI_BOARD_IMAGES_3D.contains(&other) =>
-                    {
-                        None
-                    }
-                    other => return invalid(format!("unknown board image `{other}`")),
+                    _ => None,
                 };
                 match mate {
                     Some(theme) => {
                         plan.preferences.theme = Some(theme.to_string());
                         MappedOutcome::Imported(format!(
-                            "board image `{value}` -> preferences.theme = {theme}"
+                            "preferences.board_image = {value}, preferences.theme = {theme}"
                         ))
                     }
-                    None => unsupported(format!(
-                        "board image `{value}` has no GPUI board theme equivalent"
+                    None => MappedOutcome::Imported(format!(
+                        "preferences.board_image = {value} (GPUI keeps the closest board palette)"
                     )),
                 }
             }
             Err(error) => invalid(error),
         },
         "move-notation" => match parse_json_string(raw) {
-            Ok(value) if matches!(value.as_str(), "letters" | "symbols") => {
+            Ok(value) if matches!(value.as_str(), "letters" | "symbols" | "lan") => {
                 plan.preferences.notation = Some(value.clone());
                 MappedOutcome::Imported(format!("preferences.notation = {value}"))
-            }
-            Ok(value) if value == "lan" => {
-                unsupported("LAN notation is not supported by GPUI (letters, symbols only)")
             }
             Ok(value) => invalid(format!("unknown move notation `{value}`")),
             Err(error) => invalid(error),
@@ -496,6 +503,130 @@ fn plan_mapped_local_key(
                 plan.preferences.report = Some(settings);
                 MappedOutcome::Imported(detail)
             }
+            Err(error) => invalid(error),
+        },
+        "mantine-color-scheme" => match parse_raw_or_json_string(raw) {
+            Ok(value) if matches!(value.as_str(), "auto" | "light" | "dark") => {
+                plan.preferences.app_theme = Some(value.clone());
+                MappedOutcome::Imported(format!("preferences.app_theme = {value}"))
+            }
+            Ok(value) => invalid(format!("unknown app theme `{value}`")),
+            Err(error) => invalid(error),
+        },
+        "mantine-primary-color" => match parse_raw_or_json_string(raw) {
+            Ok(value)
+                if crate::preferences::SUPPORTED_ACCENT_COLORS.contains(&value.as_str()) =>
+            {
+                plan.preferences.accent_color = Some(value.clone());
+                MappedOutcome::Imported(format!("preferences.accent_color = {value}"))
+            }
+            Ok(value) => invalid(format!("unknown accent color `{value}`")),
+            Err(error) => invalid(error),
+        },
+        "auto-save" => plan_bool(raw, &mut plan.preferences.auto_save, "auto_save"),
+        "move-input" => plan_bool(raw, &mut plan.preferences.move_input, "move_input"),
+        "snap-dests" => plan_bool(raw, &mut plan.preferences.snap_arrows, "snap_arrows"),
+        "show-arrows" => plan_bool(raw, &mut plan.preferences.show_arrows, "show_arrows"),
+        "show-consecutive-arrows" => plan_bool(
+            raw,
+            &mut plan.preferences.show_consecutive_arrows,
+            "show_consecutive_arrows",
+        ),
+        "show-variation-arrows" => plan_bool(
+            raw,
+            &mut plan.preferences.show_variation_arrows,
+            "show_variation_arrows",
+        ),
+        "erase-drawables-on-click" => plan_bool(
+            raw,
+            &mut plan.preferences.erase_drawables_on_click,
+            "erase_drawables_on_click",
+        ),
+        "auto-promote" => plan_bool(raw, &mut plan.preferences.auto_promote, "auto_promote"),
+        "board-scroll" => plan_bool(raw, &mut plan.preferences.board_scroll, "board_scroll"),
+        "forced-ep" => plan_bool(
+            raw,
+            &mut plan.preferences.forced_en_passant,
+            "forced_en_passant",
+        ),
+        "is-3d" => plan_bool(raw, &mut plan.preferences.is_3d, "is_3d"),
+        "preview-board-on-hover" => plan_bool(
+            raw,
+            &mut plan.preferences.preview_board_on_hover,
+            "preview_board_on_hover",
+        ),
+        "flip-board-after-move" => plan_bool(
+            raw,
+            &mut plan.preferences.flip_board_after_move,
+            "flip_board_after_move",
+        ),
+        "spell-check" => plan_bool(raw, &mut plan.preferences.spell_check, "spell_check"),
+        "telemetry-enabled" => plan_bool(
+            raw,
+            &mut plan.preferences.telemetry_enabled,
+            "telemetry_enabled",
+        ),
+        "default-panel-tab" => match parse_json_string(raw) {
+            Ok(value)
+                if crate::preferences::SUPPORTED_PANEL_TABS.contains(&value.as_str()) =>
+            {
+                plan.preferences.default_panel_tab = Some(value.clone());
+                MappedOutcome::Imported(format!("preferences.default_panel_tab = {value}"))
+            }
+            Ok(value) => invalid(format!("unknown default panel tab `{value}`")),
+            Err(error) => invalid(error),
+        },
+        "move-method" => match parse_json_string(raw) {
+            Ok(value)
+                if crate::preferences::SUPPORTED_MOVE_METHODS.contains(&value.as_str()) =>
+            {
+                plan.preferences.move_method = Some(value.clone());
+                MappedOutcome::Imported(format!("preferences.move_method = {value}"))
+            }
+            Ok(value) => invalid(format!("unknown move method `{value}`")),
+            Err(error) => invalid(error),
+        },
+        "piece-animation" => match parse_json_string(raw) {
+            Ok(value)
+                if crate::preferences::SUPPORTED_PIECE_ANIMATIONS.contains(&value.as_str()) =>
+            {
+                plan.preferences.piece_animation = Some(value.clone());
+                MappedOutcome::Imported(format!("preferences.piece_animation = {value}"))
+            }
+            Ok(value) => invalid(format!("unknown piece animation `{value}`")),
+            Err(error) => invalid(error),
+        },
+        "material-display" => match parse_json_string(raw) {
+            Ok(value)
+                if crate::preferences::SUPPORTED_MATERIAL_DISPLAY.contains(&value.as_str()) =>
+            {
+                plan.preferences.material_display = Some(value.clone());
+                MappedOutcome::Imported(format!("preferences.material_display = {value}"))
+            }
+            Ok(value) => invalid(format!("unknown material display `{value}`")),
+            Err(error) => invalid(error),
+        },
+        "show-coordinates-v2" => match parse_json_string(raw) {
+            Ok(value)
+                if crate::preferences::SUPPORTED_COORDINATES.contains(&value.as_str()) =>
+            {
+                plan.preferences.show_coordinates = Some(value.clone());
+                MappedOutcome::Imported(format!("preferences.show_coordinates = {value}"))
+            }
+            Ok(value) => invalid(format!("unknown coordinates display `{value}`")),
+            Err(error) => invalid(error),
+        },
+        "font-size" => match parse_f64(raw) {
+            Ok(value)
+                if value.fract() == 0.0
+                    && value >= crate::preferences::MIN_FONT_SIZE as f64
+                    && value <= crate::preferences::MAX_FONT_SIZE as f64 =>
+            {
+                let size = value as u32;
+                plan.preferences.font_size = Some(size);
+                MappedOutcome::Imported(format!("preferences.font_size = {size}"))
+            }
+            Ok(value) => invalid(format!("font size out of range: {value}")),
             Err(error) => invalid(error),
         },
         "i18nextLng" => match parse_raw_or_json_string(raw) {

@@ -78,13 +78,18 @@ enum PanelTab {
     Database,
 }
 
-#[derive(PartialEq, Eq, Clone, Copy)]
+#[derive(PartialEq, Eq, Clone, Copy, Debug)]
 enum SettingsSection {
-    Engine,
     Board,
+    Inputs,
+    Anarchy,
+    Appearance,
     Sound,
-    Language,
     Keybinds,
+    Directories,
+    Repertoire,
+    Privacy,
+    Engine,
     Data,
     Import,
 }
@@ -239,6 +244,7 @@ struct Workspace {
     generation: u64,
     evaluation: String,
     message: String,
+    toasts: ui::ToastQueue,
     play_clock: Arc<dyn ec_game::GameClock>,
     play_service: Option<Arc<pages::play::PlayService>>,
     play_sessions: Vec<Arc<std::sync::Mutex<Option<String>>>>,
@@ -321,6 +327,11 @@ impl Workspace {
         profile_dir: Option<PathBuf>,
     ) -> Self {
         i18n::activate(&preferences.locale);
+        theme::apply_appearance(
+            &preferences.app_theme,
+            &preferences.accent_color,
+            preferences.font_size,
+        );
         let mut initial = Document::new_tab_home();
         initial.lines = preferences.lines.clamp(1, 5);
         cx.on_app_quit(|view, cx| {
@@ -477,6 +488,7 @@ impl Workspace {
             generation: 0,
             evaluation: String::new(),
             message: String::new(),
+            toasts: ui::ToastQueue::new(),
             play_clock: Arc::new(ec_game::SystemClock),
             play_service: None,
             play_sessions: Vec::new(),

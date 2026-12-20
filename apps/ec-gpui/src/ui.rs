@@ -14,6 +14,123 @@ use std::rc::Rc;
 
 type SliderCallback = Rc<dyn Fn(f32, &mut Window, &mut App)>;
 
+/// Kind/colour of a Mantine-style notification toast.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToastKind {
+    Info,
+    Success,
+    Warning,
+    Error,
+}
+
+impl ToastKind {
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Info => "info-circle",
+            Self::Success => "circle-check",
+            Self::Warning => "alert-triangle",
+            Self::Error => "alert-triangle",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Toast {
+    pub id: u64,
+    pub kind: ToastKind,
+    pub message: String,
+}
+
+/// Queue of notifications shown by the shell. Pages can push toasts through
+/// `Workspace::toast` / `toast_success` / `toast_error`.
+#[derive(Default)]
+pub struct ToastQueue {
+    next_id: u64,
+    items: Vec<Toast>,
+}
+
+impl ToastQueue {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn push(&mut self, kind: ToastKind, message: impl Into<String>) -> u64 {
+        self.next_id += 1;
+        let id = self.next_id;
+        self.items.push(Toast {
+            id,
+            kind,
+            message: message.into(),
+        });
+        id
+    }
+
+    pub fn remove(&mut self, id: u64) -> bool {
+        let before = self.items.len();
+        self.items.retain(|toast| toast.id != id);
+        self.items.len() != before
+    }
+
+    pub fn items(&self) -> &[Toast] {
+        &self.items
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+}
+
+/// Renders the stacked Mantine-style notification overlay (top right).
+pub fn toast_overlay(queue: &ToastQueue) -> Stateful<Div> {
+    let mut stack = div()
+        .id("toast-stack")
+        .debug_selector(|| "toast-stack".into())
+        .absolute()
+        .top(px(46.))
+        .right(px(16.))
+        .flex()
+        .flex_col()
+        .items_end()
+        .gap(px(8.))
+        .max_w(px(360.))
+        .min_w(px(220.));
+    for (index, toast) in queue.items().iter().enumerate() {
+        let color = match toast.kind {
+            ToastKind::Info => theme::primary_light_text(),
+            ToastKind::Success => theme::success(),
+            ToastKind::Warning => theme::warning(),
+            ToastKind::Error => theme::danger(),
+        };
+        stack = stack.child(
+            div()
+                .id(("toast", index))
+                .debug_selector(move || format!("toast-{}", toast.id))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .px(px(theme::SPACE_MD))
+                .py(px(10.))
+                .rounded(px(theme::RADIUS_SM))
+                .border_1()
+                .border_color(theme::border())
+                .border_l_4()
+                .border_color(color)
+                .bg(theme::surface())
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
+                .text_color(theme::text())
+                .child(icon(toast.kind.icon(), 18., color))
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex_1()
+                        .text_color(theme::text())
+                        .child(toast.message.clone()),
+                ),
+        );
+    }
+    stack
+}
+
 struct TooltipView {
     text: SharedString,
 }
@@ -27,7 +144,7 @@ impl Render for TooltipView {
             .bg(theme::overlay())
             .border_1()
             .border_color(theme::border())
-            .text_size(px(theme::FONT_XS))
+            .text_size(px(theme::scaled_font(theme::FONT_XS)))
             .text_color(theme::text_bright())
             .child(self.text.clone())
     }
@@ -86,7 +203,7 @@ pub fn button_as(id: &'static str, label: &'static str, spoken: &'static str) ->
         .border_1()
         .border_color(theme::border())
         .bg(theme::surface())
-        .text_size(px(theme::FONT_SM))
+        .text_size(px(theme::scaled_font(theme::FONT_SM)))
         .text_color(theme::text_bright())
         .cursor_pointer()
         .hover(|style| style.bg(theme::surface_hover()))
@@ -125,7 +242,7 @@ pub fn primary_button(
         .px(px(theme::SPACE_MD))
         .rounded(px(theme::RADIUS_SM))
         .bg(theme::primary())
-        .text_size(px(theme::FONT_SM))
+        .text_size(px(theme::scaled_font(theme::FONT_SM)))
         .font_weight(theme::WEIGHT_MEDIUM)
         .text_color(theme::text_bright())
         .cursor_pointer()
@@ -151,7 +268,7 @@ pub fn danger_button(id: &'static str, label: &'static str, spoken: &'static str
         .bg(theme::danger().opacity(0.16))
         .border_1()
         .border_color(theme::danger().opacity(0.5))
-        .text_size(px(theme::FONT_SM))
+        .text_size(px(theme::scaled_font(theme::FONT_SM)))
         .font_weight(theme::WEIGHT_MEDIUM)
         .text_color(theme::danger())
         .cursor_pointer()
@@ -177,7 +294,7 @@ pub fn light_button(id: &'static str, label: &'static str, spoken: &'static str)
         .border_1()
         .border_color(theme::primary_light().opacity(0.0))
         .bg(theme::primary_light())
-        .text_size(px(theme::FONT_SM))
+        .text_size(px(theme::scaled_font(theme::FONT_SM)))
         .font_weight(theme::WEIGHT_MEDIUM)
         .text_color(theme::primary_light_text())
         .cursor_pointer()
@@ -246,7 +363,7 @@ pub fn section_heading(title: &'static str, description: &'static str) -> Div {
         .gap(px(3.))
         .child(
             div()
-                .text_size(px(theme::FONT_LG))
+                .text_size(px(theme::scaled_font(theme::FONT_LG)))
                 .font_weight(theme::WEIGHT_MEDIUM)
                 .line_height(px(18.))
                 .text_color(theme::text())
@@ -254,7 +371,7 @@ pub fn section_heading(title: &'static str, description: &'static str) -> Div {
         )
         .child(
             div()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::dimmed())
                 .child(t(description)),
         )
@@ -283,13 +400,13 @@ pub fn setting_row(
                 .min_w_0()
                 .child(
                     div()
-                        .text_size(px(theme::FONT_MD))
+                        .text_size(px(theme::scaled_font(theme::FONT_MD)))
                         .text_color(theme::text())
                         .child(t(title)),
                 )
                 .child(
                     div()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(t(description)),
                 ),
@@ -319,14 +436,14 @@ pub fn home_card(
                 .gap(px(2.))
                 .child(
                     div()
-                        .text_size(px(theme::FONT_MD))
+                        .text_size(px(theme::scaled_font(theme::FONT_MD)))
                         .font_weight(theme::WEIGHT_MEDIUM)
                         .text_color(theme::text_bright())
                         .child(t(title)),
                 )
                 .child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(theme::dimmed())
                         .child(t(description)),
                 ),
@@ -414,7 +531,7 @@ pub fn segment(id: impl Into<ElementId>, label: &'static str, selected: bool) ->
         .px(px(theme::SPACE_SM))
         .rounded(px(theme::RADIUS_XS))
         .cursor_pointer()
-        .text_size(px(theme::FONT_SM))
+        .text_size(px(theme::scaled_font(theme::FONT_SM)))
         .text_color(if selected {
             theme::text_bright()
         } else {
@@ -508,7 +625,7 @@ pub fn select_trigger(
             theme::border()
         })
         .bg(theme::surface())
-        .text_size(px(theme::FONT_SM))
+        .text_size(px(theme::scaled_font(theme::FONT_SM)))
         .text_color(theme::text())
         .cursor_pointer()
         .hover(|s| s.border_color(theme::primary()))
@@ -539,7 +656,7 @@ pub fn select_option(
         .px(px(theme::SPACE_SM))
         .rounded(px(theme::RADIUS_SM))
         .cursor_pointer()
-        .text_size(px(theme::FONT_SM))
+        .text_size(px(theme::scaled_font(theme::FONT_SM)))
         .text_color(if selected {
             theme::primary_light_text()
         } else {
@@ -605,7 +722,7 @@ pub fn option_chip(
         } else {
             theme::surface()
         })
-        .text_size(px(theme::FONT_SM))
+        .text_size(px(theme::scaled_font(theme::FONT_SM)))
         .text_color(if selected {
             theme::text_bright()
         } else {
@@ -754,7 +871,7 @@ pub fn slider(
         .child(
             div()
                 .w(px(36.))
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::text())
                 .child(format!("{percent}%")),
         )

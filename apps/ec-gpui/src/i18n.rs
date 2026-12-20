@@ -1,53 +1,102 @@
 //! Self-contained translation catalog for the GPUI desktop client.
 
-/// Languages available in the UI. The first entry is the fallback language.
-pub const LANGUAGES: &[(&str, &str)] = &[("en", "English"), ("de", "Deutsch"), ("fr", "Français")];
+/// Languages available in the UI, in Settings order. The first entry is the
+/// fallback language; every React/Tauri catalog is included.
+pub use ec_i18n::LANGUAGES;
 
 // All windows share the preview language. Rendering and dialog creation
 // happen on the GPUI thread; service and engine messages remain untouched.
 thread_local! {
-    static LOCALE:std::cell::Cell<&'static str>=const {std::cell::Cell::new("en")};
+    static LOCALE: std::cell::Cell<&'static str> = const { std::cell::Cell::new("en-US") };
 }
 
 pub fn activate(locale: &str) {
     LOCALE.set(
-        LANGUAGES
-            .iter()
-            .find(|(code, _)| *code == language(locale))
-            .map(|l| l.0)
-            .unwrap_or("en"),
+        ec_i18n::canonical_tag(locale)
+            .or_else(|| {
+                // Unknown tags keep the English fallback instead of panicking.
+                ec_i18n::canonical_tag(language(locale))
+            })
+            .unwrap_or("en-US"),
     );
 }
 
-pub fn text(source: &'static str) -> &'static str {
+/// Active locale tag (canonical catalog tag or `en-US`).
+#[allow(dead_code)]
+pub fn current_locale() -> &'static str {
+    LOCALE.get()
+}
+
+fn base_language(locale: &str) -> &str {
+    language(locale)
+}
+
+/// True when the active locale is one of the GPUI German/French tables that
+/// can supply translations for preview-only strings.
+fn gpui_base(locale: &str) -> Option<&'static str> {
+    match base_language(locale).to_ascii_lowercase().as_str() {
+        "de" => Some("de"),
+        "fr" => Some("fr"),
+        _ => None,
+    }
+}
+
+fn static_source(source: &'static str) -> &'static str {
     let locale = LOCALE.get();
-    if locale == "en" {
+    if locale == "en-US" {
         return source;
     }
-    if let Some((key, _)) = EN.iter().find(|(_, value)| *value == source) {
-        return tr(locale, key);
+    // React catalogs cover all 16 languages (including en-GB).
+    if let Some(translated) = ec_i18n::translate_english(locale, source) {
+        return translated;
     }
-    for &(en, de, fr) in fallback_pairs() {
-        if en == source {
-            return if locale == "de" { de } else { fr };
+    if let Some(base) = gpui_base(locale) {
+        if let Some((key, _)) = EN.iter().find(|(_, value)| *value == source) {
+            return tr(locale, key);
+        }
+        for &(en, de, fr) in fallback_pairs() {
+            if en == source {
+                return if base == "de" { de } else { fr };
+            }
         }
     }
+    // Other locales only translate React catalog strings; GPUI-only keys fall
+    // back to English.
     source
+}
+
+fn lookup_de_fr(base: &str, key: &'static str) -> Option<&'static str> {
+    if base == "de" {
+        lookup(DE, key)
+    } else if base == "fr" {
+        lookup(FR, key)
+    } else {
+        None
+    }
+}
+
+pub fn text(source: &'static str) -> &'static str {
+    static_source(source)
 }
 
 /// Dynamic-string variant of [`text`] used by controls whose label is not a
 /// compile-time literal (for example engine option names).
 pub fn text_owned(source: &str) -> String {
     let locale = LOCALE.get();
-    if locale == "en" {
+    if locale == "en-US" {
         return source.to_string();
     }
-    if let Some((key, _)) = EN.iter().find(|(_, value)| *value == source) {
-        return tr(locale, key).to_string();
+    if let Some(translated) = ec_i18n::translate_english(locale, source) {
+        return translated.to_string();
     }
-    for &(en, de, fr) in fallback_pairs() {
-        if en == source {
-            return if locale == "de" { de } else { fr }.to_string();
+    if let Some(base) = gpui_base(locale) {
+        if let Some((key, _)) = EN.iter().find(|(_, value)| *value == source) {
+            return lookup_de_fr(base, key).unwrap_or(source).to_string();
+        }
+        for &(en, de, fr) in fallback_pairs() {
+            if en == source {
+                return if base == "de" { de } else { fr }.to_string();
+            }
         }
     }
     source.to_string()
@@ -4107,6 +4156,9 @@ fn language(locale: &str) -> &str {
 /// Locale matching is case-insensitive and accepts region variants such as
 /// `de-DE` or `fr_FR`. Unknown keys are returned unchanged.
 pub fn tr(locale: &str, key: &'static str) -> &'static str {
+    if let Some(translated) = ec_i18n::lookup_key(locale, key) {
+        return translated;
+    }
     let base = language(locale);
     let localized = if base.eq_ignore_ascii_case("de") {
         lookup(DE, key)
@@ -4147,10 +4199,10 @@ mod tests {
 
     #[test]
     fn lists_expected_languages_with_english_first() {
-        assert_eq!(LANGUAGES.len(), 3);
+        assert_eq!(LANGUAGES.len(), 16);
         assert_eq!(LANGUAGES[0].0, "en");
-        assert_eq!(LANGUAGES[1].0, "de");
-        assert_eq!(LANGUAGES[2].0, "fr");
+        assert!(LANGUAGES.iter().any(|(code, _)| *code == "de"));
+        assert!(LANGUAGES.iter().any(|(code, _)| *code == "fr"));
         for (code, name) in LANGUAGES {
             assert!(!code.is_empty() && !name.is_empty());
         }
@@ -4169,10 +4221,34 @@ mod tests {
 
     #[test]
     fn falls_back_to_english_for_unknown_or_missing_locales() {
-        assert_eq!(tr("es", "toolbar.settings"), "Settings");
+        // Unknown locales fall back to English for GPUI-only keys; supported
+        // React locales use their catalog.
+        assert_eq!(tr("ja", "toolbar.settings"), "Settings");
         assert_eq!(tr("", "report.title"), "Game report");
         assert_eq!(tr("de", "missing.key"), "missing.key");
         assert_eq!(tr("xx", "missing.key"), "missing.key");
+        assert_eq!(tr("es-ES", "SideBar.Settings"), "Configuración");
+        assert_eq!(tr("de", "SideBar.Settings"), "Einstellungen");
+        assert_eq!(tr("zh-CN", "SideBar.Settings"), "设置");
+        assert_eq!(tr("ja-JP", "SideBar.Settings"), "Settings");
+    }
+
+    #[test]
+    fn translates_english_sources_through_the_shared_catalogs() {
+        activate("es-ES");
+        assert_eq!(text("Settings"), "Configuración");
+        assert_eq!(
+            text("Customize the analysis board and game controls"),
+            "Personalizar el tablero de análisis y los controles de la partida"
+        );
+        activate("de-DE");
+        assert_eq!(text("Settings"), "Einstellungen");
+        // GPUI-only fallback pairs still work for German/French.
+        assert_eq!(text("Application menu"), "Anwendungsmenü");
+        activate("fr-FR");
+        assert_eq!(text("Application menu"), "Menu de l’application");
+        activate("en");
+        assert_eq!(text("Settings"), "Settings");
     }
 
     #[test]

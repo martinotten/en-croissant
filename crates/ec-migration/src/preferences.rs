@@ -21,12 +21,79 @@ pub const DEFAULT_PIECE_SET: &str = "staunty";
 pub const DEFAULT_NOTATION: &str = "symbols";
 pub const DEFAULT_SOUND_COLLECTION: &str = ec_sound::DEFAULT_COLLECTION;
 pub const DEFAULT_SOUND_VOLUME: f32 = ec_sound::DEFAULT_VOLUME;
+pub const DEFAULT_APP_THEME: &str = "dark";
+pub const DEFAULT_ACCENT_COLOR: &str = "blue";
+pub const DEFAULT_FONT_SIZE: u32 = 100;
+pub const DEFAULT_BOARD_IMAGE: &str = "gray.svg";
+pub const MIN_FONT_SIZE: u32 = 50;
+pub const MAX_FONT_SIZE: u32 = 200;
 
 pub const SUPPORTED_THEMES: &[&str] =
     &["gray", "sage", "walnut", "blue", "light", "dark", "system"];
-pub const SUPPORTED_LANGUAGES: &[&str] = &["en", "de", "fr"];
+pub const SUPPORTED_LANGUAGES: &[&str] = ec_i18n::SUPPORTED_LANGUAGE_BASES;
 pub const SUPPORTED_PIECE_SETS: &[&str] = &["staunty", "cburnett"];
-pub const SUPPORTED_NOTATION: &[&str] = &["symbols", "letters"];
+pub const SUPPORTED_NOTATION: &[&str] = &["symbols", "letters", "lan"];
+pub const SUPPORTED_COORDINATES: &[&str] = &["no", "edge", "all"];
+pub const SUPPORTED_MOVE_METHODS: &[&str] = &["drag", "select", "both"];
+pub const SUPPORTED_PIECE_ANIMATIONS: &[&str] = &["none", "fast", "normal", "slow"];
+pub const SUPPORTED_MATERIAL_DISPLAY: &[&str] = &["diff", "all", "none"];
+pub const SUPPORTED_PANEL_TABS: &[&str] = &["analysis", "database", "annotate", "info"];
+pub const SUPPORTED_APP_THEMES: &[&str] = &["light", "dark", "auto"];
+pub const SUPPORTED_ACCENT_COLORS: &[&str] = &[
+    "dark", "gray", "red", "pink", "grape", "violet", "indigo", "blue", "cyan", "teal", "green",
+    "lime", "yellow", "orange",
+];
+pub const BOARD_IMAGES_2D: &[&str] = &[
+    "blue.png",
+    "blue2.jpg",
+    "blue3.jpg",
+    "blue4.svg",
+    "blue-marble.jpg",
+    "canvas2.jpg",
+    "wood.jpg",
+    "wood2.jpg",
+    "wood3.jpg",
+    "wood4.jpg",
+    "maple.jpg",
+    "maple2.jpg",
+    "leather.jpg",
+    "green.png",
+    "brown.png",
+    "pink-pyramid.png",
+    "marble.jpg",
+    "green-plastic.png",
+    "grey.jpg",
+    "metal.jpg",
+    "olive.jpg",
+    "newspaper.svg",
+    "purple.png",
+    "purple-diag.png",
+    "ic.png",
+    "horsey.jpg",
+    "gray.svg",
+];
+pub const BOARD_IMAGES_3D: &[&str] = &[
+    "Black-White-Aluminium.png",
+    "Brushed-Aluminium.png",
+    "China-Blue.png",
+    "China-Green.png",
+    "China-Grey.png",
+    "China-Scarlet.png",
+    "China-Yellow.png",
+    "Classic-Blue.png",
+    "Glass.png",
+    "Gold-Silver.png",
+    "Green-Glass.png",
+    "Jade.png",
+    "Light-Wood.png",
+    "Marble.png",
+    "Power-Coated.png",
+    "Purple-Black.png",
+    "Rosewood.png",
+    "Wax.png",
+    "Wood-Glass.png",
+    "Woodi.png",
+];
 
 pub const MIN_LINES: u16 = 1;
 pub const MAX_LINES: u16 = 32;
@@ -279,6 +346,82 @@ pub struct GpuiPreferences {
     pub sound_volume: f32,
     #[serde(default)]
     pub report: ReportSettings,
+    #[serde(default = "default_show_coordinates")]
+    pub show_coordinates: String,
+    #[serde(default = "default_true")]
+    pub show_arrows: bool,
+    #[serde(default)]
+    pub show_variation_arrows: bool,
+    #[serde(default)]
+    pub show_consecutive_arrows: bool,
+    #[serde(default = "default_true")]
+    pub snap_arrows: bool,
+    #[serde(default = "default_move_method")]
+    pub move_method: String,
+    #[serde(default = "default_piece_animation")]
+    pub piece_animation: String,
+    #[serde(default = "default_true")]
+    pub auto_promote: bool,
+    #[serde(default = "default_true")]
+    pub auto_save: bool,
+    #[serde(default = "default_true")]
+    pub preview_board_on_hover: bool,
+    #[serde(default = "default_true")]
+    pub flip_board_after_move: bool,
+    #[serde(default = "default_true")]
+    pub board_scroll: bool,
+    #[serde(default = "default_material_display")]
+    pub material_display: String,
+    #[serde(default = "default_default_panel_tab")]
+    pub default_panel_tab: String,
+    #[serde(default)]
+    pub erase_drawables_on_click: bool,
+    #[serde(default)]
+    pub spell_check: bool,
+    #[serde(default)]
+    pub move_input: bool,
+    #[serde(default)]
+    pub forced_en_passant: bool,
+    #[serde(default = "default_app_theme")]
+    pub app_theme: String,
+    #[serde(default = "default_accent_color")]
+    pub accent_color: String,
+    #[serde(default = "default_font_size")]
+    pub font_size: u32,
+    #[serde(default = "default_board_image")]
+    pub board_image: String,
+    #[serde(default)]
+    pub is_3d: bool,
+    #[serde(default = "default_true")]
+    pub telemetry_enabled: bool,
+}
+
+fn default_show_coordinates() -> String {
+    "no".into()
+}
+fn default_move_method() -> String {
+    "both".into()
+}
+fn default_piece_animation() -> String {
+    "normal".into()
+}
+fn default_material_display() -> String {
+    "diff".into()
+}
+fn default_default_panel_tab() -> String {
+    "info".into()
+}
+fn default_app_theme() -> String {
+    DEFAULT_APP_THEME.into()
+}
+fn default_accent_color() -> String {
+    DEFAULT_ACCENT_COLOR.into()
+}
+fn default_font_size() -> u32 {
+    DEFAULT_FONT_SIZE
+}
+fn default_board_image() -> String {
+    DEFAULT_BOARD_IMAGE.into()
 }
 
 fn default_theme() -> String {
@@ -334,6 +477,30 @@ impl Default for GpuiPreferences {
             sound_collection: DEFAULT_SOUND_COLLECTION.to_string(),
             sound_volume: DEFAULT_SOUND_VOLUME,
             report: ReportSettings::default(),
+            show_coordinates: "no".into(),
+            show_arrows: true,
+            show_variation_arrows: false,
+            show_consecutive_arrows: false,
+            snap_arrows: true,
+            move_method: "both".into(),
+            piece_animation: "normal".into(),
+            auto_promote: true,
+            auto_save: true,
+            preview_board_on_hover: true,
+            flip_board_after_move: true,
+            board_scroll: true,
+            material_display: "diff".into(),
+            default_panel_tab: "info".into(),
+            erase_drawables_on_click: false,
+            spell_check: false,
+            move_input: false,
+            forced_en_passant: false,
+            app_theme: DEFAULT_APP_THEME.into(),
+            accent_color: DEFAULT_ACCENT_COLOR.into(),
+            font_size: DEFAULT_FONT_SIZE,
+            board_image: DEFAULT_BOARD_IMAGE.into(),
+            is_3d: false,
+            telemetry_enabled: true,
         }
     }
 }
@@ -398,6 +565,39 @@ impl GpuiPreferences {
                 self.sound_volume
             ));
         }
+        validate_choice(&self.show_coordinates, SUPPORTED_COORDINATES, "coordinates")?;
+        validate_choice(&self.move_method, SUPPORTED_MOVE_METHODS, "move method")?;
+        validate_choice(
+            &self.piece_animation,
+            SUPPORTED_PIECE_ANIMATIONS,
+            "piece animation",
+        )?;
+        validate_choice(
+            &self.material_display,
+            SUPPORTED_MATERIAL_DISPLAY,
+            "material display",
+        )?;
+        validate_choice(
+            &self.default_panel_tab,
+            SUPPORTED_PANEL_TABS,
+            "default panel tab",
+        )?;
+        validate_choice(&self.app_theme, SUPPORTED_APP_THEMES, "app theme")?;
+        validate_choice(&self.accent_color, SUPPORTED_ACCENT_COLORS, "accent color")?;
+        if !(MIN_FONT_SIZE..=MAX_FONT_SIZE).contains(&self.font_size) {
+            return Err(format!(
+                "font size must be between {MIN_FONT_SIZE} and {MAX_FONT_SIZE}, got {}",
+                self.font_size
+            ));
+        }
+        if !BOARD_IMAGES_2D.contains(&self.board_image.as_str())
+            && !BOARD_IMAGES_3D.contains(&self.board_image.as_str())
+        {
+            return Err(format!(
+                "board image `{}` is not supported",
+                self.board_image
+            ));
+        }
         self.report.validate()?;
         if self.shortcuts.len() > MAX_SHORTCUTS {
             return Err(format!(
@@ -435,6 +635,30 @@ pub struct GpuiPreferencesPatch {
     pub sound_collection: Option<String>,
     pub sound_volume: Option<f32>,
     pub report: Option<ReportSettings>,
+    pub show_coordinates: Option<String>,
+    pub show_arrows: Option<bool>,
+    pub show_variation_arrows: Option<bool>,
+    pub show_consecutive_arrows: Option<bool>,
+    pub snap_arrows: Option<bool>,
+    pub move_method: Option<String>,
+    pub piece_animation: Option<String>,
+    pub auto_promote: Option<bool>,
+    pub auto_save: Option<bool>,
+    pub preview_board_on_hover: Option<bool>,
+    pub flip_board_after_move: Option<bool>,
+    pub board_scroll: Option<bool>,
+    pub material_display: Option<String>,
+    pub default_panel_tab: Option<String>,
+    pub erase_drawables_on_click: Option<bool>,
+    pub spell_check: Option<bool>,
+    pub move_input: Option<bool>,
+    pub forced_en_passant: Option<bool>,
+    pub app_theme: Option<String>,
+    pub accent_color: Option<String>,
+    pub font_size: Option<u32>,
+    pub board_image: Option<String>,
+    pub is_3d: Option<bool>,
+    pub telemetry_enabled: Option<bool>,
 }
 
 impl GpuiPreferencesPatch {
@@ -451,6 +675,30 @@ impl GpuiPreferencesPatch {
             && self.sound_collection.is_none()
             && self.sound_volume.is_none()
             && self.report.is_none()
+            && self.show_coordinates.is_none()
+            && self.show_arrows.is_none()
+            && self.show_variation_arrows.is_none()
+            && self.show_consecutive_arrows.is_none()
+            && self.snap_arrows.is_none()
+            && self.move_method.is_none()
+            && self.piece_animation.is_none()
+            && self.auto_promote.is_none()
+            && self.auto_save.is_none()
+            && self.preview_board_on_hover.is_none()
+            && self.flip_board_after_move.is_none()
+            && self.board_scroll.is_none()
+            && self.material_display.is_none()
+            && self.default_panel_tab.is_none()
+            && self.erase_drawables_on_click.is_none()
+            && self.spell_check.is_none()
+            && self.move_input.is_none()
+            && self.forced_en_passant.is_none()
+            && self.app_theme.is_none()
+            && self.accent_color.is_none()
+            && self.font_size.is_none()
+            && self.board_image.is_none()
+            && self.is_3d.is_none()
+            && self.telemetry_enabled.is_none()
     }
 
     /// Applies present fields onto existing preferences. Shortcut overrides
@@ -490,6 +738,41 @@ impl GpuiPreferencesPatch {
         if let Some(report) = &self.report {
             preferences.report = report.clone();
         }
+        macro_rules! apply {
+            ($($field:ident),* $(,)?) => {
+                $(
+                    if let Some(value) = &self.$field {
+                        preferences.$field = value.clone();
+                    }
+                )*
+            };
+        }
+        apply!(
+            show_coordinates,
+            show_arrows,
+            show_variation_arrows,
+            show_consecutive_arrows,
+            snap_arrows,
+            move_method,
+            piece_animation,
+            auto_promote,
+            auto_save,
+            preview_board_on_hover,
+            flip_board_after_move,
+            board_scroll,
+            material_display,
+            default_panel_tab,
+            erase_drawables_on_click,
+            spell_check,
+            move_input,
+            forced_en_passant,
+            app_theme,
+            accent_color,
+            font_size,
+            board_image,
+            is_3d,
+            telemetry_enabled,
+        );
         if let Some(shortcuts) = &self.shortcuts {
             for (action, binding) in shortcuts {
                 let lower = binding.to_ascii_lowercase();
@@ -532,6 +815,17 @@ pub(crate) fn merge_paths_front(
     }
     result.truncate(limit);
     result
+}
+
+pub(crate) fn validate_choice(value: &str, choices: &[&str], label: &str) -> Result<(), String> {
+    if choices.contains(&value) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{label} `{value}` is not supported (expected one of: {})",
+            choices.join(", ")
+        ))
+    }
 }
 
 pub(crate) fn validate_path(path: &Path) -> Result<(), String> {
@@ -621,28 +915,7 @@ pub(crate) fn validate_locale(locale: &str) -> Result<(), String> {
 /// not support (the caller reports it as unsupported), and `Err` for a
 /// malformed tag.
 pub fn map_imported_locale(value: &str) -> Result<Option<&'static str>, String> {
-    if value.is_empty() || value.len() > 35 {
-        return Err("language tag must be non-empty and at most 35 bytes".into());
-    }
-    let mut parts = value.split(['-', '_']);
-    let base = parts.next().unwrap_or_default();
-    if base.is_empty() || base.len() > 8 || !base.bytes().all(|byte| byte.is_ascii_alphabetic()) {
-        return Err(format!("invalid language tag `{value}`"));
-    }
-    for part in parts {
-        if part.is_empty()
-            || part.len() > 8
-            || !part.bytes().all(|byte| byte.is_ascii_alphanumeric())
-        {
-            return Err(format!("invalid language tag `{value}`"));
-        }
-    }
-    Ok(match base.to_ascii_lowercase().as_str() {
-        "en" => Some("en"),
-        "de" => Some("de"),
-        "fr" => Some("fr"),
-        _ => None,
-    })
+    ec_i18n::map_locale(value)
 }
 
 /// Parses a dynamic practice deck key `deck-<file>-<game>` into its file and

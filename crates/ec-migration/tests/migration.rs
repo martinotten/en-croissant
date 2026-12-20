@@ -950,10 +950,22 @@ fn language_maps_supported_tags_and_reports_unsupported() {
 
     for (tag, expected) in [
         ("en-US", "en"),
-        ("en_GB", "en"),
+        ("en_GB", "en-GB"),
         ("de-DE", "de"),
         ("fr-FR", "fr"),
         ("FR", "fr"),
+        ("es-ES", "es-ES"),
+        ("it-IT", "it-IT"),
+        ("pt_PT", "pt-PT"),
+        ("pl-PL", "pl-PL"),
+        ("ru-RU", "ru-RU"),
+        ("uk-UA", "uk-UA"),
+        ("be-BY", "be-BY"),
+        ("nb-NO", "nb-NO"),
+        ("tr-TR", "tr-TR"),
+        ("ko-KR", "ko-KR"),
+        ("zh-CN", "zh-CN"),
+        ("zh-TW", "zh-TW"),
     ] {
         let mut value = snapshot_value(MINIMAL);
         set_local(&mut value, "i18nextLng", tag);
@@ -986,7 +998,7 @@ fn language_maps_supported_tags_and_reports_unsupported() {
         .find(|item| item.key == "localStorage.i18nextLng")
         .unwrap();
     assert_eq!(item.kind, UnsupportedKind::NotYetSupported);
-    assert!(item.reason.contains("es-ES"), "{}", item.reason);
+    assert!(item.reason.contains("ja-JP"), "{}", item.reason);
     assert_eq!(
         unsupported.preferences.piece_set.as_deref(),
         Some("staunty")
@@ -1341,4 +1353,90 @@ fn every_tauri_keymap_action_maps_to_a_gpui_action() {
             "{action} is not mapped"
         );
     }
+}
+
+#[test]
+fn board_input_appearance_and_privacy_preferences_are_mapped() {
+    let plan = plan_import_json(FULL).unwrap();
+    let prefs = &plan.preferences;
+    assert_eq!(prefs.show_coordinates.as_deref(), Some("edge"));
+    assert_eq!(prefs.show_arrows, Some(true));
+    assert_eq!(prefs.show_variation_arrows, Some(false));
+    assert_eq!(prefs.show_consecutive_arrows, Some(true));
+    assert_eq!(prefs.snap_arrows, Some(true));
+    assert_eq!(prefs.move_method.as_deref(), Some("drag"));
+    assert_eq!(prefs.piece_animation.as_deref(), Some("fast"));
+    assert_eq!(prefs.auto_promote, Some(false));
+    assert_eq!(prefs.auto_save, Some(true));
+    assert_eq!(prefs.preview_board_on_hover, Some(true));
+    assert_eq!(prefs.flip_board_after_move, Some(true));
+    assert_eq!(prefs.board_scroll, Some(true));
+    assert_eq!(prefs.material_display.as_deref(), Some("all"));
+    assert_eq!(prefs.default_panel_tab.as_deref(), Some("analysis"));
+    assert_eq!(prefs.erase_drawables_on_click, Some(true));
+    assert_eq!(prefs.spell_check, Some(true));
+    assert_eq!(prefs.move_input, Some(true));
+    assert_eq!(prefs.forced_en_passant, Some(true));
+    assert_eq!(prefs.app_theme.as_deref(), Some("dark"));
+    assert_eq!(prefs.accent_color.as_deref(), Some("violet"));
+    assert_eq!(prefs.font_size, Some(110));
+    assert_eq!(prefs.board_image.as_deref(), Some("wood.jpg"));
+    assert_eq!(prefs.is_3d, Some(false));
+    assert_eq!(prefs.telemetry_enabled, Some(false));
+
+    let resolved = plan.resolve_preferences(&Default::default());
+    resolved.validate().unwrap();
+    assert_eq!(resolved.font_size, 110);
+    assert_eq!(resolved.app_theme, "dark");
+    assert_eq!(resolved.accent_color, "violet");
+    assert_eq!(resolved.board_image, "wood.jpg");
+    assert_eq!(resolved.move_method, "drag");
+    assert!(!resolved.auto_promote);
+    assert!(resolved.board_scroll);
+
+    // The full fixture has no remaining unsupported board/input/appearance keys.
+    for key in [
+        "mantine-color-scheme",
+        "mantine-primary-color",
+        "auto-save",
+        "default-panel-tab",
+        "move-method",
+        "piece-animation",
+        "move-input",
+        "snap-dests",
+        "show-arrows",
+        "show-consecutive-arrows",
+        "show-variation-arrows",
+        "erase-drawables-on-click",
+        "auto-promote",
+        "board-scroll",
+        "material-display",
+        "forced-ep",
+        "show-coordinates-v2",
+        "is-3d",
+        "preview-board-on-hover",
+        "flip-board-after-move",
+        "font-size",
+        "spell-check",
+        "board-image",
+    ] {
+        assert_eq!(
+            local_key_metadata(key).unwrap().disposition,
+            KeyDisposition::Mapped,
+            "{key}"
+        );
+        assert!(
+            !plan
+                .report
+                .unsupported
+                .iter()
+                .any(|item| item.key == format!("localStorage.{key}")),
+            "{key} should not be unsupported"
+        );
+    }
+    // LAN notation is now imported too.
+    let mut snapshot = snapshot_value(MINIMAL);
+    set_local(&mut snapshot, "move-notation", "\"lan\"");
+    let plan = plan_import_value(&snapshot).unwrap();
+    assert_eq!(plan.preferences.notation.as_deref(), Some("lan"));
 }

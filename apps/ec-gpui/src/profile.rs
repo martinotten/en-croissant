@@ -1,5 +1,7 @@
 use super::*;
 use crate::ui::segment;
+use gpui::prelude::*;
+use gpui::px;
 
 impl Workspace {
     pub(super) fn persist(&mut self, cx: &mut Context<Self>) {
@@ -44,18 +46,28 @@ impl Workspace {
     }
 
     pub(super) fn languages(&self, cx: &mut Context<Self>) -> gpui::Div {
+        let active_tag = ec_i18n::canonical_tag(&self.preferences.locale);
         let controls = i18n::LANGUAGES
             .iter()
             .enumerate()
             .map(|(index, &(code, name))| {
-                segment(("language", index), name, self.preferences.locale == code)
+                let selected = self.preferences.locale.eq_ignore_ascii_case(code)
+                    || active_tag == ec_i18n::canonical_tag(code);
+                segment(("language", index), name, selected)
                     .debug_selector(move || format!("settings-language-{code}"))
                     .on_click(cx.listener(move |view, _, _, cx| {
                         view.preferences.locale = code.into();
                         i18n::activate(code);
                         view.persist(cx);
+                        cx.notify();
                     }))
             });
-        crate::ui::segment_group(controls)
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(4.))
+            .max_w(px(460.))
+            .children(controls)
     }
 }
