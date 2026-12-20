@@ -1981,7 +1981,7 @@ fn select_mainline_end(tree: &mut Tree) {
     }
 }
 
-fn db_error_text(error: &DbError) -> String {
+pub(crate) fn db_error_text(error: &DbError) -> String {
     match error {
         DbError::Cancelled => t("Operation cancelled").to_string(),
         other => {
@@ -4455,8 +4455,19 @@ impl Workspace {
             move |view, window, result, cx| {
                 target.update(cx, |doc, _| {
                     doc.saving = false;
-                    if result.is_ok() {
-                        doc.saved = revision;
+                    match &result {
+                        Ok(()) => {
+                            doc.saved = revision;
+                            doc.auto_save_paused = None;
+                        }
+                        Err(error) => {
+                            let message =
+                                format!("{}: {}", t("Database error"), db_error_text(error));
+                            doc.auto_save_paused = Some(crate::document::AutoSaveFailure::Other {
+                                path: Some(origin.path.clone()),
+                                message,
+                            });
+                        }
                     }
                 });
                 match result {
@@ -4471,6 +4482,7 @@ impl Workspace {
                             view.reload_current_view(cx);
                         }
                         view.mark_session_dirty(cx);
+                        view.schedule_auto_save(cx);
                         if let Some(callback) = on_done {
                             callback(view, window, true, cx);
                         }

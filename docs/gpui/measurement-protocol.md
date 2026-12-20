@@ -197,6 +197,7 @@ is not touched):
 | Large PGN open | `apps/ec-gpui/scripts/perf-mac.sh --scenario large-pgn` | `scenario_summary.large_pgn` (`t_board_ms`, `t_indexed_ms`, `games`, `pgn_sha256`, `pgn_bytes`, peak RSS) |
 | Database scrolling | `apps/ec-gpui/scripts/perf-mac.sh --scenario db-scroll` (or `--db /path/to/library.duckdb`) | `scenario_summary.db_scroll` (`scroll` p50/p95/p99/max/paced/missed, `import_ms`, `games`, peak RSS) |
 | Memory after launch / large PGN / analysis + engine | `apps/ec-gpui/scripts/perf-mac.sh --scenario memory` | `scenario_summary.memory` (`after_launch`, `after_large_pgn`, `analysis` app/engine/total peak RSS and PIDs) |
+| Auto-save responsiveness | `apps/ec-gpui/scripts/perf-mac.sh --scenario autosave` | `scenario_summary.autosave` (`edits`, `duration_ms`, `saving` p50/p95/p99/max interval and CPU time, `target_max_ms`, `target_pass`, peak RSS); frames tagged `saving` |
 | Cold/warm launch (repeated fresh processes) | `apps/ec-gpui/scripts/perf-mac.sh --scenario launch --runs 10` | `<report-prefix>-runs.json` (per-run `first_frame_ms`/`first_board_ms`, median/p95/min/max; Tauri window ms when alternating) |
 
 The large-PGN input is generated deterministically by
@@ -211,7 +212,13 @@ temporary profile, opens Database → Games with page size 50, and dispatches a
 fixed sequence of 20 synthetic wheel events (10 pages down, 10 pages up).
 `memory` samples the engine child PID every 200 ms via `ps -o rss= -p` on
 macOS (`/proc` on Linux) for `EC_GPUI_PERF_SECONDS` (default 30) and reports
-app peak RSS separately from engine and concurrent total RSS. For `--runs N`
+app peak RSS separately from engine and concurrent total RSS. `autosave` copies
+the large PGN into the isolated profile, opens it on the Board page, switches
+the side panel to Annotate (so the unrelated 10,000-row Info games list does
+not dominate repaint cost), and makes 10 synthetic move edits (each adding a
+new variation) every 2 s for 20 s (`EC_GPUI_PERF_SECONDS` overrides). Frames
+while a background save is in flight are tagged `saving`; `target_pass` is
+`true` when the saving-frame maximum is ≤ 50 ms. For `--runs N`
 each launch uses a fresh process and profile; when `/Applications/En
 Croissant.app` is installed the script alternates the launch order between
 GPUI and Tauri and writes the combined median/p95 summary. Reboot (or
@@ -257,6 +264,25 @@ first frame 266.7 ms, first board 301.7 ms, peak RSS 208.4 MB. This is why the
 recorder now reports `p95_paced_ms` and `missed_frames` alongside raw `p95_ms`
 and why the gate accepts `missed_frames == 0` with `p95_paced_ms ≤ refresh +
 0.5 ms` as an alternative to raw p95 ≤ 16.7 ms.
+
+### Indicative dev X11 run (not a gate)
+
+On 2026-12-20, a debug build (`cargo build --manifest-path
+apps/ec-gpui/Cargo.toml`) was run under Xvfb X11 (1200×800, software Vulkan
+llvmpipe, disposable profile, 12,165,644-byte deterministic large PGN) with
+`EC_GPUI_PERF_SCENARIO=autosave` for 20 s (10 synthetic move edits):
+
+- `scenario_summary.autosave`: `edits=10`, `duration_ms=20000`, peak RSS
+  419.7 MB.
+- Frames tagged `saving` (n=204): p50 46.76 ms, p95 50.41 ms, p99 51.27 ms,
+  max 51.37 ms; UI-thread CPU p95 6.86 ms, max 15.43 ms.
+- All frames (n=461, excluding the initial large-PGN open spike): p50 46.81 ms,
+  p95 50.33 ms, p99 51.37 ms. The ~47 ms cadence is the Xvfb X11 refresh
+  baseline; the saving-frame max matches the all-frame p99 and the UI-thread
+  CPU max is 15.4 ms, so no frame is attributable to the background save. The
+  raw `target_pass` check (`max_ms <= 50`) is narrowly false only because of
+  the Xvfb baseline cadence/jitter; these numbers are indicative and not a
+  hardware gate.
 
 ## Acceptance and reporting
 

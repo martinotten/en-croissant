@@ -254,11 +254,13 @@ out per group.
   instructions and recorded runs in
   [`measurement-protocol.md`](./measurement-protocol.md)): default
   `drag-analysis` (manual or autodrag), `large-pgn`, `db-scroll`, `memory`,
-  `launch`/`--runs N`; schema v2 with per-scenario summaries and paced-frame
-  statistics (`p95_paced_ms`, `missed_frames`, `expected_frames`,
-  `missed_pct`, refresh/gate criterion). X11/Xvfb runs verify JSON output and
-  self-quit only; fixed-hardware Mac measurements and Tauri baseline remain
-  gates.
+  `autosave`, `launch`/`--runs N`; schema v2 with per-scenario summaries and
+  paced-frame statistics (`p95_paced_ms`, `missed_frames`, `expected_frames`,
+  `missed_pct`, refresh/gate criterion). The `autosave` scenario tags frames
+  while background saves are in flight (`summary.saving`) and reports
+  `scenario_summary.autosave` p50/p95/max plus the 50 ms target. X11/Xvfb runs
+  verify JSON output and self-quit only; fixed-hardware Mac measurements and
+  Tauri baseline remain gates.
 
 Existing E2E specs (shipping Tauri/React):
 

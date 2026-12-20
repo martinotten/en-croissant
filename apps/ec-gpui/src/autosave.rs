@@ -3,16 +3,23 @@
 //! Mirrors React `BoardAnalysis.tsx`: when `preferences.auto_save` is on, a
 //! dirty analysis tab with a persistent origin is saved after a short debounce
 //! (and flushed before close/quit/game switch). File tabs use the exact same
-//! `save::save_in_place` path as Ctrl/Cmd+S. Failures never open dialogs
-//! unprompted: they pause auto-save for that tab and show one non-modal notice
-//! with explicit Save As… / Overwrite actions.
+//! `save::save_in_place` path as Ctrl/Cmd+S. All file and database I/O runs on
+//! GPUI's background executor so a large PGN or DuckDB write cannot hitch the
+//! UI thread. Failures never open dialogs unprompted: they pause auto-save for
+//! that tab and show one non-modal notice with explicit Save As… / Overwrite
+//! actions.
 
 use crate::Workspace;
+use crate::collection::Collection;
 use crate::document::{AutoSaveFailure, Document};
 use crate::i18n::text as t;
+use crate::pages::databases::{DatabaseService, db_error_text};
 use crate::save;
+use crate::tabs::{ConfirmKind, ConfirmState};
 use crate::theme;
-use gpui::{App, Context, Div, MouseButton, Stateful, div, prelude::*, px};
+use ec_domain::Tree;
+use gpui::{App, Context, Div, Entity, MouseButton, Stateful, Window, div, prelude::*, px};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -24,12 +31,65 @@ enum AutoSaveKind {
     Database,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AutoSaveActionOutcome {
-    Clean,
-    Saved,
+#[derive(Clone)]
+pub(crate) enum AutoSaveFlushAction {
+    CloseTab {
+        target: Entity<Document>,
+    },
+    CloseAll,
+    SwitchGame {
+        target: Entity<Document>,
+        target_index: usize,
+    },
+}
+
+struct AutoSaveMeta {
+    target: Entity<Document>,
+    revision: u64,
+    path: PathBuf,
+}
+
+enum AutoSavePayload {
+    File {
+        path: PathBuf,
+        expected: Option<save::FileFingerprint>,
+        game_index: usize,
+        tree: Tree,
+    },
+    Database {
+        service: Arc<DatabaseService>,
+        path: PathBuf,
+        game_id: i32,
+        tree: Tree,
+    },
+}
+
+enum AutoSaveResult {
+    File(Result<(save::SavedFile, Option<Arc<Collection>>), save::SaveError>),
+    Database(Result<(), ec_db::DbError>),
+}
+
+struct AutoSaveWork {
+    meta: AutoSaveMeta,
+    payload: AutoSavePayload,
+}
+
+enum StartAutoSave {
+    Started(Box<AutoSaveWork>),
     NotApplicable,
     Failed,
+}
+
+enum AutoSaveOutcome {
+    Saved,
+    Failed,
+}
+
+enum FlushStep {
+    Wait,
+    Save(Box<AutoSaveWork>),
+    Complete,
+    Abort,
 }
 
 fn auto_save_kind(doc: &Document) -> Option<AutoSaveKind> {
@@ -48,8 +108,47 @@ fn auto_save_kind(doc: &Document) -> Option<AutoSaveKind> {
     doc.database.as_ref().map(|_| AutoSaveKind::Database)
 }
 
+async fn execute_auto_save(payload: AutoSavePayload) -> AutoSaveResult {
+    match payload {
+        AutoSavePayload::File {
+            path,
+            expected,
+            game_index,
+            tree,
+        } => {
+            let result = match expected.as_ref() {
+                Some(expected) => save::save_in_place(&path, expected, game_index, &tree),
+                // Unknown baseline (for example an old tabs.json without a
+                // persisted fingerprint): force a conflict instead of silently
+                // overwriting.
+                None => Err(save::SaveError::ChangedOnDisk(path.clone())),
+            }
+            .map(|saved| {
+                let collection = Collection::open(saved.path.clone()).ok().map(Arc::new);
+                (saved, collection)
+            });
+            AutoSaveResult::File(result)
+        }
+        AutoSavePayload::Database {
+            service,
+            path,
+            game_id,
+            tree,
+        } => {
+            // Serialize on the background thread as well; the fingerprint and
+            // read-modify-write safety checks stay inside the save primitives.
+            let pgn = tree.to_pgn();
+            let db = service.db.clone();
+            let result = service
+                .runtime
+                .block_on(db.write_db_game(path, game_id, pgn));
+            AutoSaveResult::Database(result)
+        }
+    }
+}
+
 impl Workspace {
-    fn auto_save_eligible(&self, index: usize, cx: &App) -> bool {
+    pub(crate) fn auto_save_eligible(&self, index: usize, cx: &App) -> bool {
         if !self.preferences.auto_save {
             return false;
         }
@@ -75,7 +174,10 @@ impl Workspace {
         self.auto_save_generation = self.auto_save_generation.wrapping_add(1);
         let generation = self.auto_save_generation;
         self.auto_save_task = None;
-        if !self.preferences.auto_save || !self.has_pending_auto_save(cx) {
+        if self.auto_save_flush_active
+            || !self.preferences.auto_save
+            || !self.has_pending_auto_save(cx)
+        {
             return;
         }
         let executor = cx.background_executor().clone();
@@ -93,7 +195,11 @@ impl Workspace {
     }
 
     pub(crate) fn run_pending_auto_saves(&mut self, cx: &mut Context<Self>) {
-        if !self.preferences.auto_save || self.confirm.is_some() || self.file_dialog.is_some() {
+        if self.auto_save_flush_active
+            || !self.preferences.auto_save
+            || self.confirm.is_some()
+            || self.file_dialog.is_some()
+        {
             return;
         }
         if self
@@ -105,70 +211,138 @@ impl Workspace {
         }
         let indices: Vec<usize> = (0..self.documents.len()).collect();
         for index in indices {
-            if !self.auto_save_eligible(index, cx) {
-                continue;
-            }
-            match auto_save_kind(self.documents[index].read(cx)) {
-                Some(AutoSaveKind::File) => {
-                    self.auto_save_file_sync(index, cx);
-                }
-                Some(AutoSaveKind::Database) => {
-                    self.auto_save_database_sync(index, cx);
-                }
-                None => {}
+            if self.auto_save_eligible(index, cx) {
+                let _ = self.start_auto_save(index, false, cx);
             }
         }
     }
 
-    fn pause_auto_save(
+    fn begin_auto_save(
         &mut self,
-        target: &gpui::Entity<Document>,
-        failure: AutoSaveFailure,
+        index: usize,
+        show_saving: bool,
         cx: &mut Context<Self>,
-    ) {
-        let message = Self::auto_save_failure_message(&failure);
-        target.update(cx, |doc, _| {
-            doc.saving = false;
-            doc.auto_save_paused = Some(failure);
-        });
-        self.message = message;
-        self.mark_session_dirty(cx);
-        cx.notify();
-    }
-
-    fn auto_save_file_sync(&mut self, index: usize, cx: &mut Context<Self>) -> bool {
+    ) -> StartAutoSave {
+        if !self.preferences.auto_save {
+            return StartAutoSave::NotApplicable;
+        }
         let Some(target) = self.documents.get(index).cloned() else {
-            return false;
+            return StartAutoSave::NotApplicable;
         };
-        let (path, expected, game_index, tree, revision) = {
+        let (saving, kind, revision) = {
             let doc = target.read(cx);
-            let Some(path) = doc.path.clone().filter(|path| {
-                path.extension()
-                    .is_some_and(|extension| extension.eq_ignore_ascii_case("pgn"))
-            }) else {
-                return false;
-            };
-            (
-                path,
-                doc.file_state.clone(),
-                doc.index,
-                doc.tree.clone(),
-                doc.revision,
-            )
+            (doc.saving, auto_save_kind(doc), doc.revision)
+        };
+        if saving {
+            return StartAutoSave::NotApplicable;
+        }
+        let Some(kind) = kind else {
+            return StartAutoSave::NotApplicable;
+        };
+        let (meta, payload) = match kind {
+            AutoSaveKind::File => {
+                let (path, expected, game_index, tree) = {
+                    let doc = target.read(cx);
+                    let Some(path) = doc.path.clone().filter(|path| {
+                        path.extension()
+                            .is_some_and(|extension| extension.eq_ignore_ascii_case("pgn"))
+                    }) else {
+                        return StartAutoSave::NotApplicable;
+                    };
+                    (path, doc.file_state.clone(), doc.index, doc.tree.clone())
+                };
+                (
+                    AutoSaveMeta {
+                        target: target.clone(),
+                        revision,
+                        path: path.clone(),
+                    },
+                    AutoSavePayload::File {
+                        path,
+                        expected,
+                        game_index,
+                        tree,
+                    },
+                )
+            }
+            AutoSaveKind::Database => {
+                let origin = target.read(cx).database.clone();
+                let Some(origin) = origin else {
+                    return StartAutoSave::NotApplicable;
+                };
+                if !origin.managed {
+                    self.pause_auto_save(
+                        &target,
+                        AutoSaveFailure::ReadOnly(origin.path.clone()),
+                        cx,
+                    );
+                    return StartAutoSave::Failed;
+                }
+                let tree = target.read(cx).tree.clone();
+                let service = Arc::clone(&self.databases.service);
+                (
+                    AutoSaveMeta {
+                        target: target.clone(),
+                        revision,
+                        path: origin.path.clone(),
+                    },
+                    AutoSavePayload::Database {
+                        service,
+                        path: origin.path,
+                        game_id: origin.game_id,
+                        tree,
+                    },
+                )
+            }
         };
         target.update(cx, |doc, _| doc.saving = true);
-        let result = match expected.as_ref() {
-            Some(expected) => save::save_in_place(&path, expected, game_index, &tree),
-            None => Err(save::SaveError::ChangedOnDisk(path.clone())),
+        if show_saving {
+            self.message = t("Saving…").into();
+        }
+        cx.notify();
+        StartAutoSave::Started(Box::new(AutoSaveWork { meta, payload }))
+    }
+
+    fn start_auto_save(&mut self, index: usize, show_saving: bool, cx: &mut Context<Self>) -> bool {
+        let StartAutoSave::Started(work) = self.begin_auto_save(index, show_saving, cx) else {
+            return false;
         };
+        let AutoSaveWork { meta, payload } = *work;
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_spawn(async move { execute_auto_save(payload).await })
+                .await;
+            this.update(cx, |view, cx| {
+                view.apply_auto_save_result(meta, result, cx);
+            })
+            .ok();
+        })
+        .detach();
+        true
+    }
+
+    /// Starts a background save for the active tab without waiting for it;
+    /// used when switching tabs so the old tab flushes immediately while the
+    /// new tab can be shown without blocking.
+    pub(crate) fn start_auto_save_background(
+        &mut self,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        self.start_auto_save(index, false, cx)
+    }
+
+    fn apply_auto_save_result(
+        &mut self,
+        meta: AutoSaveMeta,
+        result: AutoSaveResult,
+        cx: &mut Context<Self>,
+    ) -> AutoSaveOutcome {
         match result {
-            Ok(saved) => {
-                let collection = crate::collection::Collection::open(saved.path.clone())
-                    .ok()
-                    .map(Arc::new);
-                target.update(cx, |doc, _| {
+            AutoSaveResult::File(Ok((saved, collection))) => {
+                meta.target.update(cx, |doc, _| {
                     doc.saving = false;
-                    doc.saved = revision;
+                    doc.saved = meta.revision;
                     doc.path = Some(saved.path.clone());
                     doc.file_state = Some(saved.fingerprint.clone());
                     doc.auto_save_paused = None;
@@ -182,57 +356,28 @@ impl Workspace {
                 self.persist(cx);
                 self.mark_session_dirty(cx);
                 cx.notify();
-                if target.read(cx).dirty() {
+                if meta.target.read(cx).dirty() {
                     self.schedule_auto_save(cx);
                 }
-                true
+                AutoSaveOutcome::Saved
             }
-            Err(error) => {
+            AutoSaveResult::File(Err(error)) => {
                 let failure = match error {
                     save::SaveError::ChangedOnDisk(path) => AutoSaveFailure::ChangedOnDisk(path),
                     save::SaveError::ReadOnly(path) => AutoSaveFailure::ReadOnly(path),
                     save::SaveError::Encoding(path) => AutoSaveFailure::Encoding(path),
                     save::SaveError::Other(message) => AutoSaveFailure::Other {
-                        path: Some(path.clone()),
+                        path: Some(meta.path),
                         message,
                     },
                 };
-                self.pause_auto_save(&target, failure, cx);
-                false
+                self.pause_auto_save(&meta.target, failure, cx);
+                AutoSaveOutcome::Failed
             }
-        }
-    }
-
-    fn auto_save_database_sync(&mut self, index: usize, cx: &mut Context<Self>) -> bool {
-        let Some(target) = self.documents.get(index).cloned() else {
-            return false;
-        };
-        let Some(origin) = target.read(cx).database.clone() else {
-            return false;
-        };
-        if !origin.managed {
-            self.pause_auto_save(&target, AutoSaveFailure::ReadOnly(origin.path.clone()), cx);
-            return false;
-        }
-        let (tree, revision) = {
-            let doc = target.read(cx);
-            (doc.tree.clone(), doc.revision)
-        };
-        let pgn = tree.to_pgn();
-        target.update(cx, |doc, _| doc.saving = true);
-        let result = {
-            let service = Arc::clone(&self.databases.service);
-            service.runtime.block_on(service.db.write_db_game(
-                origin.path.clone(),
-                origin.game_id,
-                pgn,
-            ))
-        };
-        match result {
-            Ok(()) => {
-                target.update(cx, |doc, _| {
+            AutoSaveResult::Database(Ok(())) => {
+                meta.target.update(cx, |doc, _| {
                     doc.saving = false;
-                    doc.saved = revision;
+                    doc.saved = meta.revision;
                     doc.auto_save_paused = None;
                 });
                 self.message = t("Saved to database").to_string();
@@ -240,76 +385,193 @@ impl Workspace {
                     .databases
                     .view
                     .as_ref()
-                    .is_some_and(|state| state.path == origin.path)
+                    .is_some_and(|state| state.path == meta.path)
                 {
                     self.reload_current_view(cx);
                 }
                 self.mark_session_dirty(cx);
                 cx.notify();
-                if target.read(cx).dirty() {
+                if meta.target.read(cx).dirty() {
                     self.schedule_auto_save(cx);
                 }
-                true
+                AutoSaveOutcome::Saved
             }
-            Err(error) => {
+            AutoSaveResult::Database(Err(error)) => {
+                let message = format!("{}: {}", t("Database error"), db_error_text(&error));
                 self.pause_auto_save(
-                    &target,
+                    &meta.target,
                     AutoSaveFailure::Other {
-                        path: Some(origin.path.clone()),
-                        message: format!("{}: {}", t("Database error"), error),
+                        path: Some(meta.path),
+                        message,
                     },
                     cx,
                 );
-                false
+                AutoSaveOutcome::Failed
             }
         }
     }
 
-    /// Attempts an immediate auto-save for close/quit/game-switch flush.
-    pub(crate) fn try_auto_save_for_action(
+    fn pause_auto_save(
         &mut self,
-        index: usize,
+        target: &Entity<Document>,
+        failure: AutoSaveFailure,
         cx: &mut Context<Self>,
-    ) -> AutoSaveActionOutcome {
-        if index >= self.documents.len() {
-            return AutoSaveActionOutcome::NotApplicable;
-        }
-        if !self.dirty(index, cx) {
-            return AutoSaveActionOutcome::Clean;
-        }
-        if !self.preferences.auto_save {
-            return AutoSaveActionOutcome::NotApplicable;
-        }
-        {
-            let doc = self.documents[index].read(cx);
-            if auto_save_kind(doc).is_none() || doc.auto_save_paused.is_some() || doc.saving {
-                return AutoSaveActionOutcome::NotApplicable;
-            }
-        }
-        if index == self.game && !self.remember_note(cx) {
-            return AutoSaveActionOutcome::NotApplicable;
-        }
-        let kind = auto_save_kind(self.documents[index].read(cx));
-        let saved = match kind {
-            Some(AutoSaveKind::File) => self.auto_save_file_sync(index, cx),
-            Some(AutoSaveKind::Database) => self.auto_save_database_sync(index, cx),
-            None => false,
-        };
-        if saved && !self.dirty(index, cx) {
-            AutoSaveActionOutcome::Saved
-        } else if self.documents[index].read(cx).auto_save_paused.is_some() {
-            AutoSaveActionOutcome::Failed
-        } else {
-            AutoSaveActionOutcome::NotApplicable
+    ) {
+        let message = Self::auto_save_failure_message(&failure);
+        target.update(cx, |doc, _| {
+            doc.saving = false;
+            doc.auto_save_paused = Some(failure);
+        });
+        self.message = message;
+        self.mark_session_dirty(cx);
+        cx.notify();
+    }
+
+    fn show_saving_state(&mut self, cx: &mut Context<Self>) {
+        if self.message != t("Saving…") {
+            self.message = t("Saving…").into();
+            cx.notify();
         }
     }
 
-    /// Flushes every eligible dirty tab before closing the window/application.
-    /// Returns false when an attempted auto-save failed and the window must
-    /// stay open so the user can resolve the notice.
-    pub(crate) fn flush_auto_save_all(&mut self, cx: &mut Context<Self>) -> bool {
-        if !self.preferences.auto_save {
-            return true;
+    fn prepare_flush_step(
+        &mut self,
+        action: &AutoSaveFlushAction,
+        cx: &mut Context<Self>,
+    ) -> FlushStep {
+        match action {
+            AutoSaveFlushAction::CloseTab { target } => {
+                let Some(index) = self.documents.iter().position(|doc| doc == target) else {
+                    return FlushStep::Complete;
+                };
+                if self.documents[index].read(cx).saving {
+                    self.show_saving_state(cx);
+                    return FlushStep::Wait;
+                }
+                if !self.dirty(index, cx) {
+                    return FlushStep::Complete;
+                }
+                if self.auto_save_eligible(index, cx) {
+                    return match self.begin_auto_save(index, true, cx) {
+                        StartAutoSave::Started(work) => FlushStep::Save(work),
+                        StartAutoSave::Failed => FlushStep::Abort,
+                        StartAutoSave::NotApplicable => FlushStep::Complete,
+                    };
+                }
+                FlushStep::Complete
+            }
+            AutoSaveFlushAction::CloseAll => {
+                if self.documents.iter().any(|doc| doc.read(cx).saving) {
+                    self.show_saving_state(cx);
+                    return FlushStep::Wait;
+                }
+                let indices: Vec<usize> = (0..self.documents.len()).collect();
+                for index in indices {
+                    if self.auto_save_eligible(index, cx) {
+                        return match self.begin_auto_save(index, true, cx) {
+                            StartAutoSave::Started(work) => FlushStep::Save(work),
+                            StartAutoSave::Failed => FlushStep::Abort,
+                            StartAutoSave::NotApplicable => FlushStep::Complete,
+                        };
+                    }
+                }
+                FlushStep::Complete
+            }
+            AutoSaveFlushAction::SwitchGame { target, .. } => {
+                let Some(index) = self.documents.iter().position(|doc| doc == target) else {
+                    return FlushStep::Complete;
+                };
+                if self.documents[index].read(cx).saving {
+                    self.show_saving_state(cx);
+                    return FlushStep::Wait;
+                }
+                if !self.dirty(index, cx) {
+                    return FlushStep::Complete;
+                }
+                if self.auto_save_eligible(index, cx) {
+                    return match self.begin_auto_save(index, true, cx) {
+                        StartAutoSave::Started(work) => FlushStep::Save(work),
+                        StartAutoSave::Failed => FlushStep::Abort,
+                        StartAutoSave::NotApplicable => FlushStep::Complete,
+                    };
+                }
+                FlushStep::Complete
+            }
+        }
+    }
+
+    fn finish_auto_save_flush(
+        &mut self,
+        action: AutoSaveFlushAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.auto_save_flush_active = false;
+        let mut window_removed = false;
+        match action {
+            AutoSaveFlushAction::CloseTab { target } => {
+                if let Some(index) = self.documents.iter().position(|doc| doc == &target) {
+                    if self.dirty(index, cx) {
+                        self.remember_dialog_opener(window, cx);
+                        self.confirm = Some(ConfirmState::new(ConfirmKind::CloseTab(index)));
+                        self.focus_dialog_control(window, cx);
+                        cx.notify();
+                    } else {
+                        self.discard(index, cx);
+                    }
+                }
+            }
+            AutoSaveFlushAction::CloseAll => {
+                let dirty = (0..self.documents.len()).any(|index| self.dirty(index, cx));
+                if dirty {
+                    self.remember_dialog_opener(window, cx);
+                    self.confirm = Some(ConfirmState::new(ConfirmKind::CloseAll));
+                    self.focus_dialog_control(window, cx);
+                    cx.notify();
+                } else {
+                    window_removed = true;
+                    window.remove_window();
+                }
+            }
+            AutoSaveFlushAction::SwitchGame {
+                target,
+                target_index,
+            } => {
+                if let Some(tab) = self.documents.iter().position(|doc| doc == &target) {
+                    if self.dirty(tab, cx) {
+                        self.confirm = Some(ConfirmState::new(ConfirmKind::SwitchGame {
+                            tab,
+                            target: target_index,
+                        }));
+                        cx.notify();
+                    } else {
+                        self.switch_game_in_tab(tab, target_index, cx);
+                    }
+                }
+            }
+        }
+        if !window_removed && self.confirm.is_none() {
+            self.schedule_auto_save(cx);
+        }
+    }
+
+    fn abort_auto_save_flush(&mut self, cx: &mut Context<Self>) {
+        self.auto_save_flush_active = false;
+        self.schedule_auto_save(cx);
+        cx.notify();
+    }
+
+    /// Flushes auto-saveable dirty tabs in the background before performing
+    /// `action` on the UI thread. The window stays responsive and displays a
+    /// "Saving…" state while the flush is in flight.
+    pub(crate) fn start_auto_save_flush(
+        &mut self,
+        action: AutoSaveFlushAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.auto_save_flush_active || self.confirm.is_some() {
+            return false;
         }
         if self
             .documents
@@ -318,41 +580,56 @@ impl Workspace {
         {
             let _ = self.remember_note(cx);
         }
-        let indices: Vec<usize> = (0..self.documents.len()).collect();
-        let mut ok = true;
-        for index in indices {
-            if !self.dirty(index, cx) {
-                continue;
-            }
-            match self.try_auto_save_for_action(index, cx) {
-                AutoSaveActionOutcome::Failed => ok = false,
-                AutoSaveActionOutcome::Clean
-                | AutoSaveActionOutcome::Saved
-                | AutoSaveActionOutcome::NotApplicable => {}
-            }
-        }
-        ok
-    }
-
-    pub(crate) fn flush_auto_save_on_quit(&mut self, cx: &mut Context<Self>) {
+        self.auto_save_flush_active = true;
         self.cancel_auto_save();
-        if !self.preferences.auto_save {
-            return;
-        }
-        if self
-            .documents
-            .get(self.game)
-            .is_some_and(|doc| !doc.read(cx).is_play())
-        {
-            let _ = self.remember_note(cx);
-        }
-        let indices: Vec<usize> = (0..self.documents.len()).collect();
-        for index in indices {
-            if !self.dirty(index, cx) {
-                continue;
+        self.show_saving_state(cx);
+        let executor = cx.background_executor().clone();
+        cx.spawn_in(window, async move |this, cx| {
+            loop {
+                let step =
+                    this.update_in(cx, |view, _window, cx| view.prepare_flush_step(&action, cx));
+                let Ok(step) = step else {
+                    return;
+                };
+                match step {
+                    FlushStep::Wait => {
+                        executor.timer(Duration::from_millis(10)).await;
+                    }
+                    FlushStep::Save(work) => {
+                        let AutoSaveWork { meta, payload } = *work;
+                        let result = cx
+                            .background_spawn(async move { execute_auto_save(payload).await })
+                            .await;
+                        let applied = this.update_in(cx, |view, _window, cx| {
+                            view.apply_auto_save_result(meta, result, cx)
+                        });
+                        match applied {
+                            Ok(AutoSaveOutcome::Saved) => {}
+                            Ok(AutoSaveOutcome::Failed) | Err(_) => {
+                                let _ = this.update_in(cx, |view, _window, cx| {
+                                    view.abort_auto_save_flush(cx);
+                                });
+                                return;
+                            }
+                        }
+                    }
+                    FlushStep::Complete => {
+                        let _ = this.update_in(cx, |view, window, cx| {
+                            view.finish_auto_save_flush(action, window, cx);
+                        });
+                        return;
+                    }
+                    FlushStep::Abort => {
+                        let _ = this.update_in(cx, |view, _window, cx| {
+                            view.abort_auto_save_flush(cx);
+                        });
+                        return;
+                    }
+                }
             }
-            let _ = self.try_auto_save_for_action(index, cx);
-        }
+        })
+        .detach();
+        true
     }
 
     pub(crate) fn auto_save_failure_message(failure: &AutoSaveFailure) -> String {
@@ -839,7 +1116,15 @@ mod tests {
             assert_eq!(dirty_count, 2);
         });
         workspace.update_in(cx, |view, window, cx| {
-            assert!(view.request_close(true, window, cx));
+            // The close request is deferred until the background flush ends.
+            assert!(!view.request_close(true, window, cx));
+            assert_eq!(view.message, t("Saving…"));
+        });
+        wait_until(cx, &workspace, |view, cx| {
+            !view.dirty(0, cx)
+                && !view.dirty(1, cx)
+                && !view.auto_save_flush_active
+                && !view.documents.iter().any(|doc| doc.read(cx).saving)
         });
         assert!(
             std::fs::read_to_string(&first)
@@ -851,9 +1136,79 @@ mod tests {
                 .unwrap()
                 .contains("two edit")
         );
-        workspace.read_with(cx, |view, cx| {
-            assert!(!view.dirty(0, cx));
-            assert!(!view.dirty(1, cx));
+    }
+
+    #[gpui::test]
+    fn concurrent_edit_during_save_keeps_newer_revision_dirty_and_saves_it_next(
+        cx: &mut TestAppContext,
+    ) {
+        let profile = tempfile::tempdir().unwrap();
+        let docs = tempfile::tempdir().unwrap();
+        let path = docs.path().join("game.pgn");
+        let original = "[Event \"One\"]\n\n1. e4 *\n";
+        std::fs::write(&path, original).unwrap();
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        load_file(&workspace, cx, &path);
+        edit_comment(&workspace, cx, "first edit");
+        workspace.update(cx, |view, cx| {
+            // Start the background save for revision 1 and edit again before
+            // the background task can apply its result.
+            view.run_pending_auto_saves(cx);
+            assert!(view.documents[view.game].read(cx).saving);
+            view.change(
+                |tree| {
+                    let _ = tree.set_comment("second edit".into());
+                },
+                cx,
+            );
         });
+        wait_until(cx, &workspace, |view, cx| {
+            !view.documents[view.game].read(cx).saving
+        });
+        let first_save = std::fs::read_to_string(&path).unwrap();
+        assert!(first_save.contains("first edit"), "{first_save}");
+        assert!(!first_save.contains("second edit"), "{first_save}");
+        workspace.read_with(cx, |view, cx| {
+            let doc = view.documents[view.game].read(cx);
+            assert!(doc.saved < doc.revision);
+            assert!(view.dirty(view.game, cx));
+            assert!(doc.auto_save_paused.is_none());
+        });
+        // The newer revision is saved by the next debounced auto-save.
+        advance(cx, 1100);
+        wait_until(cx, &workspace, |view, cx| {
+            !view.dirty(view.game, cx) && !view.documents[view.game].read(cx).saving
+        });
+        let second_save = std::fs::read_to_string(&path).unwrap();
+        assert!(second_save.contains("second edit"), "{second_save}");
+        assert!(!second_save.contains("first edit"), "{second_save}");
+    }
+
+    #[gpui::test]
+    fn close_while_saving_waits_then_closes_without_prompt(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let docs = tempfile::tempdir().unwrap();
+        let path = docs.path().join("game.pgn");
+        std::fs::write(&path, "[Event \"One\"]\n\n1. e4 *\n").unwrap();
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        load_file(&workspace, cx, &path);
+        edit_comment(&workspace, cx, "edit while closing");
+        workspace.update(cx, |view, cx| {
+            view.run_pending_auto_saves(cx);
+            assert!(view.documents[view.game].read(cx).saving);
+        });
+        workspace.update_in(cx, |view, window, cx| {
+            assert!(!view.request_close_tab(view.game, window, cx));
+            assert_eq!(view.message, t("Saving…"));
+        });
+        assert!(cx.debug_bounds("confirm-dialog").is_none());
+        wait_until(cx, &workspace, |view, cx| {
+            view.documents.len() == 1
+                && view.tree(cx) == &ec_domain::Tree::default()
+                && !view.auto_save_flush_active
+        });
+        let saved = std::fs::read_to_string(&path).unwrap();
+        assert!(saved.contains("edit while closing"), "{saved}");
+        assert!(cx.debug_bounds("confirm-dialog").is_none());
     }
 }
