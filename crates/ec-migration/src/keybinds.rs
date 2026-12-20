@@ -21,10 +21,6 @@ const fn map(action: &'static str) -> TauriAction {
     TauriAction::Mapped(action)
 }
 
-const fn unsupported(reason: &'static str) -> TauriAction {
-    TauriAction::Unsupported(reason)
-}
-
 /// Maps `KeyMap` action names from `src/state/keybinds.ts` onto stable GPUI
 /// shortcut action ids from `apps/ec-gpui/src/shortcuts.rs`.
 pub fn tauri_action(action: &str) -> TauriAction {
@@ -43,32 +39,32 @@ pub fn tauri_action(action: &str) -> TauriAction {
         "REVERSE_CYCLE_TABS" => map("previous-tab"),
         "GENERATE_REPORT" => map("report"),
 
-        "COPY_PGN" => unsupported("GPUI has no copy-PGN action (only copy FEN)"),
-        "CLEAR_SHAPES" => unsupported("GPUI has no clear-shapes shortcut action"),
-        "GO_TO_BRANCH_START" => unsupported("GPUI navigates game start/end, not branch start"),
-        "GO_TO_BRANCH_END" => unsupported("GPUI navigates game start/end, not branch end"),
-        "NEXT_BRANCH" => unsupported("GPUI has no next-branch action"),
-        "PREVIOUS_BRANCH" => unsupported("GPUI has no previous-branch action"),
-        "NEXT_BRANCHING" => unsupported("GPUI has no branching-point navigation action"),
-        "PREVIOUS_BRANCHING" => unsupported("GPUI has no branching-point navigation action"),
-        "TOGGLE_EVAL_BAR" => unsupported("GPUI has no eval bar toggle action"),
-        "PRACTICE_TAB" => unsupported("GPUI has no practice page/tab shortcut"),
-        "ANALYSIS_TAB" => unsupported("GPUI has no analysis tab shortcut"),
-        "DATABASE_TAB" => unsupported("GPUI has no database tab shortcut"),
-        "ANNOTATE_TAB" => unsupported("GPUI has no annotate tab shortcut"),
-        "INFO_TAB" => unsupported("GPUI has no info tab shortcut"),
-        "ANNOTATION_BRILLIANT" => unsupported("GPUI has no annotation shortcut actions"),
-        "ANNOTATION_GOOD" => unsupported("GPUI has no annotation shortcut actions"),
-        "ANNOTATION_INTERESTING" => unsupported("GPUI has no annotation shortcut actions"),
-        "ANNOTATION_DUBIOUS" => unsupported("GPUI has no annotation shortcut actions"),
-        "ANNOTATION_MISTAKE" => unsupported("GPUI has no annotation shortcut actions"),
-        "ANNOTATION_BLUNDER" => unsupported("GPUI has no annotation shortcut actions"),
-        "TOGGLE_ALL_ENGINES" => unsupported("GPUI has no toggle-all-engines action"),
-        "TOGGLE_BLUR" => unsupported("GPUI has no blur toggle action"),
-        "PREVIOUS_GAME" => unsupported("GPUI has no previous/next game shortcut"),
-        "NEXT_GAME" => unsupported("GPUI has no previous/next game shortcut"),
-        "TOGGLE_SIDEBAR" => unsupported("GPUI sidebar visibility is not configurable"),
-        "TOGGLE_TAB_BAR" => unsupported("GPUI tab bar visibility is not configurable"),
+        "COPY_PGN" => map("copy-pgn"),
+        "CLEAR_SHAPES" => map("clear-shapes"),
+        "GO_TO_BRANCH_START" => map("go-branch-start"),
+        "GO_TO_BRANCH_END" => map("go-branch-end"),
+        "NEXT_BRANCH" => map("next-branch"),
+        "PREVIOUS_BRANCH" => map("previous-branch"),
+        "NEXT_BRANCHING" => map("next-branching"),
+        "PREVIOUS_BRANCHING" => map("previous-branching"),
+        "TOGGLE_EVAL_BAR" => map("toggle-eval-bar"),
+        "PRACTICE_TAB" => map("practice-tab"),
+        "ANALYSIS_TAB" => map("analysis-tab"),
+        "DATABASE_TAB" => map("database-tab"),
+        "ANNOTATE_TAB" => map("annotate-tab"),
+        "INFO_TAB" => map("info-tab"),
+        "ANNOTATION_BRILLIANT" => map("annotation-brilliant"),
+        "ANNOTATION_GOOD" => map("annotation-good"),
+        "ANNOTATION_INTERESTING" => map("annotation-interesting"),
+        "ANNOTATION_DUBIOUS" => map("annotation-dubious"),
+        "ANNOTATION_MISTAKE" => map("annotation-mistake"),
+        "ANNOTATION_BLUNDER" => map("annotation-blunder"),
+        "TOGGLE_ALL_ENGINES" => map("toggle-all-engines"),
+        "TOGGLE_BLUR" => map("toggle-blur"),
+        "PREVIOUS_GAME" => map("previous-game"),
+        "NEXT_GAME" => map("next-game"),
+        "TOGGLE_SIDEBAR" => map("toggle-sidebar"),
+        "TOGGLE_TAB_BAR" => map("toggle-tab-bar"),
         _ => TauriAction::Unknown,
     }
 }
@@ -93,6 +89,7 @@ pub fn convert_tauri_keystroke(input: &str) -> Result<String, String> {
     let mut ctrl = false;
     let mut alt = false;
     let mut cmd = false;
+    let mut secondary = false;
     let mut shift = false;
     let mut function = false;
     for modifier in modifier_parts {
@@ -115,7 +112,14 @@ pub fn convert_tauri_keystroke(input: &str) -> Result<String, String> {
                 }
                 shift = true;
             }
-            "mod" | "meta" | "cmd" | "command" | "super" | "win" => {
+            // `mod` is Cmd on macOS and Ctrl elsewhere, like GPUI's `secondary`.
+            "mod" => {
+                if secondary {
+                    return Err("duplicate platform modifier".into());
+                }
+                secondary = true;
+            }
+            "meta" | "cmd" | "command" | "super" | "win" => {
                 if cmd {
                     return Err("duplicate platform modifier".into());
                 }
@@ -177,6 +181,9 @@ pub fn convert_tauri_keystroke(input: &str) -> Result<String, String> {
     }
     if cmd {
         binding.push_str("cmd-");
+    }
+    if secondary {
+        binding.push_str("secondary-");
     }
     if shift {
         binding.push_str("shift-");

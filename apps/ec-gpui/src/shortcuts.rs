@@ -1124,6 +1124,28 @@ mod tests {
     }
 
     #[test]
+    fn imported_secondary_bindings_follow_the_platform() {
+        // ec-migration writes Tauri's `mod+k` as `secondary-k`.
+        let mut prefs = Preferences::default();
+        prefs
+            .shortcuts
+            .insert("copy-pgn".into(), "secondary-k".into());
+        for (os, expected) in [
+            (OperatingSystem::Linux, "ctrl-k"),
+            (OperatingSystem::Windows, "ctrl-k"),
+            (OperatingSystem::Mac, "cmd-k"),
+        ] {
+            let resolved = resolve(&prefs, os);
+            let copy = resolved
+                .iter()
+                .find(|item| item.spec.id == "copy-pgn")
+                .unwrap();
+            assert!(copy.warning.is_none(), "{:?}", copy.warning);
+            assert_eq!(copy.bindings, [expected], "{os:?}");
+        }
+    }
+
+    #[test]
     fn resolves_overrides_and_reports_conflicts() {
         let linux = OperatingSystem::Linux;
         let mut prefs = Preferences::default();

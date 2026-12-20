@@ -1458,7 +1458,7 @@ mod tests {
         assert_eq!(prefs.sound_volume, 0.5);
         assert_eq!(
             prefs.shortcuts.get("new").map(String::as_str),
-            Some("cmd-t")
+            Some("secondary-t")
         );
         assert_eq!(prefs.recent, vec![recent]);
         assert_eq!(prefs.engines.len(), 1);
@@ -1532,7 +1532,7 @@ mod tests {
             assert_eq!(view.preferences.sound_volume, 0.5);
             assert_eq!(
                 view.preferences.shortcuts.get("new").map(String::as_str),
-                Some("cmd-t")
+                Some("secondary-t")
             );
             assert_eq!(view.recent, vec![recent]);
             assert_eq!(view.engines.len(), 1);

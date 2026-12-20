@@ -104,10 +104,11 @@ fn full_snapshot_maps_allowlisted_preferences_and_reports_gaps() {
 
     let shortcuts = plan.preferences.shortcuts.as_ref().unwrap();
     let expected = [
-        ("new", "cmd-t"),
-        ("close", "cmd-w"),
-        ("open", "cmd-o"),
-        ("save", "cmd-s"),
+        ("new", "secondary-t"),
+        ("close", "secondary-w"),
+        ("open", "secondary-o"),
+        ("save", "secondary-s"),
+        ("copy-pgn", "secondary-k"),
         ("flip", "f"),
         ("forward", "right"),
         ("back", "left"),
@@ -187,10 +188,11 @@ fn full_snapshot_maps_allowlisted_preferences_and_reports_gaps() {
         .imported
         .iter()
         .any(|item| item.key == "localStorage.sound-volume"));
-    assert!(plan.report.unsupported.iter().any(|item| {
-        item.key == "localStorage.keybinds.COPY_PGN"
-            && item.kind == UnsupportedKind::NotYetSupported
-    }));
+    assert!(!plan
+        .report
+        .unsupported
+        .iter()
+        .any(|item| item.key.starts_with("localStorage.keybinds.")));
 
     // Mapped keys are imported, obsolete/future keys are not silently dropped.
     assert!(plan
@@ -249,7 +251,7 @@ fn invalid_values_are_skipped_individually_without_aborting() {
             .unwrap()
             .get("new")
             .map(String::as_str),
-        Some("cmd-t")
+        Some("secondary-t")
     );
 
     for key in [
@@ -339,7 +341,7 @@ fn access_tokens_and_secret_fields_are_dropped_and_reported() {
             .unwrap()
             .get("new")
             .map(String::as_str),
-        Some("cmd-t")
+        Some("secondary-t")
     );
     assert!(plan.tabs.tabs.is_empty());
     assert_eq!(plan.practice.decks.len(), 1);
@@ -475,7 +477,9 @@ fn legacy_shape_fixture_is_recognized_and_rejected_for_gpui() {
 fn keybind_conversion_and_conflict_resolution() {
     use ec_migration::keybinds::convert_tauri_keystroke;
 
-    assert_eq!(convert_tauri_keystroke("mod+t").unwrap(), "cmd-t");
+    assert_eq!(convert_tauri_keystroke("mod+t").unwrap(), "secondary-t");
+    assert_eq!(convert_tauri_keystroke("cmd+t").unwrap(), "cmd-t");
+    assert!(convert_tauri_keystroke("mod+mod+t").is_err());
     assert_eq!(
         convert_tauri_keystroke("ctrl+shift+tab").unwrap(),
         "ctrl-shift-tab"
@@ -501,7 +505,10 @@ fn keybind_conversion_and_conflict_resolution() {
     let shortcuts = plan.preferences.shortcuts.as_ref().unwrap();
     // Sorted action order: CLOSE_TAB wins mod+t; NEW_TAB is reported as a conflict.
     assert_eq!(shortcuts.len(), 1);
-    assert_eq!(shortcuts.get("close").map(String::as_str), Some("cmd-t"));
+    assert_eq!(
+        shortcuts.get("close").map(String::as_str),
+        Some("secondary-t")
+    );
     assert!(skipped_has(
         &plan,
         "localStorage.keybinds.NEW_TAB",
@@ -1123,4 +1130,23 @@ fn sound_collection_and_volume_validate_against_ec_sound() {
     invalid = existing.clone();
     invalid.sound_volume = 2.0;
     assert!(invalid.validate().is_err());
+}
+
+#[test]
+fn every_tauri_keymap_action_maps_to_a_gpui_action() {
+    use ec_migration::keybinds::{tauri_action, TauriAction};
+
+    // Action names from src/state/keybinds.ts.
+    let source = include_str!("../../../src/state/keybinds.ts");
+    let actions: Vec<&str> = source
+        .lines()
+        .filter_map(|line| line.trim().split_once(": { name:").map(|(name, _)| name))
+        .collect();
+    assert_eq!(actions.len(), 37, "{actions:?}");
+    for action in actions {
+        assert!(
+            matches!(tauri_action(action), TauriAction::Mapped(_)),
+            "{action} is not mapped"
+        );
+    }
 }
