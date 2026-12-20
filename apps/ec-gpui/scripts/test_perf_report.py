@@ -91,6 +91,73 @@ class AggregateTests(unittest.TestCase):
         self.assertEqual(result["drag"][0]["verdict"], "FAIL")
         self.assertEqual(result["drag"][0]["passed"], 9)
 
+    def test_missed_frame_diagnostics_report_coinciding_work(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = report(p95=16.85)
+            data["diagnostics"] = {"engine_updates": 12, "session_writes": 1}
+            data["frames"] = [
+                {
+                    "t_ms": 11789.9,
+                    "interval_ms": 16.66,
+                    "cpu_ms": 1.23,
+                    "dragging": True,
+                    "analysing": True,
+                },
+                {
+                    "t_ms": 11823.3,
+                    "interval_ms": 33.38,
+                    "cpu_ms": 1.14,
+                    "dragging": True,
+                    "analysing": True,
+                    "engine_updates": 2,
+                    "engine_update_ms": 0.4,
+                    "session_writes": 1,
+                    "session_write_ms": 0.2,
+                    "autosave_events": 0,
+                    "autosave_ms": 0.0,
+                    "notifies": 3,
+                    "main_work_ms": 0.6,
+                },
+                {
+                    "t_ms": 11856.4,
+                    "interval_ms": 16.67,
+                    "cpu_ms": 1.0,
+                    "dragging": True,
+                    "analysing": True,
+                },
+            ]
+            self.write(folder, "drag.json", data)
+            result = perf_report.aggregate(*perf_report.load([folder]))
+            text = perf_report.render(result)
+        self.assertEqual(len(result["missed_diagnostics"]), 1)
+        item = result["missed_diagnostics"][0]
+        self.assertEqual(item["summary"]["count"], 1)
+        self.assertEqual(item["summary"]["with_engine_updates"], 1)
+        self.assertEqual(item["summary"]["with_session_writes"], 1)
+        self.assertEqual(item["summary"]["with_notifies"], 1)
+        self.assertEqual(item["summary"]["engine_updates"], 2)
+        self.assertEqual(item["summary"]["main_work_max_ms"], 0.6)
+        self.assertIn("Missed-frame diagnostics", text)
+        self.assertIn("11823.3", text)
+        self.assertIn("engine_updates=2", text)
+        self.assertIn("session_writes=1", text)
+        self.assertIn("main_work=0.6 ms", text)
+
+    def test_missed_frame_diagnostics_accept_old_reports_without_work_fields(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = report(p95=16.9)
+            data["frames"] = [
+                {"t_ms": 100.0, "interval_ms": 33.3, "cpu_ms": 1.0},
+            ]
+            self.write(folder, "old.json", data)
+            result = perf_report.aggregate(*perf_report.load([folder]))
+            text = perf_report.render(result)
+        item = result["missed_diagnostics"][0]
+        self.assertFalse(item["has_diagnostics"])
+        self.assertEqual(item["summary"]["count"], 1)
+        self.assertEqual(item["summary"]["main_work_max_ms"], 0.0)
+        self.assertIn("older report", text)
+
     def test_suite_log_marks_warmups_cold_runs_orphans_and_tauri(self):
         with tempfile.TemporaryDirectory() as folder:
             warm = self.write(folder, "warm.json", report("launch"))

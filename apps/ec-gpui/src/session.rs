@@ -12,11 +12,12 @@ use crate::Workspace;
 use crate::document::Document;
 use crate::i18n::text as t;
 use crate::migration::{self, SavedTab, SavedTabs};
+use crate::perf;
 use crate::{PanelTab, navigation};
 use gpui::{AppContext, Context, Entity};
 use std::fs;
 use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 fn panel_key(tab: PanelTab) -> &'static str {
     match tab {
@@ -355,14 +356,21 @@ impl Workspace {
         let Some(dir) = self.profile_dir.clone() else {
             return;
         };
+        let started = Instant::now();
         let store = self.session_snapshot(cx);
-        if let Err(error) = migration::write_saved_tabs(&dir, &store) {
+        let result = migration::write_saved_tabs(&dir, &store);
+        perf::note_session_write(started.elapsed());
+        if let Err(error) = result {
             self.message = t("Could not save session: {error}").replace("{error}", &error);
+            perf::note_notify();
             cx.notify();
         }
     }
 
-    /// Schedules a debounced session write after a tab/document change.
+    /// Schedules a debounced session write after a tab/document change. The
+    /// snapshot is built on the UI thread, but JSON serialization, fsync and
+    /// rename run on the background executor so a slow disk cannot stall a
+    /// frame.
     pub(crate) fn mark_session_dirty(&mut self, cx: &mut Context<Self>) {
         self.session_generation = self.session_generation.wrapping_add(1);
         if !self.session_ready || self.profile_dir.is_none() {
@@ -372,12 +380,38 @@ impl Workspace {
         let executor = cx.background_executor().clone();
         self.session_save = Some(cx.spawn(async move |this, cx| {
             executor.timer(Duration::from_millis(300)).await;
-            this.update(cx, |view, cx| {
-                if view.session_generation == generation {
-                    view.write_session_now(cx);
-                }
-            })
-            .ok();
+            let snapshot = this
+                .update(cx, |view, cx| {
+                    if view.session_generation != generation {
+                        return None;
+                    }
+                    let dir = view.profile_dir.clone()?;
+                    let started = Instant::now();
+                    let store = view.session_snapshot(cx);
+                    perf::note_session_write(started.elapsed());
+                    Some((dir, store))
+                })
+                .ok()
+                .flatten();
+            let Some((dir, store)) = snapshot else {
+                return;
+            };
+            let (result, elapsed) = cx
+                .background_spawn(async move {
+                    let started = Instant::now();
+                    let result = migration::write_saved_tabs(&dir, &store);
+                    (result, started.elapsed())
+                })
+                .await;
+            perf::note_session_background_write(elapsed);
+            if let Err(error) = result {
+                this.update(cx, |view, cx| {
+                    view.message = t("Could not save session: {error}").replace("{error}", &error);
+                    perf::note_notify();
+                    cx.notify();
+                })
+                .ok();
+            }
         }));
     }
 }

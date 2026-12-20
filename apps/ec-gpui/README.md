@@ -700,7 +700,16 @@ directory at quit, else `"unknown"`).
   `clock_gettime(CLOCK_THREAD_CPUTIME_ID)` — an approximation of
   layout/prepaint/paint/present plus event dispatch), `dragging` (GPUI has an
   active drag), `analysing` (at least one engine run has a live `Analysis`),
-  and `scrolling` (scripted database scroll sequence).
+  `scrolling` (scripted database scroll sequence), plus optional work
+  attribution fields: `engine_updates`/`engine_update_ms` (engine event-loop
+  polls applied on the main thread), `session_writes`/`session_write_ms`
+  (main-thread session snapshot/sync write), `autosave_events`/`autosave_ms`
+  (main-thread auto-save callbacks), `notifies` (tracked workspace
+  notifications), and `main_work_ms` (their wall-time sum). Top-level
+  `diagnostics` totals the same fields and adds
+  `session_background_writes`/`session_background_ms` for the debounced
+  `tabs.json` write that runs off the main thread. Older reports without these
+  fields still load (defaults are zero).
 - `summary`: `count`, `mean_ms`, `p50_ms`, `p95_ms`, `p99_ms`, `max_ms`,
   `pct_over_16_7`, CPU-time equivalents (`cpu_mean_ms`, `cpu_p50_ms`,
   `cpu_p95_ms`, `cpu_p99_ms`, `cpu_max_ms`), plus pacing fields:

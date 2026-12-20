@@ -14,6 +14,7 @@ use crate::collection::Collection;
 use crate::document::{AutoSaveFailure, Document};
 use crate::i18n::text as t;
 use crate::pages::databases::{DatabaseService, db_error_text};
+use crate::perf;
 use crate::save;
 use crate::tabs::{ConfirmKind, ConfirmState};
 use crate::theme;
@@ -21,7 +22,7 @@ use ec_domain::Tree;
 use gpui::{App, Context, Div, Entity, MouseButton, Stateful, Window, div, prelude::*, px};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub(crate) const AUTO_SAVE_DEBOUNCE_MS: u64 = 1000;
 
@@ -304,7 +305,10 @@ impl Workspace {
     }
 
     fn start_auto_save(&mut self, index: usize, show_saving: bool, cx: &mut Context<Self>) -> bool {
-        let StartAutoSave::Started(work) = self.begin_auto_save(index, show_saving, cx) else {
+        let started = Instant::now();
+        let begin = self.begin_auto_save(index, show_saving, cx);
+        perf::note_autosave_event(started.elapsed());
+        let StartAutoSave::Started(work) = begin else {
             return false;
         };
         let AutoSaveWork { meta, payload } = *work;
@@ -313,7 +317,9 @@ impl Workspace {
                 .background_spawn(async move { execute_auto_save(payload).await })
                 .await;
             this.update(cx, |view, cx| {
+                let started = Instant::now();
                 view.apply_auto_save_result(meta, result, cx);
+                perf::note_autosave_event(started.elapsed());
             })
             .ok();
         })
@@ -355,6 +361,7 @@ impl Workspace {
                     t("Saved {path}").replace("{path}", &saved.path.display().to_string());
                 self.persist(cx);
                 self.mark_session_dirty(cx);
+                perf::note_notify();
                 cx.notify();
                 if meta.target.read(cx).dirty() {
                     self.schedule_auto_save(cx);
@@ -390,6 +397,7 @@ impl Workspace {
                     self.reload_current_view(cx);
                 }
                 self.mark_session_dirty(cx);
+                perf::note_notify();
                 cx.notify();
                 if meta.target.read(cx).dirty() {
                     self.schedule_auto_save(cx);
