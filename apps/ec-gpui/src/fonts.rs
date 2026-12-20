@@ -8,13 +8,42 @@
 //! list it in their explicit fallback chain so platform text engines pick it
 //! up consistently.
 
-use gpui::{App, FontFallbacks, Styled};
+use gpui::{App, FontFallbacks, SharedString, Styled};
 use std::borrow::Cow;
+use std::sync::OnceLock;
 
 /// Family name of the bundled math/symbol font.
 pub(crate) const MATH_FONT_FAMILY: &str = "Noto Sans Math";
 
 const MATH_FONT_BYTES: &[u8] = include_bytes!("../assets/fonts/NotoSansMath-Regular.ttf");
+
+/// Returns an installed UI font family that has separate bold/italic faces.
+/// GPUI's Linux fallback stack resolves `.SystemUIFont` to a regular face
+/// when IBM Plex Sans is absent, which drops run-level bold/italic styling.
+pub(crate) fn ui_font_family(cx: &App) -> SharedString {
+    static FAMILY: OnceLock<SharedString> = OnceLock::new();
+    FAMILY
+        .get_or_init(|| {
+            let names = cx.text_system().all_font_names();
+            [
+                "IBM Plex Sans",
+                "Helvetica Neue",
+                "Helvetica",
+                "Segoe UI",
+                "Cantarell",
+                "Ubuntu",
+                "Adwaita Sans",
+                "Noto Sans",
+                "DejaVu Sans",
+                "Arial",
+            ]
+            .into_iter()
+            .find(|candidate| names.iter().any(|name| name == candidate))
+            .map(SharedString::from)
+            .unwrap_or_else(|| SharedString::from(".SystemUIFont"))
+        })
+        .clone()
+}
 
 /// Register the bundled fonts with the platform text system. Safe to call
 /// once during app startup (also registers them in the test text system).

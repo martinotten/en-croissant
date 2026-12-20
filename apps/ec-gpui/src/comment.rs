@@ -10,8 +10,8 @@ use gpui::{
     EntityInputHandler, FocusHandle, Focusable, FontStyle, FontWeight, GlobalElementId, Hsla,
     KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad,
     Pixels, Point, SharedString, Stateful, Style, StyledText, TextLayout, TextRun, TextStyle,
-    UTF16Selection, UnderlineStyle, Window, actions, div, fill, hsla, point, prelude::*, px,
-    relative, size,
+    UTF16Selection, UnderlineStyle, Window, actions, div, fill, point, prelude::*, px, relative,
+    size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -439,24 +439,45 @@ fn toggle_link_markdown(text: &str, selected: Range<usize>, url: &str) -> (Strin
     (updated, url_start..url_start + url.len())
 }
 
-fn build_runs(
+fn visible_markdown(text: &str) -> (String, Vec<StyledSpan>, Vec<usize>) {
+    let spans = styled_spans(text);
+    let mut visible = String::new();
+    let mut visible_spans = Vec::new();
+    let mut source_offsets = Vec::new();
+    for span in spans {
+        if span.style.marker {
+            continue;
+        }
+        if source_offsets.is_empty() {
+            source_offsets.push(span.range.start);
+        } else if let Some(last) = source_offsets.last_mut() {
+            *last = span.range.start;
+        }
+        let source = &text[span.range.clone()];
+        let visible_start = visible.len();
+        visible.push_str(source);
+        let visible_end = visible.len();
+        push_span(&mut visible_spans, visible_start..visible_end, span.style);
+        for byte in 1..=source.len() {
+            source_offsets.push(span.range.start + byte);
+        }
+    }
+    if source_offsets.is_empty() {
+        source_offsets.push(0);
+    } else if let Some(last) = source_offsets.last_mut() {
+        *last = text.len();
+    }
+    (visible, visible_spans, source_offsets)
+}
+
+fn build_runs_for_spans(
     display_text: &str,
+    spans: &[StyledSpan],
     style: &TextStyle,
     base_color: Hsla,
     marked_range: Option<&Range<usize>>,
-    is_placeholder: bool,
+    font_family: &SharedString,
 ) -> Vec<TextRun> {
-    let spans = if display_text.is_empty() {
-        Vec::new()
-    } else if is_placeholder {
-        vec![StyledSpan {
-            range: 0..display_text.len(),
-            style: SpanStyle::default(),
-        }]
-    } else {
-        styled_spans(display_text)
-    };
-
     let marked = marked_range.filter(|range| !range.is_empty());
     let mut runs = Vec::new();
     for span in spans {
@@ -487,6 +508,7 @@ fn build_runs(
                 base_color
             };
             let mut font = style.font();
+            font.family = font_family.clone();
             if span.style.bold {
                 font.weight = FontWeight::BOLD;
             }
@@ -509,7 +531,43 @@ fn build_runs(
             });
         }
     }
+    let _ = display_text;
     runs
+}
+
+fn build_runs(
+    source_text: &str,
+    style: &TextStyle,
+    base_color: Hsla,
+    marked_range: Option<&Range<usize>>,
+    is_placeholder: bool,
+    show_markers: bool,
+    font_family: &SharedString,
+) -> (String, Vec<TextRun>, Option<Vec<usize>>) {
+    if is_placeholder {
+        let span = StyledSpan {
+            range: 0..source_text.len(),
+            style: SpanStyle::default(),
+        };
+        let runs = build_runs_for_spans(source_text, &[span], style, base_color, None, font_family);
+        return (source_text.to_string(), runs, None);
+    }
+    if show_markers {
+        let spans = styled_spans(source_text);
+        let runs = build_runs_for_spans(
+            source_text,
+            &spans,
+            style,
+            base_color,
+            marked_range,
+            font_family,
+        );
+        (source_text.to_string(), runs, None)
+    } else {
+        let (visible, spans, offsets) = visible_markdown(source_text);
+        let runs = build_runs_for_spans(&visible, &spans, style, base_color, None, font_family);
+        (visible, runs, Some(offsets))
+    }
 }
 
 #[derive(Clone)]
@@ -532,6 +590,9 @@ struct CachedLayout {
     placeholder: bool,
     bounds: Bounds<Pixels>,
     layout: TextLayout,
+    /// When the editor is unfocused, display text omits markdown markers;
+    /// these byte offsets map the visible preview back to the stored text.
+    source_offsets: Option<Vec<usize>>,
 }
 
 pub struct Comment {
@@ -911,7 +972,10 @@ impl Comment {
         let Some(cache) = self.last_layout.as_ref() else {
             return 0;
         };
-        if cache.placeholder || cache.text != self.content {
+        if cache.placeholder {
+            return 0;
+        }
+        if cache.text != self.content && cache.source_offsets.is_none() {
             return 0;
         }
         if position.y < cache.bounds.top() {
@@ -920,8 +984,17 @@ impl Comment {
         if position.y > cache.bounds.bottom() {
             return self.content.len();
         }
-        match cache.layout.index_for_position(position) {
-            Ok(index) | Err(index) => index.min(self.content.len()),
+        let visible_index = match cache.layout.index_for_position(position) {
+            Ok(index) | Err(index) => index.min(cache.text.len()),
+        };
+        if let Some(offsets) = &cache.source_offsets {
+            offsets
+                .get(visible_index)
+                .copied()
+                .unwrap_or(self.content.len())
+                .min(self.content.len())
+        } else {
+            visible_index.min(self.content.len())
         }
     }
 
@@ -1307,6 +1380,8 @@ struct CommentRequestLayout {
     styled: StyledText,
     display_text: SharedString,
     is_placeholder: bool,
+    focused: bool,
+    source_offsets: Option<Vec<usize>>,
 }
 
 struct PrepaintState {
@@ -1336,23 +1411,28 @@ impl Element for CommentElement {
         let input = self.input.read(cx);
         let style = window.text_style();
         let is_placeholder = input.content.is_empty();
-        let display_text = if is_placeholder {
-            input.placeholder.clone()
+        let focused = input.focus_handle.is_focused(window);
+        let source = if is_placeholder {
+            input.placeholder.as_ref()
         } else {
-            input.content.clone()
+            input.content.as_ref()
         };
         let base_color = if is_placeholder {
-            hsla(0., 0., 1., 0.6)
+            Hsla::from(theme::placeholder())
         } else {
             style.color
         };
-        let runs = build_runs(
-            display_text.as_ref(),
+        let font_family = crate::fonts::ui_font_family(cx);
+        let (display_text, runs, source_offsets) = build_runs(
+            source,
             &style,
             base_color,
             input.marked_range.as_ref(),
             is_placeholder,
+            focused,
+            &font_family,
         );
+        let display_text: SharedString = display_text.into();
         let mut styled = StyledText::new(display_text.clone()).with_runs(runs);
         let (styled_layout_id, _) =
             <StyledText as Element>::request_layout(&mut styled, None, None, window, cx);
@@ -1366,6 +1446,8 @@ impl Element for CommentElement {
                 styled,
                 display_text,
                 is_placeholder,
+                focused,
+                source_offsets,
             },
         )
     }
@@ -1397,7 +1479,10 @@ impl Element for CommentElement {
         let layout = request_layout.styled.layout().clone();
         let line_height = layout.line_height();
 
-        let cursor = if is_placeholder {
+        let focused = request_layout.focused;
+        let cursor = if !focused {
+            None
+        } else if is_placeholder {
             Some(fill(
                 Bounds::new(
                     point(bounds.left(), bounds.top()),
@@ -1416,7 +1501,7 @@ impl Element for CommentElement {
         } else {
             None
         };
-        let selection = if selected_range.is_empty() || is_placeholder {
+        let selection = if !focused || selected_range.is_empty() || is_placeholder {
             Vec::new()
         } else {
             selection_rects(
@@ -1475,14 +1560,115 @@ impl Element for CommentElement {
         let layout = request_layout.styled.layout().clone();
         let display_text = request_layout.display_text.clone();
         let placeholder = request_layout.is_placeholder;
+        let source_offsets = request_layout.source_offsets.clone();
         self.input.update(cx, |input, _cx| {
             input.last_layout = Some(CachedLayout {
                 text: display_text,
                 placeholder,
                 bounds,
                 layout,
+                source_offsets,
             });
         });
+    }
+}
+
+pub(crate) struct MarkdownText {
+    text: SharedString,
+}
+
+impl MarkdownText {
+    pub(crate) fn new(text: impl Into<SharedString>) -> Self {
+        Self { text: text.into() }
+    }
+}
+
+pub(crate) struct MarkdownRequestLayout {
+    styled: StyledText,
+}
+
+impl Element for MarkdownText {
+    type RequestLayoutState = MarkdownRequestLayout;
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&gpui::InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let style = window.text_style();
+        let font_family = crate::fonts::ui_font_family(cx);
+        let (display_text, runs, _) = build_runs(
+            self.text.as_ref(),
+            &style,
+            style.color,
+            None,
+            false,
+            false,
+            &font_family,
+        );
+        let mut styled = StyledText::new(SharedString::from(display_text)).with_runs(runs);
+        let (styled_layout_id, _) =
+            <StyledText as Element>::request_layout(&mut styled, None, None, window, cx);
+        let mut container_style = Style::default();
+        container_style.size.width = relative(1.).into();
+        let layout_id = window.request_layout(container_style, [styled_layout_id], cx);
+        (layout_id, MarkdownRequestLayout { styled })
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&gpui::InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        request_layout: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let mut styled_state = ();
+        <StyledText as Element>::prepaint(
+            &mut request_layout.styled,
+            None,
+            None,
+            bounds,
+            &mut styled_state,
+            window,
+            cx,
+        );
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&gpui::InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        request_layout: &mut Self::RequestLayoutState,
+        _prepaint: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let mut styled_state = ();
+        let mut styled_prepaint = ();
+        <StyledText as Element>::paint(
+            &mut request_layout.styled,
+            None,
+            None,
+            bounds,
+            &mut styled_state,
+            &mut styled_prepaint,
+            window,
+            cx,
+        );
     }
 }
 
@@ -1795,6 +1981,73 @@ mod tests {
         view.update(cx, |view, _| {
             assert_eq!(view.selected_range, "*hello*\n".len().."*hello*\n".len());
         });
+    }
+
+    #[test]
+    fn markdown_runs_style_text_and_hide_markers_when_unfocused() {
+        let style = TextStyle::default();
+        let base = gpui::hsla(0., 0., 1., 1.);
+        let family: SharedString = "DejaVu Sans".into();
+        let source = "**Bold** *Italic* ++Under++ [Link](https://ec.app)";
+
+        let (focused, runs, offsets) = build_runs(source, &style, base, None, false, true, &family);
+        assert_eq!(focused, source);
+        assert!(offsets.is_none());
+        let mut start = 0;
+        let mut bold = false;
+        let mut italic = false;
+        let mut underline = false;
+        let mut marker = false;
+        for run in &runs {
+            let piece = &focused[start..start + run.len];
+            if piece == "Bold" {
+                assert_eq!(run.font.weight, FontWeight::BOLD);
+                bold = true;
+            }
+            if piece == "Italic" {
+                assert_eq!(run.font.style, FontStyle::Italic);
+                italic = true;
+            }
+            if piece == "Under" {
+                assert!(run.underline.is_some());
+                underline = true;
+            }
+            if piece == "Link" {
+                assert!(run.underline.is_some());
+                assert_eq!(run.color, Hsla::from(theme::primary_light_text()));
+            }
+            if piece.starts_with("**") || piece.starts_with("++") || piece.starts_with('[') {
+                assert!(run.color.a < 1.0, "markers are dimmed: {piece:?}");
+                marker = true;
+            }
+            start += run.len;
+        }
+        assert!(bold && italic && underline && marker);
+
+        let (preview, runs, offsets) =
+            build_runs(source, &style, base, None, false, false, &family);
+        assert_eq!(preview, "Bold Italic Under Link");
+        assert!(!preview.contains("**") && !preview.contains('[') && !preview.contains("++"));
+        let offsets = offsets.expect("unfocused preview maps clicks to source bytes");
+        assert_eq!(offsets.len(), preview.len() + 1);
+        assert_eq!(offsets[0], 2);
+        assert_eq!(offsets[preview.len()], source.len());
+        let mut start = 0;
+        let mut preview_bold = false;
+        let mut preview_italic = false;
+        for run in &runs {
+            let piece = &preview[start..start + run.len];
+            if piece == "Bold" {
+                assert_eq!(run.font.weight, FontWeight::BOLD);
+                preview_bold = true;
+            }
+            if piece == "Italic" {
+                assert_eq!(run.font.style, FontStyle::Italic);
+                preview_italic = true;
+            }
+            start += run.len;
+        }
+        assert!(preview_bold && preview_italic);
     }
 
     #[test]
