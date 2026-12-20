@@ -859,21 +859,57 @@ impl Tree {
 }
 
 /// The readable part of a PGN comment: command markup such as
-/// `[%eval 0.25]`, `[%clk 0:01:00]` or `[%cal Ge2e4]` removed and whitespace
-/// collapsed. Editors show this; [`Tree::set_comment`] keeps the markup.
+/// `[%eval 0.25]`, `[%clk 0:01:00]` or `[%cal Ge2e4]` removed while preserving
+/// Markdown line layout and indentation. Horizontal whitespace adjacent to a
+/// removed markup token collapses to one separator. Editors show this;
+/// [`Tree::set_comment`] keeps the markup.
 pub fn comment_text(comment: &str) -> String {
-    let mut text = String::with_capacity(comment.len());
+    const MARKUP: char = '\u{e002}';
+    let mut marked = String::with_capacity(comment.len());
     let mut rest = comment;
     while let Some(start) = rest.find("[%") {
         let Some(relative_end) = rest[start + 2..].find(']') else {
             break;
         };
-        text.push_str(&rest[..start]);
-        text.push(' ');
+        marked.push_str(&rest[..start]);
+        marked.push(MARKUP);
         rest = &rest[start + 2 + relative_end + 1..];
     }
-    text.push_str(rest);
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    marked.push_str(rest);
+
+    let mut output = String::with_capacity(marked.len());
+    for (index, line) in marked.split('\n').enumerate() {
+        if index > 0 {
+            output.push('\n');
+        }
+        if !line.contains(MARKUP) {
+            output.push_str(line);
+            continue;
+        }
+        let mut parts = line.split(MARKUP);
+        let mut line_output = parts.next().unwrap_or("").to_string();
+        for part in parts {
+            if line_output
+                .chars()
+                .any(|ch| !matches!(ch, ' ' | '\t' | '\r'))
+            {
+                while line_output.ends_with([' ', '\t']) {
+                    line_output.pop();
+                }
+                let next = part.trim_start_matches([' ', '\t']);
+                if !next.is_empty() {
+                    if !line_output.is_empty() && !line_output.ends_with(' ') {
+                        line_output.push(' ');
+                    }
+                    line_output.push_str(next);
+                }
+            } else {
+                line_output.push_str(part.trim_start_matches([' ', '\t']));
+            }
+        }
+        output.push_str(&line_output);
+    }
+    output.trim().to_string()
 }
 
 fn extract_comment_markup(comment: &str) -> Vec<String> {
@@ -1209,6 +1245,20 @@ mod tests {
             "strong move here"
         );
         assert_eq!(super::comment_text("unclosed [%eval"), "unclosed [%eval");
+    }
+
+    #[test]
+    fn comment_text_preserves_markdown_line_layout_and_indentation() {
+        assert_eq!(
+            super::comment_text(
+                "[%eval 0.25] # Heading\n\n- one [%clk 0:01:00]  two\n  - nested  \n> quote"
+            ),
+            "# Heading\n\n- one two\n  - nested  \n> quote"
+        );
+        assert_eq!(
+            super::comment_text("[%eval 1]\n## Heading\n[%clk 0:01:00]"),
+            "## Heading"
+        );
     }
 
     #[test]
