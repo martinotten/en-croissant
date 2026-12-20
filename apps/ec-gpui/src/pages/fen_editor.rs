@@ -1,7 +1,201 @@
-//! Small FEN placement editor helpers used by the database position filter and
-//! the Scoutfish Sub-FEN rule (React `SubFenEditor`/`Chessground` free editing).
+//! Small FEN placement editor helpers used by the database position filter,
+//! the Scoutfish Sub-FEN rule and the Setup editor (React
+//! `SubFenEditor`/`Chessground` free editing), plus shared opening-name
+//! autocomplete and FEN validation helpers.
 
+use crate::Workspace;
 use crate::board;
+use ec_db::opening::OutOpening;
+use gpui::{AppContext, Context, Task};
+use shakmaty::fen::{Fen, ParseFenError};
+use shakmaty::{CastlingMode, Chess, PositionErrorKinds};
+use std::time::Duration;
+
+pub(crate) const MAX_OPENING_RESULTS: usize = 10;
+pub(crate) const OPENING_SEARCH_DEBOUNCE_MS: u64 = 160;
+
+/// Debounced opening-name suggestions shared by the Info FEN field and the
+/// Setup FEN field.
+#[derive(Default)]
+pub(crate) struct FenSearchState {
+    pub(crate) open: bool,
+    pub(crate) query: String,
+    pub(crate) results: Vec<OutOpening>,
+    pub(crate) selected: Option<usize>,
+    pub(crate) loading: bool,
+    pub(crate) generation: u64,
+    task: Option<Task<()>>,
+}
+
+impl FenSearchState {
+    pub(crate) fn reset(&mut self) {
+        self.open = false;
+        self.query.clear();
+        self.results.clear();
+        self.selected = None;
+        self.loading = false;
+        self.task = None;
+    }
+
+    pub(crate) fn close(&mut self) {
+        self.open = false;
+        self.selected = None;
+        self.task = None;
+    }
+
+    /// Starts a debounced opening-name search. Returns the generation token
+    /// (also stored in `generation`) used to drop stale results.
+    pub(crate) fn schedule(
+        &mut self,
+        query: String,
+        cx: &mut Context<Workspace>,
+        apply: impl Fn(&mut Workspace, u64, String, Vec<OutOpening>, &mut Context<Workspace>) + 'static,
+    ) -> u64 {
+        self.generation = self.generation.wrapping_add(1);
+        let generation = self.generation;
+        self.query = query.clone();
+        self.results.clear();
+        self.selected = None;
+        self.task = None;
+        let empty = query.trim().is_empty();
+        self.open = !empty;
+        self.loading = !empty;
+        if !empty {
+            let executor = cx.background_executor().clone();
+            self.task = Some(cx.spawn(async move |this, cx| {
+                executor
+                    .timer(Duration::from_millis(OPENING_SEARCH_DEBOUNCE_MS))
+                    .await;
+                let search_query = query.clone();
+                let results = cx
+                    .background_spawn(async move { search_openings(&search_query) })
+                    .await;
+                let _ = this.update(cx, |view, cx| {
+                    apply(view, generation, query, results, cx);
+                });
+            }));
+        }
+        generation
+    }
+
+    pub(crate) fn apply_results(
+        &mut self,
+        generation: u64,
+        query: &str,
+        results: Vec<OutOpening>,
+    ) -> bool {
+        if generation != self.generation || self.query != query {
+            return false;
+        }
+        self.loading = false;
+        self.results = results;
+        self.results.truncate(MAX_OPENING_RESULTS);
+        self.selected = None;
+        self.open = !self.query.trim().is_empty();
+        true
+    }
+
+    pub(crate) fn navigate(&mut self, delta: i8) {
+        if self.results.is_empty() {
+            return;
+        }
+        let len = self.results.len() as i32;
+        let next = match self.selected {
+            None if delta < 0 => len - 1,
+            None => 0,
+            Some(index) => (index as i32 + i32::from(delta)).rem_euclid(len),
+        };
+        self.selected = Some(next as usize);
+        self.open = true;
+    }
+
+    pub(crate) fn selected_result(&self) -> Option<&OutOpening> {
+        if !self.open {
+            return None;
+        }
+        self.selected.and_then(|index| self.results.get(index))
+    }
+}
+
+/// Runs the opening-name fuzzy search used by React's `FenSearch`, limited to
+/// the ten best matches shown in the UI.
+pub(crate) fn search_openings(query: &str) -> Vec<OutOpening> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    let mut results = ec_db::opening::search_opening_name(trimmed).unwrap_or_default();
+    results.truncate(MAX_OPENING_RESULTS);
+    results
+}
+
+fn error_key(key: &'static str) -> String {
+    crate::i18n::tr(crate::i18n::current_locale(), key).to_string()
+}
+
+fn fen_parse_error(error: ParseFenError) -> String {
+    let key = match error {
+        ParseFenError::InvalidBoard => "Errors.InvalidBoard",
+        ParseFenError::InvalidTurn => "Errors.InvalidTurn",
+        ParseFenError::InvalidCastling => "Errors.InvalidCastlingRights",
+        ParseFenError::InvalidEpSquare => "Errors.InvalidEpSquare",
+        ParseFenError::InvalidHalfmoveClock => "Errors.InvalidHaldmoves",
+        ParseFenError::InvalidFullmoves => "Errors.InvalidFullmoves",
+        ParseFenError::InvalidFen
+        | ParseFenError::InvalidPocket
+        | ParseFenError::InvalidRemainingChecks => "Errors.InvalidFen",
+    };
+    error_key(key)
+}
+
+fn position_error(kinds: PositionErrorKinds) -> String {
+    if kinds.contains(PositionErrorKinds::EMPTY_BOARD) {
+        return error_key("Errors.EmptyBoard");
+    }
+    let mut messages = Vec::new();
+    if kinds.intersects(PositionErrorKinds::MISSING_KING | PositionErrorKinds::TOO_MANY_KINGS) {
+        messages.push(error_key("Errors.InvalidKings"));
+    }
+    if kinds.contains(PositionErrorKinds::OPPOSITE_CHECK) {
+        messages.push(error_key("Errors.OppositeCheck"));
+    }
+    if kinds.contains(PositionErrorKinds::PAWNS_ON_BACKRANK) {
+        messages.push(error_key("Errors.PawnsOnBackrank"));
+    }
+    if kinds.contains(PositionErrorKinds::INVALID_CASTLING_RIGHTS) {
+        messages.push(error_key("Errors.InvalidCastlingRights"));
+    }
+    if kinds.contains(PositionErrorKinds::INVALID_EP_SQUARE) {
+        messages.push(error_key("Errors.InvalidEpSquare"));
+    }
+    if kinds.contains(PositionErrorKinds::IMPOSSIBLE_CHECK) {
+        messages.push(crate::i18n::text("Impossible check").to_string());
+    }
+    if kinds.contains(PositionErrorKinds::TOO_MUCH_MATERIAL) {
+        messages.push(crate::i18n::text("Too much material").to_string());
+    }
+    if messages.is_empty() {
+        error_key("Errors.Unknown")
+    } else {
+        messages.join(", ")
+    }
+}
+
+/// Validates a FEN using the same strict rules as `Tree::from_fen`, returning
+/// a user-facing explanation for the first problem (empty board, invalid
+/// kings, opposite check, pawns on the back rank, castling/en-passant/move
+/// fields, etc.).
+pub(crate) fn validate_fen(fen: &str) -> Result<(), String> {
+    let trimmed = fen.trim();
+    if trimmed.is_empty() {
+        return Err(error_key("Errors.EmptyBoard"));
+    }
+    let parsed = trimmed.parse::<Fen>().map_err(fen_parse_error)?;
+    parsed
+        .into_position::<Chess>(CastlingMode::Standard)
+        .map(|_| ())
+        .map_err(|error| position_error(error.kinds()))
+}
 
 pub(crate) const EMPTY_PLACEMENT: &str = "8/8/8/8/8/8/8/8";
 pub(crate) const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";

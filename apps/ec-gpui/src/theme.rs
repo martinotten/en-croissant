@@ -386,9 +386,9 @@ pub fn chart_current() -> Rgba {
 pub fn eval_white() -> Rgba {
     rgb(0xE9ECEF)
 }
-/// Mantine `gray.1`, notation move text.
+/// Mantine `gray.1` in dark mode, default text colour in light mode.
 pub fn move_text() -> Rgba {
-    rgb(0xF1F3F5)
+    rgb(if is_dark() { 0xF1F3F5 } else { 0x212529 })
 }
 /// Notation variation border/connector colour (`#404040` in React CSS).
 pub fn variation_border() -> Rgba {

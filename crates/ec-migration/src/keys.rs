@@ -45,6 +45,7 @@ pub const LOCAL_STORAGE_ALLOWLIST: &[&str] = &[
     // Notation and sound.
     "table-view",
     "font-size",
+    "letters",
     "move-notation",
     "spell-check",
     "sound-collection",
@@ -132,7 +133,8 @@ pub fn local_key_metadata(key: &str) -> Option<KeyMetadata> {
         "move-highlight" => mapped("GPUI preferences.move_highlight"),
         "piece-set" => mapped("GPUI preferences.piece_set (25 licensed 2D sets)"),
         "board-image" => mapped("GPUI preferences.board_image and board colors theme"),
-        "move-notation" => mapped("GPUI preferences.notation (letters, symbols, lan)"),
+        "letters" => mapped("GPUI preferences.notation (letters, symbols, lan)"),
+        "move-notation" => mapped("GPUI preferences.notation (legacy key; letters, symbols, lan)"),
         "coverage-min-games" => mapped("GPUI practice coverage_min_games"),
         "practice-auto-difficulty" => mapped("GPUI practice auto_difficulty"),
         "puzzle-db" => mapped("GPUI puzzles.json selected database"),
@@ -156,8 +158,8 @@ pub fn local_key_metadata(key: &str) -> Option<KeyMetadata> {
         "native-bar" => obsolete("Tauri window chrome only; GPUI draws its own chrome"),
         "mantine-color-scheme" => mapped("GPUI preferences.app_theme (light, dark, auto)"),
         "mantine-primary-color" => mapped("GPUI preferences.accent_color"),
-        "show-sidebar" => not_yet("GPUI sidebar visibility is not migrated from Tauri"),
-        "show-tabbar" => not_yet("GPUI tab bar visibility is not migrated from Tauri"),
+        "show-sidebar" => mapped("GPUI preferences.show_sidebar"),
+        "show-tabbar" => mapped("GPUI preferences.show_tab_bar"),
         "telemetry-enabled" => mapped("GPUI preferences.telemetry_enabled"),
         "auto-save" => mapped("GPUI preferences.auto_save"),
         "default-panel-tab" => mapped("GPUI preferences.default_panel_tab"),
@@ -177,7 +179,9 @@ pub fn local_key_metadata(key: &str) -> Option<KeyMetadata> {
         "is-3d" => mapped("GPUI preferences.is_3d"),
         "preview-board-on-hover" => mapped("GPUI preferences.preview_board_on_hover"),
         "flip-board-after-move" => mapped("GPUI preferences.flip_board_after_move"),
-        "table-view" => not_yet("GPUI notation table view is not implemented"),
+        "table-view" => {
+            not_yet("GPUI notation table view is per-tab and not persisted in preferences")
+        }
         "font-size" => mapped("GPUI preferences.font_size"),
         "spell-check" => mapped("GPUI preferences.spell_check"),
         "game-input-color" => not_yet("GPUI play setup preferences are not persisted yet"),
@@ -187,9 +191,13 @@ pub fn local_key_metadata(key: &str) -> Option<KeyMetadata> {
         "game-opening-book-path" => not_yet("GPUI opening book in play is not implemented"),
         "game-opening-book-enabled" => not_yet("GPUI opening book in play is not implemented"),
         "game-opening-book-max-ply" => not_yet("GPUI opening book in play is not implemented"),
-        "lichess-all-options" => not_yet("GPUI database panel options are not persisted yet"),
-        "lichess-master-options" => not_yet("GPUI database panel options are not persisted yet"),
-        "detached-engine" => not_yet("GPUI detached analysis engine is not implemented"),
+        "lichess-all-options" => {
+            not_yet("GPUI database panel options live in database-panel.json, not preferences")
+        }
+        "lichess-master-options" => {
+            not_yet("GPUI database panel options live in database-panel.json, not preferences")
+        }
+        "detached-engine" => mapped("GPUI preferences.detached_engine"),
         "report-settings" => mapped(
             "GPUI preferences.report (novelty, reversed, variations, go_mode, go_value, engine)",
         ),

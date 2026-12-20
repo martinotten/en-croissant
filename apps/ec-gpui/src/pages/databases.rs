@@ -236,6 +236,11 @@ impl Databases {
     pub(crate) fn state_ref(&self) -> &DatabaseProfileState {
         &self.state
     }
+
+    #[cfg(test)]
+    pub(crate) fn panel_stats_error(&self) -> Option<String> {
+        self.panel.stats_error.clone()
+    }
 }
 
 impl DatabaseService {

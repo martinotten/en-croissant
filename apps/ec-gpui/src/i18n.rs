@@ -569,6 +569,7 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
         ),
         ("Delete move", "Zug löschen", "Supprimer le coup"),
         ("Export SVG", "SVG exportieren", "Exporter en SVG"),
+        ("Export PNG", "PNG exportieren", "Exporter en PNG"),
         (
             "Swap orientation",
             "Ausrichtung wechseln",
@@ -1005,6 +1006,11 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
         ),
         ("Network access", "Netzwerkzugriff", "Accès réseau"),
         (
+            "No preview release has been published yet",
+            "Es wurde noch keine Vorschauversion veröffentlicht",
+            "Aucune version préliminaire n’a encore été publiée",
+        ),
+        (
             "Network access is off",
             "Netzwerkzugriff ist ausgeschaltet",
             "L’accès réseau est désactivé",
@@ -1093,6 +1099,23 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Keine Engines installiert",
             "Aucun moteur installé",
         ),
+        (
+            "Not in cloud database",
+            "Nicht in der Cloud-Datenbank",
+            "Absent de la base de données cloud",
+        ),
+        (
+            "Pin above notation",
+            "Über der Notation anheften",
+            "Épingler au-dessus de la notation",
+        ),
+        (
+            "Unpin from notation",
+            "Von der Notation lösen",
+            "Détacher de la notation",
+        ),
+        ("Unpin engine", "Engine lösen", "Détacher le moteur"),
+        ("Game over", "Partie beendet", "Partie terminée"),
         // Import dialog, position/Scoutfish search, player profiles.
         ("game", "Partie", "partie"),
         ("dates", "Daten", "dates"),
@@ -1192,6 +1215,46 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Schritt nach unten verschieben",
             "Déplacer l’étape vers le bas",
         ),
+        // Info custom PGN tags and FEN opening search.
+        (
+            "Additional tags",
+            "Zusätzliche Tags",
+            "Balises supplémentaires",
+        ),
+        ("Tag name", "Tag-Name", "Nom de la balise"),
+        ("Tag value", "Tag-Wert", "Valeur de la balise"),
+        (
+            "Tag name is required",
+            "Tag-Name ist erforderlich",
+            "Le nom de la balise est requis",
+        ),
+        (
+            "Tag value is required",
+            "Tag-Wert ist erforderlich",
+            "La valeur de la balise est requise",
+        ),
+        (
+            "Invalid tag name",
+            "Ungültiger Tag-Name",
+            "Nom de balise invalide",
+        ),
+        (
+            "Tag already exists",
+            "Tag existiert bereits",
+            "La balise existe déjà",
+        ),
+        ("Remove tag", "Tag entfernen", "Supprimer la balise"),
+        (
+            "No matching openings",
+            "Keine passenden Eröffnungen",
+            "Aucune ouverture correspondante",
+        ),
+        ("Impossible check", "Unmögliches Schach", "Échec impossible"),
+        ("Too much material", "Zu viel Material", "Trop de matériel"),
+        // Setup editor controls.
+        ("En passant", "En passant", "Prise en passant"),
+        ("Halfmove clock", "Halbzug-Uhr", "Compteur de demi-coups"),
+        ("Fullmove number", "Zugnummer", "Numéro de coup"),
     ]
 }
 
@@ -4481,6 +4544,11 @@ mod tests {
         assert_eq!(text("Engine isn't enabled"), "Engine ist nicht aktiviert");
         assert_eq!(text("Tablebase"), "Endspieltabellen");
         assert_eq!(text("Loading..."), "Lade");
+        assert_eq!(
+            text("Not in cloud database"),
+            "Nicht in der Cloud-Datenbank"
+        );
+        assert_eq!(text("Pin above notation"), "Über der Notation anheften");
         activate("fr-FR");
         assert_eq!(text("Game is over"), "La partie est terminée");
         assert_eq!(text("Engine selection"), "Sélection du moteur");
@@ -4490,6 +4558,12 @@ mod tests {
         );
         assert_eq!(text("More glyphs"), "Plus de symboles");
         assert_eq!(text("Tablebase"), "Table de finales");
+        assert_eq!(
+            text("Not in cloud database"),
+            "Absent de la base de données cloud"
+        );
+        assert_eq!(text("Unpin engine"), "Détacher le moteur");
+        assert_eq!(text("Export PNG"), "Exporter en PNG");
         activate("en");
         assert_eq!(text("Game is over"), "Game is over");
     }

@@ -1,11 +1,18 @@
 //! Release update check (`Check for updates`).
 //!
-//! Mirrors the endpoint configured for the Tauri updater in
-//! `src-tauri/tauri.conf.json` (`https://www.encroissant.org/updates`). The
-//! check runs only after an explicit user action, respects Settings →
+//! The check runs only after an explicit user action, respects Settings →
 //! Privacy → Network access, compares semver with the app version and only
 //! opens the release page in the browser. It never downloads or installs an
 //! update.
+//!
+//! Channels (see `docs/gpui/packaging.md`, "Preview profile and identifier
+//! switch-over"): while Tauri is the default, the preview must not use the
+//! Tauri update feed — a newer Tauri release is not an update for the preview.
+//! [`UpdateChannel::Preview`] therefore looks for published `gpui-v*` GitHub
+//! releases (the tags `.github/workflows/gpui-release.yml` builds) and
+//! compares them with this crate's version. [`UpdateChannel::Stable`] reads
+//! the Tauri updater endpoint from `src-tauri/tauri.conf.json` and is meant
+//! for the final default switch.
 
 use crate::Workspace;
 use crate::i18n::text as t;
@@ -18,11 +25,30 @@ use std::cmp::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UpdateChannel {
+    /// Published `gpui-v*` GitHub releases (preview builds).
+    Preview,
+    /// The Tauri updater feed (only after the default switch; exercised by
+    /// tests until `CHANNEL` flips).
+    #[cfg_attr(not(test), allow(dead_code))]
+    Stable,
+}
+
+/// Channel used by this build. Flip to `Stable` only at the default switch.
+pub(crate) const CHANNEL: UpdateChannel = UpdateChannel::Preview;
+/// Tauri updater endpoint (`src-tauri/tauri.conf.json`).
 pub(crate) const UPDATE_ENDPOINT: &str = "https://www.encroissant.org/updates";
+/// GitHub releases API listing (newest first) for the preview channel.
+pub(crate) const PREVIEW_RELEASES_ENDPOINT: &str =
+    "https://api.github.com/repos/franciscoBSalgueiro/en-croissant/releases?per_page=30";
+/// Tag prefix of preview releases (`gpui-release.yml` runs on `gpui-v*`).
+pub(crate) const PREVIEW_TAG_PREFIX: &str = "gpui-v";
 pub(crate) const RELEASES_BASE_URL: &str =
     "https://github.com/franciscoBSalgueiro/en-croissant/releases";
-/// Release version of the app (matches `package.json` / `src-tauri/Cargo.toml`).
-pub(crate) const APP_VERSION: &str = "0.16.1";
+/// Version of this build (`apps/ec-gpui/Cargo.toml`; CI checks that
+/// `Packager.toml` matches it).
+pub(crate) const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum UpdateOutcome {
@@ -33,6 +59,8 @@ pub(crate) enum UpdateOutcome {
         version: String,
         release_url: String,
     },
+    /// The preview channel has no published release yet.
+    NoRelease,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -165,6 +193,44 @@ fn extract_release(body: &[u8]) -> Result<(String, String), String> {
     Ok((version.to_string(), url))
 }
 
+/// Newest published (non-draft) `gpui-v*` release in a GitHub releases list.
+fn extract_preview_release(body: &[u8]) -> Result<Option<(String, String)>, String> {
+    let value: Value = serde_json::from_slice(body)
+        .map_err(|error| format!("invalid release response: {error}"))?;
+    let Value::Array(items) = value else {
+        return Err("release response was not a list".to_string());
+    };
+    let mut best: Option<(String, String)> = None;
+    for item in &items {
+        if item.get("draft").and_then(Value::as_bool).unwrap_or(false) {
+            continue;
+        }
+        let Some(tag) = item.get("tag_name").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(version) = tag.strip_prefix(PREVIEW_TAG_PREFIX) else {
+            continue;
+        };
+        if parse_version(version).is_none() {
+            continue;
+        }
+        let newer = match &best {
+            Some((current, _)) => compare_versions(version, current) == Some(Ordering::Greater),
+            None => true,
+        };
+        if newer {
+            let url = item
+                .get("html_url")
+                .and_then(Value::as_str)
+                .filter(|url| url.starts_with("https://"))
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("{RELEASES_BASE_URL}/tag/{tag}"));
+            best = Some((version.to_string(), url));
+        }
+    }
+    Ok(best)
+}
+
 fn outcome_for(
     current: &str,
     version: String,
@@ -187,8 +253,21 @@ pub(crate) async fn fetch_update(
     cancel: CancelToken,
     current: &str,
 ) -> Result<UpdateOutcome, String> {
-    let request = HttpRequest::get(UPDATE_ENDPOINT)
-        .header("Accept", "application/json")
+    fetch_update_on(CHANNEL, http, cancel, current).await
+}
+
+pub(crate) async fn fetch_update_on(
+    channel: UpdateChannel,
+    http: &dyn HttpClient,
+    cancel: CancelToken,
+    current: &str,
+) -> Result<UpdateOutcome, String> {
+    let (endpoint, accept) = match channel {
+        UpdateChannel::Preview => (PREVIEW_RELEASES_ENDPOINT, "application/vnd.github+json"),
+        UpdateChannel::Stable => (UPDATE_ENDPOINT, "application/json"),
+    };
+    let request = HttpRequest::get(endpoint)
+        .header("Accept", accept)
         .header("User-Agent", ec_accounts::api_user_agent(Some(current)));
     let response = http
         .send(request, &cancel)
@@ -197,8 +276,14 @@ pub(crate) async fn fetch_update(
     if !(200..300).contains(&response.status) {
         return Err(format!("HTTP {}", response.status));
     }
-    let (version, url) = extract_release(&response.body)?;
-    outcome_for(current, version, url)
+    let release = match channel {
+        UpdateChannel::Preview => extract_preview_release(&response.body)?,
+        UpdateChannel::Stable => Some(extract_release(&response.body)?),
+    };
+    match release {
+        Some((version, url)) => outcome_for(current, version, url),
+        None => Ok(UpdateOutcome::NoRelease),
+    }
 }
 
 pub(crate) struct UpdatesState {
@@ -385,6 +470,9 @@ impl Workspace {
                 UpdateOutcome::Available { version, .. } => {
                     t("Version {version} available").replace("{version}", version)
                 }
+                UpdateOutcome::NoRelease => {
+                    t("No preview release has been published yet").to_string()
+                }
             };
             body = body.child(
                 div()
@@ -539,6 +627,40 @@ mod tests {
         assert_eq!(compare_versions("not-a-version", "1.0.0"), None);
     }
 
+    const STABLE_VERSION: &str = "0.16.1";
+
+    #[test]
+    fn preview_channel_picks_newest_published_gpui_release() {
+        let body = br#"[
+            {"tag_name":"v0.17.0","draft":false,"html_url":"https://github.com/o/r/releases/tag/v0.17.0"},
+            {"tag_name":"gpui-v0.3.0","draft":true,"html_url":"https://github.com/o/r/releases/tag/gpui-v0.3.0"},
+            {"tag_name":"gpui-v0.2.0","draft":false,"html_url":"https://github.com/o/r/releases/tag/gpui-v0.2.0"},
+            {"tag_name":"gpui-v0.2.1-beta.1","draft":false},
+            {"tag_name":"gpui-vbroken","draft":false}
+        ]"#;
+        // Drafts, Tauri tags and malformed versions are skipped; a published
+        // beta newer than the last stable preview is offered (semver order).
+        let (version, url) = extract_preview_release(body).unwrap().unwrap();
+        assert_eq!(version, "0.2.1-beta.1");
+        assert_eq!(url, format!("{RELEASES_BASE_URL}/tag/gpui-v0.2.1-beta.1"));
+        let stable_only = br#"[
+            {"tag_name":"gpui-v0.1.0","draft":false},
+            {"tag_name":"gpui-v0.2.0","draft":false,"html_url":"https://github.com/o/r/releases/tag/gpui-v0.2.0"}
+        ]"#;
+        let (version, url) = extract_preview_release(stable_only).unwrap().unwrap();
+        assert_eq!(version, "0.2.0");
+        assert_eq!(url, "https://github.com/o/r/releases/tag/gpui-v0.2.0");
+        let only_tauri = br#"[{"tag_name":"v0.17.0","draft":false}]"#;
+        assert_eq!(extract_preview_release(only_tauri).unwrap(), None);
+        assert!(extract_preview_release(br#"{"tag_name":"gpui-v1.0.0"}"#).is_err());
+    }
+
+    #[test]
+    fn this_build_uses_the_preview_channel_and_its_own_version() {
+        assert_eq!(CHANNEL, UpdateChannel::Preview);
+        assert_eq!(APP_VERSION, env!("CARGO_PKG_VERSION"));
+    }
+
     #[test]
     fn extracts_tauri_updater_and_github_release_feeds() {
         let tauri = br#"{"version":"0.17.0","notes":"Notes","pub_date":"2026-01-01T00:00:00Z","platforms":{}}"#;
@@ -546,7 +668,7 @@ mod tests {
         assert_eq!(version, "0.17.0");
         assert_eq!(url, format!("{RELEASES_BASE_URL}/tag/v0.17.0"));
         assert_eq!(
-            outcome_for(APP_VERSION, version, url).unwrap(),
+            outcome_for(STABLE_VERSION, version, url).unwrap(),
             UpdateOutcome::Available {
                 version: "0.17.0".into(),
                 release_url: format!("{RELEASES_BASE_URL}/tag/v0.17.0"),
@@ -564,7 +686,7 @@ mod tests {
         let current = br#"{"version":"0.16.1"}"#;
         let (version, url) = extract_release(current).unwrap();
         assert_eq!(
-            outcome_for(APP_VERSION, version, url).unwrap(),
+            outcome_for(STABLE_VERSION, version, url).unwrap(),
             UpdateOutcome::UpToDate {
                 current: "0.16.1".into()
             }
@@ -577,9 +699,14 @@ mod tests {
             MockReply::json(serde_json::json!({"version": "0.16.2", "notes": "Fix"})),
             MockReply::json(serde_json::json!({"version": "0.16.1"})),
         ]);
-        let available = fetch_update(&*http, CancelToken::new(), APP_VERSION)
-            .await
-            .unwrap();
+        let available = fetch_update_on(
+            UpdateChannel::Stable,
+            &*http,
+            CancelToken::new(),
+            STABLE_VERSION,
+        )
+        .await
+        .unwrap();
         assert_eq!(
             available,
             UpdateOutcome::Available {
@@ -587,9 +714,14 @@ mod tests {
                 release_url: format!("{RELEASES_BASE_URL}/tag/v0.16.2"),
             }
         );
-        let current = fetch_update(&*http, CancelToken::new(), APP_VERSION)
-            .await
-            .unwrap();
+        let current = fetch_update_on(
+            UpdateChannel::Stable,
+            &*http,
+            CancelToken::new(),
+            STABLE_VERSION,
+        )
+        .await
+        .unwrap();
         assert_eq!(
             current,
             UpdateOutcome::UpToDate {
@@ -643,8 +775,18 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(workspace.read_with(cx, |view, _| view.page), Page::Board);
         let http = TestHttp::new(vec![
-            MockReply::json(serde_json::json!({"version": "0.16.1"})),
-            MockReply::json(serde_json::json!({"version": "0.17.0", "notes": "Big"})),
+            MockReply::json(serde_json::json!([])),
+            MockReply::json(serde_json::json!([
+                {"tag_name": format!("gpui-v{APP_VERSION}"), "draft": false}
+            ])),
+            MockReply::json(serde_json::json!([
+                {"tag_name": "v99.0.0", "draft": false},
+                {
+                    "tag_name": "gpui-v99.0.0",
+                    "draft": false,
+                    "html_url": format!("{RELEASES_BASE_URL}/tag/gpui-v99.0.0")
+                }
+            ])),
         ]);
         workspace.update(cx, |view, _| {
             view.set_update_test_backend(http.clone(), NetworkPolicy::none());
@@ -675,7 +817,7 @@ mod tests {
         cx.run_until_parked();
         assert!(cx.debug_bounds("update-dialog").is_none());
 
-        // Enabled network: up to date.
+        // Enabled network, nothing published on the preview channel yet.
         workspace.update(cx, |view, cx| {
             view.preferences.network_enabled = true;
             view.check_for_updates(cx);
@@ -683,15 +825,27 @@ mod tests {
         wait_until(cx, &workspace, |view| {
             !view.updates.checking && view.updates.outcome.is_some()
         });
+        assert!(cx.debug_bounds("update-open-release").is_none());
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(view.updates.outcome, Some(UpdateOutcome::NoRelease));
+        });
+        assert_eq!(http.request_count(), 1);
+        assert_eq!(http.requests()[0].url, PREVIEW_RELEASES_ENDPOINT);
+
+        // Enabled network: up to date.
+        workspace.update(cx, |view, cx| view.check_for_updates(cx));
+        wait_until(cx, &workspace, |view| {
+            !view.updates.checking && view.updates.outcome.is_some()
+        });
         assert!(cx.debug_bounds("update-dialog").is_some());
         assert!(cx.debug_bounds("update-status").is_some());
         assert!(cx.debug_bounds("update-open-release").is_none());
-        assert_eq!(http.request_count(), 1);
+        assert_eq!(http.request_count(), 2);
         workspace.read_with(cx, |view, _| {
             assert_eq!(
                 view.updates.outcome,
                 Some(UpdateOutcome::UpToDate {
-                    current: "0.16.1".into()
+                    current: APP_VERSION.into()
                 })
             );
         });
@@ -702,14 +856,14 @@ mod tests {
             !view.updates.checking
                 && matches!(view.updates.outcome, Some(UpdateOutcome::Available { .. }))
         });
-        assert_eq!(http.request_count(), 2);
+        assert_eq!(http.request_count(), 3);
         assert!(cx.debug_bounds("update-open-release").is_some());
         workspace.read_with(cx, |view, _| {
             assert_eq!(
                 view.updates.outcome,
                 Some(UpdateOutcome::Available {
-                    version: "0.17.0".into(),
-                    release_url: format!("{RELEASES_BASE_URL}/tag/v0.17.0"),
+                    version: "99.0.0".into(),
+                    release_url: format!("{RELEASES_BASE_URL}/tag/gpui-v99.0.0"),
                 })
             );
         });

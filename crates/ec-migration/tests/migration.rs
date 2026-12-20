@@ -94,7 +94,13 @@ fn full_snapshot_maps_allowlisted_preferences_and_reports_gaps() {
     assert_eq!(plan.preferences.piece_set.as_deref(), Some("cburnett"));
     assert_eq!(plan.preferences.notation.as_deref(), Some("letters"));
     assert_eq!(plan.preferences.show_dests, Some(false));
+    assert_eq!(plan.preferences.show_sidebar, Some(false));
+    assert_eq!(plan.preferences.show_tab_bar, Some(true));
     assert_eq!(plan.preferences.move_highlight, Some(false));
+    assert_eq!(
+        plan.preferences.detached_engine.as_deref(),
+        Some("/engines/stockfish")
+    );
     assert_eq!(plan.preferences.locale.as_deref(), Some("de"));
     assert_eq!(
         plan.preferences.sound_collection.as_deref(),
@@ -220,6 +226,13 @@ fn full_snapshot_maps_allowlisted_preferences_and_reports_gaps() {
         local_key_metadata("native-bar").unwrap().disposition,
         KeyDisposition::Obsolete
     );
+    for key in ["letters", "show-sidebar", "show-tabbar", "detached-engine"] {
+        assert_eq!(
+            local_key_metadata(key).unwrap().disposition,
+            KeyDisposition::Mapped,
+            "{key} should be mapped"
+        );
+    }
 
     // Resolving against defaults produces valid GPUI preferences.
     let resolved = plan.resolve_preferences(&Default::default());
@@ -230,6 +243,9 @@ fn full_snapshot_maps_allowlisted_preferences_and_reports_gaps() {
     assert_eq!(resolved.sound_collection, "standard");
     assert_eq!(resolved.sound_volume, 0.5);
     assert!(!resolved.show_dests);
+    assert!(!resolved.show_sidebar);
+    assert!(resolved.show_tab_bar);
+    assert_eq!(resolved.detached_engine, "/engines/stockfish");
     assert!(!resolved.move_highlight);
     assert_eq!(
         resolved.report,
@@ -813,6 +829,7 @@ fn manual_tauri_folder_import_reads_engines_and_databases_and_reports_storage() 
         &serde_json::to_string(&serde_json::json!([
             {
                 "type": "local",
+                "id": "react-engine-1",
                 "name": "Stockfish",
                 "version": "16",
                 "path": engine_bin.to_str().unwrap()
@@ -863,6 +880,7 @@ fn manual_tauri_folder_import_reads_engines_and_databases_and_reports_storage() 
     assert!(offline_message.contains("cannot be read"));
 
     assert_eq!(plan.engines.len(), 2);
+    assert_eq!(plan.engines[0].id, "react-engine-1");
     assert_eq!(plan.engines[0].path, engine_bin);
     assert!(plan.engines[0].exists);
     assert!(!plan.engines[1].exists);
@@ -1481,4 +1499,80 @@ fn licensed_piece_sets_are_imported_and_unlicensed_ones_reported() {
             "{piece_set} should be reported unsupported"
         );
     }
+}
+
+#[test]
+fn detached_engine_letters_and_sidebar_keys_validate_and_clear() {
+    // Full fixture maps both the actual React `letters` key and the legacy
+    // `move-notation` alias, plus detached-engine and sidebar visibility.
+    let mut snapshot = snapshot_value(FULL);
+    set_local(&mut snapshot, "detached-engine", "null");
+    set_local(&mut snapshot, "letters", "\"lan\"");
+    let plan = plan_import_value(&snapshot).unwrap();
+    assert_eq!(plan.preferences.detached_engine.as_deref(), Some(""));
+    assert_eq!(plan.preferences.notation.as_deref(), Some("lan"));
+    let resolved = plan.resolve_preferences(&Default::default());
+    assert_eq!(resolved.detached_engine, "");
+    assert_eq!(resolved.notation, "lan");
+    resolved.validate().unwrap();
+
+    // The actual `letters` key works on its own (without move-notation).
+    let mut snapshot = snapshot_value(FULL);
+    snapshot["localStorage"]
+        .as_object_mut()
+        .unwrap()
+        .remove("move-notation");
+    set_local(&mut snapshot, "letters", "\"symbols\"");
+    let plan = plan_import_value(&snapshot).unwrap();
+    assert_eq!(plan.preferences.notation.as_deref(), Some("symbols"));
+
+    // Invalid values are skipped individually and do not abort the import.
+    let mut snapshot = snapshot_value(FULL);
+    snapshot["localStorage"]
+        .as_object_mut()
+        .unwrap()
+        .remove("move-notation");
+    set_local(&mut snapshot, "detached-engine", "\"\"");
+    set_local(&mut snapshot, "letters", "\"algebraic\"");
+    set_local(&mut snapshot, "show-sidebar", "\"yes\"");
+    set_local(&mut snapshot, "show-tabbar", "42");
+    let plan = plan_import_value(&snapshot).unwrap();
+    assert_eq!(plan.preferences.detached_engine, None);
+    assert_eq!(plan.preferences.notation, None);
+    assert_eq!(plan.preferences.show_sidebar, None);
+    assert_eq!(plan.preferences.show_tab_bar, None);
+    for key in [
+        "localStorage.detached-engine",
+        "localStorage.letters",
+        "localStorage.show-sidebar",
+        "localStorage.show-tabbar",
+    ] {
+        assert!(
+            plan.report.skipped.iter().any(|item| item.key == key),
+            "expected skipped item for {key}"
+        );
+    }
+
+    // A non-string detached-engine value is rejected; an overlong/control id
+    // is also rejected by the preference validator.
+    let mut snapshot = snapshot_value(FULL);
+    set_local(&mut snapshot, "detached-engine", "42");
+    let plan = plan_import_value(&snapshot).unwrap();
+    assert_eq!(plan.preferences.detached_engine, None);
+    assert!(skipped_has(
+        &plan,
+        "localStorage.detached-engine",
+        |reason| { matches!(reason, SkipReason::InvalidValue(_)) }
+    ));
+
+    let prefs = ec_migration::GpuiPreferences {
+        detached_engine: "bad\nengine".into(),
+        ..Default::default()
+    };
+    assert!(prefs.validate().is_err());
+    let prefs = ec_migration::GpuiPreferences {
+        detached_engine: "x".repeat(513),
+        ..Default::default()
+    };
+    assert!(prefs.validate().is_err());
 }
