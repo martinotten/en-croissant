@@ -4,7 +4,7 @@
 //! PGN file, online link and FEN with board-image recognition).
 
 #[path = "accounts_import.rs"]
-mod accounts_import;
+pub(crate) mod accounts_import;
 
 use crate::Workspace;
 use crate::document::Document;

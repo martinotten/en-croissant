@@ -207,6 +207,24 @@ fn full_snapshot_maps_allowlisted_preferences_and_reports_gaps() {
         plan.databases.reference,
         Some(Some(PathBuf::from("/databases/ref.duckdb")))
     );
+    let lichess = plan.database_panel.lichess.as_ref().unwrap();
+    assert_eq!(lichess.ratings, Some(vec![1600, 1800]));
+    assert_eq!(lichess.speeds, Some(vec!["blitz".to_string()]));
+    assert_eq!(lichess.since, chrono::NaiveDate::from_ymd_opt(2020, 1, 1));
+    assert_eq!(lichess.color.as_deref(), Some("white"));
+    let masters = plan.database_panel.masters.as_ref().unwrap();
+    assert_eq!(masters.since, chrono::NaiveDate::from_ymd_opt(2019, 1, 1));
+    assert_eq!(masters.moves, Some(12));
+    assert!(plan
+        .report
+        .imported
+        .iter()
+        .any(|item| item.key == "localStorage.lichess-all-options"));
+    assert!(plan
+        .report
+        .imported
+        .iter()
+        .any(|item| item.key == "localStorage.lichess-master-options"));
 
     // Custom directories are all present in the plan with missing detection.
     assert_eq!(plan.custom_directories.len(), 4);
@@ -276,6 +294,8 @@ fn full_snapshot_maps_allowlisted_preferences_and_reports_gaps() {
         "game-opening-book-path",
         "game-opening-book-enabled",
         "game-opening-book-max-ply",
+        "lichess-all-options",
+        "lichess-master-options",
     ] {
         assert_eq!(
             local_key_metadata(key).unwrap().disposition,
@@ -398,6 +418,8 @@ fn invalid_values_are_skipped_individually_without_aborting() {
         "localStorage.databases-dir",
         "localStorage.mantine-color-scheme",
         "localStorage.windowsState",
+        "localStorage.lichess-all-options",
+        "localStorage.lichess-master-options",
         "localStorage.recent-files[0]",
         "localStorage.recent-files[1]",
         "localStorage.recent-files[2]",
@@ -760,6 +782,14 @@ fn apply_is_idempotent_and_merges_recent_engines_tabs_and_directories() {
     );
     assert_eq!(first.preferences.recent, vec![recent_file.clone()]);
     assert_eq!(first.directories.len(), 4);
+    assert_eq!(
+        first.database_panel.lichess.as_ref().unwrap().ratings,
+        Some(vec![1600, 1800])
+    );
+    assert_eq!(
+        first.database_panel.masters.as_ref().unwrap().moves,
+        Some(12)
+    );
     assert_eq!(first.practice.decks.len(), 3);
     let deck = first
         .practice

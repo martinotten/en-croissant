@@ -470,6 +470,22 @@ fn plan_mapped_local_key(
             }
             Err(error) => invalid(error),
         },
+        "lichess-all-options" => match crate::database_panel::LichessPanelOptions::from_react_json(raw) {
+            Ok(options) => {
+                plan.database_panel.lichess = Some(options);
+                MappedOutcome::Imported("database-panel.lichess = imported".to_string())
+            }
+            Err(error) => invalid(error),
+        },
+        "lichess-master-options" => {
+            match crate::database_panel::MastersPanelOptions::from_react_json(raw) {
+                Ok(options) => {
+                    plan.database_panel.masters = Some(options);
+                    MappedOutcome::Imported("database-panel.masters = imported".to_string())
+                }
+                Err(error) => invalid(error),
+            }
+        }
         "sound-collection" => match parse_json_string(raw) {
             Ok(value) if value.trim().is_empty() => {
                 invalid("sound collection must not be empty")
@@ -1021,30 +1037,6 @@ fn validate_unsupported_value(key: &str, raw: &str) -> Result<(), String> {
             } else {
                 Err("opening book max ply out of range".into())
             }
-        }
-        "lichess-all-options" => {
-            let object = parse_object(raw)?;
-            if let Some(ratings) = object.get("ratings") {
-                if !ratings
-                    .as_array()
-                    .is_some_and(|items| items.iter().all(Value::is_number))
-                {
-                    return Err("lichess ratings must be an array of numbers".into());
-                }
-            }
-            if let Some(speeds) = object.get("speeds") {
-                if !speeds
-                    .as_array()
-                    .is_some_and(|items| items.iter().all(Value::is_string))
-                {
-                    return Err("lichess speeds must be an array of strings".into());
-                }
-            }
-            Ok(())
-        }
-        "lichess-master-options" => {
-            parse_object(raw)?;
-            Ok(())
         }
         "detached-engine" => match parse_optional_string(raw)? {
             None => Ok(()),

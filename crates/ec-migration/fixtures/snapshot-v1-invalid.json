@@ -18,6 +18,8 @@
     "game-same-time-control": "\"yes\"",
     "i18nextLng": "\"fr-FR\"",
     "keybinds": "{\"NEW_TAB\":{\"keys\":\"mod+t\"},\"BROKEN\":{\"keys\":42},\"SAVE_FILE\":{\"keys\":\"bad key\"}}",
+    "lichess-all-options": "{\"ratings\":[1500],\"color\":\"white\"}",
+    "lichess-master-options": "{\"moves\":-1}",
     "mantine-color-scheme": "\"purple\"",
     "move-highlight": "false",
     "move-notation": "\"algebraic\"",

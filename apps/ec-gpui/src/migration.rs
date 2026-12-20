@@ -8,12 +8,17 @@
 use crate::Workspace;
 use crate::document::Document;
 use crate::i18n::text as t;
+use crate::pages::databases::{PANEL_OPTIONS_FILE, PANEL_OPTIONS_VERSION, StoredPanelOptions};
 use crate::pages::engines::EngineProfile;
 use crate::preferences::{self, Preferences, ReportGoMode, ReportSettings};
 use crate::sound;
 use crate::text_input::TextField;
 use crate::theme;
 use crate::ui::{activate_with_key, button, icon, primary_button};
+use ec_accounts::{
+    LichessExplorerOptions, LichessGameSpeed, LichessRating, LichessVariant,
+    MastersExplorerOptions, PlayerColor,
+};
 use ec_domain::Tree;
 use ec_migration::preferences::GpuiPreferences;
 use ec_migration::{
@@ -362,6 +367,97 @@ fn atomic_write(dir: &Path, path: &Path, bytes: &[u8]) -> Result<(), MigrationEr
     Ok(())
 }
 
+fn convert_lichess_panel_options(
+    options: &ec_migration::LichessPanelOptions,
+) -> Result<LichessExplorerOptions, MigrationError> {
+    let variant = match options.variant.as_deref() {
+        None => None,
+        Some("standard") => Some(LichessVariant::Standard),
+        Some("chess960") => Some(LichessVariant::Chess960),
+        Some("crazyhouse") => Some(LichessVariant::Crazyhouse),
+        Some("antichess") => Some(LichessVariant::Antichess),
+        Some("atomic") => Some(LichessVariant::Atomic),
+        Some("horde") => Some(LichessVariant::Horde),
+        Some("kingOfTheHill") => Some(LichessVariant::KingOfTheHill),
+        Some("racingKings") => Some(LichessVariant::RacingKings),
+        Some("threeCheck") => Some(LichessVariant::ThreeCheck),
+        Some("fromPosition") => Some(LichessVariant::FromPosition),
+        Some(other) => {
+            return Err(profile_error(format!("unknown lichess variant `{other}`")));
+        }
+    };
+    let speeds = options
+        .speeds
+        .as_ref()
+        .map(|speeds| {
+            speeds
+                .iter()
+                .map(|speed| match speed.as_str() {
+                    "ultraBullet" => Ok(LichessGameSpeed::UltraBullet),
+                    "bullet" => Ok(LichessGameSpeed::Bullet),
+                    "blitz" => Ok(LichessGameSpeed::Blitz),
+                    "rapid" => Ok(LichessGameSpeed::Rapid),
+                    "classical" => Ok(LichessGameSpeed::Classical),
+                    "correspondence" => Ok(LichessGameSpeed::Correspondence),
+                    other => Err(profile_error(format!("unknown lichess speed `{other}`"))),
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .transpose()?;
+    let ratings = options
+        .ratings
+        .as_ref()
+        .map(|ratings| {
+            ratings
+                .iter()
+                .map(|rating| {
+                    LichessRating::from_u32(*rating)
+                        .ok_or_else(|| profile_error(format!("unknown lichess rating `{rating}`")))
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .transpose()?;
+    let color = match options.color.as_deref() {
+        Some("white") => Some(PlayerColor::White),
+        Some("black") => Some(PlayerColor::Black),
+        Some(other) => {
+            return Err(profile_error(format!("unknown lichess color `{other}`")));
+        }
+        None => None,
+    };
+    let converted = LichessExplorerOptions {
+        variant,
+        speeds,
+        ratings,
+        since: options.since,
+        until: options.until,
+        moves: options.moves,
+        top_games: options.top_games,
+        recent_games: options.recent_games,
+        player: options.player.clone(),
+        color,
+    };
+    converted
+        .validate()
+        .map_err(|error| profile_error(format!("invalid lichess explorer options: {error}")))?;
+    Ok(converted)
+}
+
+fn convert_masters_panel_options(
+    options: &ec_migration::MastersPanelOptions,
+) -> Result<MastersExplorerOptions, MigrationError> {
+    let converted = MastersExplorerOptions {
+        since: options.since,
+        until: options.until,
+        moves: options.moves,
+        top_games: options.top_games,
+    };
+    converted
+        .validate()
+        .map_err(|error| profile_error(format!("invalid masters explorer options: {error}")))?;
+    Ok(converted)
+}
+
 fn json_bytes<T: Serialize>(value: &T) -> Result<Vec<u8>, MigrationError> {
     let mut bytes =
         serde_json::to_vec_pretty(value).map_err(|error| profile_error(error.to_string()))?;
@@ -541,6 +637,20 @@ impl GpuiProfileWriter {
         plan.databases.apply_to(&mut databases);
         if databases != databases_before || databases_path.exists() {
             atomic_write(&dir, &databases_path, &json_bytes(&databases)?)?;
+        }
+
+        // database-panel.json (Lichess/Masters explorer options)
+        if !plan.database_panel.is_empty() {
+            let panel_path = dir.join(PANEL_OPTIONS_FILE);
+            let mut panel: StoredPanelOptions = read_optional_json(&panel_path)?;
+            if let Some(lichess) = &plan.database_panel.lichess {
+                panel.lichess = convert_lichess_panel_options(lichess)?;
+            }
+            if let Some(masters) = &plan.database_panel.masters {
+                panel.masters = convert_masters_panel_options(masters)?;
+            }
+            panel.version = PANEL_OPTIONS_VERSION;
+            atomic_write(&dir, &panel_path, &json_bytes(&panel)?)?;
         }
 
         // tabs.json
@@ -2518,6 +2628,17 @@ mod tests {
             databases.reference,
             Some(PathBuf::from("/databases/ref.duckdb"))
         );
+
+        let panel: Value =
+            serde_json::from_slice(&fs::read(profile.join("database-panel.json")).unwrap())
+                .unwrap();
+        assert_eq!(panel["version"], 1);
+        assert_eq!(panel["lichess"]["ratings"], json!(["1600", "1800"]));
+        assert_eq!(panel["lichess"]["speeds"], json!(["blitz"]));
+        assert_eq!(panel["lichess"]["since"], "2020-01-01");
+        assert_eq!(panel["lichess"]["color"], "white");
+        assert_eq!(panel["masters"]["since"], "2019-01-01");
+        assert_eq!(panel["masters"]["moves"], 12);
 
         let tabs = read_saved_tabs(&profile).unwrap();
         assert_eq!(tabs.tabs.len(), 2);

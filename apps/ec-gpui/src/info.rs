@@ -4,10 +4,14 @@
 use crate::Workspace;
 use crate::fide::FideDialog;
 use crate::i18n::text as t;
+use crate::pages::accounts::accounts_import::PgnInput;
 use crate::pages::databases::fen_editor::{self, FenSearchState};
 use crate::text_input::TextField;
 use crate::theme;
-use crate::ui::{activate_with_key, button, card, checkbox, icon_button, tooltip_owned};
+use crate::ui::{
+    activate_with_key, button, button_as, card, checkbox, icon_button, primary_button,
+    tooltip_owned,
+};
 use ec_db::opening::OutOpening;
 use ec_domain::Tree;
 use gpui::{
@@ -130,6 +134,170 @@ fn valid_tag_name(name: &str) -> bool {
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '+' | '#' | '=' | ':' | '-'))
 }
 
+fn is_board_square(bytes: &[u8]) -> bool {
+    bytes.len() == 2 && (b'a'..=b'h').contains(&bytes[0]) && (b'1'..=b'8').contains(&bytes[1])
+}
+
+fn is_san_token(token: &str) -> bool {
+    let token = token.trim_end_matches(['!', '?']);
+    if token.is_empty() {
+        return true;
+    }
+    let mut body = token;
+    while body.ends_with('+') || body.ends_with('#') {
+        body = &body[..body.len() - 1];
+    }
+    if matches!(body, "O-O" | "O-O-O" | "0-0" | "0-0-0") {
+        return true;
+    }
+    if let Some((before, after)) = body.split_once('=') {
+        if !matches!(after, "Q" | "R" | "B" | "N") {
+            return false;
+        }
+        body = before;
+    }
+    let bytes = body.as_bytes();
+    if bytes.is_empty() {
+        return false;
+    }
+    if matches!(bytes[0], b'K' | b'Q' | b'R' | b'B' | b'N') {
+        let rest = &bytes[1..];
+        if rest.len() < 2 {
+            return false;
+        }
+        let (prefix, dest) = rest.split_at(rest.len() - 2);
+        if !is_board_square(dest) {
+            return false;
+        }
+        let prefix = prefix.strip_suffix(b"x").unwrap_or(prefix);
+        if prefix.len() > 2 {
+            return false;
+        }
+        prefix
+            .iter()
+            .all(|byte| (b'a'..=b'h').contains(byte) || (b'1'..=b'8').contains(byte))
+    } else if bytes.len() == 2 {
+        is_board_square(bytes)
+    } else if bytes.len() == 4 && bytes[1] == b'x' && (b'a'..=b'h').contains(&bytes[0]) {
+        is_board_square(&bytes[2..])
+    } else {
+        false
+    }
+}
+
+/// Rejects tokens the tolerant `pgn-reader` parser would silently skip (for
+/// example `not a pgn` or an out-of-board square such as `e9`). Valid tags,
+/// comments, variations, NAGs and SAN tokens pass through to `Tree::parse`.
+fn validate_pgn_text(text: &str) -> Result<(), String> {
+    let bytes = text.as_bytes();
+    let mut index = 0usize;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'{' => {
+                index += 1;
+                while index < bytes.len() && bytes[index] != b'}' {
+                    index += 1;
+                }
+                if index >= bytes.len() {
+                    return Err("unterminated comment".into());
+                }
+                index += 1;
+            }
+            b'}' => return Err("unexpected `}`".into()),
+            b';' => {
+                while index < bytes.len() && bytes[index] != b'\n' {
+                    index += 1;
+                }
+            }
+            b'%' => {
+                let line_start = text[..index].rfind('\n').map(|p| p + 1).unwrap_or(0);
+                if text[line_start..index].trim().is_empty() {
+                    while index < bytes.len() && bytes[index] != b'\n' {
+                        index += 1;
+                    }
+                } else {
+                    return Err("unexpected `%`".into());
+                }
+            }
+            b'[' => {
+                let line_start = text[..index].rfind('\n').map(|p| p + 1).unwrap_or(0);
+                if !text[line_start..index].trim().is_empty() {
+                    return Err("unexpected `[` in movetext".into());
+                }
+                index += 1;
+                let mut escaped = false;
+                let mut closed = false;
+                while index < bytes.len() {
+                    let byte = bytes[index];
+                    index += 1;
+                    if escaped {
+                        escaped = false;
+                        continue;
+                    }
+                    if byte == b'\\' {
+                        escaped = true;
+                        continue;
+                    }
+                    if byte == b']' {
+                        closed = true;
+                        break;
+                    }
+                    if byte == b'\n' {
+                        break;
+                    }
+                }
+                if !closed {
+                    return Err("unterminated tag".into());
+                }
+            }
+            b']' => return Err("unexpected `]`".into()),
+            b'(' | b')' => index += 1,
+            b'$' => {
+                index += 1;
+                let start = index;
+                while index < bytes.len() && bytes[index].is_ascii_digit() {
+                    index += 1;
+                }
+                if start == index {
+                    return Err("invalid NAG".into());
+                }
+            }
+            byte if byte.is_ascii_whitespace() => index += 1,
+            _ => {
+                let start = index;
+                while index < bytes.len()
+                    && !bytes[index].is_ascii_whitespace()
+                    && !matches!(bytes[index], b'{' | b'}' | b';' | b'[' | b']' | b'(' | b')')
+                {
+                    index += 1;
+                }
+                let mut token = &text[start..index];
+                if let Some(dot) = token.find('.') {
+                    let prefix = &token[..dot];
+                    if !prefix.is_empty() && prefix.bytes().all(|byte| byte.is_ascii_digit()) {
+                        token = token[dot..].trim_start_matches('.');
+                    } else if token.bytes().all(|byte| byte == b'.') {
+                        token = "";
+                    }
+                }
+                if let Some(stripped) = token.strip_suffix('*') {
+                    token = stripped;
+                }
+                if token.is_empty()
+                    || matches!(token, "1-0" | "0-1" | "1/2-1/2" | "*")
+                    || token.chars().all(|ch| ch == '!' || ch == '?')
+                {
+                    continue;
+                }
+                if !is_san_token(token) {
+                    return Err(format!("unrecognized PGN token `{token}`"));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(crate) struct InfoState {
     pub(crate) fields: Vec<InfoField>,
     pub(crate) custom_fields: Vec<InfoField>,
@@ -139,6 +307,9 @@ pub(crate) struct InfoState {
     pub(crate) fen_search: FenSearchState,
     pub(crate) result_open: bool,
     pub(crate) fide: Option<FideDialog>,
+    pub(crate) pgn_editing: bool,
+    pub(crate) pgn_error: String,
+    pub(crate) pgn_editor: Entity<PgnInput>,
 }
 
 impl InfoState {
@@ -285,6 +456,12 @@ impl InfoState {
                     });
                 })
         });
+        let pgn_editor = cx.new(|cx| {
+            PgnInput::new(cx, "PGN")
+                .with_identity("info-pgn-editor", "PGN")
+                .with_height(170.)
+                .with_monospace()
+        });
         Self {
             fields,
             custom_fields: Vec::new(),
@@ -294,6 +471,9 @@ impl InfoState {
             fen_search: FenSearchState::default(),
             result_open: false,
             fide: None,
+            pgn_editing: false,
+            pgn_error: String::new(),
+            pgn_editor,
         }
     }
 
@@ -1081,6 +1261,53 @@ impl Workspace {
         cx.notify();
     }
 
+    pub(crate) fn toggle_info_pgn_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.info.pgn_editing = !self.info.pgn_editing;
+        self.info.pgn_error.clear();
+        if self.info.pgn_editing {
+            let tree = self.tree(cx);
+            let options = self.documents[self.game].read(cx).pgn_options;
+            let text = tree.to_pgn_with(options);
+            self.info
+                .pgn_editor
+                .update(cx, |editor, cx| editor.set_text(text, cx));
+            self.info
+                .pgn_editor
+                .update(cx, |editor, cx| editor.focus(window, cx));
+        } else {
+            self.focus.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn update_info_pgn(&mut self, cx: &mut Context<Self>) {
+        let text = self.info.pgn_editor.read(cx).text();
+        match self.info_tree_mut(
+            true,
+            |tree| {
+                validate_pgn_text(&text).map_err(ec_domain::TreeError::Pgn)?;
+                let parsed = Tree::parse(&text)?;
+                *tree = parsed;
+                Ok(())
+            },
+            cx,
+        ) {
+            Ok(()) => {
+                self.info.pgn_error.clear();
+                let tree = self.tree(cx);
+                let options = self.documents[self.game].read(cx).pgn_options;
+                let canonical = tree.to_pgn_with(options);
+                self.info
+                    .pgn_editor
+                    .update(cx, |editor, cx| editor.set_text(canonical, cx));
+            }
+            Err(error) => {
+                self.info.pgn_error = format!("{}: {error}", t("Invalid PGN"));
+            }
+        }
+        cx.notify();
+    }
+
     pub(crate) fn reload_info_file(&mut self, cx: &mut Context<Self>) {
         let (path, dirty) = {
             let doc = self.documents[self.game].read(cx);
@@ -1786,54 +2013,108 @@ impl Workspace {
                 view.toggle_info_pgn_option(key, cx);
             })
         };
-        let copy_value = pgn_text.clone();
-        let pgn_preview = div()
-            .relative()
-            .min_w_0()
-            .child(
+        let copy_value = if self.info.pgn_editing {
+            self.info.pgn_editor.read(cx).text()
+        } else {
+            pgn_text.clone()
+        };
+        let copy_button = div().absolute().top(px(5.)).right(px(5.)).child(
+            icon_button("info-pgn-copy", "copy", "Copy PGN", false, 24.)
+                .debug_selector(|| "info-pgn-copy".into())
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy_value.clone()));
+                    view.message = t("PGN copied to clipboard.").into();
+                    cx.notify();
+                })),
+        );
+        let pgn_preview = if self.info.pgn_editing {
+            let mut edit = div()
+                .relative()
+                .min_w_0()
+                .child(self.info.pgn_editor.clone())
+                .child(copy_button);
+            let update = primary_button("info-pgn-update", "Update", "Update PGN")
+                .debug_selector(|| "info-pgn-update".into())
+                .on_click(cx.listener(|view, _, _, cx| view.update_info_pgn(cx)));
+            let update = activate_with_key(update, cx, |view, _, cx| view.update_info_pgn(cx));
+            edit = edit.child(
                 div()
-                    .id("info-pgn-scroll")
-                    .debug_selector(|| "info-pgn-scroll".into())
-                    .h(px(170.))
-                    .overflow_y_scroll()
-                    .rounded(px(theme::RADIUS_SM))
-                    .border_1()
-                    .border_color(theme::border())
-                    .bg(theme::surface())
-                    .p(px(8.))
-                    .pr(px(34.))
-                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
-                    .line_height(px(theme::scaled_font(18.)))
-                    .font_family("monospace")
-                    .text_color(theme::text())
-                    .child(pgn_text),
-            )
-            .child(
-                div().absolute().top(px(5.)).right(px(5.)).child(
-                    icon_button("info-pgn-copy", "copy", "Copy PGN", false, 24.)
-                        .debug_selector(|| "info-pgn-copy".into())
-                        .on_click(cx.listener(move |view, _, _, cx| {
-                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(
-                                copy_value.clone(),
-                            ));
-                            view.message = t("PGN copied to clipboard.").into();
-                            cx.notify();
-                        })),
-                ),
+                    .mt(px(6.))
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap(px(8.))
+                    .child(update),
             );
+            if !self.info.pgn_error.is_empty() {
+                edit = edit.child(
+                    div()
+                        .debug_selector(|| "info-pgn-error".into())
+                        .mt(px(4.))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                        .text_color(theme::danger())
+                        .child(self.info.pgn_error.clone()),
+                );
+            }
+            edit
+        } else {
+            div()
+                .relative()
+                .min_w_0()
+                .child(
+                    div()
+                        .id("info-pgn-scroll")
+                        .debug_selector(|| "info-pgn-scroll".into())
+                        .h(px(170.))
+                        .overflow_y_scroll()
+                        .rounded(px(theme::RADIUS_SM))
+                        .border_1()
+                        .border_color(theme::border())
+                        .bg(theme::surface())
+                        .p(px(8.))
+                        .pr(px(34.))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                        .line_height(px(theme::scaled_font(18.)))
+                        .font_family("monospace")
+                        .text_color(theme::text())
+                        .child(pgn_text),
+                )
+                .child(copy_button)
+        };
+        let edit_toggle = button_as("info-pgn-edit", "Edit", "Edit PGN")
+            .debug_selector(|| "info-pgn-edit".into())
+            .when(self.info.pgn_editing, |d| {
+                d.bg(theme::primary_light())
+                    .border_color(theme::primary())
+                    .text_color(theme::primary_light_text())
+            })
+            .on_click(cx.listener(|view, _, window, cx| {
+                view.toggle_info_pgn_edit(window, cx);
+            }));
+        let edit_toggle = activate_with_key(edit_toggle, cx, |view, window, cx| {
+            view.toggle_info_pgn_edit(window, cx);
+        });
         panel = panel
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(6.))
-                    .min_w_0()
+                    .min_w(px(0.))
                     .child(
                         div()
-                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
-                            .font_weight(theme::WEIGHT_BOLD)
-                            .text_color(theme::text_bright())
-                            .child("PGN"),
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
+                                    .font_weight(theme::WEIGHT_BOLD)
+                                    .text_color(theme::text_bright())
+                                    .child("PGN"),
+                            )
+                            .child(edit_toggle),
                     )
                     .child(
                         div()
@@ -2192,6 +2473,105 @@ mod tests {
             assert!(view.apply_info_fen_value(fen.clone(), cx));
             assert_eq!(view.tree(cx).fen(), fen);
         });
+    }
+
+    #[gpui::test]
+    fn info_pgn_editor_updates_tree_undo_and_rejects_invalid(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| {
+            view.documents[view.game].update(cx, |doc, _| {
+                let mut tree = doc.tree.clone();
+                tree.set_tag("White", "Alice").unwrap();
+                tree.set_tag("Black", "Bob").unwrap();
+                doc.tree = tree;
+                doc.custom_title = Some("Alice - Bob".into());
+            });
+            view.panel_tab = PanelTab::Info;
+            view.refresh(true, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("info-pgn-scroll").is_some());
+        assert!(cx.debug_bounds("info-pgn-edit").is_some());
+        assert!(cx.debug_bounds("info-pgn-editor").is_none());
+
+        // Enter edit mode: the textarea starts with the filtered PGN.
+        let edit = cx.debug_bounds("info-pgn-edit").unwrap().center();
+        cx.simulate_click(edit, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("info-pgn-editor").is_some());
+        assert!(cx.debug_bounds("info-pgn-update").is_some());
+        assert!(cx.debug_bounds("info-pgn-scroll").is_none());
+        workspace.read_with(cx, |view, cx| {
+            let text = view.info.pgn_editor.read(cx).text();
+            assert!(!text.contains("1. e4"));
+            assert!(text.contains("Alice"));
+            assert!(text.contains("Bob"));
+        });
+
+        // Update replaces the tree as one undoable dirty edit.
+        workspace.update(cx, |view, cx| {
+            view.info.pgn_editor.update(cx, |editor, cx| {
+                editor.set_text(
+                    "[White \"Carol\"]\n[Black \"Dan\"]\n\n1. d4 d5 2. c4 *".into(),
+                    cx,
+                );
+            });
+        });
+        cx.run_until_parked();
+        let update = cx.debug_bounds("info-pgn-update").unwrap().center();
+        cx.simulate_click(update, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, cx| {
+            assert_eq!(tag_value(view.tree(cx), "White").as_deref(), Some("Carol"));
+            assert_eq!(tag_value(view.tree(cx), "Black").as_deref(), Some("Dan"));
+            assert_eq!(view.tree(cx).nodes()[1].san, "d4");
+            assert_eq!(view.tree(cx).nodes()[3].san, "c4");
+            assert!(view.dirty(0, cx));
+            assert_eq!(view.documents[0].read(cx).title(cx), "Carol - Dan");
+            assert!(view.info.pgn_error.is_empty());
+        });
+
+        // Undo restores the previous tree and clean savepoint.
+        let board = cx.debug_bounds("e4").unwrap().center();
+        cx.simulate_click(board, Default::default());
+        cx.run_until_parked();
+        cx.simulate_keystrokes(shortcut!("z"));
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, cx| {
+            assert_eq!(tag_value(view.tree(cx), "White").as_deref(), Some("Alice"));
+            assert_eq!(view.tree(cx).nodes().len(), 1);
+            assert!(!view.dirty(0, cx));
+        });
+
+        // Invalid PGN reports an inline error and changes nothing.
+        workspace.update(cx, |view, cx| {
+            view.info.pgn_editor.update(cx, |editor, cx| {
+                editor.set_text("1. e4 e9 *".into(), cx);
+            });
+        });
+        cx.run_until_parked();
+        let update = cx.debug_bounds("info-pgn-update").unwrap().center();
+        cx.simulate_click(update, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, cx| {
+            assert!(view.info.pgn_error.contains("Invalid PGN"));
+            assert_eq!(tag_value(view.tree(cx), "White").as_deref(), Some("Alice"));
+            assert_eq!(view.tree(cx).nodes().len(), 1);
+            assert!(!view.dirty(0, cx));
+        });
+        assert!(cx.debug_bounds("info-pgn-error").is_some());
+
+        // Toggle back to the read-only preview.
+        let edit = cx.debug_bounds("info-pgn-edit").unwrap().center();
+        cx.simulate_click(edit, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("info-pgn-scroll").is_some());
+        assert!(cx.debug_bounds("info-pgn-editor").is_none());
     }
 
     #[gpui::test]

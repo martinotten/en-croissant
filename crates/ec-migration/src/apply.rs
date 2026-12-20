@@ -68,6 +68,14 @@ fn default_schema_version() -> u32 {
 
 /// Serializable reference profile combining GPUI preferences with the extra
 /// imported collections for assertions and manual-save hosts.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct DatabasePanelProfile {
+    #[serde(default)]
+    pub lichess: Option<crate::database_panel::LichessPanelOptions>,
+    #[serde(default)]
+    pub masters: Option<crate::database_panel::MastersPanelOptions>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReferenceProfile {
     #[serde(default = "default_schema_version")]
@@ -83,6 +91,8 @@ pub struct ReferenceProfile {
     #[serde(default)]
     pub databases: DatabasesProfile,
     #[serde(default)]
+    pub database_panel: DatabasePanelProfile,
+    #[serde(default)]
     pub practice: crate::preferences::ReferencePractice,
     #[serde(default)]
     pub directories: BTreeMap<String, PathBuf>,
@@ -97,6 +107,7 @@ impl Default for ReferenceProfile {
             active_tab: None,
             puzzles: PuzzleSettings::default(),
             databases: DatabasesProfile::default(),
+            database_panel: DatabasePanelProfile::default(),
             practice: crate::preferences::ReferencePractice::default(),
             directories: BTreeMap::new(),
         }
@@ -230,6 +241,12 @@ pub fn merge_plan(profile: &mut ReferenceProfile, plan: &ImportPlan) -> Result<(
         .apply_to(&mut profile.puzzles)
         .map_err(MigrationError::Profile)?;
     plan.databases.apply_to(&mut profile.databases);
+    if let Some(lichess) = &plan.database_panel.lichess {
+        profile.database_panel.lichess = Some(lichess.clone());
+    }
+    if let Some(masters) = &plan.database_panel.masters {
+        profile.database_panel.masters = Some(masters.clone());
+    }
     plan.practice.apply_to(&mut profile.practice);
     for directory in &plan.custom_directories {
         if directory.exists {

@@ -15,12 +15,14 @@ use ec_puzzles::{
     Puzzle, PuzzleDatabase, PuzzleDatabaseInfo, PuzzleFilter, PuzzleOutcome, PuzzleService,
     PuzzleSession,
 };
-use gpui::{Context, Div, Entity, IntoElement, Render, Window, div, img, prelude::*, px};
+use gpui::{
+    Context, Div, Entity, IntoElement, MouseButton, Render, Window, div, img, prelude::*, px,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 const SETTINGS_FILE: &str = "puzzles.json";
 const SESSION_FILE: &str = "puzzle-session.json";
@@ -117,6 +119,8 @@ pub(crate) struct Puzzles {
     downloads: BTreeMap<usize, InstallJob>,
     download_errors: BTreeMap<usize, String>,
     job_counter: u64,
+    pub(crate) piece_anim: Option<crate::pages::board::MoveAnimation>,
+    anim_counter: u64,
 }
 
 fn text_field(
@@ -179,6 +183,8 @@ impl Puzzles {
             downloads: BTreeMap::new(),
             download_errors: BTreeMap::new(),
             job_counter: 0,
+            piece_anim: None,
+            anim_counter: 0,
         }
     }
 
@@ -253,6 +259,7 @@ impl Puzzles {
         self.active_themes.clear();
         self.elapsed_ms = 0;
         self.start = Some(Instant::now());
+        self.piece_anim = None;
         self.tree = Tree::default();
         let Some(puzzle) = self.current_puzzle().cloned() else {
             self.outcome = None;
@@ -1149,6 +1156,76 @@ impl Workspace {
         cx.notify();
     }
 
+    pub(crate) fn puzzle_toggle_shape(
+        &mut self,
+        color: char,
+        from: usize,
+        to: usize,
+        cx: &mut Context<Self>,
+    ) {
+        if self.puzzles.current_puzzle().is_none() {
+            return;
+        }
+        self.puzzles
+            .tree
+            .toggle_shape(color, &square(from), &square(to));
+        cx.notify();
+    }
+
+    pub(crate) fn puzzle_clear_shapes(&mut self, cx: &mut Context<Self>) {
+        if self.puzzles.current_puzzle().is_none() {
+            return;
+        }
+        self.puzzles.tree.clear_shapes();
+        cx.notify();
+    }
+
+    fn start_puzzle_animation(
+        &mut self,
+        before_fen: &str,
+        uci: &str,
+        after_fen: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let duration_ms =
+            crate::pages::board::piece_animation_ms(&self.preferences.piece_animation);
+        if duration_ms == 0 {
+            self.puzzles.piece_anim = None;
+            return;
+        }
+        let Some((from, to, piece)) = crate::pages::board::move_animation_parts(before_fen, uci)
+        else {
+            return;
+        };
+        self.puzzles.anim_counter = self.puzzles.anim_counter.wrapping_add(1);
+        let id = self.puzzles.anim_counter;
+        self.puzzles.piece_anim = Some(crate::pages::board::MoveAnimation {
+            id,
+            from,
+            to,
+            piece,
+            fen: after_fen.to_string(),
+            duration_ms,
+        });
+        let executor = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            executor.timer(Duration::from_millis(duration_ms)).await;
+            this.update(cx, |view, cx| {
+                if view
+                    .puzzles
+                    .piece_anim
+                    .as_ref()
+                    .is_some_and(|anim| anim.id == id)
+                {
+                    view.puzzles.piece_anim = None;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub(crate) fn puzzle_click(&mut self, cell: usize, cx: &mut Context<Self>) {
         if self.puzzles.current_puzzle().is_none()
             || self.puzzles.is_locked()
@@ -1206,6 +1283,7 @@ impl Workspace {
             return;
         }
         let moves = split_moves(&puzzle);
+        let before_fen = self.puzzles.tree.fen();
         let mut trial = self.puzzles.tree.clone();
         if trial.play(&uci).is_err() {
             self.puzzles.error = t("Illegal move").to_string();
@@ -1214,9 +1292,12 @@ impl Workspace {
         }
         let played_node = trial.current();
         let played_san = trial.nodes().get(played_node).map(|node| node.san.clone());
+        let after_user_fen = trial.fen();
         self.puzzles.error.clear();
         let expected = moves.get(self.puzzles.line.len()).cloned();
         let mut reply_san = None;
+        let mut anim_before = before_fen.clone();
+        let mut anim_uci = uci.clone();
         if expected.as_deref() == Some(uci.as_str()) {
             self.puzzles.tree = trial;
             self.puzzles.line.push(uci);
@@ -1234,6 +1315,8 @@ impl Workspace {
                         .get(node)
                         .map(|node| node.san.clone());
                     self.puzzles.line.push(reply);
+                    anim_before = after_user_fen;
+                    anim_uci = moves[self.puzzles.line.len() - 1].clone();
                 }
             }
             if self.puzzles.line.len() >= moves.len() {
@@ -1260,6 +1343,8 @@ impl Workspace {
             self.puzzles.feedback = Some(Feedback::Incorrect);
             self.puzzle_record_outcome(PuzzleOutcome::Incorrect, cx);
         }
+        let after_fen = self.puzzles.tree.fen();
+        self.start_puzzle_animation(&anim_before, &anim_uci, &after_fen, cx);
         if let Some(san) = played_san {
             self.play_san_sound(&san);
         }
@@ -1299,8 +1384,18 @@ impl Workspace {
             self.puzzle_record_outcome(PuzzleOutcome::Incorrect, cx);
         }
         let moves = split_moves(&puzzle);
+        let last_uci = moves.last().cloned();
+        let before_last = if moves.len() >= 2 {
+            build_tree(&puzzle.fen, &moves[..moves.len() - 1]).fen()
+        } else {
+            puzzle.fen.clone()
+        };
         self.puzzles.line = moves.clone();
         self.puzzles.tree = build_tree(&puzzle.fen, &moves);
+        if let Some(uci) = last_uci {
+            let after = self.puzzles.tree.fen();
+            self.start_puzzle_animation(&before_last, &uci, &after, cx);
+        }
         self.puzzles.feedback = Some(Feedback::Solution);
         self.puzzles.solved = false;
         self.puzzles.hint_step = 0;
@@ -1314,6 +1409,7 @@ impl Workspace {
             return;
         };
         let moves = split_moves(&puzzle);
+        let before_fen = self.puzzles.tree.fen();
         self.puzzles.line.clear();
         self.puzzles.feedback = None;
         self.puzzles.solved = false;
@@ -1327,6 +1423,10 @@ impl Workspace {
             self.puzzles.line.push(first.clone());
         }
         self.puzzles.tree = build_tree(&puzzle.fen, &self.puzzles.line);
+        if let Some(first) = moves.first() {
+            let after = self.puzzles.tree.fen();
+            self.start_puzzle_animation(&before_fen, first, &after, cx);
+        }
         if !self.puzzles.line.is_empty() {
             let node = self.puzzles.tree.current();
             if let Some(san) = self
@@ -1493,9 +1593,16 @@ impl Workspace {
         let puzzles = &self.puzzles;
         let piece_set = self.piece_set();
         let board_image = crate::board_images::background_path(&self.preferences.board_image);
+        let board_image_key = self.preferences.board_image.clone();
         let (light, dark) = self.theme.colors();
         let move_highlight = self.preferences.move_highlight;
         let show_dests = self.preferences.show_dests;
+        let move_method = self.preferences.move_method.clone();
+        let drag_enabled = move_method != "select";
+        let click_enabled = move_method != "drag";
+        let show_coordinates = self.preferences.show_coordinates.clone();
+        let erase_drawables = self.preferences.erase_drawables_on_click;
+        let snap_arrows = self.preferences.snap_arrows;
         let symbols = self.notation_symbols();
         let settings = &puzzles.settings;
         let current = puzzles.current_puzzle().cloned();
@@ -1511,7 +1618,14 @@ impl Workspace {
         } else {
             Vec::new()
         };
+        let check_square = crate::pages::board::checked_king_square(&board_fen, move_highlight);
         let selected = puzzles.selected;
+        let user_shapes = if current.is_some() {
+            let nodes = puzzles.tree.nodes();
+            shapes::read(&nodes[puzzles.tree.current()].comments)
+        } else {
+            Vec::new()
+        };
         let last_move = if move_highlight {
             puzzles.line.last().and_then(|mv| uci_squares(mv))
         } else {
@@ -1557,14 +1671,14 @@ impl Workspace {
                 let is_selected = selected == Some(i);
                 let is_last = last_move.is_some_and(|(from, to)| from == i || to == i);
                 let is_hint_from = hint_move.is_some_and(|(from, _)| from == i);
-                let highlighted = is_selected || is_last;
-                let color = if is_selected {
-                    theme::mix(base, theme::BLUE_5, theme::SELECTED_ALPHA)
-                } else if is_last {
-                    theme::mix(base, theme::BLUE_5, theme::LAST_MOVE_ALPHA)
-                } else {
-                    base
-                };
+                let is_check = check_square == Some(i);
+                let highlighted = is_selected || is_last || is_check;
+                let color = crate::pages::board::square_highlight_color(
+                    base,
+                    is_selected,
+                    is_last,
+                    is_check,
+                );
                 let target = show_dests
                     && selected.is_some_and(|from| {
                         legal
@@ -1598,7 +1712,30 @@ impl Workspace {
                         })
                     })
                     .cursor_pointer()
-                    .when(movable_piece, |tile| {
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |view, event: &gpui::MouseDownEvent, window, cx| {
+                            view.focus.focus(window, cx);
+                            view.drawing = Some((
+                                i,
+                                crate::pages::board::annotation_shape_color(&event.modifiers),
+                            ));
+                        }),
+                    )
+                    .on_mouse_up(
+                        MouseButton::Right,
+                        cx.listener(move |view, _, _, cx| {
+                            if let Some((from, color)) = view.drawing.take() {
+                                let dest = if snap_arrows {
+                                    crate::pages::board::snap_arrow_target(from, i)
+                                } else {
+                                    i
+                                };
+                                view.puzzle_toggle_shape(color, from, dest, cx);
+                            }
+                        }),
+                    )
+                    .when(movable_piece && drag_enabled, |tile| {
                         tile.on_drag(drag, |drag, _, _, cx| cx.new(|_| *drag))
                     })
                     .on_drop(cx.listener(move |view, drag: &PuzzleDragged, window, cx| {
@@ -1607,8 +1744,29 @@ impl Workspace {
                     }))
                     .on_click(cx.listener(move |view, _, window, cx| {
                         view.focus.focus(window, cx);
-                        view.puzzle_click(i, cx);
+                        if erase_drawables {
+                            view.puzzle_clear_shapes(cx);
+                        }
+                        if click_enabled {
+                            view.puzzle_click(i, cx);
+                        }
                     }));
+                tile = crate::pages::board::add_board_coordinates(
+                    tile,
+                    &show_coordinates,
+                    &board_image_key,
+                    rank,
+                    file,
+                    &name,
+                );
+                if target {
+                    tile = tile.child(crate::pages::board::destination_marker(
+                        piece, side_px, &name,
+                    ));
+                }
+                if is_check {
+                    tile = tile.child(crate::pages::board::check_marker(&name));
+                }
                 if puzzles.hint_step == 1 && is_hint_from {
                     tile = tile.child(
                         div()
@@ -1619,29 +1777,6 @@ impl Workspace {
                             .border_color(theme::success()),
                     );
                 }
-                if target {
-                    let mark = if piece != ' ' {
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .border(px(4.))
-                            .border_color(theme::dim_black())
-                    } else {
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
-                                div()
-                                    .size(px(side_px * 0.28))
-                                    .rounded_full()
-                                    .bg(theme::dim_black()),
-                            )
-                    };
-                    tile = tile.child(mark);
-                }
                 if piece != ' ' {
                     tile = tile.child(img(piece_path(piece_set, piece)).size(px(side_px)));
                 }
@@ -1649,16 +1784,33 @@ impl Workspace {
             }
             board = board.child(row);
         }
+        let mut all_shapes = user_shapes;
         if puzzles.hint_step == 2
             && let Some((from, to)) = hint_move
         {
-            board = board.child(shapes::arrows(
-                vec![shapes::Shape {
-                    from,
-                    to,
-                    color: theme::shape_green(),
-                }],
+            all_shapes.push(shapes::Shape {
+                from,
+                to,
+                color: theme::shape_green(),
+            });
+        }
+        if !all_shapes.is_empty() {
+            board = board.child(shapes::arrows(all_shapes, flipped));
+        }
+        if let Some(anim) = puzzles.piece_anim.as_ref()
+            && anim.fen == board_fen
+            && anim.duration_ms > 0
+        {
+            board = board.child(crate::pages::board::piece_animation_overlay(
+                anim.id,
+                anim.from,
+                anim.to,
+                anim.piece,
                 flipped,
+                side,
+                side_px,
+                piece_set,
+                anim.duration_ms,
             ));
         }
 
@@ -2686,6 +2838,194 @@ mod tests {
             path: "/tmp/puzzles.duckdb".into(),
         };
         assert_eq!(database_title(&info), "puzzles");
+    }
+
+    fn open_puzzle_workspace(
+        cx: &mut TestAppContext,
+    ) -> (
+        Entity<Workspace>,
+        tempfile::TempDir,
+        tempfile::TempDir,
+        &mut VisualTestContext,
+    ) {
+        cx.update(bind_keys);
+        let db_dir = tempfile::tempdir().unwrap();
+        let db_path = db_dir.path().join("puzzles.duckdb");
+        create_puzzle_db(&db_path);
+        let profile = tempfile::tempdir().unwrap();
+        let profile_dir = profile.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let mut view = Workspace::new(cx);
+            view.load_puzzle_state_from_dir(profile_dir, cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| {
+            view.navigate_sidebar(Page::Puzzles, cx);
+            view.puzzle_add_database(db_path, cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.puzzles
+                .session
+                .as_ref()
+                .and_then(|session| session.current())
+                .is_some()
+                && !view.puzzles.loading
+        });
+        wait_until(cx, &workspace, |view, _| !view.puzzles.themes.is_empty());
+        (workspace, db_dir, profile, cx)
+    }
+
+    #[gpui::test]
+    fn puzzle_board_preferences_follow_settings(cx: &mut TestAppContext) {
+        let (workspace, _db, _profile, cx) = open_puzzle_workspace(cx);
+        workspace.update(cx, |view, cx| {
+            view.preferences.show_coordinates = "edge".into();
+            view.preferences.show_dests = true;
+            view.preferences.move_highlight = true;
+            view.preferences.move_method = "both".into();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("coord-file-h8").is_some());
+        assert!(cx.debug_bounds("coord-rank-h8").is_some());
+        assert!(cx.debug_bounds("coord-file-e4").is_none());
+        workspace.update(cx, |view, cx| {
+            view.preferences.show_coordinates = "all".into();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("coord-file-e4").is_some());
+        assert!(cx.debug_bounds("coord-rank-e4").is_some());
+
+        // Click selects in both/select modes, drag-only ignores clicks.
+        let e7 = cx.debug_bounds("e7").unwrap().center();
+        cx.simulate_click(e7, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(view.puzzles.selected, crate::board::parse_square("e7"));
+        });
+        assert!(cx.debug_bounds("dest-e5").is_some());
+        workspace.update(cx, |view, cx| {
+            view.preferences.show_dests = false;
+            view.puzzle_cancel_selection(cx);
+            view.preferences.move_method = "drag".into();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let e7 = cx.debug_bounds("e7").unwrap().center();
+        cx.simulate_click(e7, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| assert!(view.puzzles.selected.is_none()));
+        workspace.update(cx, |view, cx| {
+            view.preferences.move_method = "both".into();
+            view.preferences.show_dests = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let e7 = cx.debug_bounds("e7").unwrap().center();
+        cx.simulate_click(e7, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("dest-e5").is_some());
+
+        // Check highlighting follows move-highlight.
+        let check_fen = "4k3/8/8/8/8/8/4r3/4K3 w - - 0 1";
+        workspace.update(cx, |view, cx| {
+            view.puzzles.tree = Tree::from_fen(check_fen).unwrap();
+            view.puzzles.line.clear();
+            view.puzzles.selected = None;
+            view.preferences.move_highlight = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("check-e1").is_some());
+        workspace.update(cx, |view, cx| {
+            view.preferences.move_highlight = false;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("check-e1").is_none());
+    }
+
+    #[gpui::test]
+    fn puzzle_board_shapes_snap_erase_and_animation(cx: &mut TestAppContext) {
+        let (workspace, _db, _profile, cx) = open_puzzle_workspace(cx);
+        workspace.update(cx, |view, cx| {
+            view.puzzles.tree =
+                Tree::from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1").unwrap();
+            view.puzzles.line = vec!["e2e4".into()];
+            view.puzzles.selected = None;
+            view.puzzles.feedback = None;
+            view.puzzles.solved = false;
+            view.preferences.snap_arrows = true;
+            view.preferences.move_method = "both".into();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let e2 = cx.debug_bounds("e2").unwrap().center();
+        let d5 = cx.debug_bounds("d5").unwrap().center();
+        cx.simulate_mouse_down(e2, MouseButton::Right, Default::default());
+        cx.simulate_mouse_up(d5, MouseButton::Right, Default::default());
+        cx.run_until_parked();
+        let from = crate::board::parse_square("e2").unwrap();
+        let to = crate::board::parse_square("d5").unwrap();
+        let snapped = crate::pages::board::snap_arrow_target(from, to);
+        workspace.read_with(cx, |view, _| {
+            let nodes = view.puzzles.tree.nodes();
+            let shapes = shapes::read(&nodes[view.puzzles.tree.current()].comments);
+            assert_eq!(shapes.len(), 1);
+            assert_eq!((shapes[0].from, shapes[0].to), (from, snapped));
+        });
+
+        workspace.update(cx, |view, cx| {
+            view.preferences.snap_arrows = false;
+            view.puzzle_clear_shapes(cx);
+        });
+        cx.run_until_parked();
+        let e2 = cx.debug_bounds("e2").unwrap().center();
+        let d5 = cx.debug_bounds("d5").unwrap().center();
+        cx.simulate_mouse_down(e2, MouseButton::Right, Default::default());
+        cx.simulate_mouse_up(d5, MouseButton::Right, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            let nodes = view.puzzles.tree.nodes();
+            let shapes = shapes::read(&nodes[view.puzzles.tree.current()].comments);
+            assert_eq!(shapes.len(), 1);
+            assert_eq!((shapes[0].from, shapes[0].to), (from, to));
+        });
+
+        workspace.update(cx, |view, cx| {
+            view.preferences.erase_drawables_on_click = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let a3 = cx.debug_bounds("a3").unwrap().center();
+        cx.simulate_click(a3, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            let nodes = view.puzzles.tree.nodes();
+            assert!(shapes::read(&nodes[view.puzzles.tree.current()].comments).is_empty());
+        });
+
+        // Replay/move animation follows piece_animation; none disables it.
+        workspace.update(cx, |view, cx| {
+            view.preferences.piece_animation = "fast".into();
+            view.puzzle_replay(cx);
+        });
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            let anim = view.puzzles.piece_anim.as_ref().expect("puzzle animation");
+            assert_eq!(anim.duration_ms, 120);
+            assert_eq!((anim.from, anim.to), (from, 36));
+        });
+        assert!(cx.debug_bounds("piece-animation").is_some());
+        workspace.update(cx, |view, cx| {
+            view.preferences.piece_animation = "none".into();
+            view.puzzle_replay(cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| assert!(view.puzzles.piece_anim.is_none()));
     }
 
     #[gpui::test]

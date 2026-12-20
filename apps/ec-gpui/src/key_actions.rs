@@ -60,6 +60,13 @@ impl Workspace {
         if !matches!(self.page, Page::Board | Page::Play) {
             return ShortcutGate::Execute;
         }
+        if !self.preferences.move_input {
+            if !self.move_input.is_empty() {
+                self.move_input.clear();
+                cx.notify();
+            }
+            return ShortcutGate::Execute;
+        }
         let mods = window.modifiers();
         if mods.control || mods.alt || mods.platform || mods.function || mods.shift {
             return ShortcutGate::Execute;

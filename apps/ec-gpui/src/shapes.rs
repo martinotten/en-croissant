@@ -2,6 +2,7 @@ use super::*;
 use crate::theme;
 use gpui::{PathBuilder, canvas, point, rgba};
 
+#[derive(Clone)]
 pub(super) struct Shape {
     pub from: usize,
     pub to: usize,

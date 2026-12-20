@@ -189,12 +189,8 @@ pub fn local_key_metadata(key: &str) -> Option<KeyMetadata> {
         "game-opening-book-path" => mapped("GPUI preferences.game_opening_book_path"),
         "game-opening-book-enabled" => mapped("GPUI preferences.game_opening_book_enabled"),
         "game-opening-book-max-ply" => mapped("GPUI preferences.game_opening_book_max_ply"),
-        "lichess-all-options" => {
-            not_yet("GPUI database panel options live in database-panel.json, not preferences")
-        }
-        "lichess-master-options" => {
-            not_yet("GPUI database panel options live in database-panel.json, not preferences")
-        }
+        "lichess-all-options" => mapped("GPUI database-panel.json lichess explorer options"),
+        "lichess-master-options" => mapped("GPUI database-panel.json masters explorer options"),
         "detached-engine" => mapped("GPUI preferences.detached_engine"),
         "report-settings" => mapped(
             "GPUI preferences.report (novelty, reversed, variations, go_mode, go_value, engine)",

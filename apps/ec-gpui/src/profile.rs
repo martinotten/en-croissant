@@ -5,6 +5,7 @@ use gpui::px;
 
 impl Workspace {
     pub(super) fn persist(&mut self, cx: &mut Context<Self>) {
+        self.sync_play_board_preferences(cx);
         cx.notify();
         if self.profile_error.is_some() {
             return;

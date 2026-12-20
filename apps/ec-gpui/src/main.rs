@@ -47,6 +47,7 @@ mod shell;
 mod shortcuts;
 mod sound;
 mod split;
+mod system;
 mod tabs;
 mod text_input;
 mod theme;
@@ -744,6 +745,7 @@ impl Workspace {
     }
 
     fn refresh(&mut self, _rebuild: bool, cx: &mut Context<Self>) {
+        self.sync_play_board_preferences(cx);
         let active = self.documents[self.game].clone();
         if active.read(cx).new_tab && active.read(cx).tree != Tree::default() {
             active.update(cx, |doc, _| doc.new_tab = false);
@@ -1390,6 +1392,10 @@ impl Workspace {
                 }
                 return;
             }
+            if !self.preferences.move_input {
+                self.move_input.clear();
+                return;
+            }
             match key {
                 "enter" if !self.move_input.is_empty() => {
                     let mv = std::mem::take(&mut self.move_input).to_ascii_lowercase();
@@ -1421,10 +1427,20 @@ impl Workspace {
                 }
                 return;
             }
+            if !self.preferences.move_input {
+                self.move_input.clear();
+                return;
+            }
             match key {
                 "enter" if !self.move_input.is_empty() => {
                     let mv = std::mem::take(&mut self.move_input);
-                    play.update(cx, |tab, cx| tab.typed_move(mv, cx));
+                    let auto_promote = self.preferences.auto_promote;
+                    let forced = self.preferences.forced_en_passant;
+                    play.update(cx, |tab, cx| {
+                        tab.auto_promote = auto_promote;
+                        tab.forced_en_passant = forced;
+                        tab.typed_move(mv, cx);
+                    });
                 }
                 "backspace" => {
                     self.move_input.pop();
@@ -1444,6 +1460,10 @@ impl Workspace {
             if matches!(key, "q" | "r" | "b" | "n") {
                 self.play(&format!("{prefix}{key}"), cx);
             }
+            return;
+        }
+        if !self.preferences.move_input {
+            self.move_input.clear();
             return;
         }
         match key {
@@ -1823,9 +1843,11 @@ mod tests {
         if view.active_is_new_tab(cx) {
             view.convert_new_tab_to_analysis(None, cx);
         }
-        // Legacy UI tests assume the Annotate panel and no auto-flip; new
-        // preference tests use `Workspace::new_with_profile_dir` directly.
+        // Legacy UI tests assume the Annotate panel, typed move input and no
+        // auto-flip; new preference tests use `Workspace::new_with_profile_dir`
+        // directly.
         view.panel_tab = PanelTab::Annotate;
+        view.preferences.move_input = true;
         view.preferences.flip_board_after_move = false;
         view
     }

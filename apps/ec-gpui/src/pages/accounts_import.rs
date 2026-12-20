@@ -107,6 +107,8 @@ pub struct PgnInput {
     disabled: bool,
     debug_selector: SharedString,
     aria_label: SharedString,
+    height: f32,
+    monospace: bool,
 }
 
 impl PgnInput {
@@ -123,7 +125,19 @@ impl PgnInput {
             disabled: false,
             debug_selector: "home-import-pgn".into(),
             aria_label: "PGN".into(),
+            height: 120.,
+            monospace: false,
         }
+    }
+
+    pub fn with_height(mut self, height: f32) -> Self {
+        self.height = height;
+        self
+    }
+
+    pub fn with_monospace(mut self) -> Self {
+        self.monospace = true;
+        self
     }
 
     pub fn with_identity(
@@ -959,16 +973,20 @@ impl Element for PgnElement {
 impl Render for PgnInput {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let debug = self.debug_selector.clone();
+        let root_id = SharedString::from(format!("{debug}-root"));
         let aria = self.aria_label.clone();
         let disabled = self.disabled;
+        let height = self.height;
+        let monospace = self.monospace;
         div()
-            .id("home-import-pgn-root")
+            .id(root_id)
             .key_context(KEY_CONTEXT)
             .role(gpui::Role::TextInput)
             .aria_label(aria)
             .flex()
             .w_full()
-            .h(px(120.))
+            .h(px(height))
+            .when(monospace, |d| d.font_family("monospace"))
             .overflow_hidden()
             .rounded(px(theme::RADIUS_SM))
             .border_1()

@@ -81,8 +81,8 @@ keys are dropped and reported (key paths only, never values).
 | `game-opening-book-path` | **Not yet supported** |
 | `game-opening-book-enabled` | **Not yet supported** |
 | `game-opening-book-max-ply` | **Not yet supported** |
-| `lichess-all-options` | **Not yet supported** |
-| `lichess-master-options` | **Not yet supported** |
+| `lichess-all-options` | **Mapped** → `ImportPlan.database_panel.lichess` → GPUI `database-panel.json` `lichess` (validated against React `lichessGamesOptionsSchema`; ISO dates, ratings/speeds/color/counts; invalid values skipped) |
+| `lichess-master-options` | **Mapped** → `ImportPlan.database_panel.masters` → GPUI `database-panel.json` `masters` (validated against React `masterOptionsSchema`; dates/counts; invalid values skipped) |
 | `detached-engine` | **Not yet supported** |
 | `report-settings` | **Mapped** → `GpuiPreferencesPatch.report` (`ReportSettings`): React `{novelty, reversed, variations, goMode: {t, c}, engine}` → typed camelCase model (`goMode`, `goValue`, `engine`). Missing/garbage fields fall back to dialog defaults (all toggles `true`, `time` 500); `goValue` is clamped to `1..=u32::MAX`; invalid/overlong engine ids fall back to `""`; non-object JSON is skipped |
 | `windowsState` | **Not yet supported** (Tauri Mosaic layout not persisted by GPUI) |
