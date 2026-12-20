@@ -1051,6 +1051,11 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Keine Engines installiert",
             "Aucun moteur installé",
         ),
+        (
+            "Not in cloud database",
+            "Nicht in der Cloud-Datenbank",
+            "Absent de la base de données cloud",
+        ),
         // Import dialog, position/Scoutfish search, player profiles.
         ("game", "Partie", "partie"),
         ("dates", "Daten", "dates"),
