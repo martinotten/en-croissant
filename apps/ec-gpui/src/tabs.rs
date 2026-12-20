@@ -2,7 +2,9 @@ use super::*;
 use crate::text_input::TextField;
 use crate::theme;
 use crate::ui::{activate_with_key, button, card, danger_button, icon_button, primary_button};
-use gpui::{ClipboardItem, Context, Entity, MouseButton, Stateful, Window, div, prelude::*, px};
+use gpui::{
+    ClipboardItem, Context, Entity, MouseButton, Stateful, Window, div, prelude::*, px, relative,
+};
 
 pub(crate) struct TabRename {
     pub index: usize,
@@ -1401,7 +1403,14 @@ impl Workspace {
             ),
         };
         let saving = state.saving;
-        let mut buttons = div().flex().items_center().justify_end().gap(px(8.));
+        // Wraps instead of clipping when translated labels (e.g. German) are
+        // wider than the dialog.
+        let mut buttons = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_end()
+            .gap(px(8.));
         let cancel = button("Cancel")
             .debug_selector(|| "confirm-cancel".into())
             .track_focus(&self.dialog_focus)
@@ -1488,7 +1497,8 @@ impl Workspace {
                 )
                 .child(
                     card()
-                        .w(px(430.))
+                        .w(px(theme::scaled_font(580.)))
+                        .max_w(relative(0.9))
                         .overflow_hidden()
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(
