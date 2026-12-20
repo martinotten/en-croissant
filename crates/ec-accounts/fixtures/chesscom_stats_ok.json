@@ -1,0 +1,6 @@
+{
+  "chess_blitz": {
+    "last": { "rating": 1800, "date": 1 },
+    "record": { "win": 1, "loss": 2, "draw": 3 }
+  }
+}

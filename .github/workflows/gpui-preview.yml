@@ -60,7 +60,7 @@ jobs:
           sudo apt-get install -y libfontconfig-dev libwayland-dev libxkbcommon-dev libxcb1-dev libxkbcommon-x11-dev libvulkan1
       - name: Test shared crates and enforce shell independence
         run: |
-          for crate in ec-domain ec-services ec-game ec-puzzles ec-db; do
+          for crate in ec-domain ec-services ec-game ec-puzzles ec-db ec-accounts; do
             manifest="crates/$crate/Cargo.toml"
             cargo test --locked --all-features --manifest-path "$manifest"
             deps=$(cargo tree --locked --all-features --manifest-path "$manifest" --target all --prefix none)
