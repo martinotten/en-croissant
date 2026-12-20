@@ -262,11 +262,16 @@ impl Workspace {
         let engine = if self
             .engines
             .iter()
+            .filter(|candidate| candidate.is_local())
             .any(|candidate| engine_key(candidate) == saved.engine)
         {
             saved.engine.clone()
         } else {
-            self.engines.first().map(engine_key).unwrap_or_default()
+            self.engines
+                .iter()
+                .find(|candidate| candidate.is_local())
+                .map(engine_key)
+                .unwrap_or_default()
         };
         let value = saved.go_value.max(1).to_string();
         let value_field = cx.new(|cx| {
@@ -403,8 +408,9 @@ impl Workspace {
         let Some(engine) = self
             .engines
             .iter()
+            .filter(|candidate| candidate.is_local())
             .find(|candidate| engine_key(candidate) == selected_key)
-            .or_else(|| self.engines.first())
+            .or_else(|| self.engines.iter().find(|candidate| candidate.is_local()))
             .cloned()
         else {
             self.set_report_dialog_error(t("Engine is required"), cx);
@@ -908,6 +914,7 @@ impl Workspace {
         let engines: Vec<(String, String)> = self
             .engines
             .iter()
+            .filter(|engine| engine.is_local())
             .map(|engine| (engine_key(engine), engine_label(engine)))
             .collect();
         let reference_available = self.report_reference_db().is_some();

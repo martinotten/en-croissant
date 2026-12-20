@@ -18,6 +18,7 @@ pub mod accounts;
 pub mod brand;
 pub mod cancel;
 pub mod catalog;
+pub mod chessdb;
 pub mod credentials;
 pub mod download;
 pub mod error;
@@ -47,6 +48,10 @@ pub use catalog::{
     install_engine, install_puzzle, is_bmi2_compatible, platform_os, puzzle_target_path,
     CatalogClient, CatalogError, DatabaseCatalogEntry, EngineCatalogEntry, PuzzleCatalogEntry,
     DATABASE_CATALOG_URL, ENGINE_CATALOG_BASE_URL, PUZZLE_CATALOG_URL,
+};
+pub use chessdb::{
+    chessdb_score, get_chessdb_best_moves, query_chessdb_best, query_chessdb_position, ChessDbBest,
+    ChessDbLine, ChessDbPositionMove, ChessDbScore, CHESSDB_ENDPOINT,
 };
 pub use credentials::{
     credential_key, AccountProvider, CredentialStore, InMemoryCredentialStore,

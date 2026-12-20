@@ -9,7 +9,7 @@ use crate::Workspace;
 use crate::document::Document;
 use crate::i18n::text as t;
 use crate::pages::databases::{PANEL_OPTIONS_FILE, PANEL_OPTIONS_VERSION, StoredPanelOptions};
-use crate::pages::engines::EngineProfile;
+use crate::pages::engines::{EngineProfile, EngineSetting, GoMode};
 use crate::preferences::{self, Preferences, ReportGoMode, ReportSettings};
 use crate::sound;
 use crate::text_input::TextField;
@@ -536,7 +536,7 @@ impl GpuiProfileWriter {
             preferences::load_from_dir(&dir).map_err(MigrationError::Profile)?;
         let mut imported = to_import_preferences(&existing_preferences);
         plan.preferences.apply_to(&mut imported);
-        for engine in &plan.engines {
+        for engine in plan.engines.iter().filter(|engine| engine.is_local()) {
             if engine.exists && !imported.engines.contains(&engine.path) {
                 imported.engines.push(engine.path.clone());
             }
@@ -576,10 +576,70 @@ impl GpuiProfileWriter {
             } else {
                 Vec::new()
             };
-            let mut known: BTreeSet<PathBuf> =
-                engines.iter().map(|engine| engine.path.clone()).collect();
+            let mut known: BTreeSet<PathBuf> = engines
+                .iter()
+                .filter(|engine| engine.is_local())
+                .map(|engine| engine.path.clone())
+                .collect();
+            let mut known_remote_ids: BTreeSet<String> = engines
+                .iter()
+                .filter(|engine| engine.is_remote())
+                .map(|engine| engine.id.clone())
+                .collect();
             for entry in &plan.engines {
-                if !entry.exists || !known.insert(entry.path.clone()) {
+                if !entry.exists {
+                    continue;
+                }
+                if entry.is_remote() {
+                    if !matches!(entry.kind.as_str(), "chessdb" | "lichess") {
+                        continue;
+                    }
+                    let id = if entry.id.trim().is_empty() {
+                        let key = format!("{}:{}", entry.kind, entry.url);
+                        format!("imported-{:x}", stable_hash(Path::new(&key)))
+                    } else {
+                        entry.id.clone()
+                    };
+                    if !known_remote_ids.insert(id.clone()) {
+                        continue;
+                    }
+                    let name = if entry.name.trim().is_empty() {
+                        entry.kind.clone()
+                    } else {
+                        entry.name.clone()
+                    };
+                    let mut settings: Vec<EngineSetting> = entry
+                        .settings
+                        .as_ref()
+                        .and_then(|value| serde_json::from_value(value.clone()).ok())
+                        .unwrap_or_default();
+                    if settings.is_empty() {
+                        settings.push(EngineSetting {
+                            name: "MultiPV".into(),
+                            value: serde_json::json!("1"),
+                        });
+                    }
+                    let go: Option<GoMode> = entry
+                        .go
+                        .as_ref()
+                        .and_then(|value| serde_json::from_value(value.clone()).ok());
+                    engines.push(EngineProfile {
+                        kind: entry.kind.clone(),
+                        id,
+                        name,
+                        version: String::new(),
+                        path: PathBuf::new(),
+                        url: entry.url.clone(),
+                        image: entry.image.clone(),
+                        elo: None,
+                        go,
+                        settings,
+                        loaded: entry.loaded.unwrap_or(true),
+                        config: None,
+                    });
+                    continue;
+                }
+                if !known.insert(entry.path.clone()) {
                     continue;
                 }
                 let name = if entry.name.trim().is_empty() {
@@ -602,6 +662,7 @@ impl GpuiProfileWriter {
                     name,
                     version: String::new(),
                     path: entry.path.clone(),
+                    url: String::new(),
                     image: None,
                     elo: None,
                     go: None,
@@ -2603,12 +2664,29 @@ mod tests {
         write_file(&engine_bin, "#!/bin/sh\n");
         write_file(
             &app_data.path().join("engines/engines.json"),
-            &serde_json::to_string(&serde_json::json!([{
-                "type": "local",
-                "name": "Stockfish",
-                "version": "16",
-                "path": engine_bin.to_str().unwrap()
-            }]))
+            &serde_json::to_string(&serde_json::json!([
+                {
+                    "type": "local",
+                    "name": "Stockfish",
+                    "version": "16",
+                    "path": engine_bin.to_str().unwrap()
+                },
+                {
+                    "type": "lichess",
+                    "id": "react-lichess",
+                    "name": "Lichess Cloud",
+                    "url": "https://lichess.org",
+                    "loaded": true,
+                    "settings": [{"name": "MultiPV", "value": "2"}]
+                },
+                {
+                    "type": "chessdb",
+                    "id": "react-chessdb",
+                    "name": "ChessDB",
+                    "url": "https://chessdb.cn",
+                    "enabled": false
+                }
+            ]))
             .unwrap(),
         );
         let folder_plan = plan_tauri_app_data_dir(app_data.path()).unwrap();
@@ -2656,7 +2734,23 @@ mod tests {
         let engines: serde_json::Value =
             serde_json::from_slice(&fs::read(profile.join("engines.json")).unwrap()).unwrap();
         assert_eq!(engines["version"], 1);
+        assert_eq!(engines["engines"].as_array().unwrap().len(), 3);
         assert_eq!(engines["engines"][0]["name"], "Stockfish");
+        let lichess = &engines["engines"][1];
+        assert_eq!(lichess["type"], "lichess");
+        assert_eq!(lichess["id"], "react-lichess");
+        assert_eq!(lichess["name"], "Lichess Cloud");
+        assert_eq!(lichess["url"], "https://lichess.org");
+        assert_eq!(lichess["loaded"], true);
+        assert_eq!(lichess["settings"][0]["name"], "MultiPV");
+        assert!(lichess.get("path").is_none());
+        let chessdb = &engines["engines"][2];
+        assert_eq!(chessdb["type"], "chessdb");
+        assert_eq!(chessdb["id"], "react-chessdb");
+        assert_eq!(chessdb["url"], "https://chessdb.cn");
+        assert_eq!(chessdb["settings"][0]["name"], "MultiPV");
+        assert_eq!(chessdb["settings"][0]["value"], "1");
+        assert!(chessdb.get("path").is_none());
 
         let puzzles: ec_migration::preferences::PuzzleSettings =
             serde_json::from_slice(&fs::read(profile.join("puzzles.json")).unwrap()).unwrap();
@@ -2749,8 +2843,13 @@ mod tests {
                 Some("secondary-t")
             );
             assert_eq!(view.recent, vec![recent]);
-            assert_eq!(view.engines.len(), 1);
+            assert_eq!(view.engines.len(), 3);
             assert_eq!(view.engines[0].name, "Stockfish");
+            assert_eq!(view.engines[1].kind, "lichess");
+            assert_eq!(view.engines[1].name, "Lichess Cloud");
+            assert_eq!(view.engines[1].multi_pv(), 2);
+            assert_eq!(view.engines[2].kind, "chessdb");
+            assert_eq!(view.engines[2].name, "ChessDB");
             assert_eq!(view.theme.key(), "walnut");
             assert_eq!(view.sound.collection(), "standard");
             assert_eq!(view.sound.volume(), 0.5);

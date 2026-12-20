@@ -188,7 +188,7 @@ impl ReferenceProfile {
 pub fn merge_plan(profile: &mut ReferenceProfile, plan: &ImportPlan) -> Result<(), MigrationError> {
     plan.preferences.apply_to(&mut profile.preferences);
 
-    for engine in &plan.engines {
+    for engine in plan.engines.iter().filter(|engine| engine.is_local()) {
         if engine.exists && !profile.preferences.engines.contains(&engine.path) {
             profile.preferences.engines.push(engine.path.clone());
         }

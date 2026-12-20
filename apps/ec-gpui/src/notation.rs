@@ -6,7 +6,6 @@
 //! GPUI so the tree/indent/comment/variation rules are unit-tested.
 
 use super::*;
-use crate::comment::MarkdownText;
 use crate::fonts::SymbolFallback;
 use crate::i18n::text as t;
 use crate::pages::board::add_piece_symbol;
@@ -513,7 +512,7 @@ impl Workspace {
                     .px(px(4.))
                     .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::text())
-                    .child(MarkdownText::new(comment.clone())),
+                    .child(crate::comment::markdown_text(comment.clone(), cx)),
             );
         }
         wrapper
@@ -821,7 +820,7 @@ impl Workspace {
                                 .pt(px(6.))
                                 .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::text())
-                                .child(MarkdownText::new(comment)),
+                                .child(crate::comment::markdown_text(comment, cx)),
                         );
                     }
                     TableSegment::Variations { key, branches } => {
@@ -844,7 +843,7 @@ impl Workspace {
                         .min_w_0()
                         .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(theme::text())
-                        .child(MarkdownText::new(comment)),
+                        .child(crate::comment::markdown_text(comment, cx)),
                 );
             }
             content = content.child(self.render_notation_entries(&layout.entries, &state, cx));

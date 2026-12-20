@@ -552,6 +552,14 @@ full metadata normalization and parity for malformed input remain open.
 
 ## Measuring performance
 
+**Full protocol in one command (macOS):** `apps/ec-gpui/scripts/perf-suite-mac.py`
+runs every metric of `docs/gpui/measurement-protocol.md` hands-off (10 rounds,
+both board orientations, warm and cold launches, Tauri baseline, optional
+display modes), checks the machine first, and writes
+`perf-results/suite-<date>-<commit>/summary.md`. Setup and options:
+measurement protocol → "Automated suite on the Mac". The single-scenario
+commands below remain available.
+
 The release gate measures p95 drag frame time under engine analysis (target
 ≤16.7 ms at 60 Hz), and the remaining protocol metrics are cold/warm launch,
 large-PGN open, database scrolling, auto-save responsiveness and peak memory.

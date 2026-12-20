@@ -18,6 +18,10 @@
 #   launch         open the sample, wait for first board and auto-quit (used by
 #                  --runs for cold/warm launch medians)
 #
+# For the full protocol (all scenarios, 10 rounds, both orientations, cold and
+# warm launches, Tauri baseline) use perf-suite-mac.py, which calls this script
+# once per run.
+#
 # Optional, best-effort: if /Applications/En Croissant.app exists, a Tauri
 # cold-start baseline is reported for single runs, and --runs alternates the
 # launch order between GPUI and Tauri.
@@ -65,6 +69,9 @@ Environment:
   EC_GPUI_PERF_GPU=<name>   override the recorded GPU name
   EC_GPUI_PERF_RESULTS_DIR=<dir>  same as --results-dir
   EC_GPUI_PERF_BIN=<path>   use an existing binary (skip the release build)
+  EC_GPUI_PERF_OUT=<file>   exact report path for a single run (used by perf-suite-mac.py)
+  EC_GPUI_PERF_NO_TAURI=1   never launch the installed Tauri app (the suite measures it itself)
+  EC_GPUI_PERF_FLIP=1       flip the board before measuring (drag-analysis in flipped orientation)
   CARGO_TARGET_DIR=<dir>    cargo target directory
 EOF
 }
@@ -734,7 +741,7 @@ now_ms() {
 }
 
 tauri_present() {
-    [ -d "$TAURI_APP" ] && ! pgrep -f "$TAURI_APP/Contents/MacOS/" >/dev/null 2>&1
+    [ "${EC_GPUI_PERF_NO_TAURI:-0}" != "1" ] && [ -d "$TAURI_APP" ] && ! pgrep -f "$TAURI_APP/Contents/MacOS/" >/dev/null 2>&1
 }
 
 measure_tauri_window_ms() {
@@ -830,10 +837,11 @@ report_tauri_baseline_single() {
 }
 
 if [ "$RUNS" -eq 1 ]; then
-    OUT="$OUT_PREFIX.json"
+    OUT="${EC_GPUI_PERF_OUT:-$OUT_PREFIX.json}"
+    mkdir -p "$(dirname "$OUT")"
     run_gpui_once "single run" "$OUT"
     print_single_report "$OUT"
-    if [ -d "$TAURI_APP" ]; then
+    if [ "${EC_GPUI_PERF_NO_TAURI:-0}" != "1" ] && [ -d "$TAURI_APP" ]; then
         report_tauri_baseline_single
     fi
 else

@@ -759,9 +759,13 @@ fn apply_is_idempotent_and_merges_recent_engines_tabs_and_directories() {
         .unwrap(),
     );
     let folder_plan = plan_tauri_app_data_dir(app_data.path()).unwrap();
-    assert_eq!(folder_plan.engines.len(), 2);
+    assert_eq!(folder_plan.engines.len(), 3);
     assert!(folder_plan.engines[0].exists);
     assert!(!folder_plan.engines[1].exists);
+    assert!(folder_plan.engines[2].exists);
+    assert_eq!(folder_plan.engines[2].kind, "lichess");
+    assert_eq!(folder_plan.engines[2].url, "https://lichess.org");
+    assert!(folder_plan.engines[2].is_remote());
 
     let mut writer = FileProfileWriter::new(profile_dir.path());
     writer.apply(&snapshot_plan).unwrap();
@@ -959,6 +963,14 @@ fn manual_tauri_folder_import_reads_engines_and_databases_and_reports_storage() 
                 "url": "https://lichess.org"
             },
             {
+                "type": "chessdb",
+                "id": "cloud-db",
+                "name": "ChessDB",
+                "url": "https://chessdb.cn",
+                "loaded": true,
+                "settings": [{"name": "MultiPV", "value": "1"}]
+            },
+            {
                 "type": "local",
                 "name": "Leaky",
                 "path": app_data.path().join("bin/leak").to_str().unwrap(),
@@ -992,21 +1004,48 @@ fn manual_tauri_folder_import_reads_engines_and_databases_and_reports_storage() 
         .unwrap();
     assert!(offline_message.contains("cannot be read"));
 
-    assert_eq!(plan.engines.len(), 2);
+    assert_eq!(plan.engines.len(), 4);
     assert_eq!(plan.engines[0].id, "react-engine-1");
     assert_eq!(plan.engines[0].path, engine_bin);
     assert!(plan.engines[0].exists);
+    assert!(plan.engines[0].is_local());
     assert!(!plan.engines[1].exists);
+    assert_eq!(plan.engines[2].kind, "lichess");
+    assert_eq!(plan.engines[2].name, "Cloud");
+    assert_eq!(plan.engines[2].url, "https://lichess.org");
+    assert!(plan.engines[2].exists);
+    assert!(plan.engines[2].is_remote());
+    assert_eq!(plan.engines[3].id, "cloud-db");
+    assert_eq!(plan.engines[3].kind, "chessdb");
+    assert_eq!(plan.engines[3].name, "ChessDB");
+    assert_eq!(plan.engines[3].url, "https://chessdb.cn");
+    assert_eq!(plan.engines[3].loaded, Some(true));
+    assert_eq!(
+        plan.engines[3].settings,
+        Some(serde_json::json!([{"name": "MultiPV", "value": "1"}]))
+    );
     assert!(skipped_has(&plan, "engines/engines.json[1]", |reason| {
         matches!(reason, SkipReason::MissingPath(_))
     }));
-    assert!(plan.report.unsupported.iter().any(|item| {
-        item.key == "engines/engines.json[2]" && item.kind == UnsupportedKind::NotYetSupported
-    }));
-    assert!(skipped_has(&plan, "engines/engines.json[3]", |reason| {
+    assert!(!plan
+        .report
+        .unsupported
+        .iter()
+        .any(|item| { item.key.starts_with("engines/") }));
+    assert!(plan
+        .report
+        .imported
+        .iter()
+        .any(|item| { item.key == "engines/engines.json[2]" && item.detail.contains("lichess") }));
+    assert!(plan
+        .report
+        .imported
+        .iter()
+        .any(|item| { item.key == "engines/engines.json[3]" && item.detail.contains("chessdb") }));
+    assert!(skipped_has(&plan, "engines/engines.json[4]", |reason| {
         matches!(reason, SkipReason::CredentialRejected)
     }));
-    assert!(skipped_has(&plan, "engines/engines.json[4]", |reason| {
+    assert!(skipped_has(&plan, "engines/engines.json[5]", |reason| {
         matches!(reason, SkipReason::InvalidValue(_))
     }));
     let report_json = plan.report.to_json_pretty().unwrap();
@@ -1821,6 +1860,65 @@ fn play_setup_and_table_view_keys_map_validate_and_clear() {
         ..Default::default()
     };
     assert!(invalid.validate().is_err());
+}
+
+#[test]
+fn remote_engines_map_chessdb_and_lichess_with_validation() {
+    let raw = serde_json::json!([
+        {
+            "type": "chessdb",
+            "id": "db-1",
+            "name": "ChessDB",
+            "url": "https://chessdb.cn",
+            "image": null,
+            "loaded": true,
+            "enabled": false,
+            "go": {"t": "Infinite"},
+            "settings": [{"name": "MultiPV", "value": "2"}]
+        },
+        {
+            "type": "lichess",
+            "id": "lc-1",
+            "name": "Lichess Cloud",
+            "url": "https://lichess.org",
+            "loaded": null
+        },
+        {"type": "lichess", "name": "", "url": "https://lichess.org"},
+        {"type": "chessdb", "name": "Bad", "url": "   "}
+    ]);
+    let mut report = ec_migration::ImportReport::default();
+    let entries =
+        ec_migration::engines::plan_engines_value(&raw, "engines/engines.json", &mut report);
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0].kind, "chessdb");
+    assert_eq!(entries[0].id, "db-1");
+    assert_eq!(entries[0].url, "https://chessdb.cn");
+    assert!(!entries[0].enabled);
+    assert_eq!(entries[0].go, Some(serde_json::json!({"t": "Infinite"})));
+    assert_eq!(
+        entries[0].settings,
+        Some(serde_json::json!([{"name": "MultiPV", "value": "2"}]))
+    );
+    assert_eq!(entries[1].kind, "lichess");
+    assert_eq!(entries[1].name, "Lichess Cloud");
+    assert_eq!(entries[1].loaded, None);
+    assert!(report.unsupported.is_empty());
+    assert!(skipped_has(
+        &ImportPlan {
+            report: report.clone(),
+            ..Default::default()
+        },
+        "engines/engines.json[2]",
+        |reason| matches!(reason, SkipReason::InvalidValue(message) if message.contains("name and url"))
+    ));
+    assert!(skipped_has(
+        &ImportPlan {
+            report,
+            ..Default::default()
+        },
+        "engines/engines.json[3]",
+        |reason| matches!(reason, SkipReason::InvalidValue(message) if message.contains("name and url"))
+    ));
 }
 
 #[test]

@@ -790,21 +790,61 @@ impl Tree {
 }
 
 /// The readable part of a PGN comment: command markup such as
-/// `[%eval 0.25]`, `[%clk 0:01:00]` or `[%cal Ge2e4]` removed and whitespace
-/// collapsed. Editors show this; [`Tree::set_comment`] keeps the markup.
+/// `[%eval 0.25]`, `[%clk 0:01:00]` or `[%cal Ge2e4]` removed while preserving
+/// Markdown line layout and indentation. Horizontal whitespace adjacent to a
+/// removed markup token collapses to one separator. Editors show this;
+/// [`Tree::set_comment`] keeps the markup.
 pub fn comment_text(comment: &str) -> String {
-    let mut text = String::with_capacity(comment.len());
-    let mut rest = comment;
-    while let Some(start) = rest.find("[%") {
-        let Some(relative_end) = rest[start + 2..].find(']') else {
-            break;
-        };
-        text.push_str(&rest[..start]);
-        text.push(' ');
-        rest = &rest[start + 2 + relative_end + 1..];
+    let mut output = String::with_capacity(comment.len());
+    for (index, line) in comment.split('\n').enumerate() {
+        if index > 0 {
+            output.push('\n');
+        }
+        let mut segments = Vec::new();
+        let mut rest = line;
+        let mut had_markup = false;
+        loop {
+            let token = rest.find("[%").and_then(|start| {
+                rest[start + 2..]
+                    .find(']')
+                    .map(|end| (start, start + 2 + end + 1))
+            });
+            if let Some((start, end)) = token {
+                segments.push(rest[..start].to_string());
+                rest = &rest[end..];
+                had_markup = true;
+            } else {
+                segments.push(rest.to_string());
+                break;
+            }
+        }
+        if !had_markup {
+            output.push_str(line);
+            continue;
+        }
+        let mut line_output = segments[0].clone();
+        for part in segments.iter().skip(1) {
+            if line_output
+                .chars()
+                .any(|ch| !matches!(ch, ' ' | '\t' | '\r'))
+            {
+                while line_output.ends_with([' ', '\t']) {
+                    line_output.pop();
+                }
+                let next = part.trim_start_matches([' ', '\t']);
+                if !next.is_empty() {
+                    if !line_output.is_empty() && !line_output.ends_with(' ') {
+                        line_output.push(' ');
+                    }
+                    line_output.push_str(next);
+                }
+            } else {
+                line_output.push_str(part.trim_start_matches([' ', '\t']));
+            }
+        }
+        output.push_str(&line_output);
     }
-    text.push_str(rest);
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    output.trim().to_string()
 }
 
 fn extract_comment_markup(comment: &str) -> Vec<String> {
@@ -1140,6 +1180,20 @@ mod tests {
             "strong move here"
         );
         assert_eq!(super::comment_text("unclosed [%eval"), "unclosed [%eval");
+    }
+
+    #[test]
+    fn comment_text_preserves_markdown_line_layout_and_indentation() {
+        assert_eq!(
+            super::comment_text(
+                "[%eval 0.25] # Heading\n\n- one [%clk 0:01:00]  two\n  - nested  \n> quote"
+            ),
+            "# Heading\n\n- one two\n  - nested  \n> quote"
+        );
+        assert_eq!(
+            super::comment_text("[%eval 1]\n## Heading\n[%clk 0:01:00]"),
+            "## Heading"
+        );
     }
 
     #[test]
@@ -1579,6 +1633,51 @@ mod tests {
         expected.select(0);
         assert_eq!(roundtrip, expected);
         assert_eq!(roundtrip.to_pgn(), pgn);
+    }
+
+    #[test]
+    fn comment_backslashes_round_trip_byte_identically() {
+        let pgn = "1. e4 {escape \\* and C:\\path\\\\file} e5 *";
+        let parsed = Tree::parse(pgn).unwrap();
+        assert_eq!(
+            parsed.nodes()[1].comments,
+            vec!["escape \\* and C:\\path\\\\file"]
+        );
+        assert_eq!(parsed.to_pgn(), pgn);
+
+        let mut tree = Tree::parse("1. e4 {old} *").unwrap();
+        tree.select(1);
+        let comment = "escape \\* and C:\\path";
+        tree.set_comment(comment.to_string()).unwrap();
+        let pgn = tree.to_pgn();
+        assert_eq!(pgn, "1. e4 {escape \\* and C:\\path} *");
+        assert_eq!(Tree::parse(&pgn).unwrap().to_pgn(), pgn);
+    }
+
+    #[test]
+    fn react_multiline_markdown_comment_round_trips_byte_identically() {
+        // Shape produced by React's raw `{${comment}}` export with Tiptap
+        // Markdown headings, lists, blockquote and inline marks spanning lines.
+        let pgn = "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 {# Plan\n\n- **develop** *pieces*\n  - nested ++item++\n> keep `pressure` ~~low~~} e5 *";
+        let tree = Tree::parse(pgn).unwrap();
+        assert_eq!(
+            tree.nodes()[1].comments,
+            vec![
+                "# Plan\n\n- **develop** *pieces*\n  - nested ++item++\n> keep `pressure` ~~low~~"
+            ]
+        );
+        assert_eq!(tree.to_pgn(), pgn);
+    }
+
+    #[test]
+    fn set_comment_refuses_closing_braces() {
+        let mut tree = Tree::parse("1. e4 {old} *").unwrap();
+        tree.select(1);
+        let before = tree.clone();
+        let err = tree.set_comment("bad } brace".to_string()).unwrap_err();
+        assert!(matches!(err, TreeError::InvalidComment(_)));
+        assert_eq!(tree, before);
+        assert_eq!(tree.to_pgn(), before.to_pgn());
     }
 
     #[test]

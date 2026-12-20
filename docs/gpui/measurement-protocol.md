@@ -185,9 +185,99 @@ the git-ignored `perf-results/` folder. Reports use `schema_version: 2` with a
 `memory`, `summary` and `frames` fields are retained. Frame intervals are
 measured between GPUI next-frame callbacks on presented frames.
 
+### Automated suite on the Mac
+
+`apps/ec-gpui/scripts/perf-suite-mac.py` runs the whole protocol unattended
+and is the recommended way to produce gate numbers. It drives
+`perf-mac.sh` once per run and aggregates with
+`apps/ec-gpui/scripts/perf_report.py`.
+
+**One-time setup**
+
+1. Rust toolchain and Xcode command-line tools (the suite builds the release
+   binary once, like `perf-mac.sh`), `brew install stockfish`.
+2. Tauri baseline (optional but needed for the summary's baseline column):
+   install the Tauri app as `/Applications/En Croissant.app`. The suite starts
+   it with its own user profile, times the first window via System Events and
+   samples app + WebKit RSS; it never changes that profile.
+3. Allow your terminal to control **System Events** (System Settings →
+   Privacy & Security → Automation, and Accessibility if asked). The
+   preflight checks this and tells you if it is missing.
+4. Display modes (optional): `brew install jakehilborn/jakehilborn/displayplacer`,
+   then `displayplacer list` shows each screen's `id` and available modes.
+
+**Before a run:** plug in the charger, turn off Low Power Mode, quit other
+apps (including Stockfish and any running En Croissant/GPUI), let the Mac
+idle for 10 minutes, and don't touch it while the suite runs (it keeps the
+Mac awake with `caffeinate`). Commit or stash changes first so the commit in
+the report matches the build.
+
+**Commands**
+
+```sh
+# Check the setup end to end (~10 min, 1 round, no cold launches)
+apps/ec-gpui/scripts/perf-suite-mac.py --quick
+
+# Full protocol on the current display mode (~1.5 h; asks for the sudo
+# password once for `purge` before each cold launch)
+apps/ec-gpui/scripts/perf-suite-mac.py
+
+# Full protocol at both required scales, 60 Hz. Take <ID> and the modes from
+# `displayplacer list`: a "scaling:on" mode gives scale 2.00 on a Retina
+# display, a "scaling:off" mode scale 1.00 (pick one at least 1280x900 so the
+# 1200x800 window fits).
+apps/ec-gpui/scripts/perf-suite-mac.py \
+  --display "id:<ID> res:<WxH> hz:60 scaling:on" \
+  --display "id:<ID> res:<WxH> hz:60 scaling:off"
+
+# Continue an interrupted suite (finished runs are skipped)
+apps/ec-gpui/scripts/perf-suite-mac.py --resume perf-results/suite-<date>-<commit>
+
+# Combine several suites (e.g. one per display) into one summary
+apps/ec-gpui/scripts/perf_report.py perf-results/ --rows
+```
+
+Useful options: `--runs N` (default 10), `--warm-launches N` (20),
+`--cold-launches N` (10; `0` skips `sudo purge`), `--memory-runs N` (3),
+`--drag-seconds N` (30), `--only drag,db-scroll,autosave,large-pgn,memory,launch,tauri`,
+`--no-tauri`, `--cooldown S`, `--timeout S`. Pass the Stockfish path as the
+last argument if it is not on `PATH`.
+
+**What a suite does**
+
+- **Preflight**: refuses to start on battery, in Low Power Mode, with
+  Stockfish/GPUI/Tauri already running, or without System Events access;
+  warns about load, thermal throttling and uncommitted changes. Records the
+  environment block (OS build, machine, CPU, RAM, GPU, displays, power, engine
+  `id name` + path + SHA-256, large-PGN SHA-256, Tauri version, commit).
+- **Per display mode**: one 10 s warm-up drag (discarded), then N rounds of
+  drag under analysis in default and flipped orientation
+  (`EC_GPUI_PERF_FLIP=1`), database scroll and auto-save. Display modes are
+  restored afterwards, also when interrupted.
+- **Then**: N rounds of large-PGN open, memory runs paired with Tauri idle
+  memory, warm launches alternating GPUI/Tauri, and cold launches with
+  `sudo purge` before each launch (GPUI and Tauri alternating).
+- **Every run** has a watchdog (`--timeout`, default 600 s); afterwards the
+  suite checks for leftover engine or app processes, kills them and marks the
+  run invalid. Each run's report, log and status are recorded in
+  `suite.json`, so `--resume` continues where it stopped.
+- **Summary** (`summary.md`, `summary.json`): environment block; the drag gate
+  per display mode and orientation (a configuration passes when all of its
+  ≥ 10 runs pass the per-run gate below); the summary block with median / p95
+  over runs and the Tauri baseline where it can be measured; invalid runs; and
+  what is still missing for the full protocol (60 Hz at scale 1.00 and 2.00 in
+  both orientations, cold/warm launch counts, Tauri baseline). `--rows` prints
+  lines for the "Recorded runs" table below.
+
+The installed Tauri app has no frame instrumentation, so its drag, scroll and
+large-PGN cells stay "not instrumented"; its launch is measured to the first
+visible window (AppleScript poll, ~50 ms resolution) and its memory as app +
+WebKit processes started with it. Share `summary.md` and `suite.json`; raw
+reports stay in the suite's `raw/` folder.
+
 ### Recording each scenario
 
-Run these on the Mac (release build; pass the Stockfish path if it is not on
+To run a single scenario instead of the suite, use these on the Mac (release build; pass the Stockfish path if it is not on
 `PATH`; add `--results-dir /tmp/...` for throwaway/CI runs so `perf-results/`
 is not touched):
 

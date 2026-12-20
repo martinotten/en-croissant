@@ -915,3 +915,108 @@ async fn cloud_evaluation_requests_fen_and_multipv() {
 // Keep LichessAccount imported for parity with the original account port tests.
 #[allow(dead_code)]
 fn _account_type(_: LichessAccount) {}
+
+#[tokio::test]
+async fn chessdb_queries_position_and_best_pv_with_brand_user_agent() {
+    use ec_accounts::{api_user_agent, chessdb_score, get_chessdb_best_moves, ChessDbScore};
+
+    let agent = api_user_agent(Some("0.1.0"));
+    let http = MockHttpClient::new(vec![
+        MockReply::ok_json(
+            "https://www.chessdb.cn/cdb.php",
+            r#"{"status":"ok","moves":[{"uci":"e2e4","san":"e4","score":120,"rank":1,"note":""},{"uci":"d2d4","san":"d4","score":40,"rank":2,"note":""}]}"#,
+        ),
+        MockReply::ok_json(
+            "https://www.chessdb.cn/cdb.php",
+            r#"{"status":"ok","depth":42,"score":120,"pv":["e2e4","e7e5"],"pvSAN":["e4","e5"]}"#,
+        ),
+    ]);
+    let fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+    let moves = get_chessdb_best_moves(http.as_ref(), &agent, fen, 2, &CancelToken::new())
+        .await
+        .unwrap();
+    assert_eq!(moves.len(), 2);
+    assert_eq!(moves[0].uci, vec!["e2e4", "e7e5"]);
+    assert_eq!(moves[0].san, vec!["e4", "e5"]);
+    assert_eq!(moves[0].score, ChessDbScore::Cp(-120));
+    assert_eq!(moves[0].depth, 42);
+    assert_eq!(moves[1].uci, vec!["d2d4"]);
+    assert_eq!(moves[1].score, ChessDbScore::Cp(-40));
+    assert_eq!(moves[1].depth, 0);
+
+    let requests = http.requests();
+    assert_eq!(requests.len(), 2);
+    assert!(requests[0].url.contains("action=queryall"));
+    assert!(requests[0].url.contains("json=1"));
+    assert!(requests[0].url.contains("board="));
+    assert!(requests[1].url.contains("action=querypv"));
+    assert!(requests[1].url.contains("json=1"));
+    assert!(requests[1].url.contains("stable=1"));
+    for request in &requests {
+        assert_eq!(request.headers.get("User-Agent"), Some(agent.as_str()));
+        assert!(agent.contains("EnCroissant"));
+        assert!(agent.contains("github.com/franciscoBSalgueiro/en-croissant"));
+    }
+
+    // React's tablebase thresholds: strict comparisons and the +1 mate rounding.
+    assert_eq!(chessdb_score(120), ChessDbScore::Cp(120));
+    assert_eq!(chessdb_score(29_500), ChessDbScore::Mate(250));
+    assert_eq!(chessdb_score(-29_500), ChessDbScore::Mate(-250));
+    assert_eq!(chessdb_score(29_499), ChessDbScore::Mate(251));
+    assert_eq!(chessdb_score(23_000), ChessDbScore::Dtz(2_000));
+    assert_eq!(chessdb_score(-23_000), ChessDbScore::Dtz(-2_000));
+    assert_eq!(chessdb_score(17_000), ChessDbScore::Dtz(3_000));
+    assert_eq!(chessdb_score(25_000), ChessDbScore::Dtz(0));
+    assert_eq!(chessdb_score(20_000), ChessDbScore::Dtz(0));
+    assert_eq!(chessdb_score(15_000), ChessDbScore::Cp(15_000));
+}
+
+#[tokio::test]
+async fn chessdb_handles_missing_position_and_http_errors() {
+    use ec_accounts::get_chessdb_best_moves;
+
+    let http = MockHttpClient::new(vec![MockReply::ok_json(
+        "https://www.chessdb.cn/cdb.php",
+        r#"{"status":"unknown"}"#,
+    )]);
+    let moves = get_chessdb_best_moves(http.as_ref(), AGENT, "fen", 1, &CancelToken::new())
+        .await
+        .unwrap();
+    assert!(moves.is_empty());
+    // Status "unknown" returns no moves without issuing a second query.
+    assert_eq!(http.request_count(), 1);
+
+    let http = MockHttpClient::new(vec![MockReply::status(
+        503,
+        "Unavailable",
+        "https://www.chessdb.cn/cdb.php",
+    )]);
+    let error = get_chessdb_best_moves(http.as_ref(), AGENT, "fen", 1, &CancelToken::new())
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        AccountsError::Http(HttpError::Status { status: 503, .. })
+    ));
+
+    // A nopv reply leaves the first move as returned by queryall.
+    let http = MockHttpClient::new(vec![
+        MockReply::ok_json(
+            "https://www.chessdb.cn/cdb.php",
+            r#"{"status":"ok","moves":[{"uci":"e2e4","san":"e4","score":35,"rank":1,"note":""}]}"#,
+        ),
+        MockReply::ok_json("https://www.chessdb.cn/cdb.php", r#"{"status":"nopv"}"#),
+    ]);
+    let moves = get_chessdb_best_moves(
+        http.as_ref(),
+        AGENT,
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        1,
+        &CancelToken::new(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(moves[0].uci, vec!["e2e4"]);
+    assert_eq!(moves[0].san, vec!["e4"]);
+    assert_eq!(moves[0].depth, 0);
+}

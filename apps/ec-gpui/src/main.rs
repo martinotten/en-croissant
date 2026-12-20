@@ -1264,6 +1264,12 @@ impl Workspace {
             cx.notify();
             return;
         }
+        if self.page == Page::Setup {
+            self.setup_cancel(cx);
+            self.focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
         if self.page == Page::Files {
             let had_dialog = self.files.dialog_open();
             if !self.files_escape(window, cx) {
