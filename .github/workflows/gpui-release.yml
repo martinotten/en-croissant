@@ -1,0 +1,241 @@
+name: GPUI release
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "gpui-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            target: aarch64-apple-darwin
+            aix_target: osx_arm64
+            formats: app,dmg
+            artifacts: |
+              apps/ec-gpui/dist/*.dmg
+              apps/ec-gpui/dist/*.app.zip
+          - platform: macos-15-intel
+            target: x86_64-apple-darwin
+            aix_target: osx_amd64
+            formats: app,dmg
+            artifacts: |
+              apps/ec-gpui/dist/*.dmg
+              apps/ec-gpui/dist/*.app.zip
+          - platform: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            aix_target: linux_amd64
+            formats: deb,appimage
+            artifacts: |
+              apps/ec-gpui/dist/*.deb
+              apps/ec-gpui/dist/*.AppImage
+          - platform: windows-latest
+            target: x86_64-pc-windows-msvc
+            aix_target: windows_amd64
+            formats: nsis
+            artifacts: |
+              apps/ec-gpui/dist/*-setup.exe
+    runs-on: ${{ matrix.platform }}
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/apps/ec-gpui/target
+      RUST_BACKTRACE: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Sync node version
+        uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610 # v3
+        with:
+          node-version: "24"
+
+      - name: Rust setup
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: apps/ec-gpui
+
+      - name: Install dependencies (Linux only)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libfontconfig-dev \
+            libwayland-dev \
+            libxkbcommon-dev \
+            libxcb1-dev \
+            libxkbcommon-x11-dev \
+            libvulkan1 \
+            libasound2-dev \
+            patchelf
+
+      - name: Check Packager.toml version matches crate
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const cargo = fs.readFileSync("apps/ec-gpui/Cargo.toml", "utf8");
+            const packager = fs.readFileSync("apps/ec-gpui/Packager.toml", "utf8");
+            const crateVersion = cargo.match(/^version\s*=\s*"([^"]+)"/m)?.[1];
+            const packageVersion = packager.match(/^version\s*=\s*"([^"]+)"/m)?.[1];
+            if (!crateVersion || crateVersion !== packageVersion) {
+              console.error("Packager.toml version " + packageVersion + " does not match apps/ec-gpui/Cargo.toml version " + crateVersion);
+              process.exit(1);
+            }
+            console.log("Packager.toml version matches crate: " + crateVersion);
+          '
+
+      - name: Test shared crates and enforce shell independence
+        run: |
+          for crate in ec-domain ec-services ec-game ec-puzzles ec-db ec-accounts ec-practice ec-migration ec-sound; do
+            manifest="crates/$crate/Cargo.toml"
+            cargo test --locked --all-features --manifest-path "$manifest"
+            deps=$(cargo tree --locked --all-features --manifest-path "$manifest" --target all --prefix none)
+            if grep -E '^(tauri|gpui)([-_ ]|$)' <<< "$deps"; then exit 1; fi
+          done
+
+      - name: Test GPUI app
+        run: cargo test --locked --manifest-path apps/ec-gpui/Cargo.toml
+
+      - name: Prepare target AIX extension
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AIX_EXTENSION_TARGET: ${{ matrix.aix_target }}
+          AIX_EXTENSION_FORCE_DOWNLOAD: "1"
+        run: node scripts/prepare-aix-extension.mjs
+
+      - name: Build GPUI app (release)
+        run: cargo build --locked --release --manifest-path apps/ec-gpui/Cargo.toml
+
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --locked --version 0.11.8
+
+      - name: Configure macOS signing and notarization
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          node scripts/gpui/configure-packager.mjs
+          if [ -n "$APPLE_CERTIFICATE" ] && [ -n "$APPLE_CERTIFICATE_PASSWORD" ]; then
+            {
+              echo "APPLE_CERTIFICATE<<__EC_EOF__"
+              printf '%s\n' "$APPLE_CERTIFICATE"
+              echo "__EC_EOF__"
+              echo "APPLE_CERTIFICATE_PASSWORD<<__EC_EOF__"
+              printf '%s\n' "$APPLE_CERTIFICATE_PASSWORD"
+              echo "__EC_EOF__"
+            } >> "$GITHUB_ENV"
+          else
+            echo "Apple signing certificate secrets not set; cargo-packager will use ad-hoc signing."
+          fi
+          if [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            {
+              echo "APPLE_ID<<__EC_EOF__"
+              printf '%s\n' "$APPLE_ID"
+              echo "__EC_EOF__"
+              echo "APPLE_PASSWORD<<__EC_EOF__"
+              printf '%s\n' "$APPLE_PASSWORD"
+              echo "__EC_EOF__"
+              echo "APPLE_TEAM_ID<<__EC_EOF__"
+              printf '%s\n' "$APPLE_TEAM_ID"
+              echo "__EC_EOF__"
+            } >> "$GITHUB_ENV"
+          else
+            echo "Apple notarization secrets not set; cargo-packager will skip notarization."
+          fi
+
+      - name: Import Windows signing certificate
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE)) {
+            Write-Host "WINDOWS_CERTIFICATE not set; Windows signing skipped."
+            exit 0
+          }
+          $bytes = [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE)
+          $pfx = Join-Path $env:RUNNER_TEMP "en-croissant-signing.pfx"
+          [IO.File]::WriteAllBytes($pfx, $bytes)
+          if ([string]::IsNullOrEmpty($env:WINDOWS_CERTIFICATE_PASSWORD)) {
+            $imported = @(Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My)
+          } else {
+            $secure = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+            $imported = @(Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $secure)
+          }
+          Remove-Item $pfx -Force
+          $cert = $imported | Where-Object { $_.HasPrivateKey } | Select-Object -First 1
+          if ($null -eq $cert) {
+            throw "Imported PFX did not contain a certificate with a private key."
+          }
+          "IMPORTED_WINDOWS_CERTIFICATE_THUMBPRINT=$($cert.Thumbprint)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Configure Windows signing
+        if: runner.os == 'Windows'
+        env:
+          WINDOWS_CERTIFICATE_THUMBPRINT: ${{ secrets.WINDOWS_CERTIFICATE_THUMBPRINT }}
+        run: node scripts/gpui/configure-packager.mjs
+
+      - name: Package GPUI app
+        run: cargo packager --release --formats "${{ matrix.formats }}" --config apps/ec-gpui/Packager.toml
+
+      - name: Archive macOS app bundle
+        if: runner.os == 'macOS'
+        run: |
+          cd apps/ec-gpui/dist
+          ditto -c -k --keepParent "En Croissant Preview.app" "En Croissant Preview.app.zip"
+
+      - name: Upload packages
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ec-gpui-${{ matrix.target }}
+          path: ${{ matrix.artifacts }}
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/gpui-v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create or update draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" \
+              --draft \
+              --verify-tag \
+              --title "$tag" \
+              --notes "GPUI preview manual installers for ${tag}. There is no update feed for the preview; installers are signed only when the signing secrets are configured."
+          fi
+          mapfile -d '' assets < <(find release-assets -type f -print0)
+          if [ "${#assets[@]}" -eq 0 ]; then
+            echo "No release assets were downloaded." >&2
+            exit 1
+          fi
+          gh release upload "$tag" "${assets[@]}" --clobber
