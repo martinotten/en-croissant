@@ -27,6 +27,8 @@ pub struct Document {
     pub index: usize,
     pub path: Option<PathBuf>,
     pub database: Option<DatabaseOrigin>,
+    pub custom_title: Option<String>,
+    pub saved_tab_id: Option<String>,
     pub flipped: bool,
     pub engine: Option<PathBuf>,
     pub lines: u16,
@@ -70,6 +72,9 @@ impl Document {
     pub fn title(&self, cx: &App) -> String {
         if let Some(play) = &self.play {
             return play.read(cx).title();
+        }
+        if let Some(title) = &self.custom_title {
+            return title.clone();
         }
         if let Some(origin) = &self.database {
             return origin.title.clone();

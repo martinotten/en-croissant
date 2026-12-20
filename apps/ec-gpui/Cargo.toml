@@ -10,8 +10,12 @@ ec-accounts = { path = "../../crates/ec-accounts" }
 ec-db = { path = "../../crates/ec-db" }
 ec-domain = { path = "../../crates/ec-domain" }
 ec-game = { path = "../../crates/ec-game" }
+ec-practice = { path = "../../crates/ec-practice" }
+ec-migration = { path = "../../crates/ec-migration" }
 ec-puzzles = { path = "../../crates/ec-puzzles" }
 ec-services = { path = "../../crates/ec-services", features = ["vision"] }
+ec-sound = { path = "../../crates/ec-sound" }
+getrandom = "0.2"
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland", "x11"] }
 pgn-reader = "0.29"

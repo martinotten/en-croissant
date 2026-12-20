@@ -6,9 +6,13 @@
 use crate::i18n::text as t;
 use crate::theme;
 use gpui::{
-    AnyView, App, Context, Div, ElementId, IntoElement, Render, Rgba, SharedString, Stateful,
-    Toggled, Window, div, prelude::*, px, svg,
+    AnyView, App, Bounds, Context, Div, ElementId, FocusHandle, IntoElement, MouseButton, Pixels,
+    Render, Rgba, SharedString, Stateful, Toggled, Window, canvas, div, prelude::*, px, svg,
 };
+use std::cell::RefCell;
+use std::rc::Rc;
+
+type SliderCallback = Rc<dyn Fn(f32, &mut Window, &mut App)>;
 
 struct TooltipView {
     text: SharedString,
@@ -27,6 +31,21 @@ impl Render for TooltipView {
             .text_color(theme::text_bright())
             .child(self.text.clone())
     }
+}
+
+/// Adds Enter/Space activation to a focusable button-like control.
+pub fn activate_with_key<V: 'static>(
+    element: Stateful<Div>,
+    cx: &mut Context<V>,
+    handler: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static,
+) -> Stateful<Div> {
+    element.on_key_down(
+        cx.listener(move |view, event: &gpui::KeyDownEvent, window, cx| {
+            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                handler(view, window, cx);
+            }
+        }),
+    )
 }
 
 pub fn tooltip(label: &'static str) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
@@ -396,4 +415,221 @@ pub fn segment(id: impl Into<ElementId>, label: &'static str, selected: bool) ->
             d.hover(|style| style.bg(theme::surface_hover()))
         })
         .child(t(label))
+}
+
+/// Selectable chip used by settings option grids (sound collections etc.).
+pub fn option_chip(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    selected: bool,
+) -> Stateful<Div> {
+    let label: SharedString = label.into();
+    div()
+        .id(id)
+        .role(gpui::Role::RadioButton)
+        .aria_label(label.clone())
+        .aria_selected(selected)
+        .tab_index(0)
+        .focus(|s| s.border_1().border_color(theme::focus_ring()))
+        .flex()
+        .items_center()
+        .justify_center()
+        .h(px(30.))
+        .min_w(px(68.))
+        .px(px(10.))
+        .rounded(px(theme::RADIUS_XS))
+        .border_1()
+        .border_color(if selected {
+            theme::primary()
+        } else {
+            theme::border()
+        })
+        .bg(if selected {
+            theme::primary()
+        } else {
+            theme::surface()
+        })
+        .text_size(px(theme::FONT_SM))
+        .text_color(if selected {
+            theme::text_bright()
+        } else {
+            theme::text()
+        })
+        .cursor_pointer()
+        .when(!selected, |d| {
+            d.hover(|style| style.bg(theme::surface_hover()))
+        })
+        .child(label)
+}
+
+/// Accessible 0..=1 slider modelled on Mantine's `VolumeSlider`.
+///
+/// Mouse down/drag sets a 1% value; Left/Down and Right/Up adjust by 5%,
+/// Home/End jump to 0%/100%. The callback is invoked after keyboard or pointer
+/// changes, including during drag (the sound player throttles previews).
+pub fn slider(
+    id: impl Into<ElementId>,
+    value: f32,
+    aria_label: impl Into<SharedString>,
+    focus: &FocusHandle,
+    on_change: impl Fn(f32, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    const TRACK_WIDTH: f32 = 220.;
+    const THUMB_SIZE: f32 = 16.;
+    let percent = (value.clamp(0.0, 1.0) * 100.0).round() as i32;
+    let fraction = percent as f32 / 100.0;
+    let thumb_left = fraction * (TRACK_WIDTH - THUMB_SIZE);
+    let fill_width = fraction * TRACK_WIDTH;
+    let bounds: Rc<RefCell<Option<Bounds<Pixels>>>> = Rc::new(RefCell::new(None));
+    let callback: SliderCallback = Rc::new(on_change);
+
+    let bounds_for_prepaint = Rc::clone(&bounds);
+    let bounds_for_down = Rc::clone(&bounds);
+    let callback_down = Rc::clone(&callback);
+    let bounds_for_move = Rc::clone(&bounds);
+    let callback_move = Rc::clone(&callback);
+    let callback_keys = Rc::clone(&callback);
+    let focus_down = focus.clone();
+
+    let from_x = move |x: Pixels, bounds: Bounds<Pixels>| -> f32 {
+        let width = f32::from(bounds.size.width).max(1.0);
+        let relative = f32::from(x - bounds.origin.x) / width;
+        ((relative.clamp(0.0, 1.0) * 100.0).round() / 100.0).clamp(0.0, 1.0)
+    };
+
+    div()
+        .id(id)
+        .role(gpui::Role::Slider)
+        .aria_label(aria_label)
+        .aria_numeric_value(percent as f64)
+        .aria_min_numeric_value(0.)
+        .aria_max_numeric_value(100.)
+        .aria_numeric_value_step(5.)
+        .aria_value(format!("{percent}%"))
+        .track_focus(focus)
+        .tab_index(0)
+        .focus(|s| {
+            s.border_1()
+                .border_color(theme::focus_ring())
+                .rounded(px(theme::RADIUS_SM))
+        })
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .w(px(TRACK_WIDTH + 46.))
+        .h(px(40.))
+        .rounded(px(theme::RADIUS_SM))
+        .cursor_pointer()
+        .child(
+            div()
+                .relative()
+                .w(px(TRACK_WIDTH))
+                .h(px(38.))
+                .flex_none()
+                .child(
+                    canvas(
+                        move |bounds, _, _| {
+                            *bounds_for_prepaint.borrow_mut() = Some(bounds);
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size_full(),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(0.))
+                        .top(px(12.))
+                        .w(px(TRACK_WIDTH))
+                        .h(px(6.))
+                        .rounded_full()
+                        .bg(theme::switch_off()),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(0.))
+                        .top(px(12.))
+                        .w(px(fill_width))
+                        .h(px(6.))
+                        .rounded_full()
+                        .bg(theme::primary()),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(thumb_left))
+                        .top(px(7.))
+                        .size(px(THUMB_SIZE))
+                        .rounded_full()
+                        .bg(theme::text_bright())
+                        .border_2()
+                        .border_color(theme::primary()),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(31.))
+                        .top(px(23.))
+                        .text_size(px(9.))
+                        .text_color(theme::dimmed())
+                        .child("20%"),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(97.))
+                        .top(px(23.))
+                        .text_size(px(9.))
+                        .text_color(theme::dimmed())
+                        .child("50%"),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(163.))
+                        .top(px(23.))
+                        .text_size(px(9.))
+                        .text_color(theme::dimmed())
+                        .child("80%"),
+                ),
+        )
+        .child(
+            div()
+                .w(px(36.))
+                .text_size(px(theme::FONT_XS))
+                .text_color(theme::text())
+                .child(format!("{percent}%")),
+        )
+        .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+            focus_down.focus(window, cx);
+            if let Some(bounds) = *bounds_for_down.borrow() {
+                let value = from_x(event.position.x, bounds);
+                callback_down(value, window, cx);
+            }
+        })
+        .on_mouse_move(move |event, window, cx| {
+            if !event.dragging() {
+                return;
+            }
+            if let Some(bounds) = *bounds_for_move.borrow() {
+                let value = from_x(event.position.x, bounds);
+                callback_move(value, window, cx);
+            }
+        })
+        .on_key_down(move |event, window, cx| {
+            let step = 0.05_f32;
+            let current = percent as f32 / 100.0;
+            let next = match event.keystroke.key.as_str() {
+                "left" | "down" => Some((current - step).clamp(0.0, 1.0)),
+                "right" | "up" => Some((current + step).clamp(0.0, 1.0)),
+                "home" => Some(0.0),
+                "end" => Some(1.0),
+                _ => None,
+            };
+            if let Some(value) = next {
+                callback_keys(value, window, cx);
+            }
+        })
 }

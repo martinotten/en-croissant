@@ -2,12 +2,16 @@
 
 This is a single-window analysis preview. Tauri remains the release app.
 Use copies of UTF-8 PGNs. Save As exports the active game to a **new file**.
-Open tabs last only for this session. Recent files, engine paths, board colors,
-language, PV lines, report depth and shortcuts are saved in a separate preview
-profile (`ec-gpui-preview` in the OS config directory, or `EC_GPUI_PROFILE`).
-It never reads or writes the Tauri profile. Saved engines are never started
-automatically.
-There is no profile import, URL registration, update feed or access to the Tauri profile.
+Recent files, engine paths, board colors, language, sound collection/volume,
+PV lines, report depth and shortcuts are saved in a separate preview profile
+(`ec-gpui-preview` in the OS config directory, or `EC_GPUI_PROFILE`). Settings →
+**Import from En Croissant (Tauri)** can read an exporter JSON snapshot or a
+Tauri app-data folder (read-only) and write selected data into the GPUI
+profile: preferences (including locale, sound and shortcuts), recent files,
+engines, puzzle/database settings, migrated tabs and practice decks. Imported
+tabs are stored in `tabs.json` and restored on startup. Saved engines are never
+started automatically. The Tauri profile is never modified; there is no
+update feed.
 
 The window follows the Tauri structure: a narrow left sidebar switches between
 Board, Play, Puzzles, Accounts, Home, Databases, Engines and Settings (bottom);
@@ -29,6 +33,21 @@ are embedded in the combined `AssetSource`.
 ## Source layout
 
 - `src/main.rs`: workspace state, actions, keybindings, startup and tests.
+- `src/resources.rs`: shared packaged-resource resolver for vision models,
+  `sound/` and the AIX DuckDB extension (env override → exe-relative packaged
+  layout → macOS `Resources` → Linux `/usr/lib/ec-gpui` + `$APPDIR` → legacy
+  AIX paths → repo paths for dev builds; unit-tested per OS layout).
+- `src/sound.rs`: one workspace-wide `ec_sound::SoundPlayer`; SAN cue helper
+  and settings application; tests inject a recording sink/manual clock.
+- `src/launch.rs`: CLI / `file://` / `encroissant-preview://` deep-link parsing
+  and the workspace launch inbox (mirrors Tauri's `encroissant://import?url=`
+  game import; rejects unsupported hosts/schemes).
+- `src/instance.rs`: single-instance forwarding over a loopback socket with a
+  random token file in the profile directory (mode 0600/0700 on Unix,
+  validated size/arg/cwd limits, base64 argv/cwd, no shell execution).
+- `src/migration.rs`: GPUI `ProfileWriter` mapping `ec-migration` plans onto
+  real profile stores and the Settings import wizard UI (path field, native
+  file/folder pickers, preview counts/expandable lists, Apply, Retry skipped).
 - `src/theme.rs`: Mantine dark-theme design tokens, board palettes and piece sets.
   All colors live here.
 - `src/ui.rs`: shared controls (buttons, icon buttons with tooltips, cards,
@@ -76,9 +95,19 @@ cargo run --locked --release --manifest-path apps/ec-gpui/Cargo.toml -- path/to/
 ```
 
 Or unpack the matching unsigned CI archive and launch `preview/ec-gpui`
-(`ec-gpui.exe` on Windows). The file argument is optional. On Linux, GPUI uses
+(`ec-gpui.exe` on Windows). The file argument is optional; plain paths,
+`file://` URLs (Linux `%U` desktop launches), `--` and
+`encroissant-preview://import?url=…` deep links are parsed. A second launch
+forwards its arguments to the running instance and exits. On Linux, GPUI uses
 Wayland if `WAYLAND_DISPLAY` is set; unset it to test X11. The file picker
 requires a desktop portal with a file chooser backend.
+
+Resources resolve through one shared resolver: `EC_VISION_MODEL`,
+`EC_SOUND_DIR` and `EC_AIX_EXTENSION` override; packaged locations are beside
+the executable (Windows/dev), `Contents/Resources` (macOS `.app`),
+`/usr/lib/ec-gpui` (Linux deb/AppImage, plus `$APPDIR`), legacy AIX paths
+`/usr/lib/en-croissant` and `/usr/libexec/en-croissant`, then repo paths for
+development builds.
 
 - Open (Ctrl/Cmd+O) and collection rows open games in tabs. Ctrl/Cmd+N
   creates a game. Ctrl+Tab and Ctrl+Shift+Tab cycle tabs. Use ‹ and › to
@@ -132,8 +161,9 @@ requires a desktop portal with a file chooser backend.
   shows the result and reason in a dialog; **Analyze** opens the game in a new
   analysis tab. Events are tagged by game id/generation and stale or foreign
   events are ignored. Closing a play tab or quitting waits for `abort_game`, so
-  engine processes are reaped. The preview has no audio facility, so game
-  sounds are not played; the result/reason is shown instead.
+  engine processes are reaped. Moves from both sides play the configured
+  sound collection (captures and checks included), and the result/reason is
+  shown at game over. See Settings → Sound below.
 - Engines (sidebar **Engines**, `cpu` icon, also linked from Settings → Engine)
   lists saved local engines as cards with search, ELO and version. **+** opens
   Add Engine: choose a trusted executable (file picker), run its `uci`
@@ -189,6 +219,27 @@ requires a desktop portal with a file chooser backend.
   trainer, not by the puzzle screen, so puzzle solving does not force an FSRS
   schedule.
 
+- **Sound**: Settings → **Sound** selects one of `ec_sound::collections()`
+  (Futuristic, Lisp, NES, Piano, Robot, SFX, Standard, WoodLand) and a volume
+  slider (0–100%, marks at 20/50/80, mouse and arrow/Home/End keys) with
+  preview playback. Both persist in `preferences.json` (`sound_collection`,
+  `sound_volume`). Move sounds play on analysis-board moves and forward
+  navigation (matching React `makeMove`/`goToNextNode`), Play moves for both
+  sides, and puzzle solve/reply/replay; one workspace player owns the throttle
+  and decode cache.
+- **Import from En Croissant (Tauri)**: Settings → Import lets you enter a
+  path or pick an exporter JSON snapshot or old Tauri app-data folder. It
+  previews resolved counts (imported/skipped/unsupported), summary values and
+  expandable item lists with reasons. **Apply import** writes atomically to the
+  GPUI profile: `preferences.json` (locale/theme/board/sound/shortcuts/recent/
+  engine paths), `engines.json`, `puzzles.json`, `databases.json`, `tabs.json`
+  (tabs with trees reopen as analysis tabs; missing-tree tabs are skipped and
+  reported), `practice/settings.json` and `practice/decks.json` (canonical
+  `deck-<file>-<game>` keys → exact `ec-practice` storage JSON strings), plus
+  `directories.json` for custom directory paths. The wizard shows the final
+  report and offers **Retry skipped** (re-reads the same source and reapplies)
+  when items were skipped; the Tauri profile is only read.
+
 ## Verify
 
 ```sh
@@ -207,8 +258,13 @@ resume from a fresh workspace after restart), Engines (scripted UCI handshake,
 option editing, JSON view, persistence reload without starting the engine and
 delete confirmation) and Accounts (mocked `HttpClient` + `InMemoryCredentialStore`:
 Chess.com account add, incremental download into a temporary profile DuckDB
-database, cancel, Lichess token sign-in/redaction/sign-out token removal, and
-Home import-from-URL).
+database, cancel, Lichess token sign-in/redaction/sign-out token removal,
+Home import-from-URL and deep-link URL import), resource candidate order per
+OS layout, launch CLI/file URL/deep-link parsing, single-instance forwarding
+in-process, sound cues (analysis forward/moves, Play both sides, puzzles,
+settings collection/volume preview), and migration fixtures applied into a
+temporary GPUI profile and reloaded into a workspace (preferences, sound,
+recent files, engines, tabs, puzzles/databases settings and practice decks).
 
 The Databases sidebar entry opens the native databases workspace. New DuckDB
 databases are always created in the GPUI preview profile's `databases/`

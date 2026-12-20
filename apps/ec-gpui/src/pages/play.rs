@@ -143,6 +143,7 @@ struct ActivePlayers {
 
 /// Owned by a play document. It holds the setup form and the live game state.
 pub(crate) struct PlayTab {
+    sound: Arc<ec_sound::SoundPlayer>,
     service: Arc<PlayService>,
     session: Arc<Mutex<Option<String>>>,
     closed: Arc<AtomicBool>,
@@ -235,6 +236,7 @@ impl PlayTab {
         session: Arc<Mutex<Option<String>>>,
         id: u64,
         initial_fen: String,
+        sound: Arc<ec_sound::SoundPlayer>,
     ) -> Self {
         let fields = SetupFields {
             fen: field(
@@ -295,6 +297,7 @@ impl PlayTab {
             cx.observe(entity, |_, _, cx| cx.notify()).detach();
         }
         Self {
+            sound,
             service,
             session,
             closed: Arc::new(AtomicBool::new(false)),
@@ -891,12 +894,23 @@ impl PlayTab {
         cx.notify();
     }
 
+    fn play_new_moves(&self, old_len: usize) {
+        for game_move in self.moves.iter().skip(old_len) {
+            let (capture, check) = crate::sound::san_cue(&game_move.san);
+            self.sound.play(capture, check);
+        }
+    }
+
     fn apply_snapshot(&mut self, state: GameState) {
+        let old_len = self.moves.len();
         self.initial_fen = state.initial_fen.clone();
         self.fen = state.current_fen.clone();
         self.turn = state.turn.clone();
         self.ply = state.ply;
         self.moves = state.moves.clone();
+        if self.moves.len() > old_len {
+            self.play_new_moves(old_len);
+        }
         self.white_time = state.white_time;
         self.black_time = state.black_time;
         self.white_name = state.white_player;
@@ -920,8 +934,12 @@ impl PlayTab {
         }
         match event.kind {
             GameEventKind::Move(payload) => {
+                let old_len = self.moves.len();
                 self.last_generation = event.generation;
                 self.moves = payload.moves;
+                if self.moves.len() > old_len {
+                    self.play_new_moves(old_len);
+                }
                 self.fen = payload.fen;
                 self.white_time = payload.white_time;
                 self.black_time = payload.black_time;
@@ -946,8 +964,12 @@ impl PlayTab {
                 self.black_time = payload.black_time;
             }
             GameEventKind::GameOver(payload) => {
+                let old_len = self.moves.len();
                 self.last_generation = event.generation;
                 self.moves = payload.moves;
+                if self.moves.len() > old_len {
+                    self.play_new_moves(old_len);
+                }
                 self.fen = self
                     .moves
                     .last()
@@ -1611,7 +1633,8 @@ impl Workspace {
         let id = self.play_counter;
         let session = Arc::new(Mutex::new(None));
         self.play_sessions.push(Arc::clone(&session));
-        let play = cx.new(|cx| PlayTab::new(cx, service, session, id, fen));
+        let sound = Arc::clone(&self.sound);
+        let play = cx.new(|cx| PlayTab::new(cx, service, session, id, fen, sound));
         cx.observe(&play, |_, _, cx| cx.notify()).detach();
         let blank = {
             let doc = self.documents[self.game].read(cx);
@@ -3098,6 +3121,116 @@ mod tests {
             }),
             "0-1"
         );
+    }
+
+    #[gpui::test]
+    fn board_moves_from_both_sides_play_sounds(cx: &mut TestAppContext) {
+        let (player, played, clock) = crate::sound::recording_player();
+        player.set_collection("piano");
+        let service = Arc::new(PlayService::new(Arc::new(ec_game::SystemClock)));
+        let session = Arc::new(Mutex::new(None));
+        let fen = Tree::default().fen();
+        let player_for_tab = Arc::clone(&player);
+        let tab = cx.update(|cx| {
+            cx.new(|cx| {
+                let mut tab = PlayTab::new(cx, service, session, 1, fen, player_for_tab);
+                tab.game_id = Some("play-1-0".into());
+                tab.phase = PlayPhase::Playing;
+                tab
+            })
+        });
+        let move_at = |moves: Vec<GameMove>| -> GameState {
+            let fen = moves
+                .last()
+                .map(|mv| mv.fen_after.clone())
+                .unwrap_or_else(|| Tree::default().fen());
+            GameState {
+                game_id: "play-1-0".into(),
+                status: GameStatus::Playing,
+                initial_fen: Tree::default().fen(),
+                moves,
+                current_fen: fen,
+                ply: 1,
+                turn: "black".into(),
+                white_time: None,
+                black_time: None,
+                white_player: "White".into(),
+                black_player: "Black".into(),
+            }
+        };
+        let e4 = GameMove {
+            uci: "e2e4".into(),
+            san: "e4".into(),
+            fen_after: "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1".into(),
+            clock: None,
+            white_time: None,
+            black_time: None,
+        };
+        let d5 = GameMove {
+            uci: "d7d5".into(),
+            san: "d5".into(),
+            fen_after: "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2".into(),
+            clock: None,
+            white_time: None,
+            black_time: None,
+        };
+        let exd5 = GameMove {
+            uci: "e4d5".into(),
+            san: "exd5".into(),
+            fen_after: "rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2".into(),
+            clock: None,
+            white_time: None,
+            black_time: None,
+        };
+        // Human move snapshot (white).
+        cx.update(|cx| tab.update(cx, |tab, _| tab.apply_snapshot(move_at(vec![e4.clone()]))));
+        assert_eq!(played.lock().unwrap().len(), 1);
+        assert_eq!(played.lock().unwrap()[0].kind, ec_sound::SoundKind::Move);
+        clock.advance(Duration::from_millis(100));
+        // Engine reply event (black).
+        cx.update(|cx| {
+            tab.update(cx, |tab, _| {
+                tab.apply_event(GameEvent {
+                    game_id: "play-1-0".into(),
+                    generation: 1,
+                    kind: GameEventKind::Move(ec_game::GameMoveEvent {
+                        moves: vec![e4.clone(), d5.clone()],
+                        fen: d5.fen_after.clone(),
+                        white_time: None,
+                        black_time: None,
+                    }),
+                });
+            })
+        });
+        assert_eq!(played.lock().unwrap().len(), 2);
+        assert_eq!(played.lock().unwrap()[1].kind, ec_sound::SoundKind::Move);
+        // The same snapshot/event data must not play twice.
+        cx.update(|cx| {
+            tab.update(cx, |tab, _| {
+                tab.apply_snapshot(move_at(vec![e4.clone(), d5.clone()]))
+            })
+        });
+        assert_eq!(played.lock().unwrap().len(), 2);
+        clock.advance(Duration::from_millis(100));
+        // Capture cue, plus a take-back (shorter move list) is silent.
+        cx.update(|cx| {
+            tab.update(cx, |tab, _| {
+                tab.apply_event(GameEvent {
+                    game_id: "play-1-0".into(),
+                    generation: 2,
+                    kind: GameEventKind::Move(ec_game::GameMoveEvent {
+                        moves: vec![e4.clone(), d5.clone(), exd5.clone()],
+                        fen: exd5.fen_after.clone(),
+                        white_time: None,
+                        black_time: None,
+                    }),
+                });
+            })
+        });
+        assert_eq!(played.lock().unwrap().len(), 3);
+        assert_eq!(played.lock().unwrap()[2].kind, ec_sound::SoundKind::Capture);
+        cx.update(|cx| tab.update(cx, |tab, _| tab.apply_snapshot(move_at(vec![e4, d5]))));
+        assert_eq!(played.lock().unwrap().len(), 3);
     }
 
     #[gpui::test]

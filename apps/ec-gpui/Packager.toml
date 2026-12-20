@@ -113,13 +113,11 @@ depends = [
   "libxrandr2",
 ]
 
-# Compatibility copies for the current runtime AIX lookup. Cargo-packager places
-# resources in /usr/lib/ec-gpui on Linux, while apps/ec-gpui/src/pages/databases.rs
-# still looks under /usr/lib/en-croissant (deb) and /usr/libexec/en-croissant
-# (AppImage fallback, also avoiding linuxdeploy rewriting the DuckDB extension
-# in usr/lib). Remove these once the runtime resolves /usr/lib/ec-gpui.
-[deb.files]
-"../../aixchess.duckdb_extension" = "/usr/lib/en-croissant/aixchess.duckdb_extension"
-
+# The runtime resolves the canonical resource directory /usr/lib/ec-gpui
+# (apps/ec-gpui/src/resources.rs), so the deb no longer needs a legacy
+# /usr/lib/en-croissant compatibility copy. AppImage keeps a copy under
+# /usr/libexec/en-croissant: linuxdeploy rewrites ELF files under usr/lib,
+# which corrupts DuckDB extension footers. The resolver checks this location
+# after /usr/lib/ec-gpui (and still accepts the legacy deb path).
 [appimage.files]
 "../../aixchess.duckdb_extension" = "/usr/libexec/en-croissant/aixchess.duckdb_extension"

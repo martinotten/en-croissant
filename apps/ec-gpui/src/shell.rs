@@ -430,11 +430,17 @@ impl Render for Workspace {
                 .min_h_0()
                 .min_w_0()
                 .child(self.accounts_page(cx)),
-            Page::Home => div().flex().flex_1().min_h_0().child(self.home_page(cx)),
+            Page::Home => div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .child(self.home_page(cx)),
             Page::Settings => div()
                 .flex()
                 .flex_1()
                 .min_h_0()
+                .min_w_0()
                 .child(self.settings_page(cx)),
         };
         div()

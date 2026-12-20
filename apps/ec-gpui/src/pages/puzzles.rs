@@ -22,25 +22,25 @@ const SETTINGS_FILE: &str = "puzzles.json";
 const SESSION_FILE: &str = "puzzle-session.json";
 
 #[derive(Clone, Serialize, Deserialize)]
-struct PuzzleSettings {
+pub(crate) struct PuzzleSettings {
     #[serde(default)]
-    databases: Vec<PathBuf>,
+    pub(crate) databases: Vec<PathBuf>,
     #[serde(default)]
-    selected: Option<PathBuf>,
+    pub(crate) selected: Option<PathBuf>,
     #[serde(default = "default_min_rating")]
-    min_rating: u16,
+    pub(crate) min_rating: u16,
     #[serde(default = "default_max_rating")]
-    max_rating: u16,
+    pub(crate) max_rating: u16,
     #[serde(default)]
-    theme: Option<String>,
+    pub(crate) theme: Option<String>,
     #[serde(default)]
-    hide_rating: bool,
+    pub(crate) hide_rating: bool,
     #[serde(default)]
-    progressive: bool,
+    pub(crate) progressive: bool,
     #[serde(default)]
-    jump_immediately: bool,
+    pub(crate) jump_immediately: bool,
     #[serde(default = "default_true")]
-    track_time: bool,
+    pub(crate) track_time: bool,
 }
 
 fn default_min_rating() -> u16 {
@@ -123,6 +123,11 @@ fn text_field(
 }
 
 impl Puzzles {
+    #[cfg(test)]
+    pub(crate) fn settings_ref(&self) -> &PuzzleSettings {
+        &self.settings
+    }
+
     pub(crate) fn new(cx: &mut Context<Workspace>) -> Self {
         let min_field = text_field(cx, "puzzles-min", "Minimum rating", "Min", "1000");
         let max_field = text_field(cx, "puzzles-max", "Maximum rating", "Max", "1500");
@@ -1009,8 +1014,11 @@ impl Workspace {
             cx.notify();
             return;
         }
+        let played_node = trial.current();
+        let played_san = trial.nodes().get(played_node).map(|node| node.san.clone());
         self.puzzles.error.clear();
         let expected = moves.get(self.puzzles.line.len()).cloned();
+        let mut reply_san = None;
         if expected.as_deref() == Some(uci.as_str()) {
             self.puzzles.tree = trial;
             self.puzzles.line.push(uci);
@@ -1020,6 +1028,13 @@ impl Workspace {
             if self.puzzles.line.len() < moves.len() {
                 let reply = moves[self.puzzles.line.len()].clone();
                 if self.puzzles.tree.play(&reply).is_ok() {
+                    let node = self.puzzles.tree.current();
+                    reply_san = self
+                        .puzzles
+                        .tree
+                        .nodes()
+                        .get(node)
+                        .map(|node| node.san.clone());
                     self.puzzles.line.push(reply);
                 }
             }
@@ -1028,6 +1043,12 @@ impl Workspace {
                 self.puzzles.feedback = Some(Feedback::Correct);
                 self.puzzle_record_outcome(PuzzleOutcome::Correct, cx);
                 if self.puzzles.settings.jump_immediately {
+                    if let Some(san) = played_san {
+                        self.play_san_sound(&san);
+                    }
+                    if let Some(san) = reply_san {
+                        self.play_san_sound(&san);
+                    }
                     self.puzzle_next(cx);
                     return;
                 }
@@ -1040,6 +1061,12 @@ impl Workspace {
             self.puzzles.hint_step = 0;
             self.puzzles.feedback = Some(Feedback::Incorrect);
             self.puzzle_record_outcome(PuzzleOutcome::Incorrect, cx);
+        }
+        if let Some(san) = played_san {
+            self.play_san_sound(&san);
+        }
+        if let Some(san) = reply_san {
+            self.play_san_sound(&san);
         }
         cx.notify();
     }
@@ -1102,6 +1129,18 @@ impl Workspace {
             self.puzzles.line.push(first.clone());
         }
         self.puzzles.tree = build_tree(&puzzle.fen, &self.puzzles.line);
+        if !self.puzzles.line.is_empty() {
+            let node = self.puzzles.tree.current();
+            if let Some(san) = self
+                .puzzles
+                .tree
+                .nodes()
+                .get(node)
+                .map(|node| node.san.clone())
+            {
+                self.play_san_sound(&san);
+            }
+        }
         cx.notify();
     }
 
@@ -2422,6 +2461,53 @@ mod tests {
         });
         assert!(!db_path.exists());
         assert!(workspace.read_with(cx, |view, _| view.puzzles.settings.selected.is_none()));
+    }
+
+    #[gpui::test]
+    fn puzzle_moves_and_replay_play_sounds(cx: &mut TestAppContext) {
+        cx.update(bind_keys);
+        let db_dir = tempfile::tempdir().unwrap();
+        let db_path = db_dir.path().join("puzzles.duckdb");
+        create_puzzle_db(&db_path);
+        let profile = tempfile::tempdir().unwrap();
+        let (player, played, clock) = crate::sound::recording_player();
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let mut view = Workspace::new(cx);
+            view.set_sound(player);
+            view.load_puzzle_state_from_dir(profile.path().to_path_buf(), cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| {
+            view.puzzle_add_database(db_path.clone(), cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.puzzles
+                .session
+                .as_ref()
+                .and_then(|session| session.current())
+                .is_some()
+                && !view.puzzles.loading
+        });
+        wait_until(cx, &workspace, |view, _| !view.puzzles.themes.is_empty());
+        // First puzzle (1200) is selected unless the theme/range excludes it;
+        // solve whatever is current and verify the user move plays a sound.
+        let before = played.lock().unwrap().len();
+        let reply = workspace.read_with(cx, |view, _| {
+            let puzzle = view.puzzles.current_puzzle().unwrap();
+            split_moves(puzzle)[1].clone()
+        });
+        clock.advance(Duration::from_millis(100));
+        workspace.update(cx, |view, cx| view.puzzle_try_move(reply, cx));
+        let after_move = played.lock().unwrap().len();
+        assert!(after_move > before, "puzzle move should play a sound");
+        // Replay cues the first move.
+        clock.advance(Duration::from_millis(100));
+        workspace.update(cx, |view, cx| view.puzzle_replay(cx));
+        assert!(
+            played.lock().unwrap().len() > after_move,
+            "replay should cue a sound"
+        );
     }
 
     #[gpui::test]

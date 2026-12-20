@@ -15,16 +15,21 @@ mod diagram;
 mod document;
 mod i18n;
 mod image_export;
+mod instance;
+mod launch;
+mod migration;
 mod pages;
 mod preferences;
 mod profile;
 mod report;
+mod resources;
 mod review;
 mod save;
 mod setup;
 mod shapes;
 mod shell;
 mod shortcuts;
+mod sound;
 mod split;
 mod tabs;
 mod text_input;
@@ -65,8 +70,10 @@ enum PanelTab {
 enum SettingsSection {
     Engine,
     Board,
+    Sound,
     Language,
     Keybinds,
+    Import,
 }
 
 const SIDEBAR_WIDTH: f32 = 48.;
@@ -84,7 +91,10 @@ use gpui::{
     size,
 };
 use i18n::text as t;
+use launch::{LaunchAction, LaunchInbox, RawLaunch};
 use preferences::Preferences;
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
 actions!(
@@ -167,6 +177,11 @@ struct Workspace {
     play_counter: u64,
     puzzles: pages::puzzles::Puzzles,
     databases: pages::databases::Databases,
+    sound: Arc<ec_sound::SoundPlayer>,
+    sound_volume_focus: FocusHandle,
+    launch_inbox: LaunchInbox,
+    profile_dir: Option<PathBuf>,
+    migration: migration::MigrationState,
 }
 
 impl Drop for Workspace {
@@ -180,10 +195,35 @@ impl Drop for Workspace {
 
 impl Workspace {
     fn new(cx: &mut Context<Self>) -> Self {
-        let (preferences, profile_error) = match Preferences::load() {
+        let profile_dir = preferences::profile_dir_path().ok();
+        let (preferences, profile_error) = match &profile_dir {
+            Some(dir) => match preferences::load_from_dir(dir) {
+                Ok(p) => (p, None),
+                Err(error) => (Preferences::default(), Some(error)),
+            },
+            None => match Preferences::load() {
+                Ok(p) => (p, None),
+                Err(error) => (Preferences::default(), Some(error)),
+            },
+        };
+        Self::build(cx, preferences, profile_error, profile_dir)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn new_with_profile_dir(cx: &mut Context<Self>, dir: PathBuf) -> Self {
+        let (preferences, profile_error) = match preferences::load_from_dir(&dir) {
             Ok(p) => (p, None),
             Err(error) => (Preferences::default(), Some(error)),
         };
+        Self::build(cx, preferences, profile_error, Some(dir))
+    }
+
+    fn build(
+        cx: &mut Context<Self>,
+        preferences: Preferences,
+        profile_error: Option<String>,
+        profile_dir: Option<PathBuf>,
+    ) -> Self {
         i18n::activate(&preferences.locale);
         let mut initial = Document::new(Tree::default(), None, 0, None);
         initial.lines = preferences.lines.clamp(1, 5);
@@ -195,7 +235,11 @@ impl Workspace {
             // Pending background writes are cancelled; write the final state.
             view.writes = None;
             if view.profile_error.is_none() && view.dirty_preferences {
-                let _ = view.preferences.save();
+                if let Some(dir) = &view.profile_dir {
+                    let _ = preferences::save_to_dir(dir, &view.preferences);
+                } else {
+                    let _ = view.preferences.save();
+                }
             }
             async {}
         })
@@ -217,7 +261,6 @@ impl Workspace {
             view.database_tournament_search_changed(cx);
         })
         .detach();
-        let profile_dir = preferences::profile_dir_path().ok();
         let engines_page = pages::engines::EnginesState::new(cx);
         let accounts = pages::accounts::AccountsState::new(
             profile_dir.clone(),
@@ -226,6 +269,8 @@ impl Workspace {
         );
         cx.observe(&engines_page.search, |_, _, cx| cx.notify())
             .detach();
+        let sound = sound::player_from_preferences(&preferences);
+        let migration = migration::MigrationState::new(cx);
         let mut view = Self {
             comparison: None,
             setup_board: setup::Setup::new(&Tree::default().fen()),
@@ -268,6 +313,11 @@ impl Workspace {
             play_counter: 0,
             puzzles,
             databases,
+            sound,
+            sound_volume_focus: cx.focus_handle(),
+            launch_inbox: LaunchInbox::default(),
+            profile_dir: profile_dir.clone(),
+            migration,
         };
         let name_field = view.engines_page.name.clone();
         cx.observe(&name_field, |view, field, cx| {
@@ -288,7 +338,8 @@ impl Workspace {
             view.load_puzzle_state_from_dir(dir.clone(), cx);
             view.load_database_state_from_dir(dir.clone(), cx);
             view.load_engine_state_from_dir(dir.clone(), cx);
-            view.load_account_state_from_dir(dir, cx);
+            view.load_account_state_from_dir(dir.clone(), cx);
+            view.load_saved_tabs_from_dir(&dir, cx);
         }
         view
     }
@@ -303,6 +354,95 @@ impl Workspace {
 
     pub(crate) fn notation_symbols(&self) -> bool {
         self.preferences.notation == "symbols"
+    }
+
+    pub(crate) fn play_san_sound(&self, san: &str) {
+        if san.is_empty() {
+            return;
+        }
+        let (capture, check) = sound::san_cue(san);
+        self.sound.play(capture, check);
+    }
+
+    pub(crate) fn set_sound_collection(&mut self, collection: &str, cx: &mut Context<Self>) {
+        if !ec_sound::collections()
+            .iter()
+            .any(|entry| entry.id == collection)
+        {
+            return;
+        }
+        self.preferences.sound_collection = collection.to_string();
+        self.sound.set_collection(collection);
+        self.sound.play(false, false);
+        self.persist(cx);
+    }
+
+    pub(crate) fn set_sound_volume(&mut self, volume: f32, cx: &mut Context<Self>) {
+        if !volume.is_finite() {
+            return;
+        }
+        let volume = volume.clamp(0.0, 1.0);
+        self.preferences.sound_volume = volume;
+        self.sound.set_volume(volume);
+        self.sound.play(false, false);
+        self.persist(cx);
+    }
+
+    pub(crate) fn attach_launch_inbox(&mut self, inbox: LaunchInbox, cx: &mut Context<Self>) {
+        self.launch_inbox = inbox.clone();
+        let executor = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            loop {
+                executor.timer(Duration::from_millis(60)).await;
+                let items = inbox.drain();
+                if items.is_empty() {
+                    if this.update(cx, |_, _| ()).is_err() {
+                        break;
+                    }
+                    continue;
+                }
+                let alive = this
+                    .update(cx, |view, cx| {
+                        for item in items {
+                            view.handle_raw_launch(item, cx);
+                        }
+                    })
+                    .is_ok();
+                if !alive {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn handle_raw_launch(&mut self, item: RawLaunch, cx: &mut Context<Self>) {
+        let actions = match item {
+            RawLaunch::Args { cwd, args } => launch::parse_launch_args(&args, &cwd),
+            RawLaunch::Urls(urls) => launch::parse_urls(&urls),
+        };
+        self.handle_launch_actions(actions, cx);
+    }
+
+    pub(crate) fn handle_launch_actions(
+        &mut self,
+        actions: Vec<LaunchAction>,
+        cx: &mut Context<Self>,
+    ) {
+        for action in actions {
+            match action {
+                LaunchAction::OpenFile(path) => {
+                    self.load_game(Some(path), 0, cx);
+                }
+                LaunchAction::ImportUrl(url) => {
+                    self.import_game_url_to_tab(url, cx);
+                }
+                LaunchAction::Error(message) => {
+                    self.message = message;
+                    cx.notify();
+                }
+            }
+        }
     }
 
     fn remember_note(&mut self, cx: &mut Context<Self>) -> bool {
@@ -545,16 +685,43 @@ impl Workspace {
         if self.documents[self.game].read(cx).is_play() || !self.remember_note(cx) {
             return;
         }
+        let before = self.documents[self.game].read(cx).tree.current();
         let result = self.documents[self.game].update(cx, |doc, _| {
             doc.edit(|t| t.play(uci)).map_err(|e| e.to_string())
         });
         match result {
-            Ok(()) => self.refresh(true, cx),
+            Ok(()) => {
+                // Like the Tauri tree store's makeMove, every applied move
+                // (including moving to an existing child) cues a sound from
+                // the destination node's SAN.
+                let cue = {
+                    let doc = self.documents[self.game].read(cx);
+                    let tree = &doc.tree;
+                    if tree.current() != before {
+                        tree.nodes()
+                            .get(tree.current())
+                            .map(|node| node.san.clone())
+                            .unwrap_or_default()
+                    } else {
+                        String::new()
+                    }
+                };
+                if !cue.is_empty() {
+                    let (capture, check) = sound::san_cue(&cue);
+                    self.sound.play(capture, check);
+                }
+                self.refresh(true, cx);
+            }
             Err(error) => {
                 self.message = error;
                 cx.notify();
             }
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_sound(&mut self, sound: Arc<ec_sound::SoundPlayer>) {
+        self.sound = sound;
     }
 
     fn click(&mut self, to: usize, cx: &mut Context<Self>) {
@@ -673,6 +840,22 @@ impl Workspace {
     ) {
         let stroke = &event.keystroke;
         let mods = stroke.modifiers;
+        if self.page == Page::Settings
+            && self.settings_section == SettingsSection::Sound
+            && self.sound_volume_focus.is_focused(window)
+        {
+            if !mods.control && !mods.platform && !mods.alt {
+                let next = match stroke.key.as_str() {
+                    "up" => Some((self.preferences.sound_volume + 0.05).min(1.0)),
+                    "down" => Some((self.preferences.sound_volume - 0.05).max(0.0)),
+                    _ => None,
+                };
+                if let Some(next) = next {
+                    self.set_sound_volume(next, cx);
+                }
+            }
+            return;
+        }
         if !self.focus.is_focused(window)
             || mods.control
             || mods.platform
@@ -774,7 +957,18 @@ impl Workspace {
         cx.notify();
     }
 
-    fn back(&mut self, _: &Back, _: &mut Window, cx: &mut Context<Self>) {
+    fn sound_slider_focused(&self, window: &Window) -> bool {
+        self.page == Page::Settings
+            && self.settings_section == SettingsSection::Sound
+            && self.sound_volume_focus.is_focused(window)
+    }
+
+    fn back(&mut self, _: &Back, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sound_slider_focused(window) {
+            let next = (self.preferences.sound_volume - 0.05).max(0.0);
+            self.set_sound_volume(next, cx);
+            return;
+        }
         self.navigate(
             |tree| {
                 tree.back();
@@ -782,15 +976,49 @@ impl Workspace {
             cx,
         );
     }
-    fn forward(&mut self, _: &Forward, _: &mut Window, cx: &mut Context<Self>) {
+    fn forward(&mut self, _: &Forward, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sound_slider_focused(window) {
+            let next = (self.preferences.sound_volume + 0.05).min(1.0);
+            self.set_sound_volume(next, cx);
+            return;
+        }
+        if self.documents[self.game].read(cx).is_play() {
+            return;
+        }
+        let before = self.documents[self.game].read(cx).tree.current();
         self.navigate(
             |tree| {
                 tree.forward();
             },
             cx,
         );
+        // Matches React's `goToNextNode` (tree.ts): forward navigation plays
+        // the destination move's capture/check cue, while back/go-to-start/
+        // go-to-end do not.
+        let cue = {
+            let doc = self.documents[self.game].read(cx);
+            if doc.is_play() {
+                None
+            } else {
+                let tree = &doc.tree;
+                if tree.current() != before {
+                    tree.nodes()
+                        .get(tree.current())
+                        .map(|node| sound::san_cue(&node.san))
+                } else {
+                    None
+                }
+            }
+        };
+        if let Some((capture, check)) = cue {
+            self.sound.play(capture, check);
+        }
     }
-    fn go_start(&mut self, _: &GoStart, _: &mut Window, cx: &mut Context<Self>) {
+    fn go_start(&mut self, _: &GoStart, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sound_slider_focused(window) {
+            self.set_sound_volume(0.0, cx);
+            return;
+        }
         self.navigate(
             |tree| {
                 tree.select(0);
@@ -798,7 +1026,11 @@ impl Workspace {
             cx,
         );
     }
-    fn go_end(&mut self, _: &GoEnd, _: &mut Window, cx: &mut Context<Self>) {
+    fn go_end(&mut self, _: &GoEnd, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sound_slider_focused(window) {
+            self.set_sound_volume(1.0, cx);
+            return;
+        }
         self.navigate(
             |tree| {
                 let mut id = tree.current();
@@ -842,38 +1074,86 @@ fn bind_keys(cx: &mut App) {
 }
 
 fn main() {
-    let path = std::env::args_os().nth(1).map(PathBuf::from);
-    gpui_platform::application()
+    let raw_args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let initial_actions = launch::parse_launch_args(&raw_args, &cwd);
+    let inbox = LaunchInbox::default();
+    let mut server = None;
+    if let Ok(profile_dir) = preferences::profile_dir_path() {
+        match instance::forward(&profile_dir, &raw_args, &cwd) {
+            Ok(true) => return,
+            Ok(false) => match instance::InstanceServer::bind(&profile_dir, inbox.clone()) {
+                Ok(bound) => server = Some(bound),
+                Err(error) => eprintln!("Single-instance listener unavailable: {error}"),
+            },
+            Err(error) => {
+                eprintln!("Single-instance forwarding failed: {error}");
+                match instance::InstanceServer::bind(&profile_dir, inbox.clone()) {
+                    Ok(bound) => server = Some(bound),
+                    Err(bind_error) => {
+                        eprintln!("Single-instance listener unavailable: {bind_error}")
+                    }
+                }
+            }
+        }
+    }
+
+    let reopen_window: Rc<RefCell<Option<gpui::WindowHandle<Workspace>>>> =
+        Rc::new(RefCell::new(None));
+    let app = gpui_platform::application()
         .with_assets(Pieces::load_theme())
-        .with_quit_mode(QuitMode::LastWindowClosed)
-        .run(move |cx: &mut App| {
-            bind_keys(cx);
-            let bounds = Bounds::centered(None, size(px(1050.), px(760.)), cx);
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    window_min_size: Some(size(px(680.), px(540.))),
-                    ..Default::default()
-                },
-                move |window, cx| {
-                    cx.new(|cx| {
-                        let mut view = Workspace::new(cx);
-                        let weak = cx.weak_entity();
-                        window.on_window_should_close(cx, move |window, cx| {
-                            weak.update(cx, |view, cx| view.request_close(true, window, cx))
-                                .unwrap_or(true)
-                        });
-                        view.focus.focus(window, cx);
-                        if path.is_some() {
-                            view.load_game(path, 0, cx);
-                        }
-                        view
-                    })
-                },
-            )
-            .detach_and_log_err(cx);
-            cx.activate(true);
-        });
+        .with_quit_mode(QuitMode::LastWindowClosed);
+    let url_inbox = inbox.clone();
+    app.on_open_urls(move |urls| {
+        url_inbox.push(RawLaunch::Urls(urls));
+    });
+    let reopen_for_callback = Rc::clone(&reopen_window);
+    app.on_reopen(move |cx: &mut gpui::App| {
+        cx.activate(true);
+        if let Some(handle) = *reopen_for_callback.borrow() {
+            let _ = handle.update(cx, |view, window, cx| {
+                window.activate_window();
+                view.focus.focus(window, cx);
+            });
+        }
+    });
+    app.run(move |cx: &mut App| {
+        let _instance_server = server;
+        bind_keys(cx);
+        let bounds = Bounds::centered(None, size(px(1050.), px(760.)), cx);
+        let window_inbox = inbox.clone();
+        let reopen_for_run = Rc::clone(&reopen_window);
+        let open = cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                window_min_size: Some(size(px(680.), px(540.))),
+                ..Default::default()
+            },
+            move |window, cx| {
+                cx.new(|cx| {
+                    let mut view = Workspace::new(cx);
+                    let weak = cx.weak_entity();
+                    window.on_window_should_close(cx, move |window, cx| {
+                        weak.update(cx, |view, cx| view.request_close(true, window, cx))
+                            .unwrap_or(true)
+                    });
+                    view.focus.focus(window, cx);
+                    view.attach_launch_inbox(window_inbox, cx);
+                    if !initial_actions.is_empty() {
+                        view.handle_launch_actions(initial_actions, cx);
+                    }
+                    view
+                })
+            },
+        );
+        cx.spawn(async move |_cx| {
+            if let Ok(handle) = open.await {
+                *reopen_for_run.borrow_mut() = Some(handle);
+            }
+        })
+        .detach();
+        cx.activate(true);
+    });
 }
 
 #[cfg(test)]
@@ -1243,6 +1523,150 @@ mod tests {
         let mut en_passant = Tree::from_fen("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1").unwrap();
         en_passant.play("e5d6").unwrap();
         assert_eq!(last_move_squares(&en_passant), Some((28, 19)));
+    }
+
+    #[gpui::test]
+    fn launch_actions_open_pgn_files_and_report_bad_links(cx: &mut gpui::TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let pgn = dir.path().join("cli game.pgn");
+        std::fs::write(&pgn, "[Event \"CLI\"]\n\n1. d4 d5 *").unwrap();
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        let url = format!("file://{}", pgn.display().to_string().replace(' ', "%20"));
+        let actions = launch::parse_launch_args(&[std::ffi::OsString::from(url)], dir.path());
+        workspace.update(cx, |view, cx| {
+            view.handle_launch_actions(actions, cx);
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.documents.len(), 2);
+            assert_eq!(view.tree(cx).nodes()[1].san, "d4");
+            assert_eq!(view.recent.first(), Some(&pgn));
+            assert_eq!(
+                view.documents[view.game].read(cx).path.as_deref(),
+                Some(pgn.as_path())
+            );
+
+            // Invalid deep links surface a message instead of opening anything.
+            let bad = launch::parse_urls(&["encroissant-preview://import".into()]);
+            view.handle_launch_actions(bad, cx);
+            assert!(view.message.contains("No URL parameter"));
+            assert_eq!(view.documents.len(), 2);
+        });
+    }
+
+    #[gpui::test]
+    fn analysis_moves_navigation_and_settings_preview_play_sounds(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (player, played, clock) = sound::recording_player();
+        player.set_collection("piano");
+        let player_for_view = Arc::clone(&player);
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let mut view = Workspace::new(cx);
+            view.set_sound(player_for_view);
+            view.preferences.sound_collection = "piano".into();
+            view.preferences.sound_volume = 0.8;
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            view.play("e4", cx);
+            clock.advance(Duration::from_millis(100));
+            view.play("d5", cx);
+            clock.advance(Duration::from_millis(100));
+            view.play("exd5", cx);
+        });
+        {
+            let played = played.lock().unwrap();
+            assert_eq!(played.len(), 3);
+            assert_eq!(played[0].kind, ec_sound::SoundKind::Move);
+            assert_eq!(played[1].kind, ec_sound::SoundKind::Move);
+            assert_eq!(played[2].kind, ec_sound::SoundKind::Capture);
+            assert_eq!(played[2].collection, "piano");
+            assert_eq!(played[2].volume, 0.8);
+        }
+        // Navigating back has no sound; forward (Right) plays the destination cue.
+        played.lock().unwrap().clear();
+        workspace.update(cx, |view, cx| {
+            view.navigate(
+                |tree| {
+                    tree.select(0);
+                },
+                cx,
+            );
+        });
+        clock.advance(Duration::from_millis(100));
+        cx.simulate_keystrokes("right");
+        cx.run_until_parked();
+        assert_eq!(played.lock().unwrap().len(), 1);
+        assert_eq!(played.lock().unwrap()[0].kind, ec_sound::SoundKind::Move);
+        clock.advance(Duration::from_millis(100));
+        cx.simulate_keystrokes("left");
+        cx.run_until_parked();
+        assert_eq!(played.lock().unwrap().len(), 1);
+
+        // Settings → Sound collection preview + persistence in memory.
+        cx.simulate_keystrokes(shortcut!(","));
+        cx.run_until_parked();
+        let sound_section = cx.debug_bounds("settings-section-sound").unwrap().center();
+        cx.simulate_click(sound_section, Default::default());
+        cx.run_until_parked();
+        clock.advance(Duration::from_millis(100));
+        let chip = cx
+            .debug_bounds("settings-sound-collection-lisp")
+            .unwrap()
+            .center();
+        cx.simulate_click(chip, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| {
+            assert_eq!(view.preferences.sound_collection, "lisp");
+        });
+        assert_eq!(player.collection(), "lisp");
+        assert_eq!(played.lock().unwrap().len(), 2);
+        assert_eq!(played.lock().unwrap()[1].collection, "lisp");
+        assert_eq!(played.lock().unwrap()[1].kind, ec_sound::SoundKind::Move);
+
+        // Slider click maps across the 220px track (center ~50%).
+        clock.advance(Duration::from_millis(100));
+        let bounds = cx.debug_bounds("settings-sound-volume").unwrap();
+        let track = gpui::point(bounds.origin.x + px(114.), bounds.origin.y + px(12.));
+        cx.simulate_click(track, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| {
+            assert!(
+                (view.preferences.sound_volume - 0.52).abs() < 0.06,
+                "volume was {}",
+                view.preferences.sound_volume
+            );
+        });
+        assert!((player.volume() - 0.52).abs() < 0.06);
+        assert_eq!(played.lock().unwrap().len(), 3);
+
+        // Keyboard operation: Left/Right adjust by 5% when the slider is focused.
+        let focused =
+            cx.update(|window, cx| workspace.read(cx).sound_volume_focus.is_focused(window));
+        eprintln!("slider focused after click: {focused}");
+        let before_key = workspace.read_with(cx, |view, _| view.preferences.sound_volume);
+        clock.advance(Duration::from_millis(100));
+        cx.simulate_keystrokes("left");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| {
+            assert!(
+                (view.preferences.sound_volume - (before_key - 0.05)).abs() < 0.02,
+                "volume after Left was {} (before {before_key})",
+                view.preferences.sound_volume
+            );
+        });
+        cx.simulate_keystrokes("home");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| {
+            assert_eq!(view.preferences.sound_volume, 0.0);
+        });
     }
 
     #[gpui::test]

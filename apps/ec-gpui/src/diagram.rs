@@ -6,8 +6,6 @@
 use super::*;
 use std::path::Path;
 
-const MODEL: &str = "chessq-lite-v4.safetensors";
-
 pub(super) fn supports(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
@@ -18,27 +16,11 @@ pub(super) fn supports(path: &Path) -> bool {
         })
 }
 
-/// Model lookup order: `EC_VISION_MODEL`, `vision/` beside the executable
-/// (preview archive layout), then the repository resources for local builds.
+/// Model lookup goes through the shared installed-app resource resolver
+/// (`src/resources.rs`): `EC_VISION_MODEL`, executable-relative packaged
+/// locations, then the repository resources for local builds.
 fn model() -> Result<PathBuf, String> {
-    let mut candidates = Vec::new();
-    if let Some(path) = std::env::var_os("EC_VISION_MODEL") {
-        candidates.push(PathBuf::from(path));
-    }
-    if let Some(dir) = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(Path::to_path_buf))
-    {
-        candidates.push(dir.join("vision").join(MODEL));
-    }
-    candidates.push(
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../src-tauri/resources/vision")
-            .join(MODEL),
-    );
-    candidates
-        .into_iter()
-        .find(|path| path.is_file())
+    crate::resources::vision_model_path()
         .ok_or_else(|| "Board recognition model not found. Set EC_VISION_MODEL.".to_owned())
 }
 

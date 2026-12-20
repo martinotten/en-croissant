@@ -146,83 +146,100 @@ cargo-packager 0.11.8 places mapped resources as follows:
   `usr/lib/ec-gpui/...`) wrapped by linuxdeploy; resources stay in
   `usr/lib/ec-gpui/...`.
 
-The runtime lookups in this tree are:
+The runtime lookups now go through **one shared resolver**,
+`apps/ec-gpui/src/resources.rs`, used for:
 
-- Vision: `apps/ec-gpui/src/diagram.rs` (`model()`), **not**
-  `crates/ec-services/src/vision.rs` (`ec_services::vision::recognize` takes a
-  caller-supplied weights path). Order: `EC_VISION_MODEL`, then
-  `<exe dir>/vision/chessq-lite-v4.safetensors`, then
-  `<CARGO_MANIFEST_DIR>/../../src-tauri/resources/vision/...` for local builds.
-- Sound: `crates/ec-sound/src/lib.rs` (`resolve_sound_dir()`). Order:
-  `EC_SOUND_DIR`, `<exe dir>/sound`, on macOS `<exe dir>/../Resources/sound`,
-  then repository `sound/` for local builds. `apps/ec-gpui` does not currently
-  depend on or invoke `ec-sound` (the README documents no audio facility; the
-  crate and archive payload are prepared for wiring it in).
+- Vision: `apps/ec-gpui/src/diagram.rs` (`model()`) passes the resolved
+  `vision/chessq-lite-v4.safetensors` path to `ec-services::vision::recognize`.
+- Sound: `apps/ec-gpui/src/sound.rs` resolves `sound/` and creates the one
+  workspace-wide `ec_sound::SoundPlayer` (the crate keeps
+  `resolve_sound_dir()` for standalone callers with the same Linux libdir
+  candidate).
 - AIX extension: `apps/ec-gpui/src/pages/databases.rs`
-  (`resolve_aix_extension()`). Order: `EC_AIX_EXTENSION`, then for each of
-  `<exe dir>`, `<exe dir>/resources`, `<exe dir>/../Resources`,
-  `<exe dir>/../lib/en-croissant`, `<exe dir>/../lib64/en-croissant`,
-  `<exe dir>/../share/en-croissant` it tries
-  `<resource>/aixchess.duckdb_extension` and
-  `<resource>/../../libexec/en-croissant/aixchess.duckdb_extension`, then
-  `<exe dir>/../libexec/en-croissant/...` and
-  `<exe dir>/../../libexec/en-croissant/...`.
+  (`resolve_aix_extension()`) passes the resolved path to `ec-db`'s
+  `DbConfig`.
+
+Candidate order for every resource:
+
+1. environment override: `EC_VISION_MODEL`, `EC_SOUND_DIR` or
+   `EC_AIX_EXTENSION` (first candidate; invalid paths fall through);
+2. `<exe dir>/<resource>` and `<exe dir>/resources/<resource>` (Windows NSIS
+   and local/dev layouts);
+3. macOS: `<exe dir>/../Resources/<resource>`;
+4. Linux: `<exe dir>/../lib/ec-gpui/<resource>` = `/usr/lib/ec-gpui/<resource>`,
+   plus `$APPDIR/usr/lib/ec-gpui/<resource>` for AppImage (normalized and
+   deduplicated);
+5. AIX only, Linux legacy Tauri paths: `/usr/lib/en-croissant`,
+   `/usr/lib64/en-croissant`, `/usr/share/en-croissant`,
+   `/usr/libexec/en-croissant` and `/libexec/en-croissant`;
+6. repository paths for local builds (`src-tauri/resources/vision`,
+   repo-root `sound/`, repo-root `aixchess.duckdb_extension`).
+
+Sound and vision candidates are directories/files respectively (vision probes
+`<dir>/vision/chessq-lite-v4.safetensors`; sound probes `<dir>/sound`). The
+candidate order is a pure function unit-tested with fake executable paths for
+macOS, Windows, Linux deb, Linux AppImage and legacy AIX layouts.
 
 | Resource | Platform / format | Packaged location | Runtime lookup result | Status |
 | --- | --- | --- | --- | --- |
-| Vision model | macOS `.app` | `En Croissant Preview.app/Contents/Resources/vision/chessq-lite-v4.safetensors` | `Contents/MacOS/vision/...` is checked; `Contents/Resources/vision/...` is **not** checked. | **Mismatch** (needs app follow-up or `EC_VISION_MODEL`) |
+| Vision model | macOS `.app` | `En Croissant Preview.app/Contents/Resources/vision/chessq-lite-v4.safetensors` | `Contents/MacOS/../Resources/vision/...` | Covered |
 | Vision model | Windows NSIS | `%LOCALAPPDATA%\En Croissant Preview\vision\chessq-lite-v4.safetensors` (next to `ec-gpui.exe`) | `<exe dir>/vision/...` | Covered |
-| Vision model | Linux `.deb` | `/usr/lib/ec-gpui/vision/chessq-lite-v4.safetensors` | `<exe dir>/vision/...` = `/usr/bin/vision/...`; no libdir fallback. | **Mismatch** (needs app follow-up or `EC_VISION_MODEL`) |
-| Vision model | Linux AppImage | `<mount>/usr/lib/ec-gpui/vision/chessq-lite-v4.safetensors` | `<exe dir>/vision/...` = `<mount>/usr/bin/vision/...`; no libdir fallback. | **Mismatch** (needs app follow-up or `EC_VISION_MODEL`) |
-| Sound | macOS `.app` | `Contents/Resources/sound/...` | `Contents/MacOS/../Resources/sound` | Covered by `resolve_sound_dir()` (once the app wires audio) |
-| Sound | Windows NSIS | `<install dir>\sound\...` | `<exe dir>/sound` | Covered by `resolve_sound_dir()` (once wired) |
-| Sound | Linux `.deb` | `/usr/lib/ec-gpui/sound/...` | `/usr/bin/sound`; no libdir fallback. | **Mismatch** (needs `crates/ec-sound` follow-up or `EC_SOUND_DIR`; also not wired in app yet) |
-| Sound | Linux AppImage | `<mount>/usr/lib/ec-gpui/sound/...` | `<mount>/usr/bin/sound`; no libdir fallback. | **Mismatch** (same as deb) |
+| Vision model | Linux `.deb` | `/usr/lib/ec-gpui/vision/chessq-lite-v4.safetensors` | `<exe dir>/../lib/ec-gpui/vision/...` = `/usr/lib/ec-gpui/vision/...` | Covered |
+| Vision model | Linux AppImage | `<mount>/usr/lib/ec-gpui/vision/chessq-lite-v4.safetensors` | `<mount>/usr/bin/../lib/ec-gpui/vision/...` / `$APPDIR/usr/lib/ec-gpui/vision/...` | Covered |
+| Sound | macOS `.app` | `Contents/Resources/sound/...` | `Contents/MacOS/../Resources/sound` | Covered |
+| Sound | Windows NSIS | `<install dir>\sound\...` | `<exe dir>/sound` | Covered |
+| Sound | Linux `.deb` | `/usr/lib/ec-gpui/sound/...` | `<exe dir>/../lib/ec-gpui/sound` = `/usr/lib/ec-gpui/sound` | Covered |
+| Sound | Linux AppImage | `<mount>/usr/lib/ec-gpui/sound/...` | `<mount>/usr/bin/../lib/ec-gpui/sound` / `$APPDIR/usr/lib/ec-gpui/sound` | Covered |
 | AIX extension | macOS `.app` | `Contents/Resources/aixchess.duckdb_extension` | `<exe dir>/../Resources/aixchess.duckdb_extension` | Covered |
 | AIX extension | Windows NSIS | `<install dir>\aixchess.duckdb_extension` | `<exe dir>/aixchess.duckdb_extension` | Covered |
-| AIX extension | Linux `.deb` | Canonical `/usr/lib/ec-gpui/aixchess.duckdb_extension`; compatibility copy from `[deb.files]` at `/usr/lib/en-croissant/aixchess.duckdb_extension` | Canonical path is not checked; `<exe dir>/../lib/en-croissant/...` finds the compatibility copy. | Covered by compatibility copy; **canonical path mismatch** |
-| AIX extension | Linux AppImage | Canonical `<mount>/usr/lib/ec-gpui/aixchess.duckdb_extension`; compatibility copy from `[appimage.files]` at `<mount>/usr/libexec/en-croissant/aixchess.duckdb_extension` | Final fallback `<exe dir>/../libexec/en-croissant/...` finds the compatibility copy. | Covered by compatibility copy; **canonical path mismatch** |
+| AIX extension | Linux `.deb` | `/usr/lib/ec-gpui/aixchess.duckdb_extension` | `<exe dir>/../lib/ec-gpui/aixchess.duckdb_extension` | Covered (legacy deb compatibility copy removed) |
+| AIX extension | Linux AppImage | Canonical `<mount>/usr/lib/ec-gpui/aixchess.duckdb_extension`; `[appimage.files]` copy at `<mount>/usr/libexec/en-croissant/aixchess.duckdb_extension` | canonical path first; legacy `<mount>/usr/libexec/en-croissant/...` fallback | Covered; AppImage compatibility copy retained |
 
-The Linux AIX compatibility copies mirror `src-tauri/tauri.linux.conf.json`.
-Tauri moves the extension out of `usr/lib` for AppImage because linuxdeploy
-rewrites ELF files under `usr/lib`, which corrupts DuckDB extension footers;
-the `[appimage.files]` copy under `usr/libexec` avoids that rewrite and is
-found by the existing fallback. Do not remove these until the runtime lookup
-learns the canonical `/usr/lib/ec-gpui` directory (and the AppImage handling
-is re-verified). Tauri's deb path was `/usr/lib/en-croissant`; GPUI's
-cargo-packager deb path is `/usr/lib/ec-gpui`.
+The Linux AIX AppImage compatibility copy stays in `Packager.toml`
+(`[appimage.files]` → `/usr/libexec/en-croissant/aixchess.duckdb_extension`):
+linuxdeploy rewrites ELF files under `usr/lib`, which corrupts DuckDB
+extension footers. The resolver now checks `/usr/lib/ec-gpui` first and falls
+back to `/usr/libexec/en-croissant`, so this copy can be removed once an
+AppImage build has been verified not to rewrite/corrupt the extension. The
+`[deb.files]` `/usr/lib/en-croissant` copy was removed; the resolver still
+accepts that legacy path.
 
-### Required app/crate follow-ups (not changed here)
+### Installed runtime handling (phase 1 follow-ups completed)
 
-1. `apps/ec-gpui/src/diagram.rs::model()`: add
-   `<exe dir>/../Resources/vision/<model>` for macOS bundles and
-   `<exe dir>/../lib/ec-gpui/vision/<model>` for Linux deb/AppImage, before
-   falling back to the source tree. Keep `EC_VISION_MODEL` for overrides.
-2. `crates/ec-sound/src/lib.rs::resolve_sound_dir()`: add
-   `<exe dir>/../lib/ec-gpui/sound` for Linux deb/AppImage (macOS and Windows
-   already resolve). Separately, `apps/ec-gpui` does not depend on `ec-sound`
-   or expose a player yet; wire the audio player when the UI adopts it.
-3. `apps/ec-gpui/src/pages/databases.rs::resolve_aix_extension()`: add
-   `<exe dir>/../lib/ec-gpui` (or resolve the packaged resource directory) so
-   the canonical cargo-packager location works, then decide whether
-   `Packager.toml` still needs the `deb.files`/`appimage.files` compatibility
-   copies (keep the AppImage `libexec` copy while linuxdeploy rewrites `usr/lib`).
-4. Runtime CLI/file-association/deep-link handling:
-   - `main.rs` only reads `args_os().nth(1)` as a plain path. It does not parse
-     `file://` URLs, `encroissant-preview://` URLs, `--`, or macOS open
-     events, and has no single-instance forwarding. The Tauri app has
-     `tauri-plugin-single-instance`, `tauri-plugin-cli` and
-     `tauri-plugin-deep-link`; GPUI needs equivalent adapters and installed-app
-     tests.
-   - On Linux, registering both file associations and deep-link protocols
-     makes cargo-packager emit `Exec=ec-gpui %U` in the desktop file. File
-     managers therefore invoke the app with `file://` URLs rather than plain
-     paths; until URL parsing is added, opening `.pgn` through a desktop file
-     association will not open the file. Windows registers `%1` for both `.pgn`
-     and `encroissant-preview://`; scheme URLs also need handling.
-   - On macOS, `CFBundleDocumentTypes` and `CFBundleURLTypes` are written to
-     `Info.plist`, but launching via Finder/URL event arguments is not handled
-     by GPUI yet.
+- **CLI and file URLs** (`apps/ec-gpui/src/launch.rs`): plain paths, relative
+  paths resolved against the process cwd, `--` to stop option parsing, and
+  `file://` URLs (percent-decoded, `localhost`/empty authority only, Windows
+  drive paths normalised) are parsed into open-file actions.
+- **Deep links**: `encroissant-preview://import?url=<game URL>` (and legacy
+  `encroissant://` spelling) mirrors Tauri's `handleDeepLink` →
+  `importDeepLink`: only the `import` host is accepted, the `url` query
+  parameter is required and must be `http(s)`, the game PGN is fetched with
+  `ec-accounts::get_game_from_url` and opened in a new analysis tab; missing
+  or unsupported parameters show a status message. No other scheme/host is
+  acted on and nothing from a URL is executed.
+- **Single instance** (`apps/ec-gpui/src/instance.rs`): a second launch
+  forwards its exact arguments and cwd over a loopback socket to the running
+  instance and exits. The endpoint file (`instance.json`, port + random
+  token) lives in the GPUI profile directory with mode 0600 (0700 directory on
+  Unix); requests require the token, are size/count/UTF-8-or-bytes validated
+  (base64 for non-UTF-8 argv/cwd) and go through the same safe CLI parser. No
+  shell is ever invoked.
+- **macOS open/reopen events**: `Application::on_open_urls` queues file and
+  deep-link URLs into the same workspace inbox; `Application::on_reopen`
+  activates the existing window and focuses it. (Real Finder/LaunchServices
+  and Windows/Linux desktop-launch verification remains an installed-build
+  gate; see below.)
+
+### Remaining installed-build checks
+
+1. Verify on macOS arm64/x64, Windows x64 and Linux x64 (X11, Wayland, AppImage)
+   that a desktop `.pgn` launch passes `file://`/`%U` or `%1` correctly, an
+   `encroissant-preview://import?url=...` link opens an analysis tab, and a
+   second launch forwards to the first while rejecting other local users.
+2. Verify the AppImage AIX extension loads without the `/usr/libexec` copy
+   after checking linuxdeploy behaviour; then remove `[appimage.files]`.
+3. Confirm GPUI's macOS platform delivers open-file URLs through
+   `on_open_urls` and dock double-click through `on_reopen` on real hardware.
 
 ## Preview profile and identifier switch-over
 
@@ -254,9 +271,9 @@ Tauri fallback for at least one stable release.
 
 ### Switch-over checklist
 
-1. Finish runtime work above: CLI/file opening (plain paths and `file://`
-   URLs), `encroissant://` parsing, single-instance forwarding, macOS open
-   events, and tests on installed builds.
+1. Runtime work above is implemented for the preview scheme (`encroissant-preview://`
+   plus legacy `encroissant://` parsing, CLI/file `file://` URLs, single-instance
+   forwarding, `on_open_urls`/`on_reopen`); finish tests on installed builds.
 2. Decide the final profile directory. During the identifier flip, keeping the
    data directory named `ec-gpui-preview` avoids silently relocating user data;
    if it is renamed (e.g. to `org.encroissant.app` or `en-croissant`), ship a
@@ -317,7 +334,12 @@ the archive confirmed:
 - `usr/bin/ec-gpui`;
 - `usr/lib/ec-gpui/sound/...` (32 files), `usr/lib/ec-gpui/vision/...`,
   `usr/lib/ec-gpui/aixchess.duckdb_extension`;
-- `usr/lib/en-croissant/aixchess.duckdb_extension` compatibility copy;
+- the earlier archive included the deb compatibility copy at
+  `/usr/lib/en-croissant/aixchess.duckdb_extension`; `[deb.files]` is now
+  removed from `Packager.toml` (the config still parses with `tomllib`), while
+  AppImage keeps `[appimage.files]` under `/usr/libexec/en-croissant` (see
+  above). Re-run packaging after the resolver change to confirm the rebuilt
+  deb contains only `/usr/lib/ec-gpui/...`;
 - `usr/share/applications/ec-gpui.desktop` with `Exec=ec-gpui %U`,
   `MimeType=application/x-chess-pgn;x-scheme-handler/encroissant-preview`;
 - hicolor icons from `src-tauri/icons`.

@@ -1677,6 +1677,43 @@ impl Workspace {
         let url = self.accounts.home_import_url.read(cx).text();
         self.home_import_from_url(url, cx);
     }
+
+    /// Imports a game from a URL into a new analysis tab (used by
+    /// `encroissant-preview://import?url=…` deep links, mirroring Tauri's
+    /// `handleDeepLink` → `importGameFromUrl` flow).
+    pub(crate) fn import_game_url_to_tab(&mut self, url: String, cx: &mut Context<Self>) {
+        let url = url.trim().to_string();
+        if url.is_empty() {
+            self.message = t("Enter a game URL").to_string();
+            cx.notify();
+            return;
+        }
+        self.message = t("Importing game…").to_string();
+        let service = self.accounts.service.clone();
+        let cancel = CancelToken::new();
+        let future = async move { service.get_game_from_url(&url, &cancel).await };
+        spawn_runtime_call(cx, &self.accounts.runtime, future, |view, result, cx| {
+            match result {
+                Ok(pgn) => match Tree::parse(&pgn) {
+                    Ok(tree) => {
+                        view.message = t("Imported game link.").to_string();
+                        view.add_tab(Document::new(tree, None, 0, None), cx);
+                    }
+                    Err(error) => {
+                        view.message = format!("{}: {error}", t("Invalid PGN"));
+                    }
+                },
+                Err(AccountsError::Cancelled) => {
+                    view.message = t("Import cancelled.").to_string();
+                }
+                Err(error) => {
+                    view.message = error.to_string();
+                }
+            }
+            cx.notify();
+        });
+        cx.notify();
+    }
 }
 
 enum RefreshData {
@@ -4022,6 +4059,32 @@ mod tests {
         workspace.read_with(cx, |view, _| {
             assert!(view.accounts.download_errors.is_empty());
             assert!(view.accounts.sessions.len() == 1);
+        });
+    }
+
+    #[gpui::test]
+    fn deep_link_import_opens_game_tab(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let http = MockHttp::new(vec![MockReply::text(&pgn(
+            "Alice",
+            "Bob",
+            "2024.03.01",
+            "1. c4 e5",
+        ))]);
+        let store = Arc::new(InMemoryCredentialStore::new());
+        let (workspace, cx) =
+            open_accounts_workspace(cx, profile.path(), http.clone(), store.clone());
+        workspace.update(cx, |view, cx| {
+            view.import_game_url_to_tab("https://lichess.org/game/export/abcdefgh".into(), cx);
+        });
+        wait_until(cx, &workspace, |view, _| view.documents.len() == 2);
+        assert_eq!(
+            http.requests()[0].url,
+            "https://lichess.org/game/export/abcdefgh"
+        );
+        workspace.read_with(cx, |view, cx| {
+            assert_eq!(view.tree(cx).nodes()[1].san, "c4");
+            assert_eq!(view.tree(cx).nodes()[2].san, "e5");
         });
     }
 

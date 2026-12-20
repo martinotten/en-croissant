@@ -38,6 +38,8 @@ const DEFAULT_PIECE_SET: &str = "staunty";
 const DEFAULT_NOTATION: &str = "symbols";
 const DEFAULT_MOVE_HIGHLIGHT: bool = true;
 const DEFAULT_SHOW_DESTS: bool = true;
+const DEFAULT_SOUND_COLLECTION: &str = ec_sound::DEFAULT_COLLECTION;
+const DEFAULT_SOUND_VOLUME: f32 = ec_sound::DEFAULT_VOLUME;
 
 const SUPPORTED_THEMES: &[&str] = &["gray", "sage", "walnut", "blue", "light", "dark", "system"];
 const SUPPORTED_LANGUAGES: &[&str] = &["en", "de", "fr"];
@@ -61,7 +63,7 @@ const MAX_FILE_BYTES: usize = 4 * 1024 * 1024;
 const TEST_PERSISTENCE_DISABLED: &str =
     "preferences persistence is disabled under cfg(test); use isolated temporary directories";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Preferences {
     pub engines: Vec<PathBuf>,
     pub recent: Vec<PathBuf>,
@@ -74,6 +76,8 @@ pub struct Preferences {
     pub notation: String,
     pub move_highlight: bool,
     pub show_dests: bool,
+    pub sound_collection: String,
+    pub sound_volume: f32,
 }
 
 impl Default for Preferences {
@@ -90,6 +94,8 @@ impl Default for Preferences {
             notation: DEFAULT_NOTATION.to_string(),
             move_highlight: DEFAULT_MOVE_HIGHLIGHT,
             show_dests: DEFAULT_SHOW_DESTS,
+            sound_collection: DEFAULT_SOUND_COLLECTION.to_string(),
+            sound_volume: DEFAULT_SOUND_VOLUME,
         }
     }
 }
@@ -108,6 +114,8 @@ struct StoredPreferencesRef<'a> {
     notation: &'a str,
     move_highlight: bool,
     show_dests: bool,
+    sound_collection: &'a str,
+    sound_volume: f32,
 }
 
 fn default_theme() -> String {
@@ -142,6 +150,14 @@ fn default_show_dests() -> bool {
     DEFAULT_SHOW_DESTS
 }
 
+fn default_sound_collection() -> String {
+    DEFAULT_SOUND_COLLECTION.to_string()
+}
+
+fn default_sound_volume() -> f32 {
+    DEFAULT_SOUND_VOLUME
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StoredPreferences {
@@ -168,6 +184,10 @@ struct StoredPreferences {
     move_highlight: bool,
     #[serde(default = "default_show_dests")]
     show_dests: bool,
+    #[serde(default = "default_sound_collection")]
+    sound_collection: String,
+    #[serde(default = "default_sound_volume")]
+    sound_volume: f32,
 }
 
 impl From<StoredPreferences> for Preferences {
@@ -184,6 +204,8 @@ impl From<StoredPreferences> for Preferences {
             notation: stored.notation,
             move_highlight: stored.move_highlight,
             show_dests: stored.show_dests,
+            sound_collection: stored.sound_collection,
+            sound_volume: stored.sound_volume,
         }
     }
 }
@@ -242,6 +264,26 @@ impl Preferences {
             return Err(format!(
                 "depth must be between {MIN_DEPTH} and {MAX_DEPTH}, got {}",
                 self.depth
+            ));
+        }
+        if !ec_sound::collections()
+            .iter()
+            .any(|collection| collection.id == self.sound_collection)
+        {
+            return Err(format!(
+                "sound collection `{}` is not supported (expected one of: {})",
+                self.sound_collection,
+                ec_sound::collections()
+                    .iter()
+                    .map(|collection| collection.id)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        if !self.sound_volume.is_finite() || !(0.0..=1.0).contains(&self.sound_volume) {
+            return Err(format!(
+                "sound volume must be between 0 and 1, got {}",
+                self.sound_volume
             ));
         }
 
@@ -391,6 +433,8 @@ fn serialize_preferences(preferences: &Preferences) -> Result<Vec<u8>, String> {
         notation: &preferences.notation,
         move_highlight: preferences.move_highlight,
         show_dests: preferences.show_dests,
+        sound_collection: &preferences.sound_collection,
+        sound_volume: preferences.sound_volume,
     };
     let mut bytes = serde_json::to_vec_pretty(&stored)
         .map_err(|err| format!("failed to serialize preferences: {err}"))?;
@@ -453,7 +497,11 @@ fn load_file(path: &Path) -> Result<Preferences, String> {
     Ok(preferences)
 }
 
-fn save_to_dir(dir: &Path, preferences: &Preferences) -> Result<(), String> {
+pub(crate) fn load_from_dir(dir: &Path) -> Result<Preferences, String> {
+    load_file(&dir.join(FILE_NAME))
+}
+
+pub(crate) fn save_to_dir(dir: &Path, preferences: &Preferences) -> Result<(), String> {
     let bytes = serialize_preferences(preferences)?;
     fs::create_dir_all(dir).map_err(|err| {
         format!(
@@ -677,6 +725,8 @@ mod tests {
             notation: "letters".to_string(),
             move_highlight: false,
             show_dests: false,
+            sound_collection: "piano".to_string(),
+            sound_volume: 0.35,
         }
     }
 
@@ -701,6 +751,8 @@ mod tests {
         assert_eq!(preferences.notation, "symbols");
         assert!(preferences.move_highlight);
         assert!(preferences.show_dests);
+        assert_eq!(preferences.sound_collection, "standard");
+        assert_eq!(preferences.sound_volume, 0.8);
     }
 
     #[test]
@@ -735,6 +787,8 @@ mod tests {
         assert_eq!(value["notation"], "letters");
         assert_eq!(value["move_highlight"], false);
         assert_eq!(value["show_dests"], false);
+        assert_eq!(value["sound_collection"], "piano");
+        assert_eq!(value["sound_volume"], 0.35);
         assert_eq!(load_file(&path).unwrap(), preferences);
 
         let entries: Vec<_> = fs::read_dir(dir.path())
@@ -858,6 +912,10 @@ mod tests {
             r#"{"version":1,"shortcuts":{"open":"a","save":"A"}}"#,
             r#"{"version":1,"shortcuts":{"bad action":"a"}}"#,
             r#"{"version":1,"shortcuts":{"open":"two keys"}}"#,
+            r#"{"version":1,"sound_collection":"nope"}"#,
+            r#"{"version":1,"sound_volume":"loud"}"#,
+            r#"{"version":1,"sound_volume":-0.1}"#,
+            r#"{"version":1,"sound_volume":1.5}"#,
             r#"{"version":1,"engines":[42]}"#,
         ];
         for json in cases {
@@ -909,6 +967,23 @@ mod tests {
         }
         preferences.lines = MAX_LINES + 1;
         assert!(preferences.validate().is_err());
+
+        preferences = Preferences::default();
+        for collection in ec_sound::collections() {
+            preferences.sound_collection = collection.id.to_string();
+            preferences.validate().unwrap();
+        }
+        preferences.sound_collection = "unknown".to_string();
+        assert!(preferences.validate().is_err());
+        preferences = Preferences::default();
+        for volume in [0.0, 0.5, 1.0] {
+            preferences.sound_volume = volume;
+            preferences.validate().unwrap();
+        }
+        for volume in [-0.01, 1.01, f32::NAN, f32::INFINITY] {
+            preferences.sound_volume = volume;
+            assert!(preferences.validate().is_err(), "should reject {volume}");
+        }
         preferences = Preferences::default();
         for depth in [MIN_DEPTH, MAX_DEPTH] {
             preferences.depth = depth;

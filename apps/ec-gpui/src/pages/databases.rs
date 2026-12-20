@@ -37,11 +37,11 @@ const PLAYER_ROW_HEIGHT: f32 = 36.;
 const TOURNAMENT_ROW_HEIGHT: f32 = 36.;
 
 #[derive(Default, Clone, Serialize, Deserialize)]
-struct DatabaseProfileState {
+pub(crate) struct DatabaseProfileState {
     #[serde(default)]
-    opened: Vec<PathBuf>,
+    pub(crate) opened: Vec<PathBuf>,
     #[serde(default)]
-    reference: Option<PathBuf>,
+    pub(crate) reference: Option<PathBuf>,
 }
 
 /// Owned runtime + `ec-db` service. All blocking DuckDB work runs on the
@@ -51,6 +51,13 @@ pub(crate) struct DatabaseService {
     pub(crate) db: DbService,
     extension: Option<PathBuf>,
     extension_error: Option<String>,
+}
+
+impl Databases {
+    #[cfg(test)]
+    pub(crate) fn state_ref(&self) -> &DatabaseProfileState {
+        &self.state
+    }
 }
 
 impl DatabaseService {
@@ -105,10 +112,32 @@ impl DatabaseService {
     /// Probes that DuckDB on this host can actually load `path` by opening a
     /// scratch database built without the extension and then re-opening it
     /// through a service configured with `path`.
+    ///
+    /// Results are cached per path for the process lifetime: probing loads the
+    /// extension into a scratch DuckDB and can be slow (or wait on a loader
+    /// error for an incompatible build) without changing for the same file.
     pub(crate) fn probe(path: &Path) -> Result<(), String> {
+        use std::collections::HashMap;
+        use std::sync::{Mutex, OnceLock};
+        static CACHE: OnceLock<Mutex<HashMap<PathBuf, Result<(), String>>>> = OnceLock::new();
+        let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        if let Ok(guard) = cache.lock()
+            && let Some(result) = guard.get(path)
+        {
+            return result.clone();
+        }
+        let result = Self::probe_uncached(path);
+        if let Ok(mut guard) = cache.lock() {
+            guard.insert(path.to_path_buf(), result.clone());
+        }
+        result
+    }
+
+    fn probe_uncached(path: &Path) -> Result<(), String> {
         if !path.is_file() {
             return Err(format!("not found at {}", path.display()));
         }
+        check_extension_platform(path)?;
         let scratch = tempfile::tempdir().map_err(|error| error.to_string())?;
         let pgn = scratch.path().join("probe.pgn");
         std::fs::write(
@@ -141,41 +170,49 @@ impl DatabaseService {
     }
 }
 
-/// Resolves the packaged AIX extension the same way Tauri does: resource
-/// directory next to the executable (macOS `.app/Contents/Resources`,
-/// Linux/Windows resource layouts) plus the Linux linuxdeploy fallback
-/// `../../libexec/en-croissant/aixchess.duckdb_extension`.
+/// Resolves the packaged AIX extension through the shared installed-app
+/// resource resolver (`src/resources.rs`), including legacy `/usr/lib` and
+/// `/usr/libexec/en-croissant` copies and `EC_AIX_EXTENSION`.
 fn resolve_aix_extension() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("EC_AIX_EXTENSION") {
-        let path = PathBuf::from(path);
-        return path.is_file().then_some(path);
+    crate::resources::aix_extension_path()
+}
+
+/// Rejects a DuckDB extension built for another operating system before
+/// handing it to DuckDB (loading a mismatched binary can block for a long
+/// loader timeout before failing).
+fn check_extension_platform(path: &Path) -> Result<(), String> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(path).map_err(|error| error.to_string())?;
+    let mut magic = [0u8; 4];
+    file.read_exact(&mut magic)
+        .map_err(|_| format!("extension at {} is too short", path.display()))?;
+    let format = if magic == *b"\x7fELF" {
+        "ELF"
+    } else if magic == [0xcf, 0xfa, 0xed, 0xfe]
+        || magic == [0xce, 0xfa, 0xed, 0xfe]
+        || magic == [0xca, 0xfe, 0xba, 0xbe]
+        || magic == [0xbe, 0xba, 0xfe, 0xca]
+    {
+        "Mach-O"
+    } else if &magic[..2] == b"MZ" {
+        "PE"
+    } else {
+        "unknown"
+    };
+    let expected = if cfg!(target_os = "macos") {
+        "Mach-O"
+    } else if cfg!(target_os = "windows") {
+        "PE"
+    } else {
+        "ELF"
+    };
+    if format != expected {
+        return Err(format!(
+            "extension at {} is {format}, but this platform requires {expected}",
+            path.display()
+        ));
     }
-    let exe = std::env::current_exe().ok()?;
-    let dir = exe.parent()?;
-    let resource_dirs = [
-        dir.to_path_buf(),
-        dir.join("resources"),
-        dir.join("../Resources"),
-        dir.join("../lib/en-croissant"),
-        dir.join("../lib64/en-croissant"),
-        dir.join("../share/en-croissant"),
-    ];
-    for resource in resource_dirs {
-        let direct = resource.join("aixchess.duckdb_extension");
-        if direct.is_file() {
-            return Some(direct);
-        }
-        let fallback = resource.join("../../libexec/en-croissant/aixchess.duckdb_extension");
-        if fallback.is_file() {
-            return Some(fallback);
-        }
-    }
-    [
-        dir.join("../libexec/en-croissant/aixchess.duckdb_extension"),
-        dir.join("../../libexec/en-croissant/aixchess.duckdb_extension"),
-    ]
-    .into_iter()
-    .find(|candidate| candidate.is_file())
+    Ok(())
 }
 
 struct CancelOnProgressSink {

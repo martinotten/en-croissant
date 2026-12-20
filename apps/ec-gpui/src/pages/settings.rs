@@ -2,7 +2,10 @@
 
 use crate::i18n::text as t;
 use crate::theme::{self, BoardTheme, PieceSet};
-use crate::ui::{button, icon, section_heading, segment, segment_group, setting_row, switch};
+use crate::ui::{
+    activate_with_key, button, icon, option_chip, section_heading, segment, segment_group,
+    setting_row, slider, switch,
+};
 use crate::{SettingsSection, Workspace, shortcuts};
 use gpui::{AnyElement, Context, Div, div, prelude::*, px};
 
@@ -25,16 +28,28 @@ fn section_info(section: SettingsSection) -> (&'static str, &'static str, &'stat
             "chess",
             "Customize the analysis board and game controls",
         ),
+        SettingsSection::Sound => (
+            "Sound",
+            "volume",
+            "Choose the move sound collection and volume",
+        ),
         SettingsSection::Language => ("Language", "language", "Choose the interface language"),
         SettingsSection::Keybinds => ("Keybinds", "keyboard", "View and change keyboard shortcuts"),
+        SettingsSection::Import => (
+            "Import from En Croissant (Tauri)",
+            "file-import",
+            "Bring preferences, tabs, engines and practice decks from the Tauri app",
+        ),
     }
 }
 
 const SECTIONS: &[SettingsSection] = &[
     SettingsSection::Engine,
     SettingsSection::Board,
+    SettingsSection::Sound,
     SettingsSection::Language,
     SettingsSection::Keybinds,
+    SettingsSection::Import,
 ];
 
 impl Workspace {
@@ -163,6 +178,57 @@ impl Workspace {
             control: themes.into_any_element(),
         });
 
+        let collection_controls: Vec<_> = ec_sound::collections()
+            .iter()
+            .enumerate()
+            .map(|(index, collection)| {
+                let id = collection.id;
+                let chip = option_chip(
+                    ("sound-collection", index),
+                    t(collection.label),
+                    self.preferences.sound_collection == id,
+                )
+                .debug_selector(move || format!("settings-sound-collection-{id}"))
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.set_sound_collection(id, cx);
+                }));
+                activate_with_key(chip, cx, move |view, _, cx| {
+                    view.set_sound_collection(id, cx);
+                })
+            })
+            .collect();
+        entries.push(Entry {
+            section: SettingsSection::Sound,
+            title: "Sound collection",
+            description: "Move sound pack used on boards",
+            control: div()
+                .flex()
+                .flex_wrap()
+                .justify_end()
+                .gap(px(4.))
+                .max_w(px(340.))
+                .children(collection_controls)
+                .into_any_element(),
+        });
+        let weak = cx.weak_entity();
+        let on_volume_change = move |value: f32, _window: &mut gpui::Window, cx: &mut gpui::App| {
+            let _ = weak.update(cx, |view, cx| view.set_sound_volume(value, cx));
+        };
+        entries.push(Entry {
+            section: SettingsSection::Sound,
+            title: "Volume",
+            description: "Move sound volume with preview",
+            control: slider(
+                "settings-sound-volume",
+                self.preferences.sound_volume,
+                "Volume",
+                &self.sound_volume_focus,
+                on_volume_change,
+            )
+            .debug_selector(|| "settings-sound-volume".into())
+            .into_any_element(),
+        });
+
         entries.push(Entry {
             section: SettingsSection::Language,
             title: "Language",
@@ -185,11 +251,18 @@ impl Workspace {
         for &section in SECTIONS {
             let (label, icon_name, _) = section_info(section);
             let active = self.settings_section == section;
+            let display_label = if section == SettingsSection::Import {
+                "Import"
+            } else {
+                label
+            };
             let debug = match section {
                 SettingsSection::Engine => "settings-section-engine",
                 SettingsSection::Board => "settings-section-board",
+                SettingsSection::Sound => "settings-section-sound",
                 SettingsSection::Language => "settings-section-language",
                 SettingsSection::Keybinds => "settings-section-keybinds",
+                SettingsSection::Import => "settings-section-import",
             };
             list = list.child(
                 div()
@@ -231,7 +304,7 @@ impl Workspace {
                             theme::dimmed()
                         },
                     ))
-                    .child(t(label))
+                    .child(t(display_label))
                     .on_click(cx.listener(move |view, _, _, cx| {
                         view.settings_section = section;
                         cx.notify();
@@ -258,6 +331,7 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .flex_1()
+                    .min_w_0()
                     .min_h_0()
                     .overflow_y_scroll()
                     .p(px(theme::SPACE_LG))
@@ -305,6 +379,16 @@ impl Workspace {
                 || t("View and change keyboard shortcuts")
                     .to_lowercase()
                     .contains(&query);
+            let import_match = "import".contains(&query)
+                || "migration".contains(&query)
+                || "encroissant".contains(&query)
+                || "tauri".contains(&query)
+                || t("Import from En Croissant (Tauri)")
+                    .to_lowercase()
+                    .contains(&query)
+                || t("Bring preferences, tabs, engines and practice decks from the Tauri app")
+                    .to_lowercase()
+                    .contains(&query);
             let mut remaining = entries;
             let mut matched_any = false;
             for &section in SECTIONS {
@@ -313,7 +397,8 @@ impl Workspace {
                     .partition(|entry| entry.section == section && matches(entry));
                 remaining = rest;
                 let keybinds_here = section == SettingsSection::Keybinds && keybinds_match;
-                if matching.is_empty() && !keybinds_here {
+                let import_here = section == SettingsSection::Import && import_match;
+                if matching.is_empty() && !keybinds_here && !import_here {
                     continue;
                 }
                 matched_any = true;
@@ -341,6 +426,13 @@ impl Workspace {
                         div()
                             .pt(px(theme::SPACE_SM))
                             .child(shortcuts::panel(self, cx)),
+                    );
+                }
+                if import_here {
+                    results.push(
+                        div()
+                            .pt(px(theme::SPACE_SM))
+                            .child(self.migration_panel(cx)),
                     );
                 }
             }
@@ -372,7 +464,7 @@ impl Workspace {
                     .child(Self::card_shell(results)),
             );
         }
-        let mut content = div().flex().flex_col();
+        let mut content = div().flex().flex_col().min_w_0();
         if let Some(error) = self.profile_error.clone() {
             content = content.child(
                 div()
@@ -399,6 +491,13 @@ impl Workspace {
             SettingsSection::Engine => {
                 content = content.child(heading).children(section_rows);
             }
+            SettingsSection::Import => {
+                content = content.child(heading).child(
+                    div()
+                        .pt(px(theme::SPACE_SM))
+                        .child(self.migration_panel(cx)),
+                );
+            }
             _ => {
                 content = content.child(heading).children(section_rows);
             }
@@ -407,6 +506,7 @@ impl Workspace {
             div()
                 .flex()
                 .flex_1()
+                .min_w_0()
                 .min_h_0()
                 .child(self.section_list(cx))
                 .child(

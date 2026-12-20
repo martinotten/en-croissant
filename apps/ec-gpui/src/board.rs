@@ -76,6 +76,8 @@ const ICONS: &[(&str, &[u8])] = asset_files!(
     "key.svg",
     "chess-knight.svg",
     "horse.svg",
+    "volume.svg",
+    "chevron-down.svg",
 );
 
 /// Combined asset source: Staunty and Cburnett piece sets plus Tabler outline
