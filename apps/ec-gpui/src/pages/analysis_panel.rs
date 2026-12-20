@@ -1267,6 +1267,184 @@ impl Workspace {
         cx.notify();
     }
 
+    pub(crate) fn analysis_toggle_detached(&mut self, key: String, cx: &mut Context<Self>) {
+        if self.preferences.detached_engine == key {
+            self.preferences.detached_engine.clear();
+        } else {
+            self.preferences.detached_engine = key;
+        }
+        self.persist(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn analysis_clear_detached(&mut self, cx: &mut Context<Self>) {
+        self.preferences.detached_engine.clear();
+        self.persist(cx);
+        cx.notify();
+    }
+
+    /// Pinned engine strip shown above the notation panel (React
+    /// `DetachedEval`). Renders only while the pinned engine exists and is
+    /// loaded.
+    pub(crate) fn detached_engine_bar(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let key = self.preferences.detached_engine.clone();
+        if key.is_empty() {
+            return None;
+        }
+        let engine = self.analysis_engine(&key)?;
+        if !engine.loaded {
+            return None;
+        }
+        let settings = self.effective_tab_settings(&engine, cx);
+        let enabled = settings.enabled;
+        let (fen, doc_threat) = {
+            let tree = self.tree(cx);
+            (tree.fen(), self.documents[self.game].read(cx).threat)
+        };
+        let (game_over, check, _invalid_fen) = position_status(&fen);
+        let effective_threat = doc_threat && !check;
+        let search_fen = if effective_threat {
+            swap_turn_fen(&fen)
+        } else {
+            fen
+        };
+        let line = self
+            .analysis_panel
+            .runs
+            .iter()
+            .find(|run| run.key == key)
+            .and_then(|run| run.lines.first())
+            .cloned();
+        let notation = self.preferences.notation.clone();
+        let line_text = line.as_ref().map(|line| {
+            format_pv_moves(&search_fen, &line.pv_uci, &line.pv_san, &notation)
+                .into_iter()
+                .take(8)
+                .collect::<Vec<_>>()
+                .join(" ")
+        });
+        let toggle_icon = if enabled {
+            "player-pause"
+        } else {
+            "player-play"
+        };
+        let toggle_label = if enabled {
+            t("Pause engine")
+        } else {
+            t("Start engine")
+        };
+        let toggle_key = key.clone();
+        let toggle = activate_with_key(
+            div()
+                .id("detached-eval-toggle")
+                .debug_selector(|| "detached-eval-toggle".into())
+                .role(gpui::Role::Button)
+                .aria_label(toggle_label)
+                .tab_index(0)
+                .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_none()
+                .size(px(24.))
+                .rounded(px(theme::RADIUS_XS))
+                .cursor_pointer()
+                .when(enabled, |d| d.bg(theme::primary()))
+                .hover(|s| s.bg(theme::surface_hover()))
+                .tooltip(tooltip_owned(toggle_label.to_string()))
+                .child(icon(
+                    toggle_icon,
+                    14.,
+                    if enabled {
+                        theme::text_bright()
+                    } else {
+                        theme::primary()
+                    },
+                )),
+            cx,
+            {
+                let key = toggle_key.clone();
+                move |view, _, cx| view.analysis_toggle_engine(key.clone(), cx)
+            },
+        )
+        .on_click(
+            cx.listener(move |view, _, _, cx| view.analysis_toggle_engine(toggle_key.clone(), cx)),
+        );
+        let mut left = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .min_w_0()
+            .flex_1()
+            .child(toggle)
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
+                    .font_weight(theme::WEIGHT_BOLD)
+                    .text_color(theme::text_bright())
+                    .child(engine_label(&engine)),
+            );
+        if let Some(line) = &line {
+            left = left
+                .child(score_bubble(
+                    line.score,
+                    None,
+                    false,
+                    false,
+                    "detached-eval-score".to_string(),
+                ))
+                .child(
+                    div()
+                        .debug_selector(|| "detached-eval-line".into())
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                        .text_color(theme::dimmed())
+                        .symbol_fallback()
+                        .child(line_text.unwrap_or_default()),
+                );
+        } else {
+            let placeholder = if game_over { t("Game over") } else { "—" };
+            left = left.child(
+                div()
+                    .debug_selector(|| "detached-eval-line".into())
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                    .text_color(theme::dimmed())
+                    .child(placeholder),
+            );
+        }
+        let unpin = activate_with_key(
+            icon_button("detached-eval-unpin", "pin-off", "Unpin engine", false, 24.)
+                .debug_selector(|| "detached-eval-unpin".into()),
+            cx,
+            |view, _, cx| view.analysis_clear_detached(cx),
+        )
+        .on_click(cx.listener(|view, _, _, cx| view.analysis_clear_detached(cx)));
+        Some(
+            div()
+                .id("detached-eval")
+                .debug_selector(|| "detached-eval".into())
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.))
+                .w_full()
+                .flex_none()
+                .px(px(12.))
+                .py(px(6.))
+                .rounded(px(theme::RADIUS_SM))
+                .border_1()
+                .border_color(theme::border())
+                .bg(theme::surface())
+                .child(left)
+                .child(unpin),
+        )
+    }
+
     pub(crate) fn analysis_hover_pv(
         &mut self,
         token: String,
@@ -1996,6 +2174,49 @@ impl Workspace {
             let key = key.clone();
             move |view, _, _, cx| view.analysis_toggle_settings(key.clone(), cx)
         }));
+        let is_detached = self.preferences.detached_engine == key;
+        let pin_label = if is_detached {
+            t("Unpin from notation")
+        } else {
+            t("Pin above notation")
+        };
+        let pin_button = activate_with_key(
+            div()
+                .id(("analysis-pin", index))
+                .debug_selector(move || format!("analysis-pin-{index}"))
+                .role(gpui::Role::Button)
+                .aria_label(pin_label)
+                .tab_index(0)
+                .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_none()
+                .size(px(28.))
+                .rounded(px(theme::RADIUS_SM))
+                .cursor_pointer()
+                .when(is_detached, |d| d.bg(theme::primary_light()))
+                .hover(|s| s.bg(theme::surface_hover()))
+                .tooltip(tooltip_owned(pin_label.to_string()))
+                .child(icon(
+                    if is_detached { "pin-off" } else { "pin" },
+                    18.,
+                    if is_detached {
+                        theme::primary_light_text()
+                    } else {
+                        theme::text()
+                    },
+                )),
+            cx,
+            {
+                let key = key.clone();
+                move |view, _, cx| view.analysis_toggle_detached(key.clone(), cx)
+            },
+        )
+        .on_click(cx.listener({
+            let key = key.clone();
+            move |view, _, _, cx| view.analysis_toggle_detached(key.clone(), cx)
+        }));
         header = header.child(
             div()
                 .flex()
@@ -2003,6 +2224,7 @@ impl Workspace {
                 .gap(px(2.))
                 .flex_none()
                 .child(threat_button)
+                .child(pin_button)
                 .child(settings_button),
         );
 
@@ -3654,5 +3876,61 @@ done
         workspace.read_with(cx, |view, _| {
             assert!(view.analysis_panel.runs.is_empty());
         });
+    }
+
+    #[gpui::test]
+    fn detached_eval_pins_above_notation_and_persists(cx: &mut gpui::TestAppContext) {
+        let http = MockCloudHttp::new(200, CLOUD_BODY);
+        let dir = tempfile::tempdir().unwrap();
+        cx.update(crate::bind_keys);
+        let profile = dir.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile.clone());
+            if view.active_is_new_tab(cx) {
+                view.convert_new_tab_to_analysis(None, cx);
+            }
+            view.fide_http = http.clone();
+            view.page = Page::Board;
+            view.panel_tab = PanelTab::Analysis;
+            view.set_analysis_tab(crate::review::AnalysisTab::Engines, cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| view.refresh(false, cx));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("detached-eval").is_none());
+
+        let pin = cx.debug_bounds("analysis-pin-0").unwrap().center();
+        cx.simulate_click(pin, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(view.preferences.detached_engine, CLOUD_ENGINE_KEY);
+        });
+        assert!(cx.debug_bounds("detached-eval").is_some());
+        let bar = cx.debug_bounds("detached-eval").unwrap();
+        let notation = cx.debug_bounds("move-list").unwrap();
+        assert!(bar.origin.y < notation.origin.y);
+
+        // Enabling the pinned engine fills in the best line and score bubble.
+        let toggle = cx.debug_bounds("detached-eval-toggle").unwrap().center();
+        cx.simulate_click(toggle, Default::default());
+        wait_until(cx, &workspace, |view, _| {
+            view.analysis_panel
+                .runs
+                .iter()
+                .find(|run| run.key == CLOUD_ENGINE_KEY)
+                .is_some_and(|run| !run.lines.is_empty())
+        });
+        assert!(cx.debug_bounds("detached-eval-score").is_some());
+        assert!(cx.debug_bounds("detached-eval-line").is_some());
+
+        let unpin = cx.debug_bounds("detached-eval-unpin").unwrap().center();
+        cx.simulate_click(unpin, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert!(view.preferences.detached_engine.is_empty());
+        });
+        assert!(cx.debug_bounds("detached-eval").is_none());
     }
 }

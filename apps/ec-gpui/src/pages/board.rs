@@ -1674,6 +1674,7 @@ impl Workspace {
                     .min_h_0()
                     .gap(px(8.))
                     .child(self.top_panel(cx))
+                    .children(self.detached_engine_bar(cx))
                     .child(self.moves_panel(cx))
                     .child(self.nav_controls(cx)),
             )

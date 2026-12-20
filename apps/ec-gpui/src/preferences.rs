@@ -45,6 +45,7 @@ const DEFAULT_SOUND_VOLUME: f32 = ec_sound::DEFAULT_VOLUME;
 const DEFAULT_REPORT_ENGINE: &str = "";
 const DEFAULT_REPORT_GO_VALUE: u32 = 500;
 const MAX_REPORT_ENGINE_BYTES: usize = 512;
+const MAX_DETACHED_ENGINE_BYTES: usize = 512;
 
 const DEFAULT_APP_THEME: &str = "dark";
 const DEFAULT_ACCENT_COLOR: &str = "blue";
@@ -208,6 +209,8 @@ pub struct Preferences {
     pub board_scroll: bool,
     pub material_display: String,
     pub default_panel_tab: String,
+    /// Engine key pinned above the notation panel (React `detached-engine`).
+    pub detached_engine: String,
     pub erase_drawables_on_click: bool,
     pub spell_check: bool,
     pub move_input: bool,
@@ -254,6 +257,7 @@ impl Default for Preferences {
             board_scroll: DEFAULT_BOARD_SCROLL,
             material_display: DEFAULT_MATERIAL_DISPLAY.to_string(),
             default_panel_tab: DEFAULT_DEFAULT_PANEL_TAB.to_string(),
+            detached_engine: String::new(),
             erase_drawables_on_click: DEFAULT_ERASE_DRAWABLES_ON_CLICK,
             spell_check: DEFAULT_SPELL_CHECK,
             move_input: DEFAULT_MOVE_INPUT,
@@ -302,6 +306,7 @@ struct StoredPreferencesRef<'a> {
     board_scroll: bool,
     material_display: &'a str,
     default_panel_tab: &'a str,
+    detached_engine: &'a str,
     erase_drawables_on_click: bool,
     spell_check: bool,
     move_input: bool,
@@ -501,6 +506,8 @@ struct StoredPreferences {
     material_display: String,
     #[serde(default = "default_default_panel_tab")]
     default_panel_tab: String,
+    #[serde(default)]
+    detached_engine: String,
     #[serde(default = "default_erase_drawables_on_click")]
     erase_drawables_on_click: bool,
     #[serde(default = "default_spell_check")]
@@ -561,6 +568,7 @@ impl From<StoredPreferences> for Preferences {
             board_scroll: stored.board_scroll,
             material_display: stored.material_display,
             default_panel_tab: stored.default_panel_tab,
+            detached_engine: stored.detached_engine,
             erase_drawables_on_click: stored.erase_drawables_on_click,
             spell_check: stored.spell_check,
             move_input: stored.move_input,
@@ -695,6 +703,14 @@ impl Preferences {
                 .any(|character| character == '\0' || character.is_control())
         {
             return Err("report engine id is invalid".to_string());
+        }
+        if self.detached_engine.len() > MAX_DETACHED_ENGINE_BYTES
+            || self
+                .detached_engine
+                .chars()
+                .any(|character| character == '\0' || character.is_control())
+        {
+            return Err("detached engine id is invalid".to_string());
         }
 
         if self.shortcuts.len() > MAX_SHORTCUTS {
@@ -874,6 +890,7 @@ fn serialize_preferences(preferences: &Preferences) -> Result<Vec<u8>, String> {
         board_scroll: preferences.board_scroll,
         material_display: &preferences.material_display,
         default_panel_tab: &preferences.default_panel_tab,
+        detached_engine: &preferences.detached_engine,
         erase_drawables_on_click: preferences.erase_drawables_on_click,
         spell_check: preferences.spell_check,
         move_input: preferences.move_input,
@@ -1201,6 +1218,7 @@ mod tests {
             board_scroll: false,
             material_display: "all".to_string(),
             default_panel_tab: "analysis".to_string(),
+            detached_engine: "engine-1".to_string(),
             erase_drawables_on_click: true,
             spell_check: true,
             move_input: true,
@@ -1259,6 +1277,7 @@ mod tests {
         assert!(preferences.board_scroll);
         assert_eq!(preferences.material_display, "diff");
         assert_eq!(preferences.default_panel_tab, "info");
+        assert_eq!(preferences.detached_engine, "");
         assert!(!preferences.erase_drawables_on_click);
         assert!(!preferences.spell_check);
         assert!(!preferences.move_input);
@@ -1324,6 +1343,7 @@ mod tests {
         assert_eq!(value["board_scroll"], false);
         assert_eq!(value["material_display"], "all");
         assert_eq!(value["default_panel_tab"], "analysis");
+        assert_eq!(value["detached_engine"], "engine-1");
         assert_eq!(value["erase_drawables_on_click"], true);
         assert_eq!(value["spell_check"], true);
         assert_eq!(value["move_input"], true);
@@ -1399,6 +1419,7 @@ mod tests {
         assert!(loaded.show_arrows);
         assert_eq!(loaded.move_method, "both");
         assert_eq!(loaded.default_panel_tab, "info");
+        assert_eq!(loaded.detached_engine, "");
         assert_eq!(loaded.app_theme, "dark");
         assert_eq!(loaded.accent_color, "blue");
         assert_eq!(loaded.font_size, 100);

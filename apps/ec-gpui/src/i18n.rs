@@ -1056,6 +1056,18 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Nicht in der Cloud-Datenbank",
             "Absent de la base de données cloud",
         ),
+        (
+            "Pin above notation",
+            "Über der Notation anheften",
+            "Épingler au-dessus de la notation",
+        ),
+        (
+            "Unpin from notation",
+            "Von der Notation lösen",
+            "Détacher de la notation",
+        ),
+        ("Unpin engine", "Engine lösen", "Détacher le moteur"),
+        ("Game over", "Partie beendet", "Partie terminée"),
         // Import dialog, position/Scoutfish search, player profiles.
         ("game", "Partie", "partie"),
         ("dates", "Daten", "dates"),
@@ -4432,6 +4444,11 @@ mod tests {
         assert_eq!(text("Engine isn't enabled"), "Engine ist nicht aktiviert");
         assert_eq!(text("Tablebase"), "Endspieltabellen");
         assert_eq!(text("Loading..."), "Lade");
+        assert_eq!(
+            text("Not in cloud database"),
+            "Nicht in der Cloud-Datenbank"
+        );
+        assert_eq!(text("Pin above notation"), "Über der Notation anheften");
         activate("fr-FR");
         assert_eq!(text("Game is over"), "La partie est terminée");
         assert_eq!(text("Engine selection"), "Sélection du moteur");
@@ -4441,6 +4458,11 @@ mod tests {
         );
         assert_eq!(text("More glyphs"), "Plus de symboles");
         assert_eq!(text("Tablebase"), "Table de finales");
+        assert_eq!(
+            text("Not in cloud database"),
+            "Absent de la base de données cloud"
+        );
+        assert_eq!(text("Unpin engine"), "Détacher le moteur");
         activate("en");
         assert_eq!(text("Game is over"), "Game is over");
     }
