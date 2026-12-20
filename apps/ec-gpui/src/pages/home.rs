@@ -3,7 +3,7 @@
 use crate::i18n::text as t;
 use crate::theme;
 use crate::ui::{button, card, home_card, icon, light_button};
-use crate::{New, Open, Setup, Workspace};
+use crate::{New, Setup, Workspace};
 use gpui::{Context, Div, div, prelude::*, px};
 
 impl Workspace {
@@ -26,12 +26,12 @@ impl Workspace {
                 view.new_game(&New, window, cx);
             },
         ));
-        let import = light_button("home-open", "Open", "Open").on_click(cx.listener(
-            |view, _, window, cx| {
+        let import = light_button("home-open", "Import", "Import Game")
+            .debug_selector(|| "home-open".into())
+            .on_click(cx.listener(|view, _, window, cx| {
                 view.focus.focus(window, cx);
-                view.open(&Open, window, cx);
-            },
-        ));
+                view.home_import_open(cx);
+            }));
         let setup = light_button(
             "home-setup",
             "New from clipboard FEN",
@@ -131,6 +131,7 @@ impl Workspace {
         let mut page = div()
             .id("home-page")
             .debug_selector(|| "home-page".into())
+            .relative()
             .flex()
             .flex_col()
             .gap(px(theme::SPACE_MD))
@@ -148,42 +149,47 @@ impl Workspace {
                     .child(format!("{}: {error}", t("Settings are not saved"))),
             );
         }
-        page.child(
-            div()
-                .grid()
-                .grid_cols(2)
-                .gap(px(theme::SPACE_MD))
-                .child(home_card(
-                    "swords",
-                    "Play Chess",
-                    "Play against an engine or a friend",
-                    play,
-                ))
-                .child(home_card(
-                    "puzzle",
-                    "Puzzles",
-                    "Train your chess skills",
-                    puzzles,
-                ))
-                .child(home_card(
-                    "chess",
-                    "Analysis Board",
-                    "Create a new game and analyze positions",
-                    analysis,
-                ))
-                .child(home_card(
-                    "file-import",
-                    "Import Game",
-                    "Open a PGN file or exported board image",
-                    import,
-                ))
-                .child(home_card(
-                    "edit",
-                    "Board Setup",
-                    "Edit a position or start from a clipboard FEN",
-                    setup,
-                )),
-        )
-        .child(recent_card)
+        page = page
+            .child(
+                div()
+                    .grid()
+                    .grid_cols(2)
+                    .gap(px(theme::SPACE_MD))
+                    .child(home_card(
+                        "swords",
+                        "Play Chess",
+                        "Play against an engine or a friend",
+                        play,
+                    ))
+                    .child(home_card(
+                        "puzzle",
+                        "Puzzles",
+                        "Train your chess skills",
+                        puzzles,
+                    ))
+                    .child(home_card(
+                        "chess",
+                        "Analysis Board",
+                        "Create a new game and analyze positions",
+                        analysis,
+                    ))
+                    .child(home_card(
+                        "file-import",
+                        "Import Game",
+                        "Open a PGN file or exported board image",
+                        import,
+                    ))
+                    .child(home_card(
+                        "edit",
+                        "Board Setup",
+                        "Edit a position or start from a clipboard FEN",
+                        setup,
+                    )),
+            )
+            .child(recent_card);
+        if self.accounts.home_import_open {
+            page = page.child(self.home_import_dialog(cx));
+        }
+        page
     }
 }

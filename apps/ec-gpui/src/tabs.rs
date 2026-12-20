@@ -8,7 +8,7 @@ impl Workspace {
         entries.truncate(10);
     }
 
-    pub(super) fn add_tab(&mut self, doc: Document, cx: &mut Context<Self>) {
+    pub(crate) fn add_tab(&mut self, doc: Document, cx: &mut Context<Self>) {
         if !self.remember_note(cx) {
             return;
         }
@@ -273,7 +273,7 @@ impl Workspace {
         .detach();
     }
 
-    pub(super) fn set_engine(&mut self, path: Option<PathBuf>, cx: &mut Context<Self>) {
+    pub(crate) fn set_engine(&mut self, path: Option<PathBuf>, cx: &mut Context<Self>) {
         self.documents[self.game].update(cx, |doc, _| doc.engine = path);
         if self.page != Page::Report {
             self.page = Page::Board;
@@ -343,7 +343,7 @@ impl Workspace {
             }
         }
     }
-    pub(super) fn navigate_sidebar(&mut self, page: crate::Page, cx: &mut Context<Self>) {
+    pub(crate) fn navigate_sidebar(&mut self, page: crate::Page, cx: &mut Context<Self>) {
         match page {
             crate::Page::Board => self.show_board_page(cx),
             crate::Page::Play => self.show_play_page(cx),

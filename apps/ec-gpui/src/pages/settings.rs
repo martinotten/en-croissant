@@ -3,7 +3,7 @@
 use crate::i18n::text as t;
 use crate::theme::{self, BoardTheme, PieceSet};
 use crate::ui::{button, icon, section_heading, segment, segment_group, setting_row, switch};
-use crate::{SettingsSection, Start, Workspace, shortcuts};
+use crate::{SettingsSection, Workspace, shortcuts};
 use gpui::{AnyElement, Context, Div, div, prelude::*, px};
 
 struct Entry {
@@ -56,31 +56,20 @@ impl Workspace {
         }
         entries.push(Entry {
             section: SettingsSection::Engine,
-            title: "Engine",
-            description: "Run a trusted local UCI executable on this tab",
-            control: button("Choose engine…")
-                .on_click(cx.listener(|view, _, window, cx| {
-                    view.focus.focus(window, cx);
-                    view.start(&Start, window, cx);
+            title: "Engines",
+            description: "Manage saved local UCI engines and options",
+            control: button("Open Engines")
+                .debug_selector(|| "settings-open-engines".into())
+                .on_click(cx.listener(|view, _, _, cx| {
+                    view.navigate_sidebar(crate::Page::Engines, cx);
                 }))
                 .into_any_element(),
         });
         entries.push(Entry {
             section: SettingsSection::Engine,
-            title: "PV lines",
+            title: "Default PV lines",
             description: "Principal variations requested per search",
             control: segment_group(lines_controls).into_any_element(),
-        });
-        entries.push(Entry {
-            section: SettingsSection::Engine,
-            title: "Engine library",
-            description: "Saved engines available for this tab",
-            control: button("Clear history")
-                .on_click(cx.listener(|view, _, _, cx| {
-                    view.engines.clear();
-                    view.persist(cx);
-                }))
-                .into_any_element(),
         });
 
         let notation_control = segment_group([
@@ -252,34 +241,6 @@ impl Workspace {
         list
     }
 
-    fn engine_list(&self, cx: &mut Context<Self>) -> Div {
-        let mut list = div().flex().flex_col().gap(px(2.));
-        for (i, path) in self.engines.iter().cloned().enumerate() {
-            list = list.child(
-                div()
-                    .id(("engine", i))
-                    .role(gpui::Role::Button)
-                    .aria_label(path.display().to_string())
-                    .tab_index(0)
-                    .focus(|s| s.border_1().border_color(theme::focus_ring()))
-                    .py(px(6.))
-                    .px(px(theme::SPACE_SM))
-                    .rounded(px(theme::RADIUS_SM))
-                    .min_w_0()
-                    .truncate()
-                    .cursor_pointer()
-                    .text_size(px(theme::FONT_SM))
-                    .text_color(theme::text())
-                    .hover(|d| d.bg(theme::surface_hover()))
-                    .child(path.display().to_string())
-                    .on_click(cx.listener(move |view, _, _, cx| {
-                        view.set_engine(Some(path.clone()), cx);
-                    })),
-            );
-        }
-        list
-    }
-
     fn card_shell(children: impl IntoIterator<Item = Div>) -> Div {
         div()
             .flex()
@@ -437,15 +398,6 @@ impl Workspace {
             }
             SettingsSection::Engine => {
                 content = content.child(heading).children(section_rows);
-                let engines = self.engine_list(cx);
-                content = content.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
-                        .pt(px(theme::SPACE_SM))
-                        .child(engines),
-                );
             }
             _ => {
                 content = content.child(heading).children(section_rows);

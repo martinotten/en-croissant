@@ -523,16 +523,70 @@ impl Workspace {
     }
 
     pub(crate) fn analysis_panel(&self, cx: &mut Context<Self>) -> Div {
-        let (has_engine, engine_name) = {
+        let (has_engine, active_path, engine_name) = {
             let doc = self.documents[self.game].read(cx);
-            (
-                doc.engine.is_some(),
-                doc.engine
-                    .as_ref()
-                    .and_then(|path| path.file_name())
-                    .map(|name| name.to_string_lossy().into_owned()),
-            )
+            let active_path = doc.engine.clone();
+            let engine_name = active_path
+                .as_ref()
+                .and_then(|path| self.engine_name_for_path(path));
+            (doc.engine.is_some(), active_path, engine_name)
         };
+        let mut chooser = div().flex().flex_wrap().items_center().gap(px(4.));
+        if self.engines.is_empty() {
+            chooser = chooser.child(
+                div()
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::dimmed())
+                    .child(t("No engines saved")),
+            );
+        }
+        for (index, engine) in self.engines.iter().enumerate() {
+            let active = active_path.as_ref() == Some(&engine.path);
+            let path = engine.path.clone();
+            let label = if engine.name.is_empty() {
+                engine.file_name()
+            } else {
+                engine.name.clone()
+            };
+            chooser = chooser.child(
+                div()
+                    .id(("analysis-engine", index))
+                    .debug_selector(move || format!("analysis-engine-{index}"))
+                    .role(gpui::Role::Button)
+                    .aria_label(label.clone())
+                    .aria_selected(active)
+                    .tab_index(0)
+                    .focus(|style| style.border_color(theme::focus_ring()))
+                    .px(px(8.))
+                    .py(px(4.))
+                    .rounded(px(theme::RADIUS_SM))
+                    .border_1()
+                    .border_color(if active {
+                        theme::primary()
+                    } else {
+                        theme::border()
+                    })
+                    .bg(if active {
+                        theme::primary_light()
+                    } else {
+                        theme::surface()
+                    })
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(if active {
+                        theme::primary_light_text()
+                    } else {
+                        theme::text()
+                    })
+                    .cursor_pointer()
+                    .hover(|style| style.bg(theme::surface_hover()))
+                    .truncate()
+                    .child(label)
+                    .on_click(cx.listener(move |view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        view.set_engine(Some(path.clone()), cx);
+                    })),
+            );
+        }
         let mut controls = div()
             .flex()
             .flex_wrap()
@@ -540,10 +594,19 @@ impl Workspace {
             .gap(px(8.))
             .text_size(px(theme::FONT_SM))
             .child(
-                button("Choose engine…").on_click(cx.listener(|view, _, window, cx| {
-                    view.focus.focus(window, cx);
-                    view.start(&Start, window, cx);
-                })),
+                button("Choose engine…")
+                    .debug_selector(|| "analysis-choose-engine".into())
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        view.start(&Start, window, cx);
+                    })),
+            )
+            .child(
+                button("Manage engines")
+                    .debug_selector(|| "analysis-manage-engines".into())
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.navigate_sidebar(crate::Page::Engines, cx);
+                    })),
             );
         if has_engine {
             controls =
@@ -572,6 +635,7 @@ impl Workspace {
                     .text_color(theme::dimmed())
                     .child(t("Engine")),
             )
+            .child(chooser)
             .child(controls)
             .child(
                 div()

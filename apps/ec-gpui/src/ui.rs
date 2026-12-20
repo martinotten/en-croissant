@@ -83,6 +83,60 @@ pub fn button(label: &'static str) -> Stateful<Div> {
     button_as(label, label, spoken)
 }
 
+/// Mantine filled primary button.
+pub fn primary_button(
+    id: &'static str,
+    label: &'static str,
+    spoken: &'static str,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(gpui::Role::Button)
+        .aria_label(t(spoken))
+        .tab_index(0)
+        .focus(|s| s.border_1().border_color(theme::focus_ring()))
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(6.))
+        .h(px(theme::CONTROL_HEIGHT))
+        .px(px(theme::SPACE_MD))
+        .rounded(px(theme::RADIUS_SM))
+        .bg(theme::primary())
+        .text_size(px(theme::FONT_SM))
+        .font_weight(theme::WEIGHT_MEDIUM)
+        .text_color(theme::text_bright())
+        .cursor_pointer()
+        .hover(|style| style.bg(theme::primary_hover()))
+        .child(t(label))
+}
+
+/// Mantine filled red button for destructive actions.
+pub fn danger_button(id: &'static str, label: &'static str, spoken: &'static str) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(gpui::Role::Button)
+        .aria_label(t(spoken))
+        .tab_index(0)
+        .focus(|s| s.border_1().border_color(theme::focus_ring()))
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(6.))
+        .h(px(32.))
+        .px(px(theme::SPACE_SM))
+        .rounded(px(theme::RADIUS_SM))
+        .bg(theme::danger().opacity(0.16))
+        .border_1()
+        .border_color(theme::danger().opacity(0.5))
+        .text_size(px(theme::FONT_SM))
+        .font_weight(theme::WEIGHT_MEDIUM)
+        .text_color(theme::danger())
+        .cursor_pointer()
+        .hover(|style| style.bg(theme::danger().opacity(0.24)))
+        .child(t(label))
+}
+
 /// Mantine `Button variant="light"` used by the home cards.
 pub fn light_button(id: &'static str, label: &'static str, spoken: &'static str) -> Stateful<Div> {
     div()
@@ -111,7 +165,7 @@ pub fn light_button(id: &'static str, label: &'static str, spoken: &'static str)
 
 /// Square icon-only ActionIcon button with a tooltip and accessible label.
 pub fn icon_button(
-    id: &'static str,
+    id: impl Into<ElementId>,
     icon_name: &'static str,
     spoken: &'static str,
     active: bool,
@@ -258,11 +312,16 @@ pub fn home_card(
 }
 
 /// Mantine-style switch with the ON/OFF labels shown by the Tauri settings.
-pub fn switch(id: &'static str, label: &'static str, checked: bool) -> Stateful<Div> {
+pub fn switch(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    checked: bool,
+) -> Stateful<Div> {
+    let label: SharedString = label.into();
     div()
         .id(id)
         .role(gpui::Role::Switch)
-        .aria_label(t(label))
+        .aria_label(crate::i18n::text_owned(&label))
         .aria_toggled(if checked {
             Toggled::True
         } else {

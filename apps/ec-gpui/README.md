@@ -10,7 +10,8 @@ automatically.
 There is no profile import, URL registration, update feed or access to the Tauri profile.
 
 The window follows the Tauri structure: a narrow left sidebar switches between
-Board, Play, Home, Puzzles and Settings; tabs have per-tab close buttons and a
+Board, Play, Puzzles, Accounts, Home, Databases, Engines and Settings (bottom);
+tabs have per-tab close buttons and a
 `+` new-game button; the board shows player names and Elo, with Analysis,
 Annotate and Info panels above an inline move list and
 start/previous/next/end navigation. Home uses cards for Play Chess, Puzzles,
@@ -34,8 +35,8 @@ are embedded in the combined `AssetSource`.
   setting rows, switches, segmented controls).
 - `src/shell.rs`: sidebar, tab bar, status line and root layout.
 - `src/pages/`: one module per page (`board.rs`, `play.rs`, `puzzles.rs`,
-  `home.rs`, `settings.rs`). Setup and Report remain in `setup.rs` and
-  `review.rs`/`report.rs`.
+  `accounts.rs`, `engines.rs`, `databases.rs`, `home.rs`, `settings.rs`).
+  Setup and Report remain in `setup.rs` and `review.rs`/`report.rs`.
 - `src/board.rs`: combined asset source (pieces and icons) and board helpers.
 - `pages/play.rs`: Play tab (`PlayTab`) and shared `PlayService` Tokio runtime
   + `ec-game::GameManager`; setup form, clocks, live board and analysis handoff.
@@ -43,6 +44,13 @@ are embedded in the combined `AssetSource`.
   flow, persisted puzzle settings/session and puzzle board.
 - `pages/databases.rs`: DuckDB chess databases through `ec-db`, the Databases
   list/view pages, collection export and the analysis-board Database panel.
+- `pages/engines.rs`: engine library and profile persistence (`engines.json`),
+  local binary UCI handshake, option widgets (spin/check/combo/string/button),
+  MultiPV, JSON view, duplicate/reset/delete confirmation and analysis/Play
+  engine choosers.
+- `pages/accounts.rs`: Lichess/Chess.com accounts through `ec-accounts`,
+  OAuth/token/keyring sign-in, ratings/activity panels, incremental downloads
+  into per-account DuckDB databases, sign-out and Home "Import Game" URLs.
 
 ### Adding a page
 
@@ -126,6 +134,47 @@ requires a desktop portal with a file chooser backend.
   events are ignored. Closing a play tab or quitting waits for `abort_game`, so
   engine processes are reaped. The preview has no audio facility, so game
   sounds are not played; the result/reason is shown instead.
+- Engines (sidebar **Engines**, `cpu` icon, also linked from Settings → Engine)
+  lists saved local engines as cards with search, ELO and version. **+** opens
+  Add Engine: choose a trusted executable (file picker), run its `uci`
+  handshake once to autodetect name/author/options, then Add. Saved profiles
+  live in `engines.json` in the GPUI profile (migrating the old
+  `preferences.json` path list on first load) and are never started
+  automatically on restart; **Detect options** explicitly re-runs the
+  handshake. Editing name/version/ELO/options persists immediately: spin and
+  string options have fields (with −/+ steppers and Syzygy/file pickers),
+  combo options are selectable chips, checks use switches (`UCI_Chess960` is
+  fixed) and button options invoke one-shot `setoption` commands. MultiPV is
+  a 1–5 segmented control. Reset restores required defaults, Duplicate makes a
+  copy, Edit JSON shows/copies the profile JSON and Remove asks for
+  confirmation. The analysis panel, Play setup and Report engine pickers use
+  this same saved-engine list; picking an engine from the toolbar/Play chooser
+  adds it to the library after the same handshake. Settings → Engine keeps
+  PV-line defaults and links to the Engines page.
+- Accounts (sidebar **Accounts**, `user` icon) manages Lichess and Chess.com
+  accounts. Add Account groups accounts by optional player alias, takes a
+  Chess.com username, a public Lichess username, a personal Lichess access
+  token, or Lichess "Login with browser" OAuth (`start_lichess_auth` /
+  `complete_lichess_auth`, opening the system browser via `open` /
+  `xdg-open` / `cmd /c start`). Tokens are stored only in
+  `KeyringCredentialStore`; if the OS credential store is unavailable the
+  page shows an error and never falls back to plaintext. `accounts.json` in
+  the GPUI profile stores token-free sessions (`LichessSession::access_token`
+  is skipped by serde). Account cards show Lichess perfs or Chess.com stats
+  with progress deltas, an authenticated badge, downloaded/total games,
+  progress bar, last update and refresh/download/sign-out actions. Download
+  games is incremental (the latest game date is read from the account
+  database and passed as `timestamp_ms`), shows live progress and can be
+  cancelled; the downloaded PGN is imported with `DbService::convert_pgn`
+  into `<username>_lichess.duckdb` / `<username>_chesscom.duckdb` in the
+  GPUI profile's `databases/` directory (title `<username> Lichess` or
+  `<username> Chess.com`) followed by `delete_empty_games`. The right panel
+  summarizes the selected player's downloaded games with Overview (results,
+  activity chart) and Ratings (time-control filter, latest/highest/change,
+  rating history) tabs. Sign out deletes the credential from the store and
+  removes the account. Home → **Import Game** opens a dialog with "Open PGN
+  file…" and "Game URL" import via `get_game_from_url` (Lichess/Chess.com),
+  which parses the returned PGN into a new tab.
 - Puzzles loads existing Lichess-style DuckDB puzzle files read-only through
   `ec-puzzles`. Add databases with the file picker (or place `.duckdb`/`.db3`
   files in the profile's `puzzles/` directory); select one, filter by rating
@@ -151,10 +200,15 @@ EC_UCI_ENGINE=/path/to/stockfish cargo test --locked --manifest-path apps/ec-gpu
 
 The GPUI tests cover Play with `ManualClock` and scripted engines (timed move,
 takeback, timeout/game over dialog, premove while an engine thinks, and closing
-a tab during engine thinking reaps engine and helper processes) and Puzzles
+a tab during engine thinking reaps engine and helper processes), Puzzles
 with a temporary DuckDB database built in the test (rating/theme filter,
 correct/incorrect solving, hint, solution, delete confirmation, and session
-resume from a fresh workspace after restart).
+resume from a fresh workspace after restart), Engines (scripted UCI handshake,
+option editing, JSON view, persistence reload without starting the engine and
+delete confirmation) and Accounts (mocked `HttpClient` + `InMemoryCredentialStore`:
+Chess.com account add, incremental download into a temporary profile DuckDB
+database, cancel, Lichess token sign-in/redaction/sign-out token removal, and
+Home import-from-URL).
 
 The Databases sidebar entry opens the native databases workspace. New DuckDB
 databases are always created in the GPUI preview profile's `databases/`

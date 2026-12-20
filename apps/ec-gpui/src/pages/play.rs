@@ -8,9 +8,9 @@ use crate::ui::{button, card, icon, icon_button, light_button, segment, segment_
 use crate::{Document, Page, Workspace};
 use ec_domain::Tree;
 use ec_game::{
-    GameClock, GameConfig, GameEndReason, GameEvent, GameEventKind, GameManager, GameMove,
-    GameResult, GameState, GameStatus, GoMode, OpeningBookConfig, PlayerConfig, TimeControl,
-    channel_sink,
+    EngineOption, GameClock, GameConfig, GameEndReason, GameEvent, GameEventKind, GameManager,
+    GameMove, GameResult, GameState, GameStatus, GoMode, OpeningBookConfig, PlayerConfig,
+    TimeControl, channel_sink,
 };
 use gpui::{
     App, Context, Div, Entity, IntoElement, MouseButton, Render, Task, Window, div, img,
@@ -548,7 +548,11 @@ impl PlayTab {
         ))
     }
 
-    fn build_config(&self, cx: &App) -> Result<(GameConfig, ActivePlayers), String> {
+    fn build_config(
+        &self,
+        engines: &[crate::pages::engines::EngineProfile],
+        cx: &App,
+    ) -> Result<(GameConfig, ActivePlayers), String> {
         let fen_text = self.fields.fen.read(cx).text().trim().to_string();
         let initial_fen = if fen_text.is_empty() {
             Tree::default().fen()
@@ -640,10 +644,18 @@ impl PlayTab {
                             GoKind::Nodes => GoMode::Nodes(value),
                         })
                     };
+                    let options = engines
+                        .iter()
+                        .find(|profile| &profile.path == path)
+                        .map(|profile| profile.uci_options())
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|(name, value)| EngineOption { name, value })
+                        .collect();
                     PlayerConfig::Engine {
                         name,
                         path: path.to_string_lossy().into_owned(),
-                        options: Vec::new(),
+                        options,
                         go,
                     }
                 }
@@ -745,11 +757,15 @@ impl PlayTab {
         }
     }
 
-    pub(crate) fn start_game(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn start_game(
+        &mut self,
+        engines: &[crate::pages::engines::EngineProfile],
+        cx: &mut Context<Self>,
+    ) {
         if self.starting || self.phase == PlayPhase::Playing {
             return;
         }
-        let (config, active) = match self.build_config(cx) {
+        let (config, active) = match self.build_config(engines, cx) {
             Ok(value) => value,
             Err(message) => {
                 self.message = message;
@@ -1698,9 +1714,10 @@ impl Workspace {
             this.update(cx, |view, cx| match result {
                 Ok(Ok(Some(mut paths))) => {
                     if let Some(path) = paths.pop() {
-                        Self::recent_entry(&mut view.engines, path.clone());
-                        view.persist(cx);
-                        tab.update(cx, |tab, cx| tab.set_engine(first, path, cx));
+                        view.engine_quick_add_then(path, cx, move |view, path, cx| {
+                            tab.update(cx, |tab, cx| tab.set_engine(first, path, cx));
+                            view.persist(cx);
+                        });
                     }
                 }
                 Ok(Err(error)) => {
@@ -2163,7 +2180,7 @@ impl Workspace {
                 .min_w_0();
             let play_kind_h = play.clone();
             let play_kind_e = play.clone();
-            let default_engine2 = engine_list.first().cloned();
+            let default_engine2 = engine_list.first().map(|engine| engine.path.clone());
             let kind_group = segment_group([
                 segment(
                     ("play-kind-human", if first { 0usize } else { 1usize }),
@@ -2203,11 +2220,13 @@ impl Workspace {
                             .child(t("No engines saved")),
                     );
                 }
-                for (index, path) in engine_list.iter().enumerate() {
-                    let label = path
-                        .file_name()
-                        .map(|name| name.to_string_lossy().into_owned())
-                        .unwrap_or_else(|| path.display().to_string());
+                for (index, engine) in engine_list.iter().enumerate() {
+                    let label = if engine.name.is_empty() {
+                        engine.file_name()
+                    } else {
+                        engine.name.clone()
+                    };
+                    let path = &engine.path;
                     let active = selected_path.as_ref() == Some(path);
                     let play_engine = play.clone();
                     let path_clone = path.clone();
@@ -2558,7 +2577,8 @@ impl Workspace {
                 .when(view.starting, |div| div.opacity(0.5))
                 .on_click(cx.listener(move |view, _, window, cx| {
                     view.focus.focus(window, cx);
-                    play_start.update(cx, |tab, cx| tab.start_game(cx));
+                    let engines = view.engines.clone();
+                    play_start.update(cx, |tab, cx| tab.start_game(&engines, cx));
                 })),
         );
 

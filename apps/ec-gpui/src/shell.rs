@@ -90,14 +90,6 @@ impl Workspace {
                 cx,
             ))
             .child(sidebar_item(
-                "sidebar-home",
-                "files",
-                "Home",
-                self.page == Page::Home,
-                Page::Home,
-                cx,
-            ))
-            .child(sidebar_item(
                 "sidebar-puzzles",
                 "puzzle",
                 "Puzzles",
@@ -106,11 +98,35 @@ impl Workspace {
                 cx,
             ))
             .child(sidebar_item(
+                "sidebar-accounts",
+                "user",
+                "Accounts",
+                self.page == Page::Accounts,
+                Page::Accounts,
+                cx,
+            ))
+            .child(sidebar_item(
+                "sidebar-home",
+                "files",
+                "Home",
+                self.page == Page::Home,
+                Page::Home,
+                cx,
+            ))
+            .child(sidebar_item(
                 "sidebar-databases",
                 "database",
                 "Databases",
                 matches!(self.page, Page::Databases | Page::DatabaseView),
                 Page::Databases,
+                cx,
+            ))
+            .child(sidebar_item(
+                "sidebar-engines",
+                "cpu",
+                "Engines",
+                self.page == Page::Engines,
+                Page::Engines,
                 cx,
             ))
             .child(div().flex_1())
@@ -304,6 +320,8 @@ impl Workspace {
                 Page::Puzzles => "Puzzles: click or drag a move · Get a Hint or View Solution · Esc clears the selection",
                 Page::Databases => "Databases: select a database, double-click or Enter opens it · Esc closes dialogs",
                 Page::DatabaseView => "Database: select rows with the arrow keys · Enter or double-click opens a game · Esc returns to Databases",
+                Page::Engines => "Engines: add a local UCI engine, edit its options, or remove it · Esc closes dialogs",
+                Page::Accounts => "Accounts: add a Lichess or Chess.com account, download games or import a game URL · Esc closes dialogs",
                 Page::Home => "Open a PGN or an exported SVG · Esc returns to the board",
                 Page::Settings => "Preview settings · Esc returns to the board",
                 Page::Board if split => "Click the second board to swap sides · Join hides it without closing its tab",
@@ -400,6 +418,18 @@ impl Render for Workspace {
                 .min_h_0()
                 .min_w_0()
                 .child(self.database_view_page(cx)),
+            Page::Engines => div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .child(self.engines_page(cx)),
+            Page::Accounts => div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .child(self.accounts_page(cx)),
             Page::Home => div().flex().flex_1().min_h_0().child(self.home_page(cx)),
             Page::Settings => div()
                 .flex()

@@ -43,6 +43,8 @@ enum Page {
     Board,
     Play,
     Puzzles,
+    Accounts,
+    Engines,
     Databases,
     DatabaseView,
     Home,
@@ -138,7 +140,9 @@ struct Workspace {
     documents: Vec<Entity<Document>>,
     game: usize,
     recent: Vec<PathBuf>,
-    engines: Vec<PathBuf>,
+    engines: Vec<pages::engines::EngineProfile>,
+    engines_page: pages::engines::EnginesState,
+    accounts: pages::accounts::AccountsState,
     settings_search: Entity<text_input::TextField>,
     page: Page,
     panel_tab: PanelTab,
@@ -170,6 +174,7 @@ impl Drop for Workspace {
         self.finish_analysis();
         self.shutdown_play_games();
         self.shutdown_databases();
+        self.accounts.shutdown();
     }
 }
 
@@ -186,6 +191,7 @@ impl Workspace {
             view.finish_analysis();
             view.shutdown_play_games();
             view.shutdown_databases();
+            view.accounts.shutdown();
             // Pending background writes are cancelled; write the final state.
             view.writes = None;
             if view.profile_error.is_none() && view.dirty_preferences {
@@ -211,6 +217,15 @@ impl Workspace {
             view.database_tournament_search_changed(cx);
         })
         .detach();
+        let profile_dir = preferences::profile_dir_path().ok();
+        let engines_page = pages::engines::EnginesState::new(cx);
+        let accounts = pages::accounts::AccountsState::new(
+            profile_dir.clone(),
+            databases.service.db.clone(),
+            cx,
+        );
+        cx.observe(&engines_page.search, |_, _, cx| cx.notify())
+            .detach();
         let mut view = Self {
             comparison: None,
             setup_board: setup::Setup::new(&Tree::default().fen()),
@@ -222,7 +237,9 @@ impl Workspace {
             documents: vec![cx.new(|_| initial)],
             game: 0,
             recent: preferences.recent.clone(),
-            engines: preferences.engines.clone(),
+            engines: Vec::new(),
+            engines_page,
+            accounts,
             preferences,
             profile_error,
             writes: None,
@@ -252,9 +269,26 @@ impl Workspace {
             puzzles,
             databases,
         };
-        if let Ok(dir) = preferences::profile_dir_path() {
+        let name_field = view.engines_page.name.clone();
+        cx.observe(&name_field, |view, field, cx| {
+            view.engine_field_edited(pages::engines::EngineField::Name, field.clone(), cx);
+        })
+        .detach();
+        let version_field = view.engines_page.version.clone();
+        cx.observe(&version_field, |view, field, cx| {
+            view.engine_field_edited(pages::engines::EngineField::Version, field.clone(), cx);
+        })
+        .detach();
+        let elo_field = view.engines_page.elo.clone();
+        cx.observe(&elo_field, |view, field, cx| {
+            view.engine_field_edited(pages::engines::EngineField::Elo, field.clone(), cx);
+        })
+        .detach();
+        if let Some(dir) = profile_dir {
             view.load_puzzle_state_from_dir(dir.clone(), cx);
-            view.load_database_state_from_dir(dir, cx);
+            view.load_database_state_from_dir(dir.clone(), cx);
+            view.load_engine_state_from_dir(dir.clone(), cx);
+            view.load_account_state_from_dir(dir, cx);
         }
         view
     }
@@ -335,6 +369,12 @@ impl Workspace {
         let Some(engine) = doc.engine.clone() else {
             return;
         };
+        let options = self
+            .engines
+            .iter()
+            .find(|profile| profile.path == engine)
+            .map(pages::engines::EngineProfile::uci_options)
+            .unwrap_or_default();
         let fen = self.tree(cx).fen();
         let request = (self.game, self.generation);
         self.evaluation = t("Starting analysis…").into();
@@ -345,7 +385,8 @@ impl Workspace {
             if this
                 .update(cx, |view, _| {
                     if request == (view.game, view.generation) {
-                        view.analysis = Some(Analysis::launch_multi(engine, fen, lines));
+                        view.analysis =
+                            Some(Analysis::launch_configured(engine, fen, lines, options));
                     }
                 })
                 .is_err()
@@ -411,9 +452,10 @@ impl Workspace {
                                     cx.notify();
                                     return;
                                 }
-                                Self::recent_entry(&mut view.engines, path.clone());
-                                view.persist(cx);
-                                view.set_engine(Some(path), cx);
+                                view.engine_quick_add_then(path, cx, |view, path, cx| {
+                                    view.set_engine(Some(path), cx);
+                                    view.persist(cx);
+                                });
                             } else {
                                 view.load_game(Some(path), 0, cx);
                             }
@@ -554,6 +596,38 @@ impl Workspace {
 
     fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.page, Page::Databases | Page::DatabaseView) && self.databases_escape(cx) {
+            self.focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
+        if self.page == Page::Engines {
+            if self.engines_page.delete_confirm.is_some() {
+                self.engine_cancel_delete(cx);
+            } else if self.engines_page.json_open {
+                self.engine_close_json(cx);
+            } else if self.engines_page.add_open {
+                self.engine_close_add_dialog(cx);
+            } else {
+                self.page = Page::Board;
+                self.sync_database_panel(cx);
+            }
+            self.focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
+        if self.page == Page::Accounts {
+            if self.accounts.add_open {
+                self.account_close_add(cx);
+            } else {
+                self.page = Page::Board;
+                self.sync_database_panel(cx);
+            }
+            self.focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
+        if self.page == Page::Home && self.accounts.home_import_open {
+            self.home_import_close(cx);
             self.focus.focus(window, cx);
             cx.notify();
             return;

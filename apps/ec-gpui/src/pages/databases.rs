@@ -647,8 +647,8 @@ impl Default for DatabasePanelState {
 }
 
 pub(crate) struct Databases {
-    service: Arc<DatabaseService>,
-    profile_dir: Option<PathBuf>,
+    pub(crate) service: Arc<DatabaseService>,
+    pub(crate) profile_dir: Option<PathBuf>,
     state: DatabaseProfileState,
     pub(crate) entries: Vec<DatabaseEntry>,
     list_generation: u64,

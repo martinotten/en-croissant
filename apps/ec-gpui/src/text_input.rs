@@ -14,7 +14,6 @@ use gpui::{
 };
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::i18n::text as t;
 use crate::theme;
 
 actions!(
@@ -79,8 +78,8 @@ pub struct TextField {
     marked_range: Option<Range<usize>>,
     last_layout: Option<CachedLayout>,
     is_selecting: bool,
-    debug_selector: &'static str,
-    aria_label: &'static str,
+    debug_selector: SharedString,
+    aria_label: SharedString,
     search_icon: bool,
 }
 
@@ -95,15 +94,19 @@ impl TextField {
             marked_range: None,
             last_layout: None,
             is_selecting: false,
-            debug_selector: "settings-search",
-            aria_label: "Search settings",
+            debug_selector: "settings-search".into(),
+            aria_label: "Search settings".into(),
             search_icon: true,
         }
     }
 
-    pub fn with_identity(mut self, debug_selector: &'static str, aria_label: &'static str) -> Self {
-        self.debug_selector = debug_selector;
-        self.aria_label = aria_label;
+    pub fn with_identity(
+        mut self,
+        debug_selector: impl Into<SharedString>,
+        aria_label: impl Into<SharedString>,
+    ) -> Self {
+        self.debug_selector = debug_selector.into();
+        self.aria_label = aria_label.into();
         self
     }
 
@@ -739,14 +742,14 @@ impl Element for TextFieldElement {
 
 impl Render for TextField {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let debug = self.debug_selector;
-        let aria = self.aria_label;
+        let debug = self.debug_selector.clone();
+        let aria = self.aria_label.clone();
         let search_icon = self.search_icon;
         div()
-            .id(debug)
-            .debug_selector(move || debug.into())
+            .id(debug.clone())
+            .debug_selector(move || debug.to_string())
             .role(gpui::Role::SearchInput)
-            .aria_label(t(aria))
+            .aria_label(crate::i18n::text_owned(&aria))
             .tab_index(0)
             .key_context(KEY_CONTEXT)
             .flex()
