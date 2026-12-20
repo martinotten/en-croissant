@@ -158,7 +158,7 @@ impl InfoState {
                     .with_text_align(spec.align)
                     .with_role(gpui::Role::TextInput);
                 if spec.small {
-                    field = field.with_font_size(theme::scaled_font(theme::FONT_XS));
+                    field = field.with_font_size(theme::FONT_XS);
                 }
                 field
                     .with_on_enter(move |window, cx| {
@@ -200,7 +200,7 @@ impl InfoState {
                 .with_identity("info-custom-key", t("Tag name"))
                 .without_icon()
                 .with_info_input()
-                .with_font_size(theme::scaled_font(theme::FONT_XS))
+                .with_font_size(theme::FONT_XS)
                 .with_role(gpui::Role::TextInput)
                 .with_on_enter(move |window, cx| {
                     let weak = add_key_weak.clone();
@@ -224,7 +224,7 @@ impl InfoState {
                 .with_identity("info-custom-value", t("Tag value"))
                 .without_icon()
                 .with_info_input()
-                .with_font_size(theme::scaled_font(theme::FONT_XS))
+                .with_font_size(theme::FONT_XS)
                 .with_role(gpui::Role::TextInput)
                 .with_on_enter(move |window, cx| {
                     let weak = add_value_weak.clone();
@@ -254,7 +254,7 @@ impl InfoState {
                 .with_info_input()
                 .with_fen_input()
                 .with_inline()
-                .with_font_size(theme::scaled_font(theme::FONT_XS))
+                .with_font_size(theme::FONT_XS)
                 .with_role(gpui::Role::TextInput)
                 .with_on_change(move |text, cx| {
                     let weak = fen_change_weak.clone();
@@ -365,7 +365,7 @@ impl InfoState {
                 .without_icon()
                 .with_info_input()
                 .with_inline()
-                .with_font_size(theme::scaled_font(theme::FONT_XS))
+                .with_font_size(theme::FONT_XS)
                 .with_role(gpui::Role::TextInput)
                 .with_on_enter(move |window, cx| {
                     let weak = enter_weak.clone();
@@ -1344,7 +1344,13 @@ impl Workspace {
             .flex_grow(1.)
             .flex_basis(px(0.))
             .min_w_0()
-            .child(div().h(px(18.)).flex().items_center().child(white_label))
+            .child(
+                div()
+                    .h(px(theme::scaled_font(18.)))
+                    .flex()
+                    .items_center()
+                    .child(white_label),
+            )
             .child(white_name)
             .child(white_elo);
         let right_col = div()
@@ -1357,7 +1363,7 @@ impl Workspace {
             .min_w_0()
             .child(
                 div()
-                    .h(px(18.))
+                    .h(px(theme::scaled_font(18.)))
                     .flex()
                     .items_center()
                     .justify_end()
@@ -1367,15 +1373,21 @@ impl Workspace {
             .child(black_elo);
 
         let mut event_row = div()
-            .h(px(18.))
+            .min_h(px(theme::scaled_font(18.)))
             .flex()
+            .flex_wrap()
             .items_center()
             .justify_center()
             .gap(px(6.))
             .min_w_0();
         if has_round {
             event_row = event_row
-                .child(div().flex_1().min_w_0().child(event_field))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(theme::scaled_font(110.)))
+                        .child(event_field),
+                )
                 .child(
                     div()
                         .flex()
@@ -1384,24 +1396,46 @@ impl Workspace {
                         .gap(px(3.))
                         .child(
                             div()
+                                .flex_none()
                                 .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t("Round")),
                         )
-                        .child(div().w(px(34.)).child(round_field)),
+                        .child(
+                            div()
+                                .w(px(theme::scaled_font(34.)))
+                                .flex_none()
+                                .child(round_field),
+                        ),
                 );
         } else {
-            event_row = event_row.child(div().flex_1().min_w_0().child(event_field));
+            event_row = event_row.child(
+                div()
+                    .flex_1()
+                    .min_w(px(theme::scaled_font(110.)))
+                    .child(event_field),
+            );
         }
 
         let site_date_row = div()
             .flex()
+            .flex_wrap()
             .items_center()
             .justify_center()
             .gap(px(6.))
             .min_w_0()
-            .child(div().w(px(112.)).flex_none().child(site_field))
-            .child(div().w(px(82.)).flex_none().child(date_field));
+            .child(
+                div()
+                    .w(px(theme::scaled_font(112.)))
+                    .flex_none()
+                    .child(site_field),
+            )
+            .child(
+                div()
+                    .w(px(theme::scaled_font(82.)))
+                    .flex_none()
+                    .child(date_field),
+            );
 
         let result_open = self.info.result_open;
         let result_trigger = div()
@@ -1415,7 +1449,7 @@ impl Workspace {
             .flex()
             .items_center()
             .justify_center()
-            .h(px(24.))
+            .min_h(px(theme::scaled_font(24.)))
             .w_full()
             .rounded(px(theme::RADIUS_SM))
             .cursor_pointer()
@@ -1438,7 +1472,7 @@ impl Workspace {
             .flex_col()
             .items_stretch()
             .gap(px(4.))
-            .flex_grow(2.)
+            .flex_grow(2.5)
             .flex_basis(px(0.))
             .min_w_0()
             .child(event_row)
@@ -1490,7 +1524,7 @@ impl Workspace {
         let grid = div()
             .flex()
             .items_start()
-            .gap(px(8.))
+            .gap(px(theme::scaled_font(8.)))
             .min_w_0()
             .child(left_col)
             .child(center_col)
@@ -1507,7 +1541,7 @@ impl Workspace {
                     .min_w_0()
                     .child(
                         div()
-                            .w(px(78.))
+                            .w(px(theme::scaled_font(78.)))
                             .flex_none()
                             .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())

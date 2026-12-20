@@ -71,7 +71,7 @@ impl Setup {
                 .without_icon()
                 .with_inline()
                 .with_fen_input()
-                .with_font_size(theme::scaled_font(theme::FONT_SM))
+                .with_font_size(theme::FONT_SM)
                 .with_on_change(move |text, cx| {
                     let _ = change_weak.update(cx, |view, cx| {
                         view.setup_fen_changed(text, cx);
@@ -105,7 +105,7 @@ impl Setup {
                 .with_identity("setup-en-passant", t("En passant"))
                 .without_icon()
                 .with_inline()
-                .with_font_size(theme::scaled_font(theme::FONT_SM))
+                .with_font_size(theme::FONT_SM)
                 .with_on_change(move |text, cx| {
                     let _ = ep_weak.update(cx, |view, cx| view.setup_ep_changed(text, cx));
                 })
@@ -116,7 +116,7 @@ impl Setup {
                 .with_identity("setup-halfmove", t("Halfmove clock"))
                 .without_icon()
                 .with_inline()
-                .with_font_size(theme::scaled_font(theme::FONT_SM))
+                .with_font_size(theme::FONT_SM)
                 .with_on_change(move |text, cx| {
                     let _ = half_weak.update(cx, |view, cx| view.setup_halfmove_changed(text, cx));
                 })
@@ -127,7 +127,7 @@ impl Setup {
                 .with_identity("setup-fullmove", t("Fullmove number"))
                 .without_icon()
                 .with_inline()
-                .with_font_size(theme::scaled_font(theme::FONT_SM))
+                .with_font_size(theme::FONT_SM)
                 .with_on_change(move |text, cx| {
                     let _ = full_weak.update(cx, |view, cx| view.setup_fullmove_changed(text, cx));
                 })
