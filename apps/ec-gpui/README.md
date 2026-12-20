@@ -1,7 +1,7 @@
 # En Croissant · native preview
 
 This is a single-window analysis preview. Tauri remains the release app.
-UTF-8 PGNs are supported. Ctrl/Cmd+S saves the active game **in place** when
+UTF-8 and legacy Windows-1252/Latin-1 PGNs are supported. Ctrl/Cmd+S saves the active game **in place** when
 the tab has a PGN origin file; untitled tabs prompt Save As. Ctrl/Cmd+Shift+S
 is an explicit **Save As** that creates a new file and never overwrites an
 existing file or symlink. Recent files, engine paths, board colors, language,
@@ -160,8 +160,15 @@ development builds.
   fsync, rename over), preserves the file's permissions, is verified by a
   semantic round-trip before writing, and resolves the canonical path once at
   open so symlink target swaps cannot redirect a save. In a multi-game PGN only
-  game N's byte range is replaced; every other game is kept byte-for-byte
-  (including comments, awkward whitespace and CRLF line endings). Repertoire
+  game N's byte range is replaced; every other byte is kept byte-for-byte
+  (including comments, awkward whitespace, mixed and CRLF line endings, and a
+  leading UTF-8 BOM). The replaced game uses the file's dominant line ending
+  (LF/CRLF/CR) and keeps the surrounding trailing newline/blank-line separator.
+  Legacy non-UTF-8 files are read as Windows-1252/Latin-1; the new game is
+  re-encoded in that encoding when every character is representable, and a
+  save that would need an unrepresentable character is refused with
+  **Unsupported text encoding** offering Save As (which writes UTF-8) so mixed
+  or corrupted files are never written. Repertoire
   `.pgn` files and other PGN tabs save in place the same way. If the file's
   mtime, length or content hash changed since open/last save, nothing is written
   and **The file changed on disk** offers Overwrite / Save As… / Cancel.

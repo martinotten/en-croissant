@@ -32,12 +32,17 @@ impl Read for Counted<'_> {
 impl Collection {
     /// Opens a PGN file, resolving symlinks once so later saves always write
     /// next to the canonical path rather than re-following the original link.
+    ///
+    /// Valid UTF-8 (with an optional UTF-8 BOM) is decoded as UTF-8; legacy
+    /// non-UTF-8 PGNs are decoded as Windows-1252/Latin-1 so `Müller`-style
+    /// names remain readable. In-place saves preserve the raw file encoding.
     pub fn open(path: PathBuf) -> Result<Self, String> {
         let canonical = std::fs::canonicalize(&path)
             .map_err(|e| format!("failed to resolve {}: {e}", path.display()))?;
-        let source = std::fs::read_to_string(&canonical)
+        let bytes = std::fs::read(&canonical)
             .map_err(|e| format!("failed to read {}: {e}", canonical.display()))?;
-        let fingerprint = crate::save::fingerprint_bytes(&canonical, source.as_bytes())?;
+        let fingerprint = crate::save::fingerprint_bytes(&canonical, &bytes)?;
+        let source = ec_db::pgn_format::decode_pgn_text(&bytes);
         let mut collection = Self::index(source).map_err(|e| e.to_string())?;
         collection.path = Some(canonical);
         collection.fingerprint = Some(fingerprint);
@@ -74,10 +79,6 @@ impl Collection {
 
     pub fn fingerprint(&self) -> Option<&FileFingerprint> {
         self.fingerprint.as_ref()
-    }
-
-    pub fn byte_range(&self, i: usize) -> Option<Range<usize>> {
-        self.games.get(i).cloned()
     }
 
     pub fn len(&self) -> usize {

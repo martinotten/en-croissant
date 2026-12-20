@@ -235,6 +235,21 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "{path} ist schreibgeschützt. Verwende Speichern unter, um eine Kopie zu speichern.",
             "{path} est en lecture seule. Utilisez Enregistrer sous pour enregistrer une copie.",
         ),
+        (
+            "Unsupported text encoding",
+            "Nicht unterstützte Textkodierung",
+            "Encodage de texte non pris en charge",
+        ),
+        (
+            "This file's text encoding cannot represent this game. Use Save As to save a copy.",
+            "Die Textkodierung dieser Datei kann diese Partie nicht darstellen. Verwende Speichern unter, um eine Kopie zu speichern.",
+            "L’encodage de ce fichier ne peut pas représenter cette partie. Utilisez Enregistrer sous pour enregistrer une copie.",
+        ),
+        (
+            "{path} is stored in a legacy text encoding that cannot represent some characters in this game. Use Save As to save a copy in UTF-8.",
+            "{path} ist in einer älteren Textkodierung gespeichert, die einige Zeichen dieser Partie nicht darstellen kann. Verwende Speichern unter, um eine Kopie in UTF-8 zu speichern.",
+            "{path} est enregistré dans un encodage de texte ancien qui ne peut pas représenter certains caractères de cette partie. Utilisez Enregistrer sous pour enregistrer une copie en UTF-8.",
+        ),
         ("Overwrite", "Überschreiben", "Écraser"),
         ("Save As…", "Speichern unter…", "Enregistrer sous…"),
         (

@@ -56,8 +56,7 @@ impl PgnService {
     }
 
     pub async fn write_game(&self, file_path: String, n: i32, pgn: String) -> Result<(), DbError> {
-        let offsets = self.offsets.clone();
-        tokio::task::spawn_blocking(move || write_game_inner(file_path, n, pgn, &offsets))
+        tokio::task::spawn_blocking(move || write_game_inner(file_path, n, pgn))
             .await
             .map_err(join_error)?
     }
@@ -292,39 +291,23 @@ fn write_to_end<R: Read>(reader: &mut R, writer: &mut File) -> io::Result<()> {
     Ok(())
 }
 
-fn write_game_inner(
-    file_path: String,
-    n: i32,
-    pgn: String,
-    offsets: &DashMap<String, Vec<u64>>,
-) -> Result<(), DbError> {
+fn write_game_inner(file_path: String, n: i32, pgn: String) -> Result<(), DbError> {
     let file = PathBuf::from(file_path);
-    if !file.exists() {
-        File::create(&file)?;
-    }
-
-    let mut file_r = File::open(&file)?;
-    let mut file_w = OpenOptions::new().write(true).open(&file)?;
-
-    let mut tmpf = tempfile::tempfile()?;
-    io::copy(&mut file_r.try_clone()?, &mut tmpf)?;
-
-    file_r.seek(SeekFrom::Start(0))?;
-    let mut parser = PgnParser::new(file_r.try_clone()?);
-
-    parser.offset_by_index(n as usize, offsets, &file.to_string_lossy())?;
-
-    tmpf.seek(SeekFrom::Start(parser.position()?))?;
-    tmpf.write_all(pgn.as_bytes())?;
-
-    parser.skip_games(1)?;
-
-    write_to_end(&mut parser.reader, &mut tmpf)?;
-
-    tmpf.seek(SeekFrom::Start(0))?;
-
-    write_to_end(&mut tmpf, &mut file_w)?;
-
+    let original = if file.exists() {
+        std::fs::read(&file)?
+    } else {
+        Vec::new()
+    };
+    let updated = super::pgn_format::replace_game_in_bytes(&original, n as usize, &pgn)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error.to_string()))?;
+    let mut file_w = if file.exists() {
+        OpenOptions::new().write(true).open(&file)?
+    } else {
+        File::create(&file)?
+    };
+    file_w.seek(SeekFrom::Start(0))?;
+    file_w.write_all(&updated)?;
+    file_w.set_len(updated.len() as u64)?;
     Ok(())
 }
 
@@ -365,5 +348,65 @@ mod tests {
         assert!(!content.contains("White \"A\""));
         assert!(content.contains("Edited"));
         assert!(content.contains("White \"C\""));
+    }
+
+    #[tokio::test]
+    async fn write_game_preserves_crlf_bom_and_latin1_bytes() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("legacy.pgn");
+        let first =
+            b"[Event \"M\xfcller\"]\r\n[White \"A\"]\r\n[Result \"*\"]\r\n\r\n1. e4 *\r\n\r\n"
+                .to_vec();
+        let second =
+            b"[Event \"Two\"]\r\n[White \"B\"]\r\n[Result \"*\"]\r\n\r\n1. d4 d5 *\r\n".to_vec();
+        let mut original = first.clone();
+        original.extend_from_slice(&second);
+        std::fs::write(&path, &original).unwrap();
+        let service = PgnService::new();
+
+        service
+            .write_game(
+                path.to_string_lossy().into_owned(),
+                1,
+                "[Event \"Two\"]\n[White \"B\"]\n\n1. d4 Nf6 {Müller} *\n\n".to_string(),
+            )
+            .await
+            .unwrap();
+        let updated = std::fs::read(&path).unwrap();
+        assert_eq!(&updated[..first.len()], first.as_slice());
+        assert_eq!(
+            &updated[first.len()..],
+            b"[Event \"Two\"]\r\n[White \"B\"]\r\n\r\n1. d4 Nf6 {M\xfcller} *\r\n".as_slice()
+        );
+
+        let error = service
+            .write_game(
+                path.to_string_lossy().into_owned(),
+                1,
+                "[Event \"Two\"]\n\n1. d4 {Ж} *".to_string(),
+            )
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("Windows-1252"), "{error}");
+        assert!(error.contains("Save As"), "{error}");
+        assert_eq!(std::fs::read(&path).unwrap(), updated);
+
+        // UTF-8 BOM files keep the BOM when the first game is replaced.
+        let bom_path = temp.path().join("bom.pgn");
+        let mut bom = crate::pgn_format::UTF8_BOM.to_vec();
+        bom.extend_from_slice(b"[Event \"One\"]\n\n1. e4 *\n\n[Event \"Two\"]\n\n1. d4 *\n");
+        std::fs::write(&bom_path, &bom).unwrap();
+        service
+            .write_game(
+                bom_path.to_string_lossy().into_owned(),
+                0,
+                "[Event \"New\"]\n\n1. Nf3 *".to_string(),
+            )
+            .await
+            .unwrap();
+        let updated = std::fs::read(&bom_path).unwrap();
+        assert!(updated.starts_with(&crate::pgn_format::UTF8_BOM));
+        assert!(updated.ends_with(b"[Event \"Two\"]\n\n1. d4 *\n"));
     }
 }

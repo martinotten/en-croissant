@@ -31,6 +31,7 @@ mod models;
 pub mod opening;
 mod parse;
 mod pgn;
+pub mod pgn_format;
 mod players;
 mod pool;
 pub mod progress;

@@ -2077,6 +2077,48 @@ mod tests {
     }
 
     #[gpui::test]
+    fn unrepresentable_character_in_legacy_file_is_refused_and_offers_save_as(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let (workspace, cx) = open_test_workspace(cx);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("latin1.pgn");
+        let mut original =
+            b"[Event \"M\xfcller\"]\r\n[White \"A\"]\r\n\r\n1. e4 *\r\n\r\n".to_vec();
+        original.extend_from_slice(b"[Event \"Two\"]\r\n[White \"B\"]\r\n\r\n1. d4 *\r\n");
+        std::fs::write(&path, &original).unwrap();
+        workspace.update(cx, |view, cx| view.load_game(Some(path.clone()), 1, cx));
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            view.change(
+                |tree| {
+                    let _ = tree.set_comment("Ж".into());
+                },
+                cx,
+            );
+        });
+        cx.simulate_keystrokes(shortcut!("s"));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("file-dialog").is_some());
+        assert!(cx.debug_bounds("file-dialog-save-as").is_some());
+        assert!(cx.debug_bounds("file-dialog-overwrite").is_none());
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        workspace.update(cx, |view, cx| {
+            assert!(view.dirty(view.game, cx));
+            assert!(view.message.contains("text encoding"), "{}", view.message);
+        });
+        let save_as = cx.debug_bounds("file-dialog-save-as").unwrap().center();
+        cx.simulate_click(save_as, Default::default());
+        cx.run_until_parked();
+        let copy = dir.path().join("legacy-copy.pgn");
+        cx.simulate_new_path_selection(|_| Some(copy.clone()));
+        cx.run_until_parked();
+        assert!(std::fs::read_to_string(&copy).unwrap().contains("Ж"));
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        workspace.update(cx, |view, cx| assert!(!view.dirty(view.game, cx)));
+    }
+
+    #[gpui::test]
     fn tab_edits_survive_reordering_and_export(cx: &mut gpui::TestAppContext) {
         cx.update(bind_keys);
         let (workspace, cx) = cx.add_window_view(|window, cx| {

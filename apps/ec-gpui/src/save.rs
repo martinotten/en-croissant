@@ -104,7 +104,32 @@ pub struct SavedFile {
 pub enum SaveError {
     ChangedOnDisk(PathBuf),
     ReadOnly(PathBuf),
+    /// The file uses a legacy single-byte encoding that cannot represent a
+    /// character in the replacement game. The UI refuses the in-place write
+    /// and offers Save As (which writes UTF-8) instead of mixing encodings.
+    Encoding(PathBuf),
     Other(String),
+}
+
+impl std::fmt::Display for SaveError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::ChangedOnDisk(path) => write!(f, "{} changed on disk", path.display()),
+            Self::ReadOnly(path) => {
+                write!(
+                    f,
+                    "{} is read-only; use Save As to save a copy",
+                    path.display()
+                )
+            }
+            Self::Encoding(path) => write!(
+                f,
+                "{} uses a legacy text encoding that cannot represent this game; use Save As to save a copy in UTF-8",
+                path.display()
+            ),
+            Self::Other(error) => write!(f, "{error}"),
+        }
+    }
 }
 
 /// Reads the metadata of a regular (non-symlink) file and returns its
@@ -276,9 +301,15 @@ fn save_in_place_inner(
         return Err(SaveError::ReadOnly(path.to_path_buf()));
     }
 
-    let source = std::str::from_utf8(&bytes)
-        .map_err(|err| SaveError::Other(format!("{} is not valid UTF-8: {err}", path.display())))?;
-    let replacement = replace_game_in_source(source, game_index, &pgn).map_err(SaveError::Other)?;
+    let replacement =
+        ec_db::pgn_format::replace_game_in_bytes(&bytes, game_index, &pgn).map_err(|error| {
+            match error {
+                ec_db::pgn_format::PgnFormatError::UnrepresentableCharacter { .. } => {
+                    SaveError::Encoding(path.to_path_buf())
+                }
+                other => SaveError::Other(other.to_string()),
+            }
+        })?;
 
     let mut temporary = tempfile::Builder::new()
         .prefix(".ec-gpui-save-")
@@ -291,7 +322,7 @@ fn save_in_place_inner(
             ))
         })?;
     temporary
-        .write_all(replacement.as_bytes())
+        .write_all(&replacement)
         .map_err(|err| SaveError::Other(format!("failed to write {}: {err}", path.display())))?;
     temporary
         .as_file()
@@ -318,7 +349,7 @@ fn save_in_place_inner(
         .map_err(|err| SaveError::Other(format!("failed to inspect {}: {err}", path.display())))?;
     Ok(SavedFile {
         path: path.to_path_buf(),
-        fingerprint: FileFingerprint::for_bytes(&new_metadata, replacement.as_bytes()),
+        fingerprint: FileFingerprint::for_bytes(&new_metadata, &replacement),
     })
 }
 
@@ -364,46 +395,17 @@ fn sync_parent(parent: &Path) {
 }
 
 /// Renders `source` with only the byte content of game `game_index` replaced
-/// by `pgn`. Leading/trailing whitespace around the game (including the
-/// separator before the next game or CRLF line endings) is preserved so every
-/// other game stays byte-for-byte identical.
+/// by `pgn`, keeping the file's dominant line ending and every other byte
+/// (including surrounding whitespace and separators) unchanged.
+#[cfg(test)]
 pub(crate) fn replace_game_in_source(
     source: &str,
     game_index: usize,
     pgn: &str,
 ) -> Result<String, String> {
-    let collection =
-        crate::collection::Collection::index(source.to_string()).map_err(|err| err.to_string())?;
-    if collection.len() == 0 {
-        if source.trim().is_empty() {
-            return Ok(pgn.to_string());
-        }
-        return Err("no games found in file".to_string());
-    }
-    if game_index >= collection.len() {
-        return Err(format!(
-            "game {} does not exist in the file ({} games)",
-            game_index + 1,
-            collection.len()
-        ));
-    }
-    let range = collection
-        .byte_range(game_index)
-        .ok_or_else(|| "game range unavailable".to_string())?;
-    let bytes = source.as_bytes();
-    let mut start = range.start;
-    let mut end = range.end;
-    while start < end && bytes[start].is_ascii_whitespace() {
-        start += 1;
-    }
-    while end > start && bytes[end - 1].is_ascii_whitespace() {
-        end -= 1;
-    }
-    let mut out = String::with_capacity(source.len() + pgn.len());
-    out.push_str(&source[..start]);
-    out.push_str(pgn);
-    out.push_str(&source[end..]);
-    Ok(out)
+    let replaced = ec_db::pgn_format::replace_game_in_bytes(source.as_bytes(), game_index, pgn)
+        .map_err(|error| error.to_string())?;
+    String::from_utf8(replaced).map_err(|error| format!("replaced PGN is not valid UTF-8: {error}"))
 }
 
 /// Compares the game semantics of two trees while ignoring node indices,
@@ -759,6 +761,204 @@ mod tests {
         assert!(updated.ends_with(third));
         assert!(updated.contains("1. Nf3 Nf6 *"));
         assert!(!updated.contains("1. d4 d5 *"));
+    }
+
+    #[test]
+    fn in_place_crlf_round_trip_only_changes_target_and_keeps_crlf() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("crlf.pgn");
+        let first = "[Event \"One\"]\r\n[White \"A\"]\r\n[Result \"*\"]\r\n\r\n1. e4 {keep\r\ncomment} e5 *\r\n\r\n";
+        let second = "[Event \"Two\"]\r\n[White \"B\"]\r\n[Result \"*\"]\r\n\r\n1. d4 d5 *\r\n\r\n";
+        let third = "[Event \"Three\"]\r\n[White \"C\"]\r\n[Result \"*\"]\r\n\r\n1. c4 c5 *\r\n";
+        let original = format!("{first}{second}{third}");
+        std::fs::write(&path, &original).unwrap();
+        let canonical = fs::canonicalize(&path).unwrap();
+        let collection = open_collection(&canonical);
+        let fingerprint = collection.fingerprint().unwrap().clone();
+        let tree =
+            Tree::parse("[Event \"Edited\"]\r\n[White \"E\"]\r\n\r\n1. Nf3 {new\r\nnote} Nf6 *")
+                .unwrap();
+
+        let saved = save_in_place(&canonical, &fingerprint, 1, &tree).unwrap();
+
+        let updated = std::fs::read(&canonical).unwrap();
+        assert!(updated.starts_with(first.as_bytes()));
+        assert!(updated.ends_with(third.as_bytes()));
+        let middle = &updated[first.len()..updated.len() - third.len()];
+        let middle = std::str::from_utf8(middle).unwrap();
+        assert_eq!(
+            middle,
+            "[Event \"Edited\"]\r\n[White \"E\"]\r\n\r\n1. Nf3 {new\r\nnote} Nf6 *\r\n\r\n"
+        );
+        assert!(!middle.replace("\r\n", "").contains('\n'), "lone LF");
+        assert!(!middle.replace("\r\n", "").contains('\r'), "lone CR");
+        assert_eq!(saved.fingerprint, fingerprint_file(&canonical).unwrap());
+        assert_eq!(open_collection(&canonical).len(), 3);
+    }
+
+    #[test]
+    fn in_place_first_middle_last_keep_other_games_and_separators_exact() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("games.pgn");
+        let first = "[Event \"One\"]\r\n[White \"A\"]\r\n\r\n1. e4 e5 *\r\n\r\n";
+        let second = "[Event \"Two\"]\r\n[White \"B\"]\r\n\r\n1. d4 d5 *\r\n\r\n";
+        let third = "[Event \"Three\"]\r\n[White \"C\"]\r\n\r\n1. c4 c5 *\r\n";
+        let original = format!("{first}{second}{third}");
+
+        for index in 0..3 {
+            std::fs::write(&path, &original).unwrap();
+            let canonical = fs::canonicalize(&path).unwrap();
+            let collection = open_collection(&canonical);
+            let fingerprint = collection.fingerprint().unwrap().clone();
+            let tree = Tree::parse(&format!(
+                "[Event \"New {index}\"]\n[White \"X\"]\n\n1. Nf3 Nf6 *"
+            ))
+            .unwrap();
+            save_in_place(&canonical, &fingerprint, index, &tree).unwrap();
+            let updated = std::fs::read_to_string(&canonical).unwrap();
+            let replacement =
+                format!("[Event \"New {index}\"]\r\n[White \"X\"]\r\n\r\n1. Nf3 Nf6 *");
+            match index {
+                0 => {
+                    assert!(updated.starts_with(&replacement));
+                    assert!(updated.ends_with(&format!("{second}{third}")));
+                    assert!(!updated.contains("[Event \"One\"]"));
+                }
+                1 => {
+                    assert!(updated.starts_with(first));
+                    assert!(updated.ends_with(third));
+                    assert!(updated.contains(&replacement));
+                    assert!(!updated.contains("[Event \"Two\"]"));
+                }
+                2 => {
+                    assert!(updated.starts_with(&format!("{first}{second}")));
+                    assert!(updated.ends_with(&format!("{replacement}\r\n")));
+                    assert!(!updated.contains("[Event \"Three\"]"));
+                }
+                _ => unreachable!(),
+            }
+            assert!(!updated.replace("\r\n", "").contains('\n'));
+            assert!(!updated.replace("\r\n", "").contains('\r'));
+        }
+    }
+
+    #[test]
+    fn in_place_mixed_line_endings_keep_untouched_games_byte_identical() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("mixed.pgn");
+        let first = "[Event \"One\"]\r\n[White \"A\"]\r\n\r\n1. e4 e5 *\r\n\r\n";
+        let second = "[Event \"Two\"]\n[White \"B\"]\n\n1. d4 d5 *\n\n";
+        let third = "[Event \"Three\"]\r\n[White \"C\"]\r\n\r\n1. c4 c5 *\r\n";
+        // CRLF is dominant: 9 CRLF breaks versus 5 LF breaks.
+        let original = format!("{first}{second}{third}");
+        assert!(
+            original.matches("\r\n").count() > original.replace("\r\n", "").matches('\n').count()
+        );
+        std::fs::write(&path, &original).unwrap();
+        let canonical = fs::canonicalize(&path).unwrap();
+        let collection = open_collection(&canonical);
+        let fingerprint = collection.fingerprint().unwrap().clone();
+        let tree = Tree::parse("[Event \"Edited\"]\n[White \"E\"]\n\n1. Nf3 Nf6 *").unwrap();
+
+        save_in_place(&canonical, &fingerprint, 1, &tree).unwrap();
+
+        let updated = std::fs::read_to_string(&canonical).unwrap();
+        assert!(updated.starts_with(first), "first game bytes changed");
+        assert!(updated.ends_with(third), "third game bytes changed");
+        assert!(updated.contains("[Event \"Edited\"]\r\n[White \"E\"]\r\n\r\n1. Nf3 Nf6 *\n\n"));
+    }
+
+    #[test]
+    fn in_place_latin1_muller_in_other_game_survives_byte_identical() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("latin1.pgn");
+        let first_latin1 =
+            b"[Event \"M\xfcller\"]\r\n[White \"M\xfcller\"]\r\n\r\n1. e4 *\r\n\r\n".to_vec();
+        let second = b"[Event \"Two\"]\r\n[White \"B\"]\r\n\r\n1. d4 d5 *\r\n";
+        let mut original = first_latin1.clone();
+        original.extend_from_slice(second);
+        std::fs::write(&path, &original).unwrap();
+        let canonical = fs::canonicalize(&path).unwrap();
+
+        // The reader decodes legacy Windows-1252/Latin-1 files.
+        let collection = open_collection(&canonical);
+        assert_eq!(collection.len(), 2);
+        assert!(collection.label(0).contains("Müller"));
+        let fingerprint = collection.fingerprint().unwrap().clone();
+        let tree = Tree::parse("[Event \"Two\"]\r\n[White \"B\"]\r\n\r\n1. d4 Nf6 {Müller note} *")
+            .unwrap();
+
+        save_in_place(&canonical, &fingerprint, 1, &tree).unwrap();
+
+        let updated = std::fs::read(&canonical).unwrap();
+        assert_eq!(&updated[..first_latin1.len()], first_latin1.as_slice());
+        assert_eq!(
+            &updated[first_latin1.len()..],
+            b"[Event \"Two\"]\r\n[White \"B\"]\r\n\r\n1. d4 Nf6 {M\xfcller note} *\r\n".as_slice()
+        );
+        let reopened = open_collection(&canonical);
+        assert_eq!(reopened.len(), 2);
+        assert_eq!(
+            reopened.parse(0).unwrap().to_pgn(),
+            collection.parse(0).unwrap().to_pgn()
+        );
+        assert!(reopened.parse(1).unwrap().to_pgn().contains("Müller note"));
+    }
+
+    #[test]
+    fn in_place_unrepresentable_character_in_latin1_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("latin1.pgn");
+        let mut original =
+            b"[Event \"M\xfcller\"]\r\n[White \"A\"]\r\n\r\n1. e4 *\r\n\r\n".to_vec();
+        original.extend_from_slice(b"[Event \"Two\"]\r\n[White \"B\"]\r\n\r\n1. d4 *\r\n");
+        std::fs::write(&path, &original).unwrap();
+        let canonical = fs::canonicalize(&path).unwrap();
+        let collection = open_collection(&canonical);
+        let fingerprint = collection.fingerprint().unwrap().clone();
+        let tree = Tree::parse("[Event \"Two\"]\r\n\r\n1. d4 {Ж} *").unwrap();
+
+        let error = save_in_place(&canonical, &fingerprint, 1, &tree).unwrap_err();
+        assert!(
+            matches!(error, SaveError::Encoding(ref path) if path == &canonical),
+            "{error:?}"
+        );
+        assert_eq!(std::fs::read(&canonical).unwrap(), original);
+        assert_eq!(fingerprint_file(&canonical).unwrap(), fingerprint);
+    }
+
+    #[test]
+    fn in_place_preserves_utf8_bom_for_first_and_later_games() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bom.pgn");
+        let first = "[Event \"One\"]\n[White \"A\"]\n\n1. e4 e5 *\n\n";
+        let second = "[Event \"Two\"]\n[White \"B\"]\n\n1. d4 d5 *\n";
+        let mut original = ec_db::pgn_format::UTF8_BOM.to_vec();
+        original.extend_from_slice(format!("{first}{second}").as_bytes());
+        for index in 0..2 {
+            std::fs::write(&path, &original).unwrap();
+            let canonical = fs::canonicalize(&path).unwrap();
+            let collection = open_collection(&canonical);
+            assert_eq!(collection.len(), 2);
+            let fingerprint = collection.fingerprint().unwrap().clone();
+            let tree = Tree::parse("[Event \"New\"]\n\n1. Nf3 Nf6 *").unwrap();
+            save_in_place(&canonical, &fingerprint, index, &tree).unwrap();
+            let updated = std::fs::read(&canonical).unwrap();
+            assert!(updated.starts_with(&ec_db::pgn_format::UTF8_BOM));
+            assert_eq!(
+                updated.iter().filter(|&&byte| byte == 0xEF).count(),
+                1,
+                "BOM duplicated"
+            );
+            let text = std::str::from_utf8(&updated[3..]).unwrap();
+            if index == 0 {
+                assert!(text.starts_with("[Event \"New\"]"));
+                assert!(text.ends_with(second));
+            } else {
+                assert!(text.starts_with(first));
+                assert!(text.contains("[Event \"New\"]"));
+            }
+        }
     }
 
     #[test]

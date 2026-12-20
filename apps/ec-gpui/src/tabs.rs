@@ -50,6 +50,7 @@ pub(crate) type SaveCallback =
 pub(crate) enum FileDialogKind {
     ChangedOnDisk { index: usize, path: PathBuf },
     ReadOnly { index: usize, path: PathBuf },
+    Encoding { index: usize, path: PathBuf },
 }
 
 pub(crate) struct FileDialogState {
@@ -739,6 +740,19 @@ impl Workspace {
                             on_done,
                         });
                     }
+                    Err(save::SaveError::Encoding(path)) => {
+                        target.update(cx, |doc, _| doc.saving = false);
+                        view.message = t(
+                            "This file's text encoding cannot represent this game. Use Save As to save a copy.",
+                        )
+                        .into();
+                        view.file_dialog = Some(FileDialogState {
+                            kind: FileDialogKind::Encoding { index, path },
+                            saving: false,
+                            error: None,
+                            on_done,
+                        });
+                    }
                     Err(save::SaveError::Other(error)) => {
                         target.update(cx, |doc, _| doc.saving = false);
                         view.message = t("Save failed: {error}").replace("{error}", &error);
@@ -903,7 +917,8 @@ impl Workspace {
         };
         let index = match state.kind {
             FileDialogKind::ChangedOnDisk { index, .. }
-            | FileDialogKind::ReadOnly { index, .. } => index,
+            | FileDialogKind::ReadOnly { index, .. }
+            | FileDialogKind::Encoding { index, .. } => index,
         };
         self.save_as_document(index, false, window, state.on_done, cx);
     }
@@ -921,6 +936,14 @@ impl Workspace {
                 "Read-only file",
                 t("{path} is read-only. Use Save As to save a copy.")
                     .replace("{path}", &path.display().to_string()),
+                false,
+            ),
+            FileDialogKind::Encoding { path, .. } => (
+                "Unsupported text encoding",
+                t(
+                    "{path} is stored in a legacy text encoding that cannot represent some characters in this game. Use Save As to save a copy in UTF-8.",
+                )
+                .replace("{path}", &path.display().to_string()),
                 false,
             ),
         };
