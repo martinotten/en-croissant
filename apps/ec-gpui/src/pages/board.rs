@@ -8,12 +8,12 @@ use crate::theme::{self, PieceSet};
 use crate::ui::{activate_with_key, button, icon, icon_button, panel, tooltip_owned};
 use crate::{
     Back, BoardSetup, ClearShapes, DeleteMove, ExportImage, Flip, Forward, GoEnd, GoStart,
-    PanelTab, Promote, Save, ShowReport, Start, Stop, Workspace,
+    PanelTab, Promote, Save, ShowReport, Workspace,
 };
 use ec_domain::{ScoreValue, Tree};
 use gpui::{
-    AnyElement, Context, CursorStyle, Div, IntoElement, MouseButton, Render, Window, div, img,
-    prelude::*, px, rgb,
+    AnyElement, Context, CursorStyle, Div, IntoElement, MouseButton, Render, SharedString,
+    Stateful, Window, div, img, prelude::*, px, rgb,
 };
 
 impl Workspace {
@@ -36,6 +36,11 @@ impl Workspace {
         };
         let show_dests = self.preferences.show_dests;
         let piece_set = self.piece_set();
+        let engine_arrows = if self.documents[self.game].read(cx).eval_open {
+            self.analysis_arrows()
+        } else {
+            Vec::new()
+        };
         let mut board = div()
             .relative()
             .flex()
@@ -152,7 +157,11 @@ impl Workspace {
             }
             board = board.child(row);
         }
-        board.child(shapes::arrows(shapes, flipped))
+        board
+            .child(shapes::arrows(shapes, flipped))
+            .when(!engine_arrows.is_empty(), |board| {
+                board.child(crate::pages::eval_arrows::draw(engine_arrows, flipped))
+            })
     }
 }
 
@@ -304,6 +313,67 @@ pub(crate) fn last_move_squares(tree: &Tree) -> Option<(usize, usize)> {
         })
         .or_else(|| candidates.first().copied())?;
     Some((from, to))
+}
+
+fn annotation_glyph_button(
+    glyph: &'static str,
+    index: usize,
+    active: bool,
+    cx: &mut Context<Workspace>,
+) -> Stateful<Div> {
+    let info = ec_domain::annotation_info(glyph);
+    let nag = info.map(|info| info.nag).unwrap_or(0);
+    let name = info.map(|info| info.name).unwrap_or(glyph);
+    let color = if ec_domain::is_basic_annotation(glyph) {
+        theme::annotation_color(nag).unwrap_or(theme::primary())
+    } else {
+        theme::primary()
+    };
+    let button = div()
+        .id(SharedString::from(format!("annotate-glyph-{index}")))
+        .debug_selector(move || format!("annotate-glyph-{index}"))
+        .role(gpui::Role::Button)
+        .aria_label(t(name))
+        .aria_selected(active)
+        .tab_index(0)
+        .focus(|s| s.border_1().border_color(theme::focus_ring()))
+        .flex()
+        .items_center()
+        .justify_center()
+        .min_w(px(34.))
+        .h(px(30.))
+        .px(px(6.))
+        .rounded(px(theme::RADIUS_SM))
+        .border_1()
+        .border_color(if active { color } else { theme::border() })
+        .bg(if active { color } else { theme::surface() })
+        .text_size(px(theme::FONT_SM))
+        .font_weight(theme::WEIGHT_SEMIBOLD)
+        .text_color(if active {
+            theme::text_bright()
+        } else {
+            theme::text()
+        })
+        .cursor_pointer()
+        .when(!active, |d| d.hover(|s| s.bg(theme::surface_hover())))
+        .tooltip(tooltip_owned(t(name).to_string()))
+        .child(glyph)
+        .on_click(cx.listener(move |view, _, _, cx| {
+            view.change(
+                |tree| {
+                    tree.annotate(nag);
+                },
+                cx,
+            );
+        }));
+    activate_with_key(button, cx, move |view, _, cx| {
+        view.change(
+            |tree| {
+                tree.annotate(nag);
+            },
+            cx,
+        );
+    })
 }
 
 pub(crate) fn add_piece_symbol(san: &str) -> String {
@@ -627,153 +697,15 @@ impl Workspace {
                 .overflow_hidden()
                 .p(px(theme::SPACE_SM))
                 .child(self.logs_panel(cx)),
-            crate::review::AnalysisTab::Engines => {
-                let (has_engine, active_path, engine_name) = {
-                    let doc = self.documents[self.game].read(cx);
-                    let active_path = doc.engine.clone();
-                    let engine_name = active_path
-                        .as_ref()
-                        .and_then(|path| self.engine_name_for_path(path));
-                    (doc.engine.is_some(), active_path, engine_name)
-                };
-                let mut chooser = div().flex().flex_wrap().items_center().gap(px(4.));
-                if self.engines.is_empty() {
-                    chooser = chooser.child(
-                        div()
-                            .text_size(px(theme::FONT_XS))
-                            .text_color(theme::dimmed())
-                            .child(t("No engines saved")),
-                    );
-                }
-                for (index, engine) in self.engines.iter().enumerate() {
-                    let active = active_path.as_ref() == Some(&engine.path);
-                    let path = engine.path.clone();
-                    let label = if engine.name.is_empty() {
-                        engine.file_name()
-                    } else {
-                        engine.name.clone()
-                    };
-                    chooser = chooser.child(
-                        div()
-                            .id(("analysis-engine", index))
-                            .debug_selector(move || format!("analysis-engine-{index}"))
-                            .role(gpui::Role::Button)
-                            .aria_label(label.clone())
-                            .aria_selected(active)
-                            .tab_index(0)
-                            .focus(|style| style.border_color(theme::focus_ring()))
-                            .px(px(8.))
-                            .py(px(4.))
-                            .rounded(px(theme::RADIUS_SM))
-                            .border_1()
-                            .border_color(if active {
-                                theme::primary()
-                            } else {
-                                theme::border()
-                            })
-                            .bg(if active {
-                                theme::primary_light()
-                            } else {
-                                theme::surface()
-                            })
-                            .text_size(px(theme::FONT_XS))
-                            .text_color(if active {
-                                theme::primary_light_text()
-                            } else {
-                                theme::text()
-                            })
-                            .cursor_pointer()
-                            .hover(|style| style.bg(theme::surface_hover()))
-                            .truncate()
-                            .child(label)
-                            .on_click(cx.listener(move |view, _, window, cx| {
-                                view.focus.focus(window, cx);
-                                view.set_engine(Some(path.clone()), cx);
-                            })),
-                    );
-                }
-                let mut controls = div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(px(8.))
-                    .text_size(px(theme::FONT_SM))
-                    .child(
-                        button("Choose engine…")
-                            .debug_selector(|| "analysis-choose-engine".into())
-                            .on_click(cx.listener(|view, _, window, cx| {
-                                view.focus.focus(window, cx);
-                                view.start(&Start, window, cx);
-                            })),
-                    )
-                    .child(
-                        button("Manage engines")
-                            .debug_selector(|| "analysis-manage-engines".into())
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                view.navigate_sidebar(crate::Page::Engines, cx);
-                            })),
-                    );
-                if has_engine {
-                    controls = controls.child(button("Stop").on_click(cx.listener(
-                        |view, _, window, cx| {
-                            view.focus.focus(window, cx);
-                            view.stop(&Stop, window, cx);
-                        },
-                    )));
-                }
-                if let Some(name) = engine_name {
-                    controls = controls.child(
-                        div()
-                            .text_size(px(theme::FONT_XS))
-                            .text_color(theme::dimmed())
-                            .child(name),
-                    );
-                }
-                div()
-                    .id("analysis-content")
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .overflow_y_scroll()
-                    .p(px(theme::SPACE_SM))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(theme::SPACE_SM))
-                            .flex_1()
-                            .min_h_0()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .text_size(px(theme::FONT_SM))
-                                    .text_color(theme::dimmed())
-                                    .child(t("Engine")),
-                            )
-                            .child(chooser)
-                            .child(controls)
-                            .child(
-                                div()
-                                    .id("pv")
-                                    .debug_selector(|| "pv".into())
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(6.))
-                                    .flex_1()
-                                    .min_h(px(60.))
-                                    .min_w_0()
-                                    .overflow_y_scroll()
-                                    .children(self.evaluation.lines().map(|line| {
-                                        div()
-                                            .text_size(px(theme::FONT_SM))
-                                            .text_color(theme::text())
-                                            .child(line.to_owned())
-                                    })),
-                            ),
-                    )
-            }
+            crate::review::AnalysisTab::Engines => div()
+                .id("analysis-content")
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .overflow_hidden()
+                .child(self.analysis_engines_panel(cx)),
         };
         div()
             .flex()
@@ -787,6 +719,9 @@ impl Workspace {
     }
 
     pub(crate) fn annotate_panel(&self, cx: &mut Context<Self>) -> Div {
+        let tree = self.tree(cx);
+        let nags = tree.nodes()[tree.current()].nags.clone();
+        let show_more = self.analysis_panel.show_more_annotations;
         let mut controls = div()
             .flex()
             .flex_wrap()
@@ -804,43 +739,125 @@ impl Workspace {
                     view.focus.focus(window, cx);
                     view.delete_move(&DeleteMove, window, cx);
                 })),
+            )
+            .child(
+                button("Clear marks")
+                    .h(px(28.))
+                    .px(px(8.))
+                    .on_click(cx.listener(|view, _, _, cx| view.change(Tree::clear_shapes, cx))),
             );
-        let mut glyphs = div()
+        let mut basic = div()
             .flex()
             .flex_wrap()
-            .gap(px(6.))
-            .text_size(px(theme::FONT_SM));
-        for (nag, label) in [
-            (1, "!"),
-            (2, "?"),
-            (3, "!!"),
-            (4, "??"),
-            (5, "!?"),
-            (6, "?!"),
-        ] {
-            glyphs = glyphs.child(button(label).h(px(28.)).px(px(8.)).on_click(cx.listener(
-                move |view, _, _, cx| {
-                    view.change(
-                        |tree| {
-                            tree.annotate(nag);
-                        },
-                        cx,
-                    );
-                },
-            )));
+            .items_center()
+            .gap(px(4.))
+            .w_full()
+            .min_w_0();
+        for (offset, glyph) in ec_domain::BASIC_ANNOTATIONS.iter().enumerate() {
+            let nag = ec_domain::annotation_info(glyph)
+                .map(|info| info.nag)
+                .unwrap_or(0);
+            basic = basic.child(annotation_glyph_button(
+                glyph,
+                offset,
+                nags.contains(&nag),
+                cx,
+            ));
         }
-        glyphs = glyphs.child(
-            button("Clear marks")
-                .h(px(28.))
-                .px(px(8.))
-                .on_click(cx.listener(|view, _, _, cx| view.change(Tree::clear_shapes, cx))),
-        );
+        let more_button = div()
+            .id("annotate-toggle-more")
+            .debug_selector(|| "annotate-toggle-more".into())
+            .role(gpui::Role::Button)
+            .aria_label(t("More"))
+            .tab_index(0)
+            .focus(|s| s.border_1().border_color(theme::focus_ring()))
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(26.))
+            .rounded(px(theme::RADIUS_SM))
+            .cursor_pointer()
+            .hover(|s| s.bg(theme::surface_hover()))
+            .tooltip(tooltip_owned(if show_more {
+                t("Hide more glyphs").to_string()
+            } else {
+                t("More glyphs").to_string()
+            }))
+            .child(icon(
+                "chevron-down",
+                16.,
+                if show_more {
+                    theme::primary_light_text()
+                } else {
+                    theme::dimmed()
+                },
+            ))
+            .on_click(cx.listener(|view, _, _, cx| view.analysis_toggle_more_annotations(cx)));
+        let more_button = activate_with_key(more_button, cx, |view, _, cx| {
+            view.analysis_toggle_more_annotations(cx)
+        });
+        let divider = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .w_full()
+            .child(div().flex_1().h(px(1.)).bg(theme::border()))
+            .child(more_button)
+            .child(div().flex_1().h(px(1.)).bg(theme::border()));
+        let mut glyphs = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .min_w_0()
+            .w_full()
+            .child(basic)
+            .child(divider);
+        if show_more {
+            let mut advantage = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(4.))
+                .w_full()
+                .min_w_0();
+            for (offset, glyph) in ec_domain::ADVANTAGE_ANNOTATIONS.iter().enumerate() {
+                let nag = ec_domain::annotation_info(glyph)
+                    .map(|info| info.nag)
+                    .unwrap_or(0);
+                advantage = advantage.child(annotation_glyph_button(
+                    glyph,
+                    6 + offset,
+                    nags.contains(&nag),
+                    cx,
+                ));
+            }
+            let mut extra = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(4.))
+                .w_full()
+                .min_w_0();
+            for (offset, glyph) in ec_domain::EXTRA_ANNOTATIONS.iter().enumerate() {
+                let nag = ec_domain::annotation_info(glyph)
+                    .map(|info| info.nag)
+                    .unwrap_or(0);
+                extra = extra.child(annotation_glyph_button(
+                    glyph,
+                    14 + offset,
+                    nags.contains(&nag),
+                    cx,
+                ));
+            }
+            glyphs = glyphs.child(advantage).child(extra);
+        }
         div()
             .flex()
             .flex_col()
             .gap(px(theme::SPACE_SM))
             .flex_1()
             .min_h_0()
+            .min_w_0()
             .child(controls)
             .child(glyphs)
             .child(
@@ -940,6 +957,9 @@ impl Workspace {
                         view.panel_tab = tab;
                         if tab == PanelTab::Practice {
                             view.practice_ensure_for_active(cx);
+                        }
+                        if tab == PanelTab::Analysis {
+                            view.sync_tablebase(cx);
                         }
                         view.sync_database_panel(cx);
                         view.mark_session_dirty(cx);
@@ -1065,6 +1085,9 @@ impl Workspace {
     }
 
     fn current_eval_score(&self, cx: &Context<Self>) -> Option<ScoreValue> {
+        if let Some(score) = self.primary_analysis_score() {
+            return Some(score);
+        }
         for line in self.evaluation.lines() {
             let Some(token) = line.split_whitespace().next() else {
                 continue;

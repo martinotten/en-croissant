@@ -16,3 +16,4 @@ pub use game_analysis::{
     CancelToken, EngineOption, FnNoveltyLookup, GameAnalysisError, GoMode, MoveAnalysis,
     NoveltyLookup, PlayersTime,
 };
+pub use uci::{AnalysisLine, AnalysisScore};

@@ -6,6 +6,7 @@
 
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
 use shakmaty::{fen::Fen, san::SanPlus, uci::UciMove, CastlingMode, Chess, Color, Position};
 use vampirc_uci::{
     uci::{Score, ScoreValue},
@@ -17,11 +18,115 @@ use vampirc_uci::{
 pub struct ParsedInfo {
     pub nodes: u32,
     pub depth: u32,
+    pub seldepth: u32,
     pub score: Score,
     pub uci_moves: Vec<String>,
     pub san_moves: Vec<String>,
     pub multipv: u16,
     pub nps: u32,
+}
+
+/// White-perspective engine score. Serialized like the Tauri bindings
+/// (`{ "type": "cp" | "mate", "value": n }`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "value", rename_all = "camelCase")]
+pub enum AnalysisScore {
+    Cp(i32),
+    Mate(i32),
+}
+
+impl AnalysisScore {
+    pub fn from_uci(score: &Score) -> Self {
+        match score.value {
+            ScoreValue::Cp(cp) => Self::Cp(cp),
+            ScoreValue::Mate(mate) => Self::Mate(mate),
+        }
+    }
+
+    pub fn to_domain(self) -> ec_domain::ScoreValue {
+        match self {
+            Self::Cp(cp) => ec_domain::ScoreValue::Cp(cp as f64),
+            Self::Mate(mate) => ec_domain::ScoreValue::Mate(mate),
+        }
+    }
+
+    /// White win chance in percent (0..=100), using the shared
+    /// `ec_domain::get_win_chance` / `normalize_score` helpers. Mate scores
+    /// normalize to the +/-1000 ceiling.
+    pub fn win_chance(self) -> f64 {
+        let cp = ec_domain::normalize_score(self.to_domain(), Color::White);
+        ec_domain::get_win_chance(cp)
+    }
+
+    /// Format like the analysis panel (`+0.35`, `-M3`, `0.00`).
+    pub fn format(self) -> String {
+        match self {
+            Self::Cp(cp) => {
+                let magnitude = format!("{:.2}", (cp as f64).abs() / 100.0);
+                if cp > 0 {
+                    format!("+{magnitude}")
+                } else if cp < 0 {
+                    format!("-{magnitude}")
+                } else {
+                    magnitude
+                }
+            }
+            Self::Mate(mate) => {
+                if mate > 0 {
+                    format!("+M{mate}")
+                } else if mate < 0 {
+                    format!("-M{}", -mate)
+                } else {
+                    "M0".to_string()
+                }
+            }
+        }
+    }
+}
+
+/// One typed MultiPV line streamed by [`crate::Analysis`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalysisLine {
+    pub multipv: u16,
+    pub score: AnalysisScore,
+    pub depth: u32,
+    pub seldepth: u32,
+    pub nodes: u32,
+    pub nps: u32,
+    /// Principal variation in UCI notation.
+    pub pv_uci: Vec<String>,
+    /// Principal variation in SAN notation.
+    pub pv_san: Vec<String>,
+    /// White win chance in percent, from [`AnalysisScore::win_chance`].
+    pub win_chance: f64,
+}
+
+impl AnalysisLine {
+    /// Build a typed line from parsed UCI info. Returns `None` when the info
+    /// line had no principal variation.
+    pub fn from_parsed(info: &ParsedInfo) -> Option<Self> {
+        if info.san_moves.is_empty() {
+            return None;
+        }
+        let score = AnalysisScore::from_uci(&info.score);
+        Some(Self {
+            multipv: info.multipv,
+            score,
+            depth: info.depth,
+            seldepth: info.seldepth,
+            nodes: info.nodes,
+            nps: info.nps,
+            pv_uci: info.uci_moves.clone(),
+            pv_san: info.san_moves.clone(),
+            win_chance: score.win_chance(),
+        })
+    }
+
+    /// Text form used by the legacy string stream (`+0.35 e4 e5 Nf3`).
+    pub fn format(&self) -> String {
+        format!("{} {}", self.score.format(), self.pv_san.join(" "))
+    }
 }
 
 /// Failure while parsing a UCI `info` line against a position.
@@ -131,6 +236,7 @@ pub fn parse_uci_attrs_from_position(
             UciInfoAttribute::Nps(nps) => parsed.nps = nps as u32,
             UciInfoAttribute::Nodes(nodes) => parsed.nodes = nodes as u32,
             UciInfoAttribute::Depth(depth) => parsed.depth = depth,
+            UciInfoAttribute::SelDepth(seldepth) => parsed.seldepth = seldepth,
             UciInfoAttribute::MultiPv(multipv) => parsed.multipv = multipv,
             UciInfoAttribute::Score(score) => parsed.score = score,
             _ => {}
@@ -150,25 +256,58 @@ pub fn parse_uci_attrs_from_position(
 
 /// Format a white-perspective UCI score like the analysis panel.
 pub fn format_score(score: &Score) -> String {
-    match score.value {
-        ScoreValue::Cp(cp) => {
-            let magnitude = format!("{:.2}", (cp as f64).abs() / 100.0);
-            if cp > 0 {
-                format!("+{magnitude}")
-            } else if cp < 0 {
-                format!("-{magnitude}")
-            } else {
-                magnitude
-            }
-        }
-        ScoreValue::Mate(mate) => {
-            if mate > 0 {
-                format!("+M{mate}")
-            } else if mate < 0 {
-                format!("-M{}", -mate)
-            } else {
-                "M0".to_string()
-            }
-        }
+    AnalysisScore::from_uci(score).format()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn analysis_score_formats_and_computes_win_chance() {
+        assert_eq!(AnalysisScore::Cp(35).format(), "+0.35");
+        assert_eq!(AnalysisScore::Cp(-125).format(), "-1.25");
+        assert_eq!(AnalysisScore::Cp(0).format(), "0.00");
+        assert_eq!(AnalysisScore::Mate(3).format(), "+M3");
+        assert_eq!(AnalysisScore::Mate(-2).format(), "-M2");
+        assert!((AnalysisScore::Cp(0).win_chance() - 50.0).abs() < 1e-9);
+        assert!(AnalysisScore::Mate(3).win_chance() > 97.0);
+        assert!(AnalysisScore::Mate(-3).win_chance() < 3.0);
+    }
+
+    #[test]
+    fn analysis_score_serializes_like_the_bindings() {
+        let cp = serde_json::to_value(AnalysisScore::Cp(35)).unwrap();
+        assert_eq!(cp, serde_json::json!({ "type": "cp", "value": 35 }));
+        let mate = serde_json::to_value(AnalysisScore::Mate(-2)).unwrap();
+        assert_eq!(mate, serde_json::json!({ "type": "mate", "value": -2 }));
+        assert_eq!(
+            serde_json::from_value::<AnalysisScore>(mate).unwrap(),
+            AnalysisScore::Mate(-2)
+        );
+    }
+
+    #[test]
+    fn parsed_info_maps_seldepth() {
+        let fen: Fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+            .parse()
+            .unwrap();
+        let attrs = vec![
+            UciInfoAttribute::Depth(10),
+            UciInfoAttribute::SelDepth(18),
+            UciInfoAttribute::Pv(vec![vampirc_uci::UciMove::from_to(
+                vampirc_uci::UciSquare::from('e', 2),
+                vampirc_uci::UciSquare::from('e', 4),
+            )]),
+        ];
+        let parsed = parse_uci_attrs(attrs, &fen, &[]).unwrap();
+        assert_eq!(parsed.depth, 10);
+        assert_eq!(parsed.seldepth, 18);
+        let line = AnalysisLine::from_parsed(&parsed).unwrap();
+        assert_eq!(line.seldepth, 18);
+        assert_eq!(line.pv_uci, vec!["e2e4"]);
+        assert_eq!(line.pv_san, vec!["e4"]);
+        assert_eq!(line.multipv, 1);
+        assert!((line.win_chance - 50.0).abs() < 1e-9);
     }
 }
