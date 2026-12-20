@@ -1,12 +1,13 @@
 //! Native preferences for the GPUI preview, stored separately from Tauri.
 //!
 //! Preferences live in `preferences.json` inside the per-OS
-//! `ec-gpui-preview` configuration directory:
+//! channel-specific configuration directory (`brand::PROFILE_DIR_NAME`, e.g.
+//! `ec-gpui-preview` for preview or `en-croissant` for stable):
 //!
-//! - Windows: `%APPDATA%\ec-gpui-preview` (or `%LOCALAPPDATA%` as fallback)
-//! - macOS: `~/Library/Application Support/ec-gpui-preview`
-//! - other Unix: `$XDG_CONFIG_HOME/ec-gpui-preview`, falling back to
-//!   `~/.config/ec-gpui-preview`
+//! - Windows: `%APPDATA%\<profile-dir>` (or `%LOCALAPPDATA%` as fallback)
+//! - macOS: `~/Library/Application Support/<profile-dir>`
+//! - other Unix: `$XDG_CONFIG_HOME/<profile-dir>`, falling back to
+//!   `~/.config/<profile-dir>`
 //!
 //! `EC_GPUI_PROFILE` overrides the directory itself. Saves are validated,
 //! serialized as versioned JSON, written to a temporary file in the same
@@ -1207,12 +1208,51 @@ fn profile_dir() -> Result<PathBuf, String> {
     )
 }
 
-#[cfg(not(test))]
+#[cfg(any(not(test), gpui_channel_stable))]
 fn nonempty_env(name: &str) -> Option<OsString> {
     std::env::var_os(name).filter(|value| !value.is_empty())
 }
 
 fn resolve_profile_dir(
+    profile: Option<OsString>,
+    home: Option<OsString>,
+    xdg_config_home: Option<OsString>,
+    appdata: Option<OsString>,
+    local_appdata: Option<OsString>,
+) -> Result<PathBuf, String> {
+    resolve_profile_dir_for(
+        APP_DIR,
+        profile,
+        home,
+        xdg_config_home,
+        appdata,
+        local_appdata,
+    )
+}
+
+/// Resolves the default directory for a named GPUI profile (without the
+/// `EC_GPUI_PROFILE` override). Used to locate the preview profile when the
+/// stable channel performs its one-time migration.
+#[cfg(gpui_channel_stable)]
+pub(crate) fn preview_profile_dir_path() -> Result<PathBuf, String> {
+    resolve_profile_dir_for(
+        crate::brand::PREVIEW_PROFILE_DIR_NAME,
+        None,
+        nonempty_env("HOME"),
+        nonempty_env("XDG_CONFIG_HOME"),
+        nonempty_env("APPDATA"),
+        nonempty_env("LOCALAPPDATA"),
+    )
+}
+
+/// True when `EC_GPUI_PROFILE` overrides the default profile location.
+#[cfg(gpui_channel_stable)]
+pub(crate) fn profile_override_active() -> bool {
+    std::env::var_os(PROFILE_ENV).is_some_and(|value| !value.is_empty())
+}
+
+fn resolve_profile_dir_for(
+    app_dir: &str,
     profile: Option<OsString>,
     home: Option<OsString>,
     xdg_config_home: Option<OsString>,
@@ -1236,7 +1276,7 @@ fn resolve_profile_dir(
             })?;
         let root = PathBuf::from(root);
         validate_base_dir(&root, "APPDATA/LOCALAPPDATA")?;
-        return Ok(root.join(APP_DIR));
+        return Ok(root.join(app_dir));
     }
 
     #[cfg(target_os = "macos")]
@@ -1250,7 +1290,7 @@ fn resolve_profile_dir(
         return Ok(root
             .join("Library")
             .join("Application Support")
-            .join(APP_DIR));
+            .join(app_dir));
     }
 
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
@@ -1270,7 +1310,7 @@ fn resolve_profile_dir(
             validate_base_dir(&root, "HOME")?;
             root.join(".config")
         };
-        Ok(root.join(APP_DIR))
+        Ok(root.join(app_dir))
     }
 }
 

@@ -5,18 +5,24 @@
 configuration. The shipping Tauri app (`src-tauri/tauri.conf.json`,
 `.github/workflows/release.yml`) is unchanged.
 
-The preview intentionally uses a separate identity from Tauri:
+The build-time channel flag `EC_GPUI_CHANNEL=preview|stable` (default
+`preview`) selects the GPUI identity. Preview intentionally uses a separate
+identity from Tauri; stable follows the default-switch identity from this
+document behind the pending final rename:
 
-| Item | Tauri (shipping) | GPUI preview |
-| --- | --- | --- |
-| Product name | `en-croissant` | `En Croissant Preview` |
-| Bundle identifier | `org.encroissant.app` | `org.encroissant.preview` |
-| URL scheme | `encroissant://` | `encroissant-preview://` |
-| Profile directory | Tauri app data dir (`org.encroissant.app`) | `ec-gpui-preview` in the OS config dir |
-| Update feed | `https://www.encroissant.org/updates` | none |
+| Item | Tauri (shipping) | GPUI preview (default) | GPUI stable (`EC_GPUI_CHANNEL=stable`) |
+| --- | --- | --- | --- |
+| Product name | `en-croissant` | `En Croissant Preview` | `En Croissant` (pending rename) |
+| Bundle identifier | `org.encroissant.app` | `org.encroissant.preview` | `org.encroissant.app` |
+| URL scheme | `encroissant://` | `encroissant-preview://` (+ legacy `encroissant://`) | `encroissant://` |
+| Profile directory | Tauri app data dir (`org.encroissant.app`) | `ec-gpui-preview` in the OS config dir | `en-croissant` in the OS config dir |
+| Update feed | `https://www.encroissant.org/updates` | none (GitHub `gpui-v*` release page) | none (GitHub `v*` release page; manual installers) |
 
-Nothing in the preview touches Tauri's profile, URL scheme, updater key or
-update feed.
+Nothing in the GPUI app touches Tauri's profile, URL scheme, updater key or
+update feed. Stable values live in the single stable block in
+`apps/ec-gpui/src/brand.rs` (marked subject to the pending rename) and are
+mirrored by `scripts/gpui/configure-packager.mjs --channel stable` for CI
+packaging; the committed `Packager.toml` remains preview.
 
 ## Rebrand
 
@@ -25,16 +31,24 @@ The GPUI app's product identity lives in one Rust inventory:
 - `apps/ec-gpui/src/brand.rs` exposes the shared network identity from
   `crates/ec-accounts/src/brand.rs` and holds the app-facing strings
   (`DISPLAY_NAME`, `SHORT_NAME`, `BUNDLE_ID`, `PROFILE_DIR_NAME`,
-  `DEEP_LINK_SCHEMES`, `DOCUMENTS_FOLDER_NAME`, `WINDOW_TITLE`,
-  `ABOUT_ATTRIBUTION`, `LICENSE`, `RELEASES_REPO`, catalog hosts and the
-  localization keys that embed the current product name).
+  `DEEP_LINK_SCHEMES`, `UPDATE_CHANNEL` (`Preview` for `gpui-v*` tags vs
+  `Stable` for `v*` tags), `DOCUMENTS_FOLDER_NAME`,
+  `WINDOW_TITLE`, `ABOUT_ATTRIBUTION`, `LICENSE`, `RELEASES_REPO`, catalog
+  hosts and the localization keys that embed the current product name). The
+  build-time `EC_GPUI_CHANNEL=preview|stable` flag (read by
+  `apps/ec-gpui/build.rs`, default `preview`) selects the channel identity;
+  stable values are isolated in one block marked subject to the pending
+  rename.
 - `crates/ec-accounts/src/brand.rs` holds the UI-free network/service values
   shared with other shells: User-Agent token and repository URL, Lichess OAuth
   client id, keyring service name, and catalog hosts/endpoints.
-- `apps/ec-gpui/Packager.toml` still has to mirror `DISPLAY_NAME`/`BUNDLE_ID`
-  and the primary deep-link scheme in `product-name`, `identifier`,
-  `[[deep-link-protocols]]`, and the deb package name. Change those alongside
-  the Rust inventory; `brand.rs` does not generate the TOML.
+- `apps/ec-gpui/Packager.toml` mirrors the preview `DISPLAY_NAME`/`BUNDLE_ID`
+  and primary deep-link scheme in `product-name`, `identifier`,
+  `[[deep-link-protocols]]`, the file-association names and the deb package
+  name. CI rewrites the checkout copy for stable with
+  `node scripts/gpui/configure-packager.mjs --channel stable`; change the
+  stable values in that script alongside the stable block in `brand.rs`;
+  `brand.rs` does not generate the TOML.
 - Keep the `encroissant-migration` snapshot format identifiers, the
   "Import from En Croissant (Tauri)" wording, and the read-only Tauri import
   path unchanged when rebranding. React/`src-tauri` code and existing
@@ -305,14 +319,26 @@ accepts that legacy path.
 ## Preview profile and identifier switch-over
 
 The GPUI profile is **not** derived from the bundle identifier:
-`apps/ec-gpui/src/preferences.rs` uses `brand::PROFILE_DIR_NAME` (currently
-`ec-gpui-preview`):
+`apps/ec-gpui/src/preferences.rs` uses `brand::PROFILE_DIR_NAME` (`ec-gpui-preview`
+for preview, `en-croissant` for stable):
 
-- Windows: `%APPDATA%\ec-gpui-preview` (fallback `%LOCALAPPDATA%`)
-- macOS: `~/Library/Application Support/ec-gpui-preview`
-- Linux/BSD: `$XDG_CONFIG_HOME/ec-gpui-preview`, fallback
-  `~/.config/ec-gpui-preview`
-- `EC_GPUI_PROFILE` overrides the directory.
+- Windows: `%APPDATA%\<profile-dir>` (fallback `%LOCALAPPDATA%`)
+- macOS: `~/Library/Application Support/<profile-dir>`
+- Linux/BSD: `$XDG_CONFIG_HOME/<profile-dir>`, fallback
+  `~/.config/<profile-dir>`
+- `EC_GPUI_PROFILE` overrides the directory (and disables the automatic
+  preview-to-stable migration).
+
+On the first stable launch, if the stable profile is missing/empty and an
+`ec-gpui-preview` profile exists, the known stores (`preferences.json`,
+`window.json`, `engines.json`, `tabs.json`, `puzzles.json`, `databases.json`,
+`directories.json`, `accounts.json`, `practice/`) are copied to a private
+staging directory next to the stable profile, fsynced, verified by JSON parse
+plus size/hash comparison, and atomically renamed into place. A marker
+(`profile_migration.json`) records the source path and time; the preview
+directory is never modified and remains the rollback source. Any failure
+leaves the stable profile untouched, logs the error and falls back to the
+first-run welcome screen. The Tauri profile is never read automatically.
 
 Tauri's app data directory is separate (its `org.encroissant.app` identifier).
 Changing the GPUI bundle identifier alone will not move `ec-gpui-preview` and
@@ -329,14 +355,16 @@ is also independent of the bundle identifier.
 
 ### Decision
 
-Keep `org.encroissant.preview`, `En Croissant Preview`, and
-`encroissant-preview` while Tauri ships and the preview is opt-in/fallback.
+Keep the default build on `org.encroissant.preview`, `En Croissant Preview`,
+and `encroissant-preview` while Tauri ships and the preview is opt-in/fallback.
 **Adopt Tauri's `org.encroissant.app` and `encroissant://` only at the final
 switch**, after the Tauri fallback window closes and the runtime URL/file
-handling and migration rehearsals pass. A shared identifier cannot safely
-coexist with an installed Tauri app (OS protocol/document registration and
-installer identity collide), and the release gate requires a side-by-side
-Tauri fallback for at least one stable release.
+handling and migration rehearsals pass. The stable channel values are already
+implemented behind `EC_GPUI_CHANNEL=stable` (see [Default switch](#default-switch));
+they remain off by default until the gates below are green. A shared identifier
+cannot safely coexist with an installed Tauri app (OS protocol/document
+registration and installer identity collide), and the release gate requires a
+side-by-side Tauri fallback for at least one stable release.
 
 ### Switch-over checklist
 
@@ -370,19 +398,129 @@ Tauri fallback for at least one stable release.
    Tauri, and run a signed upgrade and downgrade. Publish an opt-in beta before
    changing the default.
 
+## Default switch
+
+This is the exact runbook for turning the GPUI app into the default release.
+Nothing here flips automatically: `EC_GPUI_CHANNEL` defaults to `preview`, and
+the shipped identity remains preview until the release flag is changed below.
+
+### 1. Gates that must be green first
+
+Do not start the switch until all of these are recorded and reviewed:
+
+1. The functional gaps and installed-build gates in
+   [`docs/gpui/parity-checklist.md#default-switch-readiness`](./parity-checklist.md#default-switch-readiness)
+   are closed or explicitly waived: signing/notarisation, upgrade/rollback,
+   file associations/deep links, native runtime/accessibility, and the real
+   Tauri-profile migration rehearsal.
+2. The fixed-hardware performance protocol is complete and the gate passes:
+   run [`apps/ec-gpui/scripts/perf-suite-mac.py`](../../apps/ec-gpui/scripts/perf-suite-mac.py)
+   (full protocol, not `--quick`) as described in
+   [`docs/gpui/measurement-protocol.md`](./measurement-protocol.md), including
+   the Tauri baseline, cold/warm launches, large-PGN, database scroll, memory,
+   auto-save and the drag frame gate at the required scales.
+3. The stable channel test suite is green on all targets:
+   `EC_GPUI_CHANNEL=stable` GPUI tests and clippy, `ec-domain`, Tauri
+   `src-tauri` tests, and a packaged/signed dry run of
+   `cargo packager --config apps/ec-gpui/Packager.toml` after
+   `node scripts/gpui/configure-packager.mjs --channel stable`.
+4. The pending final product rename decision is recorded. The stable values
+   currently mirror Tauri's identity (`En Croissant`, `org.encroissant.app`,
+   `encroissant://`, profile `en-croissant`) in the single stable block in
+   `apps/ec-gpui/src/brand.rs` (marked *subject to pending rename*). If the
+   rename landed, update that block, the stable values in
+   `scripts/gpui/configure-packager.mjs`, `Packager.toml`/docs/workflow asset
+   names together before flipping.
+
+### 2. Flip the build/release flag
+
+1. Preview remains the local default (`EC_GPUI_CHANNEL` unset or `preview`).
+   Stable builds are selected with `EC_GPUI_CHANNEL=stable`; the release
+   workflow exposes them manually through
+   `workflow_dispatch` input `channel: stable`.
+2. In `.github/workflows/gpui-release.yml`, after the Tauri handover is
+   coordinated, make stable the release path: switch the release job's
+   channel expression/default so stable is selected for release tags (and, if
+   preview installers should remain available, keep them on a manual
+   `channel: preview` dispatch). Today `gpui-v*` tags build preview and
+   `workflow_dispatch` `channel: stable` builds stable workflow artifacts
+   without publishing a release.
+3. Only when `.github/workflows/release.yml` no longer owns `v*` tags (or its
+   `v*` push publish path is disabled for the handover) add/activate the `v*`
+   tag release trigger and stable draft-release publishing for GPUI. Until
+   then, Tauri's `release.yml` owns `v*` tags; adding an automatic `v*` trigger
+   to `gpui-release.yml` early would create conflicting releases and
+   ambiguous update assets. Never modify Tauri's updater keys, signing feed or
+   `tauri.conf.json` updater plugin.
+4. `configure-packager.mjs --channel stable` rewrites the CI checkout copy of
+   `Packager.toml` to `En Croissant`, `org.encroissant.app`,
+   `encroissant://`, the stable file-association names and `en-croissant`
+   installer/deb package name. The committed `Packager.toml` stays preview.
+   Verify the packaged artifact names and draft release notes after the flip.
+5. Keep `EC_GPUI_CHANNEL=preview` builds working from the same commit so the
+   preview rollback path remains testable.
+
+### 3. How users upgrade
+
+- **Preview users (recommended switch path):** install the stable build
+  alongside the preview build. They have different bundle identifiers, URL
+  schemes and profile directories. On the first stable launch, if the stable
+  profile (`en-croissant`) is missing/empty, the app migrates the preview
+  profile (`ec-gpui-preview`) automatically: known stores are staged, flushed,
+  verified (JSON parse plus size/hash check) and atomically renamed, then
+  `profile_migration.json` records the source and time. The preview profile is
+  left untouched as the backup/rollback source. If migration fails, the error
+  is logged and stable leaves the profile empty and opens the welcome screen;
+  the user can retry or start fresh/import from Tauri.
+- **Tauri users:** stable now uses Tauri's `org.encroissant.app` identifier and
+  `encroissant://` scheme, so do not expect an installed Tauri app and the
+  stable GPUI app to coexist safely (installer/protocol registration
+  collisions). Plan the stable install as the replacement/upgrade after
+  backing up the Tauri app data. The GPUI app never reads or modifies the
+  Tauri profile automatically: on an empty stable first launch the welcome
+  screen only stats the default Tauri data directory and offers **Import from
+  En Croissant (Tauri)** (or Start fresh), and the import remains read-only on
+  the Tauri side. The old Tauri profile stays in place for rollback.
+- **Fresh users:** an empty stable profile shows the welcome screen, Tauri
+  detection by directory stat only, and Start fresh/Import choices.
+
+### 4. Roll back
+
+- **Back to preview:** uninstall/close stable and launch the previous preview
+  installer (preview builds remain available; `EC_GPUI_CHANNEL=preview` is the
+  build default). The preview profile was never modified by migration, so it
+  is still the live backup. If changes were made in stable after migration and
+  need rescuing, copy the known stores from the stable `en-croissant` profile
+  into the preview profile after closing both apps.
+- **Back to Tauri:** close/uninstall stable, restore/reinstall the signed Tauri
+  build matching its identifier (`org.encroissant.app`) and URL scheme, and
+  re-enable the Tauri release/updater path if the tag handover had already
+  happened. Tauri's profile was not read or modified by GPUI migration/import,
+  so its app data and updater feed remain intact. If the two apps shared a
+  machine during the beta window, verify desktop file/protocol registrations
+  point at Tauri after the swap.
+- In CI, revert the workflow channel/tag change to preview and stop publishing
+  stable drafts; existing `gpui-v*` preview releases remain the fallback
+  channel.
+
 ## CI validation
 
-`.github/workflows/gpui-release.yml` runs on manual dispatch and on `gpui-v*`
-tags. It mirrors `release.yml`'s platform/AIX targets: macOS arm64
+`.github/workflows/gpui-release.yml` runs on manual dispatch (`channel`
+input `preview` or `stable`, default `preview`) and on `gpui-v*` tags (always
+preview). There is intentionally no `v*` push trigger: Tauri's `release.yml`
+owns `v*` tags and its updater feed/keys today (see [Default switch](#default-switch)
+for the handover). It mirrors `release.yml`'s platform/AIX targets: macOS arm64
 (`macos-latest`), macOS x64 (`macos-15-intel`), Ubuntu 24.04 (`linux_amd64`)
 and Windows x64 (`windows_amd64`). It installs the GPUI Linux build
 dependencies (including `libasound2-dev`), checks `Packager.toml`'s version
 against the crate, runs the shared crate tests/shell-independence check and
 the GPUI app tests, downloads the target AIX extension with
-`AIX_EXTENSION_TARGET`, builds the release binary, installs the pinned
-`cargo-packager`, packages, uploads artifacts for every run, and creates a
-draft GitHub release only for `gpui-v*` tags. Third-party actions are pinned by
-commit SHA matching the repository's other workflows.
+`AIX_EXTENSION_TARGET`, builds the release binary with the selected
+`EC_GPUI_CHANNEL`, installs the pinned `cargo-packager`, applies
+`configure-packager.mjs --channel "$EC_GPUI_CHANNEL"` to the checkout copy,
+packages, uploads artifacts for every run, and creates a draft GitHub release
+only for `gpui-v*` preview tag runs (never for stable dispatch). Third-party
+actions are pinned by commit SHA matching the repository's other workflows.
 
 ## Local validation performed
 
