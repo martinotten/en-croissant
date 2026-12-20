@@ -19,14 +19,9 @@ mod progress;
 mod puzzle;
 mod sound;
 
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-
 use chess::BestMovesPayload;
-use dashmap::DashMap;
 use db::{convert_legacy_database, convert_pgn, DatabaseProgress};
 use derivative::Derivative;
-use game::GameManager;
 use progress::{clear_progress, get_progress, ProgressEvent, ProgressStore};
 
 use log::LevelFilter;
@@ -74,17 +69,13 @@ use crate::{
 #[derive(Derivative)]
 #[derivative(Default)]
 pub struct AppState {
-    duckdb_connection_pool:
-        DashMap<String, Option<Arc<r2d2::Pool<duckdb::DuckdbConnectionManager>>>>,
-    player_catalogs: DashMap<String, Arc<Mutex<Option<duckdb::Connection>>>>,
-    aixchess_extension_path: Mutex<Option<PathBuf>>,
-    position_caches: DashMap<String, Arc<Mutex<db::PositionCache>>>,
+    db: ec_db::DbService,
     /// PGN reader offset cache, keyed by file path and written by `pgn.rs`.
-    pgn_offsets: DashMap<String, Vec<u64>>,
+    pgn_service: ec_db::PgnService,
 
     engine_registry: chess::EngineRegistry,
     auth: AuthState,
-    game_manager: GameManager,
+    game_manager: ec_game::GameManager,
     progress_state: ProgressStore,
 }
 
@@ -143,13 +134,13 @@ fn build_specta() -> tauri_specta::Builder<tauri::Wry> {
             get_opening_from_fen,
             get_opening_from_fens,
             get_opening_from_name,
-            get_players_game_info,
+            get_players_game_info::<tauri::Wry>,
             get_engine_config,
             file_exists,
             get_file_metadata,
             merge_players,
-            convert_pgn,
-            convert_legacy_database,
+            convert_pgn::<tauri::Wry>,
+            convert_legacy_database::<tauri::Wry>,
             count_pgn_games,
             read_games,
             lex_pgn,
@@ -180,7 +171,7 @@ fn build_specta() -> tauri_specta::Builder<tauri::Wry> {
             get_puzzle_themes,
             get_themes_for_puzzle,
             delete_puzzle_database,
-            start_game,
+            start_game::<tauri::Wry>,
             get_game_state,
             make_game_move,
             take_back_game_move,
@@ -277,7 +268,9 @@ fn main() {
                 resource_dir.join("../../libexec/en-croissant/aixchess.duckdb_extension")
             };
             let state = app.state::<AppState>();
-            db::set_aixchess_extension_path(&state, aixchess_extension_path);
+            state
+                .db
+                .set_aixchess_extension_path(aixchess_extension_path);
 
             #[cfg(any(target_os = "linux", windows))]
             {

@@ -1,9 +1,8 @@
-use dashmap::DashMap;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri_specta::Event;
 
-use crate::{error::Error, AppState};
+use crate::{db::TauriProgressSink, error::Error, AppState};
 
 #[derive(Clone, Debug, Serialize, Type)]
 pub struct ProgressItem {
@@ -12,14 +11,24 @@ pub struct ProgressItem {
     pub finished: bool,
 }
 
-#[derive(Clone, Debug, Serialize, Type, Event)]
+#[derive(Clone, Debug, Serialize, Deserialize, Type, Event)]
 pub struct ProgressEvent {
     pub id: String,
     pub progress: f32,
     pub finished: bool,
 }
 
-pub type ProgressStore = DashMap<String, ProgressItem>;
+pub type ProgressStore = ec_db::ProgressStore;
+
+impl From<ec_db::ProgressItem> for ProgressItem {
+    fn from(value: ec_db::ProgressItem) -> Self {
+        Self {
+            id: value.id,
+            progress: value.progress,
+            finished: value.finished,
+        }
+    }
+}
 
 pub fn update_progress<R: tauri::Runtime>(
     store: &ProgressStore,
@@ -28,34 +37,21 @@ pub fn update_progress<R: tauri::Runtime>(
     progress: f32,
     finished: bool,
 ) -> Result<(), Error> {
-    let item = ProgressItem {
-        id: id.clone(),
-        progress,
-        finished,
-    };
-
-    store.insert(id.clone(), item.clone());
-
-    ProgressEvent {
-        id: item.id,
-        progress: item.progress,
-        finished: item.finished,
-    }
-    .emit(app)?;
-
+    let sink = TauriProgressSink::new(app.clone());
+    ec_db::progress::update_progress(store, &sink, id, progress, finished)?;
     Ok(())
 }
 
 #[tauri::command]
 #[specta::specta]
 pub fn get_progress(id: String, state: tauri::State<'_, AppState>) -> Option<ProgressItem> {
-    state.progress_state.get(&id).map(|v| v.clone())
+    ec_db::progress::get_progress(&state.progress_state, &id).map(Into::into)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub fn clear_progress(id: String, state: tauri::State<'_, AppState>) {
-    state.progress_state.remove(&id);
+    ec_db::progress::clear_progress(&state.progress_state, &id);
 }
 
 #[cfg(test)]
@@ -83,6 +79,24 @@ mod tests {
     }
 
     #[test]
+    fn update_progress_emits_progress_event() {
+        let app = mock_app_with_events();
+        let store = ProgressStore::default();
+        let captured: std::sync::Arc<std::sync::Mutex<Vec<ProgressEvent>>> =
+            std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = captured.clone();
+        ProgressEvent::listen_any(app.handle(), move |event| {
+            sink.lock().unwrap().push(event.payload);
+        });
+        update_progress(&store, app.handle(), "task-1".to_string(), 50.0, true).unwrap();
+        let captured = captured.lock().unwrap();
+        assert_eq!(captured.len(), 1);
+        assert_eq!(captured[0].id, "task-1");
+        assert_eq!(captured[0].progress, 50.0);
+        assert!(captured[0].finished);
+    }
+
+    #[test]
     fn update_progress_overwrites_existing_item() {
         let app = mock_app_with_events();
         let store = ProgressStore::default();
@@ -98,14 +112,14 @@ mod tests {
         let app = mock_app_with_events();
         app.manage(crate::AppState::default());
         let state = app.state::<crate::AppState>();
-        state.progress_state.insert(
+        update_progress(
+            &state.progress_state,
+            app.handle(),
             "task-1".to_string(),
-            ProgressItem {
-                id: "task-1".to_string(),
-                progress: 42.0,
-                finished: false,
-            },
-        );
+            42.0,
+            false,
+        )
+        .unwrap();
         let item = get_progress("task-1".to_string(), state).unwrap();
         assert_eq!(item.progress, 42.0);
     }
@@ -123,14 +137,14 @@ mod tests {
         let app = mock_app_with_events();
         app.manage(crate::AppState::default());
         let state = app.state::<crate::AppState>();
-        state.progress_state.insert(
+        update_progress(
+            &state.progress_state,
+            app.handle(),
             "task-1".to_string(),
-            ProgressItem {
-                id: "task-1".to_string(),
-                progress: 1.0,
-                finished: false,
-            },
-        );
+            1.0,
+            false,
+        )
+        .unwrap();
         clear_progress("task-1".to_string(), state.clone());
         assert!(state.progress_state.get("task-1").is_none());
     }

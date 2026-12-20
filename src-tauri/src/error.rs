@@ -90,8 +90,14 @@ pub enum Error {
     #[error("Engine disconnected")]
     EngineDisconnected,
 
+    #[error("Engine handshake timed out")]
+    EngineHandshakeTimeout,
+
     #[error("Analysis cancelled")]
     AnalysisCancelled,
+
+    #[error("Operation cancelled")]
+    Cancelled,
 }
 
 impl From<std::io::Error> for Error {
@@ -181,6 +187,48 @@ impl From<r2d2::Error> for Error {
 impl From<std::time::SystemTimeError> for Error {
     fn from(value: std::time::SystemTimeError) -> Self {
         Self::SystemTime(Box::new(value))
+    }
+}
+
+impl From<ec_game::GameError> for Error {
+    fn from(value: ec_game::GameError) -> Self {
+        use ec_game::GameError as Game;
+        match value {
+            Game::Io(error) => Self::Io(error),
+            Game::Zip(error) => Self::Zip(error),
+            Game::ChessPosition(error) => Self::ChessPosition(error),
+            Game::IllegalUciMove(error) => Self::IllegalUciMove(error),
+            Game::ParseUciMove(error) => Self::ParseUciMove(error),
+            Game::Fen(error) => Self::Fen(error),
+            Game::NoStdin => Self::NoStdin,
+            Game::NoStdout => Self::NoStdout,
+            Game::NoMovesFound => Self::NoMovesFound,
+            Game::GameNotFound(id) => Self::GameNotFound(id),
+            Game::GameNotInProgress => Self::GameNotInProgress,
+            Game::NotHumanTurn => Self::NotHumanTurn,
+            Game::NotEngineTurn => Self::NotEngineTurn,
+            Game::InvalidColor(color) => Self::InvalidColor(color),
+            Game::EngineNotInitialized => Self::EngineNotInitialized,
+            Game::EngineDisconnected => Self::EngineDisconnected,
+            Game::EngineHandshakeTimeout => Self::EngineHandshakeTimeout,
+        }
+    }
+}
+
+impl From<ec_db::DbError> for Error {
+    fn from(value: ec_db::DbError) -> Self {
+        use ec_db::DbError as Db;
+        match value {
+            Db::Io(error) => Self::Io(Box::new(error)),
+            Db::DuckDb(error) => Self::Duckdb(error),
+            Db::R2d2(error) => Self::R2d2(error),
+            Db::Fen(error) => Self::Fen(error),
+            Db::ChessPosition(error) => Self::ChessPosition(error),
+            Db::NoOpeningFound => Self::NoOpeningFound,
+            Db::NotDistinctPlayers => Self::NotDistinctPlayers,
+            Db::GameNotFound(id) => Self::GameNotFound(id),
+            Db::Cancelled => Self::Cancelled,
+        }
     }
 }
 

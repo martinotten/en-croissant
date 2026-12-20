@@ -136,9 +136,8 @@ mod tests {
 
     use super::*;
     use crate::{
-        chess::testutil::{analysis_engine_script, mock_app},
+        chess::testutil::{analysis_engine_script, engine_log, engine_log_containing, mock_app},
         engine::{EngineLog, EngineOption},
-        game::{engine_log, engine_log_containing},
     };
 
     const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";

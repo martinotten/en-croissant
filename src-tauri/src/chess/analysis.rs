@@ -239,10 +239,11 @@ mod tests {
 
     use super::*;
     use crate::{
-        chess::testutil::{analysis_engine_script, mock_app, slow_analysis_engine_script},
+        chess::testutil::{
+            analysis_engine_script, engine_log_containing, mock_app, slow_analysis_engine_script,
+        },
         db::reference_db,
         engine::EngineOption,
-        game::engine_log_containing,
     };
 
     const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -497,7 +498,7 @@ mod tests {
         let (script, _log) = analysis_engine_script(dir.path());
         let app = mock_app();
         let db_path = dir.path().join("ref.duckdb");
-        reference_db(&app.state::<crate::AppState>(), &db_path);
+        reference_db(&app.state::<crate::AppState>(), &db_path).await;
 
         let result = analyze(
             &app,

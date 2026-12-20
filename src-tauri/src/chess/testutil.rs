@@ -1,6 +1,36 @@
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use shakmaty::{fen::Fen, CastlingMode, Chess, FromSetup};
+
+/// Reads the engine log, retrying briefly: a command is written to the
+/// pipe before the script appends it, so the newest line may lag.
+#[cfg(unix)]
+pub(super) async fn engine_log(log: &Path) -> String {
+    for _ in 0..40 {
+        if let Ok(content) = tokio::fs::read_to_string(log).await {
+            return content;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("engine log {} was never created", log.display());
+}
+
+/// Like [`engine_log`], but waits until the log contains `needle`.
+#[cfg(unix)]
+pub(super) async fn engine_log_containing(log: &Path, needle: &str) -> String {
+    let mut last = String::new();
+    for _ in 0..40 {
+        if let Ok(content) = tokio::fs::read_to_string(log).await {
+            if content.contains(needle) {
+                return content;
+            }
+            last = content;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("engine log never contained {needle:?}; last content:\n{last}")
+}
 
 /// Build a `Chess` position from a FEN string, always through the Chess960
 /// castling mode (the setup carries the castling rights, so this matches how

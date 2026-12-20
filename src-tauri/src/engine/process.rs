@@ -1,5 +1,6 @@
 use std::{fmt::Display, path::PathBuf, process::Stdio};
 
+use crate::error::Error;
 use log::error;
 use serde::Serialize;
 use specta::Type;
@@ -7,9 +8,6 @@ use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
     process::{Child, ChildStdin, ChildStdout, Command},
 };
-use vampirc_uci::UciMessage;
-
-use crate::error::Error;
 
 use super::types::GoMode;
 use super::uci::normalize_uci_moves_for_fen;
@@ -149,17 +147,6 @@ impl BaseEngine {
 
     pub async fn quit(&mut self) -> Result<(), Error> {
         self.send("quit").await
-    }
-
-    pub async fn wait_for_bestmove(&mut self) -> Result<String, Error> {
-        let reader = self.reader.as_mut().ok_or(Error::EngineDisconnected)?;
-        while let Some(line) = reader.next_line().await? {
-            self.logs.push(EngineLog::Engine(line.clone()));
-            if let UciMessage::BestMove { best_move, .. } = vampirc_uci::parse_one(&line) {
-                return Ok(best_move.to_string());
-            }
-        }
-        Err(Error::EngineDisconnected)
     }
 
     pub fn kill_sync(&mut self) {

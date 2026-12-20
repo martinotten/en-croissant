@@ -231,25 +231,6 @@ pub enum GameOutcome {
     Lost = 2,
 }
 
-impl GameOutcome {
-    pub fn from_str(result_str: &str, is_white: bool) -> Option<Self> {
-        match result_str {
-            "1-0" => Some(if is_white {
-                GameOutcome::Won
-            } else {
-                GameOutcome::Lost
-            }),
-            "1/2-1/2" => Some(GameOutcome::Drawn),
-            "0-1" => Some(if is_white {
-                GameOutcome::Lost
-            } else {
-                GameOutcome::Won
-            }),
-            _ => None,
-        }
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Type, Default)]
 pub struct SiteStatsData {
     pub site: String,
@@ -266,7 +247,7 @@ pub struct StatsData {
     pub time_control: String,
 }
 
-#[derive(Serialize, Debug, Clone, Type, tauri_specta::Event)]
+#[derive(Serialize, Deserialize, Debug, Clone, Type, tauri_specta::Event)]
 pub struct DatabaseProgress {
     pub id: String,
     pub progress: f64,
@@ -287,6 +268,266 @@ pub struct PositionStats {
     pub white: i32,
     pub draw: i32,
     pub black: i32,
+}
+
+// ---------- conversions to/from the shared `ec-db` / `ec-puzzles` DTOs ----------
+
+impl From<ec_puzzles::Puzzle> for Puzzle {
+    fn from(value: ec_puzzles::Puzzle) -> Self {
+        Self {
+            id: value.id,
+            fen: value.fen,
+            moves: value.moves,
+            rating: value.rating,
+            rating_deviation: value.rating_deviation,
+            popularity: value.popularity,
+            nb_plays: value.nb_plays,
+        }
+    }
+}
+
+impl From<ec_db::Player> for Player {
+    fn from(value: ec_db::Player) -> Self {
+        Self {
+            name: value.name,
+            elo: value.elo,
+        }
+    }
+}
+
+impl From<ec_db::Event> for Event {
+    fn from(value: ec_db::Event) -> Self {
+        Self {
+            name: value.name,
+            games_count: value.games_count,
+        }
+    }
+}
+
+impl From<ec_db::Outcome> for Outcome {
+    fn from(value: ec_db::Outcome) -> Self {
+        match value {
+            ec_db::Outcome::WhiteWin => Self::WhiteWin,
+            ec_db::Outcome::BlackWin => Self::BlackWin,
+            ec_db::Outcome::Draw => Self::Draw,
+            ec_db::Outcome::Unknown => Self::Unknown,
+        }
+    }
+}
+
+impl From<ec_db::NormalizedGame> for NormalizedGame {
+    fn from(value: ec_db::NormalizedGame) -> Self {
+        Self {
+            id: value.id,
+            fen: value.fen,
+            event: value.event,
+            site: value.site,
+            date: value.date,
+            time: value.time,
+            round: value.round,
+            white: value.white,
+            white_elo: value.white_elo,
+            black: value.black,
+            black_elo: value.black_elo,
+            result: value.result.into(),
+            ply_count: value.ply_count,
+            moves: value.moves,
+            time_control: value.time_control,
+            other: value.other,
+        }
+    }
+}
+
+impl From<ec_db::DatabaseInfo> for DatabaseInfo {
+    fn from(value: ec_db::DatabaseInfo) -> Self {
+        Self {
+            needs_conversion: value.needs_conversion,
+            title: value.title,
+            description: value.description,
+            player_count: value.player_count,
+            event_count: value.event_count,
+            game_count: value.game_count,
+            storage_size: value.storage_size,
+            filename: value.filename,
+        }
+    }
+}
+
+impl From<Sides> for ec_db::Sides {
+    fn from(value: Sides) -> Self {
+        match value {
+            Sides::BlackWhite => Self::BlackWhite,
+            Sides::WhiteBlack => Self::WhiteBlack,
+            Sides::Any => Self::Any,
+        }
+    }
+}
+
+impl From<GameSort> for ec_db::GameSort {
+    fn from(value: GameSort) -> Self {
+        match value {
+            GameSort::Id => Self::Id,
+            GameSort::Date => Self::Date,
+            GameSort::WhiteElo => Self::WhiteElo,
+            GameSort::BlackElo => Self::BlackElo,
+            GameSort::AverageElo => Self::AverageElo,
+            GameSort::PlyCount => Self::PlyCount,
+        }
+    }
+}
+
+impl From<PlayerSort> for ec_db::PlayerSort {
+    fn from(value: PlayerSort) -> Self {
+        match value {
+            PlayerSort::Name => Self::Name,
+            PlayerSort::Elo => Self::Elo,
+        }
+    }
+}
+
+impl From<TournamentSort> for ec_db::TournamentSort {
+    fn from(value: TournamentSort) -> Self {
+        match value {
+            TournamentSort::Name => Self::Name,
+            TournamentSort::GamesCount => Self::GamesCount,
+        }
+    }
+}
+
+impl From<SortDirection> for ec_db::SortDirection {
+    fn from(value: SortDirection) -> Self {
+        match value {
+            SortDirection::Asc => Self::Asc,
+            SortDirection::Desc => Self::Desc,
+        }
+    }
+}
+
+fn convert_options<A, B: From<A>>(options: QueryOptions<A>) -> ec_db::QueryOptions<B> {
+    ec_db::QueryOptions {
+        skip_count: options.skip_count,
+        page: options.page,
+        page_size: options.page_size,
+        sort: options.sort.into(),
+        direction: options.direction.into(),
+    }
+}
+
+impl From<PositionQueryJs> for ec_db::PositionQueryJs {
+    fn from(value: PositionQueryJs) -> Self {
+        Self {
+            fen: value.fen,
+            type_: value.type_,
+        }
+    }
+}
+
+impl From<GameQuery> for ec_db::GameQuery {
+    fn from(value: GameQuery) -> Self {
+        Self {
+            options: value.options.map(convert_options),
+            player1: value.player1,
+            player2: value.player2,
+            tournament: value.tournament,
+            start_date: value.start_date,
+            end_date: value.end_date,
+            range1: value.range1,
+            range2: value.range2,
+            sides: value.sides.map(Into::into),
+            outcome: value.outcome,
+            position: value.position.map(Into::into),
+            wanted_result: value.wanted_result,
+        }
+    }
+}
+
+impl From<PlayerQuery> for ec_db::PlayerQuery {
+    fn from(value: PlayerQuery) -> Self {
+        Self {
+            options: convert_options(value.options),
+            name: value.name,
+            range: value.range,
+        }
+    }
+}
+
+impl From<TournamentQuery> for ec_db::TournamentQuery {
+    fn from(value: TournamentQuery) -> Self {
+        Self {
+            options: convert_options(value.options),
+            name: value.name,
+        }
+    }
+}
+
+impl<T, U: From<T>> From<ec_db::QueryResponse<Vec<T>>> for QueryResponse<Vec<U>> {
+    fn from(value: ec_db::QueryResponse<Vec<T>>) -> Self {
+        Self {
+            data: value.data.into_iter().map(Into::into).collect(),
+            count: value.count,
+        }
+    }
+}
+
+impl From<ec_db::DatabaseProgress> for DatabaseProgress {
+    fn from(value: ec_db::DatabaseProgress) -> Self {
+        Self {
+            id: value.id,
+            progress: value.progress,
+        }
+    }
+}
+
+impl From<ec_db::PositionStats> for PositionStats {
+    fn from(value: ec_db::PositionStats) -> Self {
+        Self {
+            move_: value.move_,
+            total: value.total,
+            white: value.white,
+            draw: value.draw,
+            black: value.black,
+        }
+    }
+}
+
+impl From<ec_db::GameOutcome> for GameOutcome {
+    fn from(value: ec_db::GameOutcome) -> Self {
+        match value {
+            ec_db::GameOutcome::Won => Self::Won,
+            ec_db::GameOutcome::Drawn => Self::Drawn,
+            ec_db::GameOutcome::Lost => Self::Lost,
+        }
+    }
+}
+
+impl From<ec_db::StatsData> for StatsData {
+    fn from(value: ec_db::StatsData) -> Self {
+        Self {
+            date: value.date,
+            is_player_white: value.is_player_white,
+            player_elo: value.player_elo,
+            result: value.result.into(),
+            time_control: value.time_control,
+        }
+    }
+}
+
+impl From<ec_db::SiteStatsData> for SiteStatsData {
+    fn from(value: ec_db::SiteStatsData) -> Self {
+        Self {
+            site: value.site,
+            player: value.player,
+            data: value.data.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<ec_db::PlayerGameInfo> for PlayerGameInfo {
+    fn from(value: ec_db::PlayerGameInfo) -> Self {
+        Self {
+            site_stats_data: value.site_stats_data.into_iter().map(Into::into).collect(),
+        }
+    }
 }
 
 #[cfg(test)]

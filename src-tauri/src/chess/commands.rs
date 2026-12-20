@@ -271,10 +271,10 @@ mod tests {
     use super::*;
     use crate::{
         chess::testutil::{
-            analysis_engine_script, config_engine_script, mock_app, search_engine_script,
+            analysis_engine_script, config_engine_script, engine_log_containing, mock_app,
+            search_engine_script,
         },
         engine::{EngineOption, PlayersTime},
-        game::engine_log_containing,
     };
 
     const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";

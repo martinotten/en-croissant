@@ -15,6 +15,9 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 serde_json = "1.0"
 ec-services = { path = "../crates/ec-services", features = ["vision"] }
+ec-game = { path = "../crates/ec-game" }
+ec-puzzles = { path = "../crates/ec-puzzles" }
+ec-db = { path = "../crates/ec-db" }
 serde = { version = "1.0", features = ["derive"] }
 tauri = { version = "2.12.4", features = ["protocol-asset", "test"] }
 zip = "9.5.0"

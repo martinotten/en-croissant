@@ -1827,6 +1827,61 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a742b95783b1f45b900129082cbc47717b6a77ee8d17eea70a8ea62462f5de3"
 
 [[package]]
+name = "ec-db"
+version = "0.1.0"
+dependencies = [
+ "aix-chess-compression",
+ "bzip2 0.4.4",
+ "chrono",
+ "csv",
+ "dashmap 6.2.1",
+ "duckdb",
+ "lazy_static",
+ "log",
+ "pgn-reader",
+ "r2d2",
+ "rand 0.8.8",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "shakmaty",
+ "strsim",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "zstd",
+]
+
+[[package]]
+name = "ec-game"
+version = "0.1.0"
+dependencies = [
+ "dashmap 6.2.1",
+ "libc",
+ "log",
+ "pgn-reader",
+ "polyglot-book-rs",
+ "rand 0.8.8",
+ "serde",
+ "shakmaty",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "vampirc-uci",
+ "zip",
+]
+
+[[package]]
+name = "ec-puzzles"
+version = "0.1.0"
+dependencies = [
+ "duckdb",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ec-services"
 version = "0.1.0"
 dependencies = [
@@ -1877,6 +1932,9 @@ dependencies = [
  "dashmap 6.2.1",
  "derivative",
  "duckdb",
+ "ec-db",
+ "ec-game",
+ "ec-puzzles",
  "ec-services",
  "flate2",
  "futures-util",
