@@ -837,8 +837,8 @@ struct GameSelection {
     ids: HashSet<i32>,
 }
 
-struct DatabaseViewState {
-    path: PathBuf,
+pub(crate) struct DatabaseViewState {
+    pub(crate) path: PathBuf,
     title: String,
     managed: bool,
     tab: DbTab,
@@ -1136,7 +1136,7 @@ pub(crate) struct Databases {
     player_filter_fields: PlayerFilterFields,
     pub(crate) players_search: Entity<TextField>,
     pub(crate) tournaments_search: Entity<TextField>,
-    view: Option<DatabaseViewState>,
+    pub(crate) view: Option<DatabaseViewState>,
     pub(crate) player_card: crate::player_card::PlayerCardState,
     collection_dialog: Option<CollectionDialog>,
     panel: DatabasePanelState,
@@ -3510,7 +3510,7 @@ impl Workspace {
         cx.notify();
     }
 
-    fn reload_current_view(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn reload_current_view(&mut self, cx: &mut Context<Self>) {
         let Some(tab) = self.databases.view.as_ref().map(|view| view.tab) else {
             return;
         };
@@ -4360,6 +4360,18 @@ impl Workspace {
                     doc.saving = false;
                     if result.is_ok() {
                         doc.saved = revision;
+                        doc.auto_save_paused = None;
+                    } else {
+                        let message = match &result {
+                            Ok(()) => String::new(),
+                            Err(error) => {
+                                format!("{}: {}", t("Database error"), db_error_text(error))
+                            }
+                        };
+                        doc.auto_save_paused = Some(crate::document::AutoSaveFailure::Other {
+                            path: Some(origin.path.clone()),
+                            message,
+                        });
                     }
                 });
                 match result {
@@ -4405,6 +4417,11 @@ impl Workspace {
             return;
         };
         if !origin.managed {
+            target.update(cx, |doc, _| {
+                doc.auto_save_paused = Some(crate::document::AutoSaveFailure::ReadOnly(
+                    origin.path.clone(),
+                ));
+            });
             self.message =
                 t("This database was opened read-only. Use Save As to export a copy.").to_string();
             if let Some(callback) = on_done {
@@ -14583,6 +14600,78 @@ mod tests {
     fn the_error_contains(workspace: &Entity<Workspace>, cx: &VisualTestContext, needle: &str) {
         let error = workspace.read_with(cx, |view, _| view.databases.error.clone());
         assert!(error.contains(needle), "error was: {error}");
+    }
+
+    #[gpui::test]
+    fn database_origin_auto_save_writes_through_write_db_game(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let pgn = write_fixture(scratch.path());
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        let db_path = start_import_and_wait(&workspace, cx, &pgn, "Auto-save DB", "");
+        workspace.update(cx, |view, cx| view.database_open_view(db_path.clone(), cx));
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 3)
+        });
+        let target_index = workspace.read_with(cx, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .unwrap()
+                .games
+                .iter()
+                .position(|game| game.white == "Carlsen" && game.black == "Kasparov")
+                .unwrap()
+        });
+        workspace.update(cx, |view, cx| {
+            view.database_open_game_index(target_index, cx)
+        });
+        wait_until(cx, &workspace, |view, app| {
+            view.page == Page::Board
+                && view.documents.len() == 2
+                && view.documents.last().unwrap().read(app).database.is_some()
+        });
+        assert!(workspace.read_with(cx, |view, _| view.preferences.auto_save));
+        let game_id = workspace.read_with(cx, |view, cx| {
+            view.documents[view.game]
+                .read(cx)
+                .database
+                .as_ref()
+                .unwrap()
+                .game_id
+        });
+        workspace.update(cx, |view, cx| {
+            let doc = view.documents[view.game].clone();
+            let mut tree = doc.read(cx).tree.clone();
+            while let Some(&child) = tree.nodes()[tree.current()].children.first() {
+                tree.select(child);
+            }
+            doc.update(cx, |doc, _| doc.tree = tree);
+            view.play("Nf3", cx);
+        });
+        // No Ctrl/Cmd+S: the debounce writes the edited game to DuckDB.
+        wait_until(cx, &workspace, |view, cx| {
+            let doc = view.documents[view.game].read(cx);
+            !doc.saving
+                && !doc.dirty()
+                && doc.auto_save_paused.is_none()
+                && view
+                    .databases
+                    .view
+                    .as_ref()
+                    .is_some_and(|view| !view.games_loading)
+        });
+        let saved_games = blocking_games(&workspace, cx, &db_path, all_games_query());
+        let saved = saved_games
+            .iter()
+            .find(|game| game.id == game_id)
+            .expect("saved game");
+        assert!(saved.moves.contains("Nf3"), "moves: {}", saved.moves);
+        assert!(cx.debug_bounds("auto-save-notice").is_none());
+        assert!(cx.debug_bounds("file-dialog").is_none());
     }
 
     #[gpui::test]

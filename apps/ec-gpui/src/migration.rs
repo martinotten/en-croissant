@@ -2666,6 +2666,19 @@ mod tests {
         assert_eq!(PracticeData::from_storage_json(raw).unwrap(), *deck);
     }
 
+    #[test]
+    fn auto_save_false_is_preserved_from_snapshot() {
+        let root = tempfile::tempdir().unwrap();
+        let profile = root.path().join("ec-gpui-preview");
+        let snapshot = FULL.replace("\"auto-save\": \"true\"", "\"auto-save\": \"false\"");
+        let plan = plan_import_json(&snapshot).unwrap();
+        assert_eq!(plan.preferences.auto_save, Some(false));
+        let mut writer = GpuiProfileWriter::new(&profile);
+        writer.apply(&plan).unwrap();
+        let prefs = preferences::load_from_dir(&profile).unwrap();
+        assert!(!prefs.auto_save);
+    }
+
     #[gpui::test]
     fn reload_workspace_state_from_migrated_profile(cx: &mut TestAppContext) {
         let root = tempfile::tempdir().unwrap();

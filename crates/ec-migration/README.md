@@ -51,7 +51,7 @@ keys are dropped and reported (key paths only, never values).
 | `show-sidebar` | **Not yet supported** (GPUI sidebar visibility fixed) |
 | `show-tabbar` | **Not yet supported** (GPUI tab bar visibility fixed) |
 | `telemetry-enabled` | **Not yet supported** (GPUI has no telemetry setting) |
-| `auto-save` | **Not yet supported** (GPUI save options not persisted) |
+| `auto-save` | **Mapped** → `GpuiPreferencesPatch.auto_save` (React default `true`; explicit `false` is preserved) |
 | `default-panel-tab` | **Not yet supported** (GPUI panel selection fixed per tab) |
 | `move-method` | **Not yet supported** (board input preference not persisted) |
 | `piece-animation` | **Not yet supported** |

@@ -1,7 +1,11 @@
 # En Croissant · native preview
 
 This is a single-window analysis preview. Tauri remains the release app.
-UTF-8 and legacy Windows-1252/Latin-1 PGNs are supported. Ctrl/Cmd+S saves the active game **in place** when
+UTF-8 and legacy Windows-1252/Latin-1 PGNs are supported. Auto-save is on by
+default for analysis tabs with a PGN file or database origin: changes are saved
+in place after a short debounce and flushed on tab close, game switch and quit;
+failures pause auto-save for that tab with a non-modal notice offering Save As…
+/ Overwrite. Ctrl/Cmd+S saves the active game **in place** immediately when
 the tab has a PGN origin file; untitled tabs prompt Save As. Ctrl/Cmd+Shift+S
 is an explicit **Save As** that creates a new file and never overwrites an
 existing file or symlink. Recent files, engine paths, board colors, language,
@@ -153,10 +157,24 @@ development builds.
   Cmd/Ctrl+Shift+B / T toggle the sidebar and tab bar. Tabs can be renamed
   inline with F2 or double-click, duplicated, closed with middle-click, or
   reordered by dragging or with ‹ and ›. The tab's × (or Ctrl/Cmd+W) asks to
-  Cancel / Close Without Saving / Save and Close when dirty. A dot marks
+  Cancel / Close Without Saving / Save and Close when dirty; with auto-save on,
+  a dirty file-backed or database-origin tab is saved first and closes without
+  prompting (a failed auto-save keeps it open with the notice). A dot marks
   unsaved edits.
+- **Save rule:** Ctrl/Cmd+S or auto-save (when enabled) overwrite the opened
+  file in place, safely; Save As is no-clobber; nothing else overwrites existing
+  files.
 - Ctrl/Cmd+S (**Save**) writes back into the file the tab was opened from
-  (Tauri semantics). The write is atomic (temporary file in the same directory,
+  (Tauri semantics). Auto-save (Settings → Board → **Auto Save**, on by default)
+  mirrors React's `BoardAnalysis`: a dirty analysis tab with a PGN file or
+  managed database origin is saved after a ~1 s debounce, coalescing rapid
+  edits, and flushed before tab close, game switch and quit. Untitled tabs and
+  Play/puzzle tabs are never auto-saved; repertoire/practice `.pgn` tabs follow
+  the file rule. If auto-save fails because the file changed on disk, is
+  read-only or cannot represent the text encoding, nothing is written: that
+  tab's auto-save pauses, it stays dirty, and a single non-modal notice offers
+  **Save As…** (plus **Overwrite** only for an external change, on explicit
+  click). No conflict dialog opens unprompted. The write is atomic (temporary file in the same directory,
   fsync, rename over), preserves the file's permissions, is verified by a
   semantic round-trip before writing, and resolves the canonical path once at
   open so symlink target swaps cannot redirect a save. In a multi-game PGN only
@@ -174,8 +192,8 @@ development builds.
   and **The file changed on disk** offers Overwrite / Save As… / Cancel.
   Read-only files are refused with a message that offers Save As. Tabs without
   a PGN file (untitled tabs and imported board SVGs) prompt for a new file.
-  Database-origin tabs route Ctrl/Cmd+S through `write_db_game`, the same
-  **Save to database** path as the toolbar button. Ctrl/Cmd+Shift+S is an explicit
+  Database-origin tabs route Ctrl/Cmd+S and auto-save through `write_db_game`,
+  the same **Save to database** path as the toolbar button. Ctrl/Cmd+Shift+S is an explicit
   **Save As…** action (also a toolbar button) that always prompts and creates a
   new file without clobbering existing files or symlinks; its export contains
   only the active game. Save-and-Close (from the dirty-close dialog) uses the
