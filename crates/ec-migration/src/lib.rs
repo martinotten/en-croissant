@@ -17,6 +17,7 @@ pub mod error;
 pub mod folder;
 pub mod keybinds;
 pub mod keys;
+pub mod layout;
 pub mod plan;
 pub mod preferences;
 pub mod report;
@@ -31,6 +32,7 @@ pub use keys::{
     EXCLUDED_CREDENTIAL_KEYS, LOCAL_STORAGE_ALLOWLIST, LOCAL_STORAGE_ALLOWLIST_PREFIXES,
     SESSION_STORAGE_ALLOWLIST, SNAPSHOT_FORMAT, SNAPSHOT_VERSION,
 };
+pub use layout::{LayoutDirection, LayoutNode, LayoutPlan, LayoutState, PaneId};
 pub use plan::ImportPlan;
 pub use preferences::{
     map_imported_locale, parse_deck_storage_key, CustomDirectory, DatabasesPatch, DirectoryKey,

@@ -228,6 +228,59 @@ write(
 );
 
 write(
+    "snapshot-v1-layout.json",
+    createMigrationExport(
+        source({
+            local: {
+                windowsState: json({
+                    currentNode: {
+                        direction: "row",
+                        first: "left",
+                        second: {
+                            direction: "column",
+                            first: "topRight",
+                            second: "bottomRight",
+                            splitPercentage: 65,
+                        },
+                        splitPercentage: 42,
+                    },
+                }),
+                compactWindowsState: json({
+                    currentNode: {
+                        direction: "column",
+                        first: "left",
+                        second: "topRight",
+                        splitPercentage: 55,
+                    },
+                }),
+            },
+            session: {
+                tabs: json([
+                    {
+                        name: "Layout Wide",
+                        value: "layout-tab-1",
+                        type: "analysis",
+                        gameOrigin: { kind: "none" },
+                    },
+                    {
+                        name: "Layout Compact",
+                        value: "layout-tab-2",
+                        type: "analysis",
+                        gameOrigin: { kind: "none" },
+                    },
+                ]),
+                activeTab: json("layout-tab-1"),
+            },
+            trees: {
+                "layout-tab-1": treeFixture,
+                "layout-tab-2": practiceTree,
+            },
+        }),
+        { now: NOW, includeSessionSnapshot: true },
+    ),
+);
+
+write(
     "snapshot-v1-minimal.json",
     createMigrationExport(source({}), { now: NOW }),
 );

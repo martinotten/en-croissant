@@ -20,6 +20,7 @@ use ec_accounts::{
     MastersExplorerOptions, PlayerColor,
 };
 use ec_domain::Tree;
+use ec_migration::layout::LayoutState;
 use ec_migration::preferences::GpuiPreferences;
 use ec_migration::{
     ImportPlan, ImportReport, MigrationError, ProfileWriter, SkipReason, UnsupportedKind,
@@ -43,7 +44,7 @@ const PRACTICE_DIR: &str = "practice";
 const PRACTICE_DECKS_FILE: &str = "decks.json";
 const PRACTICE_SETTINGS_FILE: &str = "settings.json";
 const DIRECTORIES_FILE: &str = "directories.json";
-const TABS_SCHEMA_VERSION: u32 = 1;
+pub(crate) const TABS_SCHEMA_VERSION: u32 = 2;
 const DECKS_SCHEMA_VERSION: u32 = 1;
 const ENGINES_FILE: &str = "engines.json";
 const ENGINES_SCHEMA_VERSION: u32 = 1;
@@ -88,6 +89,24 @@ fn default_tabs_version() -> u32 {
     TABS_SCHEMA_VERSION
 }
 
+fn default_decks_version() -> u32 {
+    DECKS_SCHEMA_VERSION
+}
+
+fn tabs_version_supported(version: u32) -> bool {
+    (1..=TABS_SCHEMA_VERSION).contains(&version)
+}
+
+/// Restores Mosaic layouts leniently: unknown/duplicate panes are dropped and
+/// percentages clamped instead of quarantining the whole session file.
+fn deserialize_layout_state<'de, D>(deserializer: D) -> Result<Option<LayoutState>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<Value>::deserialize(deserializer)?;
+    Ok(value.and_then(|value| LayoutState::repair_from_value(&value)))
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct SavedTabs {
     #[serde(default = "default_tabs_version")]
@@ -100,6 +119,24 @@ pub(crate) struct SavedTabs {
     /// `database`). Absent in older migration-written files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panel: Option<String>,
+    /// Wide Mosaic layout (`left`/`topRight`/`bottomRight`). Absent in
+    /// version-1 files and migration files without a session snapshot.
+    #[serde(
+        default,
+        rename = "windowsState",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_layout_state"
+    )]
+    pub windows_state: Option<LayoutState>,
+    /// Compact (<850px) Mosaic layout, persisted separately like React's
+    /// `compactWindowsState` atom.
+    #[serde(
+        default,
+        rename = "compactWindowsState",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_layout_state"
+    )]
+    pub compact_windows_state: Option<LayoutState>,
 }
 
 impl Default for SavedTabs {
@@ -109,6 +146,8 @@ impl Default for SavedTabs {
             tabs: Vec::new(),
             active: None,
             panel: None,
+            windows_state: None,
+            compact_windows_state: None,
         }
     }
 }
@@ -140,7 +179,7 @@ impl Default for PracticeSettingsStore {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct PracticeDecksStore {
-    #[serde(default = "default_tabs_version")]
+    #[serde(default = "default_decks_version")]
     pub version: u32,
     /// Canonical `deck-<file>-<game>` storage key -> `PracticeData` storage
     /// JSON string (the exact compact `ec-practice` localStorage format).
@@ -719,7 +758,7 @@ impl GpuiProfileWriter {
         let tabs_path = dir.join(TABS_FILE);
         let existing_tabs = tabs_path.exists();
         let mut tabs: SavedTabs = read_optional_json(&tabs_path)?;
-        if tabs.version != TABS_SCHEMA_VERSION {
+        if !tabs_version_supported(tabs.version) {
             return Err(profile_error(format!(
                 "unsupported tabs file version {}",
                 tabs.version
@@ -764,7 +803,16 @@ impl GpuiProfileWriter {
             tabs.active = Some(active.clone());
             changed_tabs = true;
         }
+        if let Some(layout) = &plan.layout.windows_state {
+            tabs.windows_state = Some(layout.clone());
+            changed_tabs = true;
+        }
+        if let Some(layout) = &plan.layout.compact_windows_state {
+            tabs.compact_windows_state = Some(layout.clone());
+            changed_tabs = true;
+        }
         if changed_tabs || existing_tabs {
+            tabs.version = TABS_SCHEMA_VERSION;
             atomic_write(&dir, &tabs_path, &json_bytes(&tabs)?)?;
         }
 
@@ -908,7 +956,7 @@ pub(crate) fn save_practice_settings(
 pub(crate) fn read_saved_tabs(dir: &Path) -> Result<SavedTabs, String> {
     let tabs: SavedTabs =
         read_optional_json(&dir.join(TABS_FILE)).map_err(|error| error.to_string())?;
-    if tabs.version != TABS_SCHEMA_VERSION {
+    if !tabs_version_supported(tabs.version) {
         return Err(format!("unsupported tabs file version {}", tabs.version));
     }
     Ok(tabs)
@@ -916,7 +964,7 @@ pub(crate) fn read_saved_tabs(dir: &Path) -> Result<SavedTabs, String> {
 
 /// Atomically persists `tabs.json` in the GPUI profile directory.
 pub(crate) fn write_saved_tabs(dir: &Path, tabs: &SavedTabs) -> Result<(), String> {
-    if tabs.version != TABS_SCHEMA_VERSION {
+    if !tabs_version_supported(tabs.version) {
         return Err(format!("unsupported tabs file version {}", tabs.version));
     }
     let bytes = json_bytes(tabs).map_err(|error| error.to_string())?;
@@ -2174,6 +2222,16 @@ fn build_migration_export(
             "engine": prefs.report.engine,
         })),
     );
+    put!(
+        "windowsState",
+        serde_json::to_string(&workspace.wide_layout)
+            .map_err(|error| format!("failed to serialize wide layout: {error}"))?
+    );
+    put!(
+        "compactWindowsState",
+        serde_json::to_string(&workspace.compact_layout)
+            .map_err(|error| format!("failed to serialize compact layout: {error}"))?
+    );
 
     // Only user overrides need to be exported; defaults stay defaults.
     let mut keybinds = Map::new();
@@ -2624,6 +2682,8 @@ mod tests {
     use gpui::TestAppContext;
 
     const FULL: &str = include_str!("../../../crates/ec-migration/fixtures/snapshot-v1-full.json");
+    const LAYOUT: &str =
+        include_str!("../../../crates/ec-migration/fixtures/snapshot-v1-layout.json");
     const SESSION: &str =
         include_str!("../../../crates/ec-migration/fixtures/snapshot-v1-session.json");
 
@@ -2817,6 +2877,58 @@ mod tests {
         writer.apply(&plan).unwrap();
         let prefs = preferences::load_from_dir(&profile).unwrap();
         assert!(!prefs.auto_save);
+    }
+
+    #[gpui::test]
+    fn layout_fixture_applies_to_tabs_json_and_restores_workspace(cx: &mut TestAppContext) {
+        let root = tempfile::tempdir().unwrap();
+        let profile = root.path().join("ec-gpui-preview");
+        // Existing version-1 session file is upgraded when layout is applied.
+        fs::create_dir_all(&profile).unwrap();
+        fs::write(
+            profile.join("tabs.json"),
+            r#"{"version":1,"tabs":[],"active":null}"#,
+        )
+        .unwrap();
+        let plan = plan_import_json(LAYOUT).unwrap();
+        let mut writer = GpuiProfileWriter::new(&profile);
+        writer.apply(&plan).unwrap();
+        let stored = read_saved_tabs(&profile).unwrap();
+        assert_eq!(stored.version, TABS_SCHEMA_VERSION);
+        assert_eq!(stored.windows_state, plan.layout.windows_state);
+        assert_eq!(
+            stored.compact_windows_state,
+            plan.layout.compact_windows_state
+        );
+        assert_eq!(stored.tabs.len(), 2);
+
+        let profile_dir = profile.clone();
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(
+                view.current_layout_node(false)
+                    .split_at("")
+                    .map(|(_, pct)| pct),
+                Some(42.0)
+            );
+            assert_eq!(
+                view.current_layout_node(false)
+                    .split_at("second")
+                    .map(|(_, pct)| pct),
+                Some(65.0)
+            );
+            assert_eq!(
+                view.current_layout_node(true)
+                    .split_at("")
+                    .map(|(_, pct)| pct),
+                Some(55.0)
+            );
+        });
     }
 
     #[gpui::test]
@@ -3227,6 +3339,12 @@ mod tests {
         assert_eq!(local["i18nextLng"], "de");
         assert_eq!(local["sound-collection"], "\"piano\"");
         assert_eq!(local["sound-volume"], "0.4");
+        let exported_wide: Value =
+            serde_json::from_str(local["windowsState"].as_str().unwrap()).unwrap();
+        assert!(exported_wide.get("currentNode").is_some());
+        let exported_compact: Value =
+            serde_json::from_str(local["compactWindowsState"].as_str().unwrap()).unwrap();
+        assert!(exported_compact.get("currentNode").is_some());
         assert_eq!(local["coverage-min-games"], "25");
         assert_eq!(local["practice-auto-difficulty"], "\"3\"");
         assert_eq!(local["puzzle-ratings"], "[1200,1800]");
@@ -3316,6 +3434,8 @@ mod tests {
         assert_eq!(plan.practice.coverage_min_games, Some(25));
         assert_eq!(plan.practice.decks.len(), 1);
         assert_eq!(plan.tabs.tabs.len(), 1);
+        assert!(plan.layout.windows_state.is_some());
+        assert!(plan.layout.compact_windows_state.is_some());
         let imported = plan.tabs.tabs[0].tree.as_ref().expect("tree imported");
         assert_eq!(imported.tree.nodes()[1].san, "e4");
         assert_eq!(imported.tree.nodes()[2].san, "e5");

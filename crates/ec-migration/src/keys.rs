@@ -112,13 +112,6 @@ const fn mapped(reason: &'static str) -> KeyMetadata {
     }
 }
 
-const fn not_yet(reason: &'static str) -> KeyMetadata {
-    KeyMetadata {
-        disposition: KeyDisposition::NotYetSupported,
-        reason,
-    }
-}
-
 const fn obsolete(reason: &'static str) -> KeyMetadata {
     KeyMetadata {
         disposition: KeyDisposition::Obsolete,
@@ -195,8 +188,12 @@ pub fn local_key_metadata(key: &str) -> Option<KeyMetadata> {
         "report-settings" => mapped(
             "GPUI preferences.report (novelty, reversed, variations, go_mode, go_value, engine)",
         ),
-        "windowsState" => not_yet("GPUI does not persist Tauri Mosaic layout state"),
-        "compactWindowsState" => not_yet("GPUI does not persist Tauri Mosaic compact layout state"),
+        "windowsState" => {
+            mapped("GPUI tabs.json wide Mosaic layout (requires migrated session tabs)")
+        }
+        "compactWindowsState" => {
+            mapped("GPUI tabs.json compact Mosaic layout (requires migrated session tabs)")
+        }
         _ => return None,
     })
 }

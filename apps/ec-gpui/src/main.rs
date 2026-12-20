@@ -27,6 +27,7 @@ mod info;
 mod instance;
 mod key_actions;
 mod launch;
+mod layout;
 mod logs;
 mod menus;
 mod migration;
@@ -87,6 +88,7 @@ enum PanelTab {
     Info,
     Practice,
     Database,
+    Moves,
 }
 
 #[derive(PartialEq, Eq, Clone, Copy, Debug)]
@@ -232,6 +234,10 @@ struct Workspace {
     dialog_focus: FocusHandle,
     dialog_opener: Option<FocusHandle>,
     split_focus: FocusHandle,
+    split_focus_secondary: FocusHandle,
+    wide_layout: ec_migration::layout::LayoutState,
+    compact_layout: ec_migration::layout::LayoutState,
+    resize_drag: Option<layout::SplitDrag>,
     tab_focus: Vec<FocusHandle>,
     documents: Vec<Entity<Document>>,
     game: usize,
@@ -533,6 +539,10 @@ impl Workspace {
             dialog_focus: cx.focus_handle().tab_stop(true),
             dialog_opener: None,
             split_focus: cx.focus_handle().tab_stop(true),
+            split_focus_secondary: cx.focus_handle().tab_stop(true),
+            wide_layout: ec_migration::layout::LayoutState::default(),
+            compact_layout: ec_migration::layout::LayoutState::default(),
+            resize_drag: None,
             tab_focus: Vec::new(),
             documents: vec![cx.new(|_| initial)],
             game: 0,
@@ -1580,10 +1590,6 @@ impl Workspace {
             && self.sound_volume_focus.is_focused(window)
     }
 
-    fn splitter_focused(&self, window: &Window) -> bool {
-        self.page == Page::Board && self.split_focus.is_focused(window)
-    }
-
     fn back(&mut self, _: &Back, window: &mut Window, cx: &mut Context<Self>) {
         if self.sound_slider_focused(window) {
             cx.stop_propagation();
@@ -1591,10 +1597,10 @@ impl Workspace {
             self.set_sound_volume(next, cx);
             return;
         }
-        if self.splitter_focused(window) {
+        if let Some((compact, path, direction)) = self.focused_layout_split(window)
+            && self.adjust_layout_split_key(compact, &path, direction, "left", cx)
+        {
             cx.stop_propagation();
-            let ratio = self.preferences.board_split_ratio - 0.03;
-            self.set_board_split_ratio(ratio, window, true, cx);
             return;
         }
         if self.page != Page::Board {
@@ -1616,10 +1622,10 @@ impl Workspace {
             self.set_sound_volume(next, cx);
             return;
         }
-        if self.splitter_focused(window) {
+        if let Some((compact, path, direction)) = self.focused_layout_split(window)
+            && self.adjust_layout_split_key(compact, &path, direction, "right", cx)
+        {
             cx.stop_propagation();
-            let ratio = self.preferences.board_split_ratio + 0.03;
-            self.set_board_split_ratio(ratio, window, true, cx);
             return;
         }
         if self.page != Page::Board {
@@ -1665,9 +1671,10 @@ impl Workspace {
             self.set_sound_volume(0.0, cx);
             return;
         }
-        if self.splitter_focused(window) {
+        if let Some((compact, path, direction)) = self.focused_layout_split(window)
+            && self.adjust_layout_split_key(compact, &path, direction, "home", cx)
+        {
             cx.stop_propagation();
-            self.set_board_split_ratio(0.0, window, true, cx);
             return;
         }
         if self.page != Page::Board {
@@ -1683,9 +1690,10 @@ impl Workspace {
             self.set_sound_volume(1.0, cx);
             return;
         }
-        if self.splitter_focused(window) {
+        if let Some((compact, path, direction)) = self.focused_layout_split(window)
+            && self.adjust_layout_split_key(compact, &path, direction, "end", cx)
+        {
             cx.stop_propagation();
-            self.set_board_split_ratio(1.0, window, true, cx);
             return;
         }
         if self.page != Page::Board {

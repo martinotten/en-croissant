@@ -14,6 +14,7 @@ pub struct ImportPlan {
     pub custom_directories: Vec<CustomDirectory>,
     pub engines: Vec<EngineEntry>,
     pub tabs: TabPlan,
+    pub layout: crate::layout::LayoutPlan,
     pub puzzles: PuzzleSettingsPatch,
     pub databases: DatabasesPatch,
     pub database_panel: crate::database_panel::DatabasePanelPatch,

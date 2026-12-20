@@ -19,8 +19,8 @@ use ec_game::{
     TimeControl, channel_sink,
 };
 use gpui::{
-    App, Context, Div, Entity, IntoElement, MouseButton, Render, Task, Window, div, img,
-    prelude::*, px, relative,
+    AnyElement, App, Context, Div, Entity, IntoElement, MouseButton, Render, Task, Window, div,
+    img, prelude::*, px, relative,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -2584,7 +2584,13 @@ impl Workspace {
         .detach();
     }
 
-    pub(crate) fn play_page(&self, width: f32, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+    pub(crate) fn play_page(
+        &self,
+        content_width: f32,
+        content_height: f32,
+        compact: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
         let Some(play) = self.active_play_tab(cx) else {
             return div()
                 .id("play-page")
@@ -2610,6 +2616,14 @@ impl Workspace {
                     ),
                 );
         };
+        let node = self.current_layout_node(compact);
+        let inner_width = (content_width - 24.).max(1.);
+        let sizes = crate::layout::pane_sizes(&node, inner_width, content_height);
+        let (left_width, left_height) = sizes
+            .get(&ec_migration::layout::PaneId::Left)
+            .copied()
+            .unwrap_or((inner_width, content_height));
+        let width = left_width.min((left_height - 65.).max(140.)).max(220.);
         let view = play.read(cx).view(cx);
         let piece_set = self.piece_set();
         let board_image = crate::board_images::background_path(&self.preferences.board_image);
@@ -4055,6 +4069,50 @@ impl Workspace {
             }
         }
 
+        let top_right: AnyElement = if show_setup {
+            div()
+                .id("play-setup-scroll")
+                .debug_selector(|| "play-setup-scroll".into())
+                .flex()
+                .flex_col()
+                .size_full()
+                .min_h_0()
+                .min_w_0()
+                .overflow_y_scroll()
+                .child(setup_panel)
+                .into_any_element()
+        } else {
+            div()
+                .id("play-side-scroll")
+                .debug_selector(|| "play-side-scroll".into())
+                .flex()
+                .flex_col()
+                .size_full()
+                .min_h_0()
+                .min_w_0()
+                .overflow_y_scroll()
+                .child(side_panel)
+                .into_any_element()
+        };
+        let bottom_right = div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .min_h_0()
+            .min_w_0()
+            .child(notation)
+            .into_any_element();
+        let left = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .size_full()
+            .min_h_0()
+            .min_w_0()
+            .child(board_column)
+            .into_any_element();
+        let panes = crate::layout::LayoutPanes::new(left, top_right, bottom_right);
+        let tree = self.render_layout_tree(&node, compact, panes, cx);
         let mut page = div()
             .id("play-page")
             .debug_selector(|| "play-page".into())
@@ -4066,31 +4124,7 @@ impl Workspace {
             .h_full()
             .px(px(12.))
             .pt(px(8.))
-            .child(board_column)
-            .child(div().w(px(12.)).flex_none())
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .min_h_0()
-                    .gap(px(8.))
-                    .when(show_setup, |col| {
-                        col.child(
-                            div()
-                                .id("play-setup-scroll")
-                                .flex()
-                                .flex_col()
-                                .flex_1()
-                                .min_h_0()
-                                .min_w_0()
-                                .overflow_y_scroll()
-                                .child(setup_panel),
-                        )
-                    })
-                    .when(!show_setup, |col| col.child(side_panel).child(notation)),
-            );
+            .child(tree);
 
         if view.phase == PlayPhase::Finished
             && !view.dismissed_result
@@ -4204,6 +4238,33 @@ mod tests {
                 "timed out waiting for play state"
             );
             std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn scroll_into_view(cx: &mut VisualTestContext, container: &'static str, target: &'static str) {
+        for _ in 0..30 {
+            let Some(area) = cx.debug_bounds(container) else {
+                return;
+            };
+            let Some(bounds) = cx.debug_bounds(target) else {
+                return;
+            };
+            if bounds.center().y >= area.top() && bounds.center().y <= area.bottom() {
+                return;
+            }
+            let delta = if bounds.center().y > area.bottom() {
+                -1.
+            } else {
+                1.
+            };
+            cx.simulate_event(gpui::ScrollEvent {
+                position: area.center(),
+                delta: gpui::ScrollDelta::Lines(gpui::point(0., delta)),
+                modifiers: Default::default(),
+                touch_phase: Default::default(),
+                source: Default::default(),
+            });
+            cx.run_until_parked();
         }
     }
 
@@ -4770,6 +4831,7 @@ mod tests {
             tab.set_time_enabled(false, false, cx);
         });
         cx.run_until_parked();
+        scroll_into_view(cx, "play-setup-scroll", "play-start");
         let start = cx.debug_bounds("play-start").unwrap().center();
         cx.simulate_click(start, Default::default());
         wait_until(cx, &workspace, |_, app| {
@@ -4849,6 +4911,7 @@ mod tests {
             tab.set_time_enabled(false, false, cx);
         });
         cx.run_until_parked();
+        scroll_into_view(cx, "play-setup-scroll", "play-start");
         let start = cx.debug_bounds("play-start").unwrap().center();
         cx.simulate_click(start, Default::default());
         wait_until(cx, &workspace, |_, app| {
@@ -4950,6 +5013,7 @@ mod tests {
         });
         cx.run_until_parked();
         assert!(cx.debug_bounds("play-fen-error").is_some());
+        scroll_into_view(cx, "play-setup-scroll", "play-start");
         let start = cx.debug_bounds("play-start").unwrap().center();
         cx.simulate_click(start, Default::default());
         cx.run_until_parked();
@@ -4984,6 +5048,7 @@ mod tests {
         });
 
         // Clear-square tool removes it again.
+        scroll_into_view(cx, "play-setup-scroll", "play-fen-piece-clear");
         let clear = cx.debug_bounds("play-fen-piece-clear").unwrap().center();
         cx.simulate_click(clear, Default::default());
         cx.run_until_parked();
@@ -5007,6 +5072,7 @@ mod tests {
         });
         cx.run_until_parked();
         assert!(cx.debug_bounds("play-fen-error").is_none());
+        scroll_into_view(cx, "play-setup-scroll", "play-start");
         let start = cx.debug_bounds("play-start").unwrap().center();
         cx.simulate_click(start, Default::default());
         wait_until(cx, &workspace, |_, app| {

@@ -25,6 +25,7 @@ use crate::keys::{
     KeyDisposition, LOCAL_STORAGE_ALLOWLIST, SESSION_STORAGE_ALLOWLIST, SNAPSHOT_FORMAT,
     SNAPSHOT_VERSION,
 };
+use crate::layout::LayoutState;
 use crate::plan::ImportPlan;
 use crate::preferences::{
     map_imported_locale, parse_deck_storage_key, path_from_str, DirectoryKey, GameInputColor,
@@ -527,6 +528,22 @@ fn plan_mapped_local_key(
             }
             Err(error) => invalid(error),
         },
+        "windowsState" => match LayoutState::from_react_json(raw) {
+            Ok(state) => {
+                let detail = layout_detail("wide", &state);
+                plan.layout.windows_state = Some(state);
+                MappedOutcome::Imported(detail)
+            }
+            Err(error) => invalid(error),
+        },
+        "compactWindowsState" => match LayoutState::from_react_json(raw) {
+            Ok(state) => {
+                let detail = layout_detail("compact", &state);
+                plan.layout.compact_windows_state = Some(state);
+                MappedOutcome::Imported(detail)
+            }
+            Err(error) => invalid(error),
+        },
         "mantine-color-scheme" => match parse_raw_or_json_string(raw) {
             Ok(value) if matches!(value.as_str(), "auto" | "light" | "dark") => {
                 plan.preferences.app_theme = Some(value.clone());
@@ -911,6 +928,20 @@ fn plan_recent_files(raw: &str, base: &str, plan: &mut ImportPlan, report: &mut 
         } else {
             report.push_skipped(key, SkipReason::MissingPath(path));
         }
+    }
+}
+
+fn layout_detail(kind: &str, state: &LayoutState) -> String {
+    match &state.current_node {
+        Some(node) => {
+            let panes: Vec<&str> = node
+                .leaves()
+                .into_iter()
+                .map(|pane| pane.as_str())
+                .collect();
+            format!("tabs.json {kind} layout = [{}]", panes.join(", "))
+        }
+        None => format!("tabs.json {kind} layout = default"),
     }
 }
 
@@ -1517,6 +1548,35 @@ pub fn plan_import_value(root: &Value) -> Result<ImportPlan, MigrationError> {
     }
     if let Some(missing) = object.get("missingTrees") {
         plan_missing_trees(missing, &mut report);
+    }
+
+    // React's layout atoms are global workspace state, but the GPUI session
+    // store only carries them alongside migrated open tabs. Without a session
+    // snapshot there is no migrated tab to attach the layout to, so skip the
+    // keys with an explicit reason instead of writing an orphan layout.
+    if !plan.layout.is_empty() {
+        let tab_ids: Vec<String> = plan.tabs.tabs.iter().map(|tab| tab.id.clone()).collect();
+        let mut keys = Vec::new();
+        if plan.layout.windows_state.is_some() {
+            keys.push(("localStorage.windowsState", "wide"));
+        }
+        if plan.layout.compact_windows_state.is_some() {
+            keys.push(("localStorage.compactWindowsState", "compact"));
+        }
+        if tab_ids.is_empty() {
+            plan.layout = Default::default();
+            for (key, _) in keys {
+                report.imported.retain(|item| item.key != key);
+                report.push_skipped(key, SkipReason::NoSessionTabs);
+            }
+        } else {
+            let attached = tab_ids.join(", ");
+            for (key, _) in keys {
+                if let Some(item) = report.imported.iter_mut().find(|item| item.key == key) {
+                    item.detail = format!("{}; applies to migrated tabs: {attached}", item.detail);
+                }
+            }
+        }
     }
 
     // Every allowlisted key must be covered by metadata (tests pin this).

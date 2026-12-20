@@ -97,6 +97,7 @@ fn puzzle_database_filter_themes_solve_and_resume(cx: &mut TestAppContext) {
     cx.simulate_keystrokes(shortcut!("a"));
     cx.simulate_input("1650");
     click(cx, "puzzles-theme-0");
+    scroll_into_view(cx, "puzzles-top-scroll", "puzzles-next");
     click(cx, "puzzles-next");
     wait_until(cx, &workspace, |_, _| {
         std::fs::read(profile.path().join("puzzle-session.json")).is_ok()

@@ -12,6 +12,7 @@ use crate::{
     PanelTab, Promote, Save, ShowReport, Workspace,
 };
 use ec_domain::{ScoreValue, Tree};
+use ec_migration::layout::PaneId;
 use gpui::{
     Animation, AnimationExt, AnyElement, Context, CursorStyle, Div, IntoElement, MouseButton,
     Render, ScrollDelta, SharedString, Stateful, Window, div, img, prelude::*, px, rgb,
@@ -1487,8 +1488,11 @@ impl Workspace {
             .child(self.editor.clone())
     }
 
-    pub(crate) fn top_panel(&self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+    pub(crate) fn top_panel(&self, compact: bool, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         let mut tab_specs = Vec::new();
+        if compact {
+            tab_specs.push((PanelTab::Moves, "Moves", "file-text", "panel-tab-moves"));
+        }
         if self.practice_is_repertoire_active(cx) {
             tab_specs.push((
                 PanelTab::Practice,
@@ -1518,6 +1522,11 @@ impl Workspace {
             ),
             (PanelTab::Info, "Info", "info-circle", "panel-tab-info"),
         ]);
+        let active_panel = if !compact && self.panel_tab == PanelTab::Moves {
+            PanelTab::Info
+        } else {
+            self.panel_tab
+        };
         let mut tabs = div()
             .id("top-panel-tabs")
             .flex()
@@ -1530,7 +1539,7 @@ impl Workspace {
             .border_color(theme::border())
             .text_size(px(theme::scaled_font(theme::FONT_SM)));
         for (tab, label, icon_name, debug) in tab_specs {
-            let active = self.panel_tab == tab;
+            let active = active_panel == tab;
             tabs = tabs.child(
                 div()
                     .id(debug)
@@ -1587,16 +1596,28 @@ impl Workspace {
                     })),
             );
         }
-        let body: gpui::AnyElement = match self.panel_tab {
+        let body: gpui::AnyElement = match active_panel {
             PanelTab::Analysis => self.analysis_panel(cx).into_any_element(),
             PanelTab::Annotate => self.annotate_panel(cx).into_any_element(),
             PanelTab::Info => self.info_panel(cx).into_any_element(),
             PanelTab::Practice => self.practice_panel(cx).into_any_element(),
             PanelTab::Database => self.database_panel(cx).into_any_element(),
+            PanelTab::Moves => div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .gap(px(8.))
+                .children(self.detached_engine_bar(cx))
+                .child(self.moves_panel(cx))
+                .child(self.nav_controls(cx))
+                .into_any_element(),
         };
-        let body = if self.panel_tab == PanelTab::Analysis {
+        let body = if matches!(active_panel, PanelTab::Analysis | PanelTab::Moves) {
             div()
                 .id("top-panel-body")
+                .debug_selector(|| "top-panel-body".into())
                 .flex()
                 .flex_col()
                 .flex_1()
@@ -1607,6 +1628,7 @@ impl Workspace {
         } else {
             div()
                 .id("top-panel-body")
+                .debug_selector(|| "top-panel-body".into())
                 .flex()
                 .flex_col()
                 .flex_1()
@@ -1618,11 +1640,12 @@ impl Workspace {
         };
         panel()
             .id("top-panel")
-            .flex_grow(2.9)
-            .flex_shrink(1.)
-            .flex_basis(px(0.))
+            .flex()
+            .flex_col()
+            .flex_1()
             .min_h_0()
             .min_w_0()
+            .overflow_hidden()
             .child(tabs)
             .child(body)
     }
@@ -1630,6 +1653,7 @@ impl Workspace {
     pub(crate) fn moves_panel(&self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         panel()
             .id("moves-panel")
+            .debug_selector(|| "moves-panel".into())
             .flex_1()
             .min_h_0()
             .min_w_0()
@@ -1724,7 +1748,29 @@ impl Workspace {
         ec_domain::report::node_score(node)
     }
 
-    pub(crate) fn board_page_canvas(&self, width: f32, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn board_page_canvas(
+        &mut self,
+        content_width: f32,
+        content_height: f32,
+        compact: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let node = self.current_layout_node(compact);
+        let inner_width = (content_width - 24.).max(1.);
+        let sizes = crate::layout::pane_sizes(&node, inner_width, content_height);
+        let (left_width, left_height) = sizes
+            .get(&PaneId::Left)
+            .copied()
+            .unwrap_or((inner_width, content_height));
+        let split = self.comparison.is_some();
+        let width = if split {
+            ((left_width - 12.).max(140.) / 2.)
+                .min(left_height)
+                .max(140.)
+        } else {
+            left_width.min(left_height).max(140.)
+        };
+        self.board_width = width;
         let eval_open = self.documents[self.game].read(cx).eval_open;
         let flipped = self.documents[self.game].read(cx).flipped;
         let eval_score = if eval_open {
@@ -1867,8 +1913,36 @@ impl Workspace {
                 bottom_elo,
                 material_bottom,
             )));
-        let divider = self.analysis_splitter(cx);
         let preview_overlay = self.analysis_preview_overlay(cx);
+        let left_content = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_center()
+            .size_full()
+            .min_h_0()
+            .min_w_0()
+            .child(board_column)
+            .children(
+                self.comparison
+                    .as_ref()
+                    .map(|other| self.secondary(other, width, cx)),
+            )
+            .into_any_element();
+        let bottom_content = div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .min_w_0()
+            .min_h_0()
+            .gap(px(8.))
+            .children(self.detached_engine_bar(cx))
+            .child(self.moves_panel(cx))
+            .child(self.nav_controls(cx))
+            .into_any_element();
+        let top_content = self.top_panel(compact, cx).into_any_element();
+        let panes = crate::layout::LayoutPanes::new(left_content, top_content, bottom_content);
+        let tree = self.render_layout_tree(&node, compact, panes, cx);
         div()
             .relative()
             .flex()
@@ -1878,26 +1952,7 @@ impl Workspace {
             .h_full()
             .px(px(12.))
             .pt(px(8.))
-            .child(board_column)
-            .children(
-                self.comparison
-                    .as_ref()
-                    .map(|other| self.secondary(other, width, cx)),
-            )
-            .child(divider)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .min_h_0()
-                    .gap(px(8.))
-                    .child(self.top_panel(cx))
-                    .children(self.detached_engine_bar(cx))
-                    .child(self.moves_panel(cx))
-                    .child(self.nav_controls(cx)),
-            )
+            .child(tree)
             .children(preview_overlay)
     }
 
