@@ -52,6 +52,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/ec-gpui
@@ -59,6 +61,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libfontconfig-dev libwayland-dev libxkbcommon-dev libxcb1-dev libxkbcommon-x11-dev libvulkan1 libasound2-dev
+      - name: Lint shared crates and the app
+        if: runner.os == 'Linux'
+        run: |
+          for crate in ec-domain ec-services ec-game ec-puzzles ec-db ec-accounts ec-practice ec-migration ec-sound; do
+            manifest="crates/$crate/Cargo.toml"
+            cargo fmt --check --manifest-path "$manifest"
+            cargo clippy --locked --all-targets --all-features --manifest-path "$manifest" -- -D warnings
+          done
+          cargo fmt --check --manifest-path apps/ec-gpui/Cargo.toml
+          cargo clippy --locked --all-targets --manifest-path apps/ec-gpui/Cargo.toml -- -D warnings
       - name: Test shared crates and enforce shell independence
         run: |
           for crate in ec-domain ec-services ec-game ec-puzzles ec-db ec-accounts ec-practice ec-migration ec-sound; do
