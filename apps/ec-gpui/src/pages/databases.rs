@@ -11,6 +11,7 @@ use crate::catalog::{self, CatalogPhase, InstallJob};
 mod fen_editor;
 
 use crate::document::DatabaseOrigin;
+use crate::fonts::SymbolFallback;
 use crate::i18n::text as t;
 use crate::text_input::TextField;
 use crate::theme;
@@ -8506,6 +8507,7 @@ fn icon_mini_button(
         .hover(|s| s.bg(theme::surface_hover()))
         .text_size(px(theme::scaled_font(theme::FONT_XS)))
         .text_color(color)
+        .symbol_fallback()
         .child(icon(icon_name, 14., color));
     if !icon_only {
         button = button.child(label);
@@ -9617,6 +9619,7 @@ impl Workspace {
                                     div()
                                         .text_size(px(theme::scaled_font(14.)))
                                         .text_color(theme::dimmed())
+                                        .symbol_fallback()
                                         .child(piece.symbol),
                                 ),
                         );
@@ -10387,9 +10390,12 @@ impl Workspace {
                 )
             });
         let mut filters = card()
+            .id("db-games-filters")
             .flex_none()
             .gap(px(6.))
             .p(px(8.))
+            .max_h(px(480.))
+            .overflow_y_scroll()
             .child(filter_row)
             .child(position_row);
         if editor_open {

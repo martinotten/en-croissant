@@ -968,7 +968,7 @@ impl Render for PgnInput {
             .aria_label(aria)
             .flex()
             .w_full()
-            .h(px(theme::scaled_font(120.)))
+            .h(px(120.))
             .overflow_hidden()
             .rounded(px(theme::RADIUS_SM))
             .border_1()
