@@ -46,8 +46,40 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parents[2]
 PERF_MAC = SCRIPT_DIR / "perf-mac.sh"
 REPORT = SCRIPT_DIR / "perf_report.py"
-TAURI_APP = Path("/Applications/En Croissant.app")
-TAURI_PROCESS = "En Croissant"
+# The Tauri bundle is named after tauri.conf.json `productName` ("en-croissant");
+# older or renamed installs may be "En Croissant.app". EC_GPUI_PERF_TAURI_APP overrides.
+TAURI_APP_CANDIDATES = [
+    Path("/Applications/en-croissant.app"),
+    Path("/Applications/En Croissant.app"),
+    Path.home() / "Applications" / "en-croissant.app",
+    Path.home() / "Applications" / "En Croissant.app",
+]
+
+
+def find_tauri_app():
+    override = os.environ.get("EC_GPUI_PERF_TAURI_APP", "").strip()
+    if override:
+        return Path(override).expanduser()
+    for candidate in TAURI_APP_CANDIDATES:
+        if candidate.is_dir():
+            return candidate
+    return TAURI_APP_CANDIDATES[0]
+
+
+def tauri_process_name(app):
+    """Process name System Events uses: CFBundleName, else the bundle stem."""
+    try:
+        with open(app / "Contents" / "Info.plist", "rb") as handle:
+            name = plistlib.load(handle).get("CFBundleName")
+        if isinstance(name, str) and name.strip():
+            return name.strip()
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        pass
+    return app.stem
+
+
+TAURI_APP = find_tauri_app()
+TAURI_PROCESS = tauri_process_name(TAURI_APP)
 
 sys.path.insert(0, str(SCRIPT_DIR))
 import perf_report  # noqa: E402  (sibling module)
@@ -242,7 +274,7 @@ def preflight(args, engine):
         problems.append("an ec-gpui process is already running; quit it first")
     if TAURI_APP.exists() and not args.no_tauri:
         if pids_in(str(TAURI_APP / "Contents" / "MacOS")):
-            problems.append("En Croissant (Tauri) is running; quit it first")
+            problems.append("{} (Tauri) is running; quit it first".format(TAURI_APP.name))
         probe = run(["osascript", "-e", 'tell application "System Events" to count processes'], timeout=30)
         if probe.returncode != 0:
             problems.append(

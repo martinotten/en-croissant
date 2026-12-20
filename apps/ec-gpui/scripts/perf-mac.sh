@@ -22,7 +22,8 @@
 # warm launches, Tauri baseline) use perf-suite-mac.py, which calls this script
 # once per run.
 #
-# Optional, best-effort: if /Applications/En Croissant.app exists, a Tauri
+# Optional, best-effort: if the Tauri app is installed (/Applications/en-croissant.app,
+# or EC_GPUI_PERF_TAURI_APP), a Tauri
 # cold-start baseline is reported for single runs, and --runs alternates the
 # launch order between GPUI and Tauri.
 
@@ -33,7 +34,18 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 MANIFEST="$REPO_ROOT/apps/ec-gpui/Cargo.toml"
 SAMPLE_PGN="$SCRIPT_DIR/perf-sample.pgn"
 RESULTS_DIR="${EC_GPUI_PERF_RESULTS_DIR:-$REPO_ROOT/perf-results}"
-TAURI_APP="/Applications/En Croissant.app"
+# Tauri bundle: productName "en-croissant" in tauri.conf.json; older installs may be
+# "En Croissant.app". EC_GPUI_PERF_TAURI_APP overrides.
+TAURI_APP="${EC_GPUI_PERF_TAURI_APP:-}"
+if [ -z "$TAURI_APP" ]; then
+    TAURI_APP="/Applications/en-croissant.app"
+    for candidate in "/Applications/en-croissant.app" "/Applications/En Croissant.app" \
+        "$HOME/Applications/en-croissant.app" "$HOME/Applications/En Croissant.app"; do
+        if [ -d "$candidate" ]; then TAURI_APP="$candidate"; break; fi
+    done
+fi
+TAURI_PROCESS="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$TAURI_APP/Contents/Info.plist" 2>/dev/null || true)"
+[ -n "$TAURI_PROCESS" ] || TAURI_PROCESS="$(basename "$TAURI_APP" .app)"
 
 SCENARIO=""
 SCENARIO_EXPLICIT=0
@@ -756,7 +768,7 @@ measure_tauri_window_ms() {
         if [ -z "$pid" ]; then
             pid="$(pgrep -f "$TAURI_APP/Contents/MacOS/" | head -1 || true)"
         fi
-        count="$(osascript -e 'tell application "System Events" to tell process "En Croissant" to count windows' 2>/dev/null | tr -d '[:space:]' || true)"
+        count="$(osascript -e "tell application \"System Events\" to tell process \"$TAURI_PROCESS\" to count windows" 2>/dev/null | tr -d '[:space:]' || true)"
         if [ -n "$count" ] && [ "$count" -gt 0 ] 2>/dev/null; then
             window_ms="$(( $(now_ms) - start_ms ))"
             break
@@ -764,7 +776,7 @@ measure_tauri_window_ms() {
         sleep 0.05
         i=$((i + 1))
     done
-    osascript -e 'tell application "En Croissant" to quit' >/dev/null 2>&1 || true
+    osascript -e "tell application \"$TAURI_APP\" to quit" >/dev/null 2>&1 || true
     i=0
     while [ "$i" -lt 100 ]; do
         if ! pgrep -f "$TAURI_APP/Contents/MacOS/" >/dev/null 2>&1; then
@@ -783,7 +795,7 @@ report_tauri_baseline_single() {
     echo
     echo "==> Tauri baseline (best effort, informational only)"
     if ! tauri_present; then
-        echo "    En Croissant.app is already running; skipping cold-start baseline."
+        echo "    $(basename "$TAURI_APP") is already running; skipping cold-start baseline."
         return
     fi
     local start_ms window_ms pid count rss peak_kb i j
@@ -797,7 +809,7 @@ report_tauri_baseline_single() {
         if [ -z "$pid" ]; then
             pid="$(pgrep -f "$TAURI_APP/Contents/MacOS/" | head -1 || true)"
         fi
-        count="$(osascript -e 'tell application "System Events" to tell process "En Croissant" to count windows' 2>/dev/null | tr -d '[:space:]' || true)"
+        count="$(osascript -e "tell application \"System Events\" to tell process \"$TAURI_PROCESS\" to count windows" 2>/dev/null | tr -d '[:space:]' || true)"
         if [ -n "$count" ] && [ "$count" -gt 0 ] 2>/dev/null; then
             window_ms="$(( $(now_ms) - start_ms ))"
             break
@@ -810,7 +822,7 @@ report_tauri_baseline_single() {
     elif [ -n "$pid" ]; then
         echo "    window poll unavailable (System Events permission?); process started, PID $pid"
     else
-        echo "    could not detect En Croissant.app startup"
+        echo "    could not detect $(basename "$TAURI_APP") startup"
     fi
     if [ -n "$pid" ]; then
         peak_kb=0
@@ -830,7 +842,7 @@ report_tauri_baseline_single() {
             echo "    sampled peak RSS over ~6 s: $(( peak_kb / 1024 )) MB (ps -o rss, 100 ms polling)"
         fi
     fi
-    osascript -e 'tell application "En Croissant" to quit' >/dev/null 2>&1 || true
+    osascript -e "tell application \"$TAURI_APP\" to quit" >/dev/null 2>&1 || true
     set -e
     echo "    (Tauri numbers are best-effort: cold start poll depends on Accessibility"
     echo "     permission and RSS is sampled, not getrusage.)"

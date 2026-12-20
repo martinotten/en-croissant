@@ -316,7 +316,7 @@ def missing(result):
         if not entry or entry["n"] < 3:
             todo.append("{}: {} runs".format(label, entry["n"] if entry else 0))
     if not result["tauri"]["warm_window"]:
-        todo.append("Tauri baseline (install /Applications/En Croissant.app and rerun the suite)")
+        todo.append("Tauri baseline (install the Tauri app as /Applications/en-croissant.app, or set EC_GPUI_PERF_TAURI_APP, and rerun the suite)")
     return todo
 
 

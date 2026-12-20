@@ -197,7 +197,9 @@ and is the recommended way to produce gate numbers. It drives
 1. Rust toolchain and Xcode command-line tools (the suite builds the release
    binary once, like `perf-mac.sh`), `brew install stockfish`.
 2. Tauri baseline (optional but needed for the summary's baseline column):
-   install the Tauri app as `/Applications/En Croissant.app`. The suite starts
+   install the Tauri app in `/Applications` (its bundle is `en-croissant.app`;
+   `En Croissant.app` is also found, and `EC_GPUI_PERF_TAURI_APP=/path/to/app`
+   overrides). The suite starts
    it with its own user profile, times the first window via System Events and
    samples app + WebKit RSS; it never changes that profile.
 3. Allow your terminal to control **System Events** (System Settings →
