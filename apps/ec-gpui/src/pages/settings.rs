@@ -411,7 +411,7 @@ impl Workspace {
             cx,
             SettingsSection::Board,
             "Auto Save",
-            "Auto save to file after each move",
+            "Automatically save changes to the opened file after a short delay",
             "auto-save",
             self.preferences.auto_save,
             |view| view.preferences.auto_save = !view.preferences.auto_save,
@@ -1349,7 +1349,8 @@ impl Workspace {
         let mut list = div()
             .flex()
             .flex_col()
-            .w(px(theme::scaled_font(160.)))
+            .min_w(px(theme::scaled_font(160.)))
+            .max_w(px(theme::scaled_font(260.)))
             .h_full()
             .flex_none()
             .border_r_1()
@@ -1375,7 +1376,8 @@ impl Workspace {
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .h(px(36.))
+                .min_h(px(36.))
+                .py(px(4.))
                 .px(px(10.))
                 .flex_shrink_0()
                 .cursor_pointer()
@@ -1403,7 +1405,7 @@ impl Workspace {
                         theme::dimmed()
                     },
                 ))
-                .child(div().min_w_0().truncate().child(t(display_label)))
+                .child(div().whitespace_nowrap().child(t(display_label)))
                 .on_click(cx.listener(move |view, _, _, cx| {
                     view.settings_section = section;
                     cx.notify();

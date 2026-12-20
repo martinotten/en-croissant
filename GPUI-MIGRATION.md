@@ -92,8 +92,10 @@ Build shared controls, themes, localization, focus traversal, screen-reader
 labels and configurable shortcuts alongside their first consumers. Add home,
 multiple tabs, reorder/splits, settings, files and recent files. Complete tree
 editing, annotations, rich comments, board setup, image import/export, engine
-management, multi-PV, evaluation plots and reports. Implement save-as before
-overwriting originals.
+management, multi-PV, evaluation plots and reports. Implement Save As
+(no-clobber) and the safe in-place save rule: Ctrl/Cmd+S or auto-save (when
+enabled) overwrite the opened file in place, safely; Save As is no-clobber;
+nothing else overwrites existing files.
 
 **Gate:** Open, edit, save and reopen the same game in both apps without losing
 variations or annotations. Verify undo/redo, failed writes, dirty-close

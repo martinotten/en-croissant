@@ -931,6 +931,7 @@ impl Render for Workspace {
             .children(self.update_dialog(cx))
             .children(self.report_dialog_overlay(cx))
             .children(self.fide_dialog_overlay(cx))
+            .children(self.auto_save_notice(cx))
             .children((!self.toasts.is_empty()).then(|| crate::ui::toast_overlay(&self.toasts)))
     }
 }

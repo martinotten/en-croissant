@@ -432,6 +432,64 @@ mod tests {
         }
     }
 
+    fn placeholders(text: &str) -> BTreeSet<String> {
+        let mut found = BTreeSet::new();
+        let bytes = text.as_bytes();
+        let mut index = 0;
+        while index < bytes.len() {
+            if bytes[index] == b'{' && index + 1 < bytes.len() && bytes[index + 1] == b'{' {
+                if let Some(end) = text[index + 2..].find("}}") {
+                    let token_end = index + 2 + end + 2;
+                    found.insert(text[index..token_end].to_string());
+                    index = token_end;
+                    continue;
+                }
+            }
+            if bytes[index] == b'<' {
+                if let Some(end) = text[index + 1..].find('>') {
+                    let token_end = index + 1 + end + 1;
+                    found.insert(text[index..token_end].to_string());
+                    index = token_end;
+                    continue;
+                }
+            }
+            index += 1;
+        }
+        found
+    }
+
+    #[test]
+    fn german_and_french_catalogs_cover_english_keys_with_matching_placeholders() {
+        let english = english_catalog();
+        for tag in ["de-DE", "fr-FR"] {
+            let catalog = catalog_for(tag).expect("catalog exists");
+            let mut missing = Vec::new();
+            let mut empty = Vec::new();
+            let mut mismatched = Vec::new();
+            for (key, english_value) in &english.by_key {
+                match catalog.by_key.get(key) {
+                    None => missing.push(key.clone()),
+                    Some(translated) if translated.trim().is_empty() => {
+                        empty.push(key.clone());
+                    }
+                    Some(translated) => {
+                        let expected = placeholders(english_value);
+                        let actual = placeholders(translated);
+                        if expected != actual {
+                            mismatched.push((key.clone(), expected, actual));
+                        }
+                    }
+                }
+            }
+            assert!(missing.is_empty(), "{tag} missing keys: {missing:?}");
+            assert!(empty.is_empty(), "{tag} empty translations: {empty:?}");
+            assert!(
+                mismatched.is_empty(),
+                "{tag} placeholder mismatches: {mismatched:?}"
+            );
+        }
+    }
+
     #[test]
     fn provides_english_source_reverse_lookup_for_shared_values() {
         // Duplicate English values resolve deterministically; all locale maps
