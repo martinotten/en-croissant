@@ -860,6 +860,7 @@ impl Workspace {
         self.analyse(cx);
         self.sync_database_panel(cx);
         self.mark_session_dirty(cx);
+        crate::perf::note_notify();
         cx.notify();
     }
 
@@ -891,6 +892,7 @@ impl Workspace {
     fn publish(&mut self, request: (usize, u64), text: String, cx: &mut Context<Self>) {
         if request == (self.game, self.generation) {
             self.evaluation = text;
+            crate::perf::note_notify();
             cx.notify();
         }
     }

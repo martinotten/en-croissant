@@ -13,6 +13,7 @@ use crate::fonts::SymbolFallback;
 use crate::i18n::text as t;
 use crate::logs::LogKind;
 use crate::pages::engines::{EngineProfile, EngineSetting, GoMode};
+use crate::perf;
 use crate::report;
 use crate::theme;
 use crate::ui::{
@@ -444,15 +445,30 @@ pub(crate) fn apply_uci_fen(fen: &str, uci: &str) -> Option<String> {
 
 /// Format a PV for display according to the notation preference (`symbols`,
 /// `letters` or `lan`). `fen` is the position before the first PV move.
+#[cfg(test)]
 pub(crate) fn format_pv_moves(
     fen: &str,
     pv_uci: &[String],
     pv_san: &[String],
     notation: &str,
 ) -> Vec<String> {
-    let mut result = Vec::with_capacity(pv_san.len());
+    format_pv_moves_prefix(fen, pv_uci, pv_san, notation, usize::MAX)
+}
+
+/// Formats at most `limit` moves of a PV. The analysis panel only renders the
+/// visible prefix (12 moves collapsed, or the detached strip's 8), so parsing
+/// and replaying the entire deep PV every frame is unnecessary.
+pub(crate) fn format_pv_moves_prefix(
+    fen: &str,
+    pv_uci: &[String],
+    pv_san: &[String],
+    notation: &str,
+    limit: usize,
+) -> Vec<String> {
+    let count = pv_uci.len().min(pv_san.len()).min(limit);
+    let mut result = Vec::with_capacity(count);
     let mut current = fen.to_string();
-    for (index, uci) in pv_uci.iter().enumerate() {
+    for (index, uci) in pv_uci.iter().take(count).enumerate() {
         let san = pv_san.get(index).map(String::as_str).unwrap_or("");
         result.push(crate::pages::board::format_move_text(
             &current, san, notation,
@@ -832,6 +848,7 @@ impl Workspace {
                         if request != (view.game, view.generation) {
                             return false;
                         }
+                        let started = Instant::now();
                         let event = {
                             let Some(run) = view
                                 .analysis_panel
@@ -846,8 +863,9 @@ impl Workspace {
                             };
                             analysis.next_event()
                         };
+                        let applied = event.is_some();
                         let target = view.documents[view.game].clone();
-                        match event {
+                        let active = match event {
                             None => true,
                             Some(AnalysisEvent::Evaluation { lines, raw }) => {
                                 for line in raw {
@@ -882,6 +900,7 @@ impl Workspace {
                                 if let Some(text) = primary_text {
                                     view.publish(request, text, cx);
                                 }
+                                perf::note_notify();
                                 cx.notify();
                                 true
                             }
@@ -902,6 +921,7 @@ impl Workspace {
                                     run.progress = 100.0;
                                     run.analysis = None;
                                 }
+                                perf::note_notify();
                                 cx.notify();
                                 false
                             }
@@ -922,10 +942,13 @@ impl Workspace {
                                     run.status = EngineRunStatus::Finished;
                                     run.analysis = None;
                                 }
+                                perf::note_notify();
                                 cx.notify();
                                 false
                             }
-                        }
+                        };
+                        perf::note_engine_update(started.elapsed(), applied);
+                        active
                     });
                     if !matches!(active, Ok(true)) {
                         break;
@@ -1390,11 +1413,7 @@ impl Workspace {
             .cloned();
         let notation = self.preferences.notation.clone();
         let line_text = line.as_ref().map(|line| {
-            format_pv_moves(&search_fen, &line.pv_uci, &line.pv_san, &notation)
-                .into_iter()
-                .take(8)
-                .collect::<Vec<_>>()
-                .join(" ")
+            format_pv_moves_prefix(&search_fen, &line.pv_uci, &line.pv_san, &notation, 8).join(" ")
         });
         let toggle_icon = if enabled {
             "player-pause"
@@ -2901,7 +2920,8 @@ impl Workspace {
             } else {
                 line.pv_san.len().min(12)
             };
-            let display_moves = format_pv_moves(&search_fen, &line.pv_uci, &line.pv_san, &notation);
+            let display_moves =
+                format_pv_moves_prefix(&search_fen, &line.pv_uci, &line.pv_san, &notation, visible);
             let mut moves = div()
                 .flex()
                 .flex_wrap()

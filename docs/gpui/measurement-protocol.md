@@ -292,6 +292,13 @@ is not touched):
 | Auto-save responsiveness | `apps/ec-gpui/scripts/perf-mac.sh --scenario autosave` | `scenario_summary.autosave` (`edits`, `duration_ms`, `saving` p50/p95/p99/max interval and CPU time, `target_max_ms`, `target_pass`, peak RSS); frames tagged `saving` |
 | Cold/warm launch (repeated fresh processes) | `apps/ec-gpui/scripts/perf-mac.sh --scenario launch --runs 10` | `<report-prefix>-runs.json` (per-run `first_frame_ms`/`first_board_ms`, median/p95/min/max; Tauri window ms when alternating) |
 
+The summary also includes a **Missed-frame diagnostics** section: for every
+run with genuine 2R+ intervals it lists each missed frame's `interval_ms`,
+`cpu_ms`, tracked main-thread work (`engine_updates`, `session_writes`,
+`autosave_events`, `notifies`, `main_work_ms`) and which kinds of work
+coincided. Old reports without work fields remain readable and are marked as
+lacking diagnostics.
+
 The large-PGN input is generated deterministically by
 `apps/ec-gpui/scripts/gen-large-pgn.py --output perf-results/large-pgn-10000.pgn`
 (10,000 games derived from `apps/ec-gpui/scripts/perf-sample.pgn`; the script

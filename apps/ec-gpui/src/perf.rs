@@ -38,7 +38,7 @@ use gpui::{
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -83,6 +83,131 @@ static FINISHED: AtomicBool = AtomicBool::new(false);
 static RECORDER: OnceLock<Mutex<Recorder>> = OnceLock::new();
 static BOARD_BOUNDS: Mutex<Option<Bounds<Pixels>>> = Mutex::new(None);
 static SCROLL_BOUNDS: Mutex<Option<Bounds<Pixels>>> = Mutex::new(None);
+static WORK_ACCUM: OnceLock<Mutex<WorkAccum>> = OnceLock::new();
+static BACKGROUND_SESSION_WRITES: AtomicU64 = AtomicU64::new(0);
+static BACKGROUND_SESSION_NS: AtomicU64 = AtomicU64::new(0);
+
+/// Main-thread work recorded by app hooks between two frame callbacks.
+/// Per-frame samples carry the delta; report totals sum the frames plus
+/// background session writes (which are intentionally off the main thread).
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct WorkSample {
+    pub engine_updates: u32,
+    pub engine_update_ns: u64,
+    pub session_writes: u32,
+    pub session_write_ns: u64,
+    pub autosave_events: u32,
+    pub autosave_ns: u64,
+    pub notifies: u32,
+}
+
+impl WorkSample {
+    fn main_work_ms(&self) -> f64 {
+        round3(
+            (self.engine_update_ns + self.session_write_ns + self.autosave_ns) as f64 / 1_000_000.0,
+        )
+    }
+}
+
+#[derive(Default)]
+struct WorkAccum {
+    engine_updates: u32,
+    engine_update_ns: u64,
+    session_writes: u32,
+    session_write_ns: u64,
+    autosave_events: u32,
+    autosave_ns: u64,
+    notifies: u32,
+}
+
+fn work_mutex() -> &'static Mutex<WorkAccum> {
+    WORK_ACCUM.get_or_init(|| Mutex::new(WorkAccum::default()))
+}
+
+fn duration_ns(duration: Duration) -> u64 {
+    u64::try_from(duration.as_nanos()).unwrap_or(u64::MAX)
+}
+
+fn with_work(mut update: impl FnMut(&mut WorkAccum)) {
+    if !enabled() {
+        return;
+    }
+    if let Ok(mut accum) = work_mutex().lock() {
+        update(&mut accum);
+    }
+}
+
+/// Records one main-thread analysis-loop poll; `applied` is true when it
+/// consumed an `Evaluation`, `BestMove` or `Error` event.
+pub(crate) fn note_engine_update(elapsed: Duration, applied: bool) {
+    let ns = duration_ns(elapsed);
+    with_work(|accum| {
+        if applied {
+            accum.engine_updates = accum.engine_updates.saturating_add(1);
+        }
+        accum.engine_update_ns = accum.engine_update_ns.saturating_add(ns);
+    });
+}
+
+/// Records main-thread session snapshot (and, for the synchronous quit/test
+/// path, the file write) work.
+pub(crate) fn note_session_write(elapsed: Duration) {
+    let ns = duration_ns(elapsed);
+    with_work(|accum| {
+        accum.session_writes = accum.session_writes.saturating_add(1);
+        accum.session_write_ns = accum.session_write_ns.saturating_add(ns);
+    });
+}
+
+/// Records a background `tabs.json` write; this is report-level context, not
+/// main-thread work.
+pub(crate) fn note_session_background_write(elapsed: Duration) {
+    if !enabled() {
+        return;
+    }
+    BACKGROUND_SESSION_WRITES.fetch_add(1, Ordering::Relaxed);
+    let ns = duration_ns(elapsed);
+    let _ = BACKGROUND_SESSION_NS.try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+        Some(value.saturating_add(ns))
+    });
+}
+
+/// Records one main-thread auto-save start/result callback.
+pub(crate) fn note_autosave_event(elapsed: Duration) {
+    let ns = duration_ns(elapsed);
+    with_work(|accum| {
+        accum.autosave_events = accum.autosave_events.saturating_add(1);
+        accum.autosave_ns = accum.autosave_ns.saturating_add(ns);
+    });
+}
+
+/// Records a tracked workspace notification (analysis publish/update, refresh,
+/// auto-save result, session write).
+pub(crate) fn note_notify() {
+    with_work(|accum| {
+        accum.notifies = accum.notifies.saturating_add(1);
+    });
+}
+
+fn take_work() -> WorkSample {
+    if !enabled() {
+        return WorkSample::default();
+    }
+    let Ok(mut accum) = work_mutex().lock() else {
+        return WorkSample::default();
+    };
+    let sample = WorkSample {
+        engine_updates: accum.engine_updates,
+        engine_update_ns: accum.engine_update_ns,
+        session_writes: accum.session_writes,
+        session_write_ns: accum.session_write_ns,
+        autosave_events: accum.autosave_events,
+        autosave_ns: accum.autosave_ns,
+        notifies: accum.notifies,
+    };
+    *accum = WorkAccum::default();
+    sample
+}
 
 /// Invisible overlay placed inside the board surface while recording; it
 /// captures the real on-screen board rectangle for synthetic dragging, so the
@@ -403,7 +528,7 @@ impl Summary {
 // Report schema
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct FrameSample {
     /// Milliseconds since `main` entry at the frame callback.
     pub t_ms: f64,
@@ -420,6 +545,33 @@ pub(crate) struct FrameSample {
     /// True while a background auto-save was in flight.
     #[serde(default)]
     pub saving: bool,
+    /// Engine event-loop polls that consumed an event since the previous
+    /// frame callback.
+    #[serde(default)]
+    pub engine_updates: u32,
+    /// Main-thread wall time spent in the engine event-loop update since the
+    /// previous frame callback (including empty polls).
+    #[serde(default)]
+    pub engine_update_ms: f64,
+    /// Session snapshot/write operations started on the main thread since the
+    /// previous frame callback.
+    #[serde(default)]
+    pub session_writes: u32,
+    /// Main-thread wall time spent building/writing the session snapshot.
+    #[serde(default)]
+    pub session_write_ms: f64,
+    /// Auto-save start/result callbacks applied on the main thread.
+    #[serde(default)]
+    pub autosave_events: u32,
+    /// Main-thread wall time spent in auto-save callbacks.
+    #[serde(default)]
+    pub autosave_ms: f64,
+    /// Tracked workspace notifications since the previous frame callback.
+    #[serde(default)]
+    pub notifies: u32,
+    /// Sum of the known main-thread work timings above.
+    #[serde(default)]
+    pub main_work_ms: f64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -551,6 +703,28 @@ pub(crate) struct ScenarioSummary {
     pub autosave: Option<AutosaveSummary>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct DiagnosticsSummary {
+    #[serde(default)]
+    pub engine_updates: u64,
+    #[serde(default)]
+    pub engine_update_ms: f64,
+    #[serde(default)]
+    pub session_writes: u64,
+    #[serde(default)]
+    pub session_write_ms: f64,
+    #[serde(default)]
+    pub session_background_writes: u64,
+    #[serde(default)]
+    pub session_background_ms: f64,
+    #[serde(default)]
+    pub autosave_events: u64,
+    #[serde(default)]
+    pub autosave_ms: f64,
+    #[serde(default)]
+    pub notifies: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Report {
     pub schema_version: u32,
@@ -570,6 +744,8 @@ pub(crate) struct Report {
     /// The board was flipped by `EC_GPUI_PERF_FLIP=1` before measuring.
     #[serde(default)]
     pub board_flipped: bool,
+    #[serde(default)]
+    pub diagnostics: DiagnosticsSummary,
     pub summary: Summary,
     pub scenario_summary: ScenarioSummary,
     pub frames: Vec<FrameSample>,
@@ -1611,6 +1787,7 @@ impl Recorder {
         board_present: bool,
         scrolling: bool,
         saving: bool,
+        work: WorkSample,
     ) {
         let elapsed_ms = now.duration_since(self.process_start).as_secs_f64() * 1000.0;
         if self.first_frame_ms.is_none() {
@@ -1631,6 +1808,14 @@ impl Recorder {
                 analysing,
                 scrolling,
                 saving,
+                engine_updates: work.engine_updates,
+                engine_update_ms: round3(work.engine_update_ns as f64 / 1_000_000.0),
+                session_writes: work.session_writes,
+                session_write_ms: round3(work.session_write_ns as f64 / 1_000_000.0),
+                autosave_events: work.autosave_events,
+                autosave_ms: round3(work.autosave_ns as f64 / 1_000_000.0),
+                notifies: work.notifies,
+                main_work_ms: work.main_work_ms(),
             }
         });
         self.last_frame = Some((now, cpu_ns));
@@ -2311,6 +2496,12 @@ pub(crate) fn init_process() {
     }
     let start = Instant::now();
     let auto_drag = env_truthy(ENV_AUTODRAG);
+    let _ = work_mutex();
+    if let Ok(mut accum) = work_mutex().lock() {
+        *accum = WorkAccum::default();
+    }
+    BACKGROUND_SESSION_WRITES.store(0, Ordering::Relaxed);
+    BACKGROUND_SESSION_NS.store(0, Ordering::Relaxed);
     let recorder = Recorder::new(PathBuf::from(trimmed), start, auto_drag);
     if RECORDER.set(Mutex::new(recorder)).is_ok() {
         ACTIVE.store(true, Ordering::Release);
@@ -2361,6 +2552,7 @@ fn frame_tick(window: &mut Window, cx: &mut App) {
     }
     let now = Instant::now();
     let cpu_ns = thread_cpu_ns();
+    let work = take_work();
     let viewport = window.viewport_size();
     let Some(recorder) = RECORDER.get() else {
         return;
@@ -2498,6 +2690,7 @@ fn frame_tick(window: &mut Window, cx: &mut App) {
                 observation.board_present,
                 directive.scrolling,
                 observation.saving,
+                work,
             );
             let auto_due = recorder.auto_drag.is_some()
                 && !recorder.auto_quit_requested
@@ -2558,6 +2751,19 @@ pub(crate) fn finish() {
             let display = recorder.display.clone();
             let frames = std::mem::take(&mut recorder.frames);
             let summary = Summary::from_frames_with_refresh(&frames, display.refresh_interval_ms);
+            let diagnostics = DiagnosticsSummary {
+                engine_updates: frames.iter().map(|f| u64::from(f.engine_updates)).sum(),
+                engine_update_ms: round3(frames.iter().map(|f| f.engine_update_ms).sum()),
+                session_writes: frames.iter().map(|f| u64::from(f.session_writes)).sum(),
+                session_write_ms: round3(frames.iter().map(|f| f.session_write_ms).sum()),
+                session_background_writes: BACKGROUND_SESSION_WRITES.load(Ordering::Relaxed),
+                session_background_ms: round3(
+                    BACKGROUND_SESSION_NS.load(Ordering::Relaxed) as f64 / 1_000_000.0,
+                ),
+                autosave_events: frames.iter().map(|f| u64::from(f.autosave_events)).sum(),
+                autosave_ms: round3(frames.iter().map(|f| f.autosave_ms).sum()),
+                notifies: frames.iter().map(|f| u64::from(f.notifies)).sum(),
+            };
             recorder.finalize_scenario_summary(&summary, peak);
             let first_frame_ms = recorder.first_frame_ms;
             let first_board_ms = recorder.first_board_ms;
@@ -2582,6 +2788,7 @@ pub(crate) fn finish() {
                 board_flipped,
                 scenario,
                 summary,
+                diagnostics,
                 scenario_summary,
             )
         }
@@ -2600,6 +2807,7 @@ pub(crate) fn finish() {
         board_flipped,
         scenario,
         summary,
+        diagnostics,
         scenario_summary,
     ) = state;
     let report = Report {
@@ -2625,6 +2833,7 @@ pub(crate) fn finish() {
         },
         synthetic_autodrag,
         board_flipped,
+        diagnostics,
         summary: summary.clone(),
         scenario_summary,
         frames,
@@ -2680,8 +2889,7 @@ mod tests {
             cpu_ms,
             dragging,
             analysing,
-            scrolling: false,
-            saving: false,
+            ..Default::default()
         }
     }
 
@@ -2690,10 +2898,8 @@ mod tests {
             t_ms: 0.0,
             interval_ms,
             cpu_ms,
-            dragging: false,
-            analysing: false,
             scrolling: true,
-            saving: false,
+            ..Default::default()
         }
     }
 
@@ -2702,10 +2908,8 @@ mod tests {
             t_ms: 0.0,
             interval_ms,
             cpu_ms,
-            dragging: false,
-            analysing: false,
-            scrolling: false,
             saving: true,
+            ..Default::default()
         }
     }
 
@@ -2844,11 +3048,9 @@ mod tests {
             .map(|interval| FrameSample {
                 t_ms: 0.0,
                 interval_ms: *interval,
-                cpu_ms: 0.0,
                 dragging: true,
                 analysing: true,
-                scrolling: false,
-                saving: false,
+                ..Default::default()
             })
             .collect()
     }
@@ -3155,6 +3357,17 @@ mod tests {
             },
             synthetic_autodrag: false,
             board_flipped: false,
+            diagnostics: DiagnosticsSummary {
+                engine_updates: 3,
+                engine_update_ms: 1.25,
+                session_writes: 1,
+                session_write_ms: 0.5,
+                session_background_writes: 2,
+                session_background_ms: 3.5,
+                autosave_events: 0,
+                autosave_ms: 0.0,
+                notifies: 4,
+            },
             summary: Summary::from_frames(&frames),
             scenario_summary: ScenarioSummary {
                 drag_analysis: Some(DragAnalysisSummary {
@@ -3178,6 +3391,61 @@ mod tests {
         assert!(value["startup"]["first_board_ms"].is_number());
         assert_eq!(value["frames"][0]["scrolling"], false);
         assert_eq!(value["frames"][0]["saving"], false);
+        assert_eq!(value["frames"][0]["engine_updates"], 0);
+        assert_eq!(value["frames"][0]["main_work_ms"], 0.0);
+        assert_eq!(value["diagnostics"]["engine_updates"], 3);
+        assert_eq!(value["diagnostics"]["session_background_writes"], 2);
+    }
+
+    #[test]
+    fn diagnostics_serialize_and_default_for_old_reports() {
+        let mut value = serde_json::to_value(FrameSample {
+            t_ms: 10.0,
+            interval_ms: 33.3,
+            cpu_ms: 1.1,
+            dragging: true,
+            analysing: true,
+            engine_updates: 2,
+            engine_update_ms: 0.4,
+            session_writes: 1,
+            session_write_ms: 0.2,
+            autosave_events: 1,
+            autosave_ms: 0.1,
+            notifies: 3,
+            main_work_ms: 0.7,
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(value["engine_updates"], 2);
+        assert_eq!(value["session_write_ms"], 0.2);
+        assert_eq!(value["main_work_ms"], 0.7);
+        value.as_object_mut().unwrap().remove("engine_updates");
+        value.as_object_mut().unwrap().remove("main_work_ms");
+        let parsed: FrameSample = serde_json::from_value(value).unwrap();
+        assert_eq!(parsed.engine_updates, 0);
+        assert_eq!(parsed.main_work_ms, 0.0);
+
+        let old = serde_json::json!({
+            "schema_version": 2,
+            "scenario": "drag-analysis",
+            "app_version": "test",
+            "git_commit": "abc",
+            "os": "linux",
+            "os_version": null,
+            "arch": "x86_64",
+            "gpu": null,
+            "started_at": "2026-01-01T00:00:00.000Z",
+            "duration_ms": 1.0,
+            "display": {},
+            "startup": {},
+            "memory": {},
+            "synthetic_autodrag": true,
+            "summary": Summary::from_frames(&[]),
+            "scenario_summary": ScenarioSummary::default(),
+            "frames": []
+        });
+        let report: Report = serde_json::from_value(old).unwrap();
+        assert_eq!(report.diagnostics, DiagnosticsSummary::default());
     }
 
     #[test]

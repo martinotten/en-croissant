@@ -122,9 +122,90 @@ def load(paths):
             suites.append(data)
         elif "frames" in data and "summary" in data and "scenario" in data:
             data["_path"] = str(path)
-            data.pop("frames", None)  # raw samples are not needed here
             reports.append(data)
     return reports, suites
+
+
+def display_refresh_ms(report):
+    display = report.get("display") or {}
+    interval = display.get("refresh_interval_ms")
+    if interval is not None:
+        try:
+            value = float(interval)
+        except (TypeError, ValueError):
+            value = 0.0
+        if value > 0:
+            return value
+    hz = display.get("refresh_hz")
+    if hz is not None:
+        try:
+            value = float(hz)
+        except (TypeError, ValueError):
+            value = 0.0
+        if value > 0:
+            return 1000.0 / value
+    return None
+
+
+def missed_frame_details(report):
+    """Frames whose interval is at least 2 refresh periods minus the pacing
+    tolerance (genuine multi-refresh drops).
+
+    Sub-frame phase jitter (for example 20 + 12 ms or 26.7 + 6.7 ms at 60 Hz)
+    is merged by the paced rule and stays out of the missed-frame attribution;
+    2R/3R gaps are caught. Missing diagnostic fields in older reports default
+    to zero.
+    """
+    refresh = display_refresh_ms(report)
+    if not refresh:
+        return []
+    threshold = refresh * 2.0 - 1.5
+    details = []
+    for index, frame in enumerate(report.get("frames") or []):
+        interval = frame.get("interval_ms")
+        if interval is None or float(interval) < threshold:
+            continue
+        details.append(
+            {
+                "index": index,
+                "t_ms": frame.get("t_ms"),
+                "interval_ms": frame.get("interval_ms"),
+                "cpu_ms": frame.get("cpu_ms"),
+                "dragging": bool(frame.get("dragging")),
+                "analysing": bool(frame.get("analysing")),
+                "engine_updates": int(frame.get("engine_updates") or 0),
+                "engine_update_ms": float(frame.get("engine_update_ms") or 0.0),
+                "session_writes": int(frame.get("session_writes") or 0),
+                "session_write_ms": float(frame.get("session_write_ms") or 0.0),
+                "autosave_events": int(frame.get("autosave_events") or 0),
+                "autosave_ms": float(frame.get("autosave_ms") or 0.0),
+                "notifies": int(frame.get("notifies") or 0),
+                "main_work_ms": float(frame.get("main_work_ms") or 0.0),
+            }
+        )
+    return details
+
+
+def missed_diagnostics_summary(details):
+    if not details:
+        return None
+    work = [frame["main_work_ms"] for frame in details]
+    return {
+        "count": len(details),
+        "with_engine_updates": sum(1 for f in details if f["engine_updates"] > 0),
+        "with_session_writes": sum(1 for f in details if f["session_writes"] > 0),
+        "with_autosave_events": sum(1 for f in details if f["autosave_events"] > 0),
+        "with_notifies": sum(1 for f in details if f["notifies"] > 0),
+        "main_work_median_ms": round(percentile(work, 50), 3),
+        "main_work_max_ms": round(max(work), 3),
+        "engine_updates": sum(f["engine_updates"] for f in details),
+        "engine_update_ms": round(sum(f["engine_update_ms"] for f in details), 3),
+        "session_writes": sum(f["session_writes"] for f in details),
+        "session_write_ms": round(sum(f["session_write_ms"] for f in details), 3),
+        "autosave_events": sum(f["autosave_events"] for f in details),
+        "autosave_ms": round(sum(f["autosave_ms"] for f in details), 3),
+        "notifies": sum(f["notifies"] for f in details),
+    }
 
 
 def display_key(report):
@@ -222,6 +303,27 @@ def aggregate(reports, suites):
             }
         )
     result["drag"] = gates
+
+    missed_diagnostics = []
+    for report in reports:
+        entry = log.get(str(Path(report["_path"]).resolve()), {})
+        if entry.get("warmup"):
+            continue
+        details = missed_frame_details(report)
+        if not details:
+            continue
+        missed_diagnostics.append(
+            {
+                "path": report["_path"],
+                "scenario": report.get("scenario"),
+                "display": display_label(display_key(report)),
+                "orientation": "flipped" if report.get("board_flipped") else "default",
+                "has_diagnostics": "diagnostics" in report,
+                "frames": details,
+                "summary": missed_diagnostics_summary(details),
+            }
+        )
+    result["missed_diagnostics"] = missed_diagnostics
 
     def scen(name, getter):
         return stats([getter(r) for r in by_scenario[name]])
@@ -370,6 +472,62 @@ def render(result):
     if not result["drag"]:
         lines.append("| TBD | | | | | | | | | |")
     lines.append("")
+
+    diagnostics = result.get("missed_diagnostics") or []
+    lines += ["## Missed-frame diagnostics", ""]
+    if not diagnostics:
+        lines.append("No missed frames in the loaded runs.")
+    else:
+        lines += [
+            "A missed frame is an interval of at least 2 refresh periods minus the 1.5 ms pacing tolerance (genuine 2R+ drop). "
+            "Known main-thread work is the per-frame sum of engine-update, session-snapshot and "
+            "auto-save callback wall time; `cpu_ms` is UI-thread CPU time.",
+            "",
+            "| Run | Display | Orientation | Missed | main work median / max (ms) | with engine updates | with session writes | with auto-save | with notifies |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+        for item in diagnostics:
+            s = item["summary"]
+            lines.append(
+                "| `{}` | {} | {} | {} | {:g} / {:g} | {} | {} | {} | {} |".format(
+                    Path(item["path"]).name,
+                    item["display"],
+                    item["orientation"],
+                    s["count"],
+                    s["main_work_median_ms"],
+                    s["main_work_max_ms"],
+                    s["with_engine_updates"],
+                    s["with_session_writes"],
+                    s["with_autosave_events"],
+                    s["with_notifies"],
+                )
+            )
+        lines.append("")
+        for item in diagnostics:
+            note = "" if item.get("has_diagnostics") else " (no work diagnostics: older report)"
+            lines.append("`{}`{}".format(item["path"], note))
+            for frame in item["frames"]:
+                lines.append(
+                    "  - t={} ms, interval={} ms, cpu={} ms, main_work={} ms, "
+                    "dragging={}, analysing={}, "
+                    "engine_updates={} ({} ms), session_writes={} ({} ms), "
+                    "autosave_events={} ({} ms), notifies={}".format(
+                        frame["t_ms"],
+                        frame["interval_ms"],
+                        frame["cpu_ms"],
+                        frame["main_work_ms"],
+                        frame["dragging"],
+                        frame["analysing"],
+                        frame["engine_updates"],
+                        frame["engine_update_ms"],
+                        frame["session_writes"],
+                        frame["session_write_ms"],
+                        frame["autosave_events"],
+                        frame["autosave_ms"],
+                        frame["notifies"],
+                    )
+                )
+        lines.append("")
 
     gpui, tauri = result["gpui"], result["tauri"]
     not_instr = "not instrumented"
