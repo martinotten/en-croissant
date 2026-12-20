@@ -991,7 +991,7 @@ impl Workspace {
             .child(
                 div()
                     .min_w_0()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::text())
                     .child(body),
             );
@@ -999,7 +999,7 @@ impl Workspace {
             content = content.child(
                 div()
                     .debug_selector(|| "file-dialog-error".into())
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::danger())
                     .child(error.clone()),
             );
@@ -1037,7 +1037,7 @@ impl Workspace {
                                 .child(
                                     div()
                                         .min_w_0()
-                                        .text_size(px(theme::FONT_MD))
+                                        .text_size(px(theme::scaled_font(theme::FONT_MD)))
                                         .font_weight(theme::WEIGHT_BOLD)
                                         .child(t(title)),
                                 )
@@ -1264,7 +1264,7 @@ impl Workspace {
                 .py(px(6.))
                 .rounded(px(theme::RADIUS_XS))
                 .cursor_pointer()
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .text_color(if danger {
                     theme::danger()
                 } else {
@@ -1388,7 +1388,7 @@ impl Workspace {
             .p(px(theme::SPACE_MD))
             .child(
                 div()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::text())
                     .child(t(body)),
             );
@@ -1396,7 +1396,7 @@ impl Workspace {
             body = body.child(
                 div()
                     .debug_selector(|| "confirm-error".into())
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::danger())
                     .child(error.clone()),
             );
@@ -1435,7 +1435,7 @@ impl Workspace {
                                 .border_color(theme::border())
                                 .child(
                                     div()
-                                        .text_size(px(theme::FONT_MD))
+                                        .text_size(px(theme::scaled_font(theme::FONT_MD)))
                                         .font_weight(theme::WEIGHT_BOLD)
                                         .child(t(title)),
                                 )

@@ -1253,8 +1253,8 @@ impl Render for Comment {
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::cut))
             .on_action(cx.listener(Self::copy))
-            .line_height(px(22.))
-            .text_size(px(14.))
+            .line_height(px(theme::scaled_font(22.)))
+            .text_size(px(theme::scaled_font(14.)))
             .child(
                 div()
                     .debug_selector(|| "comment".into())
@@ -1283,7 +1283,7 @@ impl Render for Comment {
                             .bg(theme::surface_hover())
                             .cursor(CursorStyle::PointingHand)
                             .text_xs()
-                            .line_height(px(18.))
+                            .line_height(px(theme::scaled_font(18.)))
                             .font_weight(FontWeight::BOLD)
                             .child("B")
                             .on_click(cx.listener(|view, _, window, cx| {
@@ -1300,7 +1300,7 @@ impl Render for Comment {
                             .bg(theme::surface_hover())
                             .cursor(CursorStyle::PointingHand)
                             .text_xs()
-                            .line_height(px(18.))
+                            .line_height(px(theme::scaled_font(18.)))
                             .italic()
                             .child("I")
                             .on_click(cx.listener(|view, _, window, cx| {

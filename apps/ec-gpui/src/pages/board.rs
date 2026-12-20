@@ -234,7 +234,7 @@ pub(crate) fn player_row(name: Option<String>, elo: Option<String>) -> Div {
     if let Some(name) = name {
         row = row.child(
             div()
-                .text_size(px(theme::FONT_MD))
+                .text_size(px(theme::scaled_font(theme::FONT_MD)))
                 .font_weight(theme::WEIGHT_BOLD)
                 .text_color(theme::text())
                 .truncate()
@@ -244,7 +244,7 @@ pub(crate) fn player_row(name: Option<String>, elo: Option<String>) -> Div {
     if let Some(elo) = elo {
         row = row.child(
             div()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::dimmed())
                 .child(format!("({elo})")),
         );
@@ -359,7 +359,7 @@ fn annotation_glyph_button(
         .border_1()
         .border_color(if active { color } else { theme::border() })
         .bg(if active { color } else { theme::surface() })
-        .text_size(px(theme::FONT_SM))
+        .text_size(px(theme::scaled_font(theme::FONT_SM)))
         .font_weight(theme::WEIGHT_SEMIBOLD)
         .text_color(if active {
             theme::text_bright()
@@ -655,7 +655,7 @@ impl Workspace {
                 } else {
                     CursorStyle::PointingHand
                 })
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .text_color(if disabled {
                     theme::dimmed().opacity(0.5)
                 } else if active {
@@ -738,7 +738,7 @@ impl Workspace {
             .flex()
             .flex_wrap()
             .gap(px(8.))
-            .text_size(px(theme::FONT_SM));
+            .text_size(px(theme::scaled_font(theme::FONT_SM)));
         controls = controls
             .child(
                 button("Promote").on_click(cx.listener(|view, _, window, cx| {
@@ -874,7 +874,7 @@ impl Workspace {
             .child(glyphs)
             .child(
                 div()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .child(t("Comment")),
             )
@@ -921,7 +921,7 @@ impl Workspace {
             .w_full()
             .border_b_1()
             .border_color(theme::border())
-            .text_size(px(theme::FONT_SM));
+            .text_size(px(theme::scaled_font(theme::FONT_SM)));
         for (tab, label, icon_name, debug) in tab_specs {
             let active = self.panel_tab == tab;
             tabs = tabs.child(
@@ -1151,13 +1151,13 @@ impl Workspace {
             let white_label = div()
                 .debug_selector(|| "eval-bar-number".into())
                 .py(px(3.))
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(rgb(theme::DARK_8))
                 .child(label.clone());
             let black_label = div()
                 .debug_selector(|| "eval-bar-number".into())
                 .py(px(3.))
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::eval_white())
                 .child(label.clone());
             let white_section = div()

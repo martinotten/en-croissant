@@ -448,7 +448,7 @@ impl Workspace {
             wrapper = wrapper.child(
                 div()
                     .flex_none()
-                    .text_size(px(11.))
+                    .text_size(px(theme::scaled_font(11.)))
                     .text_color(theme::text())
                     .child(cell.number_label()),
             );
@@ -468,7 +468,7 @@ impl Workspace {
             .py(px(6.))
             .rounded(px(theme::RADIUS_SM))
             .cursor_pointer()
-            .text_size(px(14.))
+            .text_size(px(theme::scaled_font(14.)))
             .font_weight(theme::WEIGHT_SEMIBOLD)
             .text_color(base_color)
             .when(selected, |d| d.bg(base_color.opacity(0.2)))
@@ -498,7 +498,7 @@ impl Workspace {
                     .flex_none()
                     .max_w_full()
                     .px(px(4.))
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::text())
                     .child(comment.clone()),
             );
@@ -677,7 +677,7 @@ impl Workspace {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::text())
                             .child(opening),
                     )
@@ -753,7 +753,7 @@ impl Workspace {
             .w_full()
             .min_w_0()
             .p(px(12.))
-            .text_size(px(theme::FONT_SM))
+            .text_size(px(theme::scaled_font(theme::FONT_SM)))
             .text_color(theme::text());
         if table {
             let segments = table_segments(&tree, options);
@@ -770,7 +770,7 @@ impl Workspace {
                                 .w(px(36.))
                                 .flex_none()
                                 .text_center()
-                                .text_size(px(11.))
+                                .text_size(px(theme::scaled_font(11.)))
                                 .font_weight(theme::WEIGHT_SEMIBOLD)
                                 .text_color(theme::dimmed())
                                 .child(number.to_string()),
@@ -795,7 +795,7 @@ impl Workspace {
                             div()
                                 .pl(px(12.))
                                 .pt(px(6.))
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::text())
                                 .child(comment),
                         );
@@ -818,7 +818,7 @@ impl Workspace {
                     div()
                         .w_full()
                         .min_w_0()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(theme::text())
                         .child(comment),
                 );
@@ -842,14 +842,14 @@ impl Workspace {
                 .pb(px(theme::SPACE_SM))
                 .child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(theme::text())
                         .child(result),
                 );
             if let Some(outcome) = outcome {
                 outcome_column = outcome_column.child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .italic()
                         .text_color(theme::text())
                         .child(outcome),

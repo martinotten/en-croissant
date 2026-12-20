@@ -590,7 +590,7 @@ impl Workspace {
                 .h(px(MENU_BAR_HEIGHT - 4.))
                 .rounded(px(theme::RADIUS_XS))
                 .cursor_pointer()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(if open || focused {
                     theme::text_bright()
                 } else {
@@ -613,7 +613,7 @@ impl Workspace {
                 .items_center()
                 .gap(px(4.))
                 .px(px(6.))
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .font_weight(theme::WEIGHT_SEMIBOLD)
                 .text_color(theme::dimmed())
                 .child(icon("chess", 14., theme::dimmed()))
@@ -679,7 +679,7 @@ impl Workspace {
                         .px(px(8.))
                         .rounded(px(theme::RADIUS_XS))
                         .cursor_pointer()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(theme::text())
                         .when(selected, |d| d.bg(theme::primary_light()))
                         .when(!selected, |d| d.hover(|s| s.bg(theme::surface_hover())))
@@ -688,7 +688,7 @@ impl Workspace {
                         row = row.child(
                             div()
                                 .flex_none()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(shortcut),
                         );

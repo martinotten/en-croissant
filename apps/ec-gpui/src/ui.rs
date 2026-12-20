@@ -385,6 +385,7 @@ pub fn setting_row(
 ) -> Div {
     div()
         .flex()
+        .flex_wrap()
         .items_center()
         .justify_between()
         .gap(px(theme::SPACE_XL))
@@ -398,7 +399,7 @@ pub fn setting_row(
                 .flex_col()
                 .gap(px(2.))
                 .flex_1()
-                .min_w_0()
+                .min_w(px(theme::scaled_font(220.)))
                 .child(
                     div()
                         .text_size(px(theme::scaled_font(theme::FONT_MD)))

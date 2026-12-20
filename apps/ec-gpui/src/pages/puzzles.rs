@@ -1354,7 +1354,7 @@ impl Workspace {
                     .justify_center()
                     .gap(px(8.))
                     .py(px(24.))
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .child(icon("loader", 16., theme::primary_light_text()))
                     .child(t("Loading…")),
@@ -1382,14 +1382,14 @@ impl Workspace {
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(px(10.))
+                            .text_size(px(theme::scaled_font(10.)))
                             .font_weight(theme::WEIGHT_BOLD)
                             .text_color(theme::dimmed())
                             .child(t(label).to_uppercase()),
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::text_bright())
                             .child(value),
                     )
@@ -1406,7 +1406,7 @@ impl Workspace {
                 .bg(theme::surface())
                 .child(
                     div()
-                        .text_size(px(10.))
+                        .text_size(px(theme::scaled_font(10.)))
                         .font_weight(theme::WEIGHT_BOLD)
                         .text_color(theme::dimmed())
                         .child(t("Database").to_uppercase()),
@@ -1414,7 +1414,7 @@ impl Workspace {
                 .child(
                     div()
                         .min_w_0()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .font_weight(theme::WEIGHT_BOLD)
                         .text_color(theme::text_bright())
                         .child(entry.title.clone()),
@@ -1423,7 +1423,7 @@ impl Workspace {
                 card = card.child(
                     div()
                         .min_w_0()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(entry.description.clone()),
                 );
@@ -1453,7 +1453,7 @@ impl Workspace {
                 card = card.child(
                     div()
                         .min_w_0()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::danger())
                         .child(error),
                 );
@@ -1670,7 +1670,7 @@ impl Workspace {
                 .child(
                     card().gap(px(8.)).p(px(theme::SPACE_MD)).child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .font_weight(theme::WEIGHT_MEDIUM)
                             .child(t("Promote to")),
                     ),
@@ -1728,7 +1728,7 @@ impl Workspace {
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_LG))
+                            .text_size(px(theme::scaled_font(theme::FONT_LG)))
                             .font_weight(theme::WEIGHT_MEDIUM)
                             .text_color(theme::text())
                             .child(if turn == "white" {
@@ -1769,7 +1769,7 @@ impl Workspace {
                     .border_color(color.opacity(0.5))
                     .bg(color.opacity(0.12))
                     .text_color(color)
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .font_weight(theme::WEIGHT_MEDIUM)
                     .child(icon(icon_name, 18., color))
                     .child(label),
@@ -1779,7 +1779,7 @@ impl Workspace {
             board_column = board_column.child(
                 div()
                     .mt(px(8.))
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .child(t("Select a database and load a puzzle.")),
             );
@@ -1832,7 +1832,7 @@ impl Workspace {
                     })
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::surface_hover()))
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(if active {
                         theme::primary_light_text()
                     } else {
@@ -1848,7 +1848,7 @@ impl Workspace {
         if puzzles.databases.is_empty() {
             db_chips = db_chips.child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::dimmed())
                     .child(t("No puzzle databases yet")),
             );
@@ -1867,7 +1867,7 @@ impl Workspace {
                         .child(icon("puzzle", 20., theme::text()))
                         .child(
                             div()
-                                .text_size(px(theme::FONT_LG))
+                                .text_size(px(theme::scaled_font(theme::FONT_LG)))
                                 .font_weight(theme::WEIGHT_MEDIUM)
                                 .text_color(theme::text_bright())
                                 .child(t("Puzzles")),
@@ -1926,7 +1926,7 @@ impl Workspace {
         if !puzzles.error.is_empty() {
             toolbar = toolbar.child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::danger())
                     .child(puzzles.error.clone()),
             );
@@ -1950,7 +1950,7 @@ impl Workspace {
                         .border_1()
                         .border_color(theme::warning().opacity(0.5))
                         .bg(theme::warning().opacity(0.1))
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::warning())
                         .child(icon("alert-triangle", 16., theme::warning()))
                         .child(t("Puzzle database outdated")),
@@ -1968,7 +1968,7 @@ impl Workspace {
                         .flex_1()
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t("Min")),
                         )
@@ -1982,7 +1982,7 @@ impl Workspace {
                         .flex_1()
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t("Max")),
                         )
@@ -2027,7 +2027,7 @@ impl Workspace {
                         theme::surface()
                     })
                     .cursor_pointer()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(if all_active {
                         theme::primary_light_text()
                     } else {
@@ -2067,7 +2067,7 @@ impl Workspace {
                         })
                         .cursor_pointer()
                         .hover(|s| s.bg(theme::surface_hover()))
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(if active {
                             theme::primary_light_text()
                         } else {
@@ -2083,7 +2083,7 @@ impl Workspace {
             settings_panel = settings_panel
                 .child(
                     div()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(t("Theme")),
                 )
@@ -2142,13 +2142,13 @@ impl Workspace {
                                 .gap(px(1.))
                                 .child(
                                     div()
-                                        .text_size(px(theme::FONT_SM))
+                                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                         .text_color(theme::text())
                                         .child(t(label)),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(theme::FONT_XS))
+                                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                         .text_color(theme::dimmed())
                                         .child(t(description)),
                                 ),
@@ -2220,13 +2220,13 @@ impl Workspace {
                 .p(px(8.))
                 .child(
                     div()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(t(label)),
                 )
                 .child(
                     div()
-                        .text_size(px(theme::FONT_MD))
+                        .text_size(px(theme::scaled_font(theme::FONT_MD)))
                         .font_weight(theme::WEIGHT_BOLD)
                         .text_color(color)
                         .child(value),
@@ -2273,7 +2273,7 @@ impl Workspace {
                         .py(px(2.))
                         .rounded(px(theme::RADIUS_SM))
                         .bg(theme::primary_light())
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::primary_light_text())
                         .child(format_theme_label(theme_name)),
                 );
@@ -2376,7 +2376,7 @@ impl Workspace {
         // History.
         let mut history_card = card().gap(px(4.)).p(px(theme::SPACE_SM)).flex_none().child(
             div()
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .font_weight(theme::WEIGHT_MEDIUM)
                 .child(t("History")),
         );
@@ -2420,7 +2420,7 @@ impl Workspace {
                         .cursor_pointer()
                         .when(active, |d| d.bg(theme::primary_light()))
                         .hover(|d| d.bg(theme::surface_hover()))
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .child(icon(icon_name, 14., icon_color))
                         .child(
                             div()
@@ -2439,7 +2439,7 @@ impl Workspace {
             if session.puzzles.is_empty() {
                 history = history.child(
                     div()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(t("No puzzles yet")),
                 );
@@ -2447,7 +2447,7 @@ impl Workspace {
         } else {
             history = history.child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::dimmed())
                     .child(t("No puzzles yet")),
             );
@@ -2459,7 +2459,7 @@ impl Workspace {
         let tokens = crate::pages::board::inline_moves_with(&puzzles.tree, symbols);
         let mut notation = card().flex_none().gap(px(4.)).p(px(theme::SPACE_SM)).child(
             div()
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .font_weight(theme::WEIGHT_MEDIUM)
                 .child(t("Moves")),
         );
@@ -2468,12 +2468,12 @@ impl Workspace {
             .flex()
             .flex_wrap()
             .gap(px(2.))
-            .text_size(px(theme::FONT_SM))
+            .text_size(px(theme::scaled_font(theme::FONT_SM)))
             .text_color(theme::text());
         if tokens.is_empty() {
             move_list = move_list.child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::dimmed())
                     .child(t("No moves yet")),
             );
@@ -2524,20 +2524,20 @@ impl Workspace {
                         .p(px(theme::SPACE_LG))
                         .child(
                             div()
-                                .text_size(px(theme::FONT_LG))
+                                .text_size(px(theme::scaled_font(theme::FONT_LG)))
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .text_color(theme::text_bright())
                                 .child(t("Delete Puzzle Database")),
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::text())
                                 .child(t("Are you sure you want to delete this puzzle database?")),
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(name),
                         )
