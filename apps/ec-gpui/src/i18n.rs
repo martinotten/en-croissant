@@ -1189,6 +1189,46 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Schritt nach unten verschieben",
             "Déplacer l’étape vers le bas",
         ),
+        // Info custom PGN tags and FEN opening search.
+        (
+            "Additional tags",
+            "Zusätzliche Tags",
+            "Balises supplémentaires",
+        ),
+        ("Tag name", "Tag-Name", "Nom de la balise"),
+        ("Tag value", "Tag-Wert", "Valeur de la balise"),
+        (
+            "Tag name is required",
+            "Tag-Name ist erforderlich",
+            "Le nom de la balise est requis",
+        ),
+        (
+            "Tag value is required",
+            "Tag-Wert ist erforderlich",
+            "La valeur de la balise est requise",
+        ),
+        (
+            "Invalid tag name",
+            "Ungültiger Tag-Name",
+            "Nom de balise invalide",
+        ),
+        (
+            "Tag already exists",
+            "Tag existiert bereits",
+            "La balise existe déjà",
+        ),
+        ("Remove tag", "Tag entfernen", "Supprimer la balise"),
+        (
+            "No matching openings",
+            "Keine passenden Eröffnungen",
+            "Aucune ouverture correspondante",
+        ),
+        ("Impossible check", "Unmögliches Schach", "Échec impossible"),
+        ("Too much material", "Zu viel Material", "Trop de matériel"),
+        // Setup editor controls.
+        ("En passant", "En passant", "Prise en passant"),
+        ("Halfmove clock", "Halbzug-Uhr", "Compteur de demi-coups"),
+        ("Fullmove number", "Zugnummer", "Numéro de coup"),
     ]
 }
 

@@ -4,9 +4,11 @@
 use crate::Workspace;
 use crate::fide::FideDialog;
 use crate::i18n::text as t;
+use crate::pages::databases::fen_editor::FenSearchState;
 use crate::text_input::TextField;
 use crate::theme;
-use crate::ui::{activate_with_key, card, checkbox, icon_button, tooltip_owned};
+use crate::ui::{activate_with_key, button, card, checkbox, icon_button, tooltip_owned};
+use ec_db::opening::OutOpening;
 use ec_domain::Tree;
 use gpui::{
     Context, Div, Entity, PathPromptOptions, Stateful, TextAlign, WeakEntity, Window, div,
@@ -100,13 +102,41 @@ const FIELD_SPECS: [FieldSpec; 9] = [
 ];
 
 pub(crate) struct InfoField {
-    pub(crate) key: &'static str,
+    pub(crate) key: String,
     pub(crate) field: Entity<TextField>,
+}
+
+const STANDARD_TAGS: [&str; 10] = [
+    "White",
+    "WhiteElo",
+    "Black",
+    "BlackElo",
+    "Event",
+    "Round",
+    "Site",
+    "Date",
+    "Result",
+    "TimeControl",
+];
+
+fn is_custom_tag(key: &str) -> bool {
+    !STANDARD_TAGS.contains(&key) && !matches!(key, "SetUp" | "FEN")
+}
+
+fn valid_tag_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(|ch| ch.is_ascii_alphabetic())
+        && chars
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '+' | '#' | '=' | ':' | '-'))
 }
 
 pub(crate) struct InfoState {
     pub(crate) fields: Vec<InfoField>,
+    pub(crate) custom_fields: Vec<InfoField>,
+    pub(crate) add_key: Entity<TextField>,
+    pub(crate) add_value: Entity<TextField>,
     pub(crate) fen: Entity<TextField>,
+    pub(crate) fen_search: FenSearchState,
     pub(crate) result_open: bool,
     pub(crate) fide: Option<FideDialog>,
 }
@@ -156,18 +186,88 @@ impl InfoState {
                         });
                     })
             });
-            fields.push(InfoField { key, field });
+            fields.push(InfoField {
+                key: spec.key.to_string(),
+                field,
+            });
         }
+        let add_key_weak = weak.clone();
+        let add_key_escape_weak = weak.clone();
+        let add_value_weak = weak.clone();
+        let add_value_escape_weak = weak.clone();
+        let add_key = cx.new(|cx| {
+            TextField::new(cx, t("Tag name"))
+                .with_identity("info-custom-key", t("Tag name"))
+                .without_icon()
+                .with_info_input()
+                .with_font_size(theme::scaled_font(theme::FONT_XS))
+                .with_role(gpui::Role::TextInput)
+                .with_on_enter(move |window, cx| {
+                    let weak = add_key_weak.clone();
+                    window.defer(cx, move |window, cx| {
+                        let _ = weak.update(cx, |view, cx| {
+                            view.add_info_tag(window, cx);
+                        });
+                    });
+                })
+                .with_on_escape(move |window, cx| {
+                    let weak = add_key_escape_weak.clone();
+                    window.defer(cx, move |_window, cx| {
+                        let _ = weak.update(cx, |view, cx| {
+                            view.cancel_info_add_tag(cx);
+                        });
+                    });
+                })
+        });
+        let add_value = cx.new(|cx| {
+            TextField::new(cx, t("Tag value"))
+                .with_identity("info-custom-value", t("Tag value"))
+                .without_icon()
+                .with_info_input()
+                .with_font_size(theme::scaled_font(theme::FONT_XS))
+                .with_role(gpui::Role::TextInput)
+                .with_on_enter(move |window, cx| {
+                    let weak = add_value_weak.clone();
+                    window.defer(cx, move |window, cx| {
+                        let _ = weak.update(cx, |view, cx| {
+                            view.add_info_tag(window, cx);
+                        });
+                    });
+                })
+                .with_on_escape(move |window, cx| {
+                    let weak = add_value_escape_weak.clone();
+                    window.defer(cx, move |_window, cx| {
+                        let _ = weak.update(cx, |view, cx| {
+                            view.cancel_info_add_tag(cx);
+                        });
+                    });
+                })
+        });
         let fen_weak = weak.clone();
         let fen_escape_weak = weak.clone();
+        let fen_change_weak = weak.clone();
+        let fen_nav_weak = weak.clone();
         let fen = cx.new(|cx| {
             TextField::new(cx, "Enter FEN")
                 .with_identity("info-fen-input", "FEN search")
                 .without_icon()
                 .with_info_input()
+                .with_fen_input()
                 .with_inline()
                 .with_font_size(theme::scaled_font(theme::FONT_XS))
                 .with_role(gpui::Role::TextInput)
+                .with_on_change(move |text, cx| {
+                    let weak = fen_change_weak.clone();
+                    let _ = weak.update(cx, |view, cx| {
+                        view.info_fen_changed(text, cx);
+                    });
+                })
+                .with_on_nav(move |delta, cx| {
+                    let weak = fen_nav_weak.clone();
+                    let _ = weak.update(cx, |view, cx| {
+                        view.info_fen_navigate(delta, cx);
+                    });
+                })
                 .with_on_enter(move |window, cx| {
                     let weak = fen_weak.clone();
                     window.defer(cx, move |window, cx| {
@@ -180,14 +280,18 @@ impl InfoState {
                     let weak = fen_escape_weak.clone();
                     window.defer(cx, move |window, cx| {
                         let _ = weak.update(cx, |view, cx| {
-                            view.reset_info_fen(window, cx);
+                            view.info_fen_escape(window, cx);
                         });
                     });
                 })
         });
         Self {
             fields,
+            custom_fields: Vec::new(),
+            add_key,
+            add_value,
             fen,
+            fen_search: FenSearchState::default(),
             result_open: false,
             fide: None,
         }
@@ -202,18 +306,86 @@ impl InfoState {
 
     pub(crate) fn sync(&mut self, tree: &Tree, cx: &mut Context<Workspace>) {
         for info_field in &self.fields {
-            let text = display_value(tree, info_field.key);
-            let current = info_field.field.read(cx).text();
-            if current != text {
+            let text = display_value(tree, &info_field.key);
+            if info_field.field.read(cx).text() != text {
                 info_field
                     .field
-                    .update(cx, |field, cx| field.set_text(text, cx));
+                    .update(cx, |field, cx| field.set_text_quiet(text, cx));
             }
         }
         let fen = tree.fen();
         if self.fen.read(cx).text() != fen {
-            self.fen.update(cx, |field, cx| field.set_text(fen, cx));
+            self.fen
+                .update(cx, |field, cx| field.set_text_quiet(fen, cx));
+            self.fen_search.reset();
         }
+        let custom_tags: Vec<(String, String)> = tree
+            .tags()
+            .iter()
+            .filter(|(key, _)| is_custom_tag(key))
+            .cloned()
+            .collect();
+        self.custom_fields
+            .retain(|row| custom_tags.iter().any(|(key, _)| key == &row.key));
+        for (key, value) in &custom_tags {
+            if let Some(row) = self.custom_fields.iter().find(|row| &row.key == key) {
+                if row.field.read(cx).text() != *value {
+                    row.field
+                        .update(cx, |field, cx| field.set_text_quiet(value.clone(), cx));
+                }
+            } else {
+                let field = self.custom_tag_field(key, cx);
+                field.update(cx, |field, cx| field.set_text_quiet(value.clone(), cx));
+                self.custom_fields.push(InfoField {
+                    key: key.clone(),
+                    field,
+                });
+            }
+        }
+        let order: Vec<String> = custom_tags.into_iter().map(|(key, _)| key).collect();
+        self.custom_fields.sort_by_key(|row| {
+            order
+                .iter()
+                .position(|key| key == &row.key)
+                .unwrap_or(usize::MAX)
+        });
+    }
+
+    fn custom_tag_field(&self, key: &str, cx: &mut Context<Workspace>) -> Entity<TextField> {
+        let weak = cx.weak_entity();
+        let key_owned = key.to_string();
+        let debug = format!("info-custom-value-{key}");
+        let aria = format!("{key} value");
+        let enter_key = key_owned.clone();
+        let enter_weak = weak.clone();
+        let escape_weak = weak;
+        cx.new(|cx| {
+            TextField::new(cx, "")
+                .with_identity(debug, aria)
+                .without_icon()
+                .with_info_input()
+                .with_inline()
+                .with_font_size(theme::scaled_font(theme::FONT_XS))
+                .with_role(gpui::Role::TextInput)
+                .with_on_enter(move |window, cx| {
+                    let weak = enter_weak.clone();
+                    let key = enter_key.clone();
+                    window.defer(cx, move |window, cx| {
+                        let _ = weak.update(cx, |view, cx| {
+                            view.commit_custom_tag_value(&key, window, cx);
+                        });
+                    });
+                })
+                .with_on_escape(move |window, cx| {
+                    let weak = escape_weak.clone();
+                    window.defer(cx, move |_window, cx| {
+                        let _ = weak.update(cx, |view, cx| {
+                            view.sync_info(cx);
+                            cx.notify();
+                        });
+                    });
+                })
+        })
     }
 }
 
@@ -247,14 +419,7 @@ pub(crate) fn display_value(tree: &Tree, key: &str) -> String {
                 trimmed.to_owned()
             }
         }
-        "Date" => {
-            let value = detail(&value);
-            if value.contains('?') {
-                String::new()
-            } else {
-                value
-            }
-        }
+        "Date" => detail(&value),
         "Round" => {
             let value = detail(&value);
             if value.chars().all(|ch| matches!(ch, '-' | '–' | '—')) {
@@ -477,7 +642,7 @@ impl Workspace {
 
     pub(crate) fn commit_info_field(
         &mut self,
-        key: &'static str,
+        key: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
@@ -525,9 +690,132 @@ impl Workspace {
         }
     }
 
+    pub(crate) fn commit_custom_tag_value(
+        &mut self,
+        key: &str,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(row) = self.info.custom_fields.iter().find(|row| row.key == key) else {
+            return false;
+        };
+        let raw = row.field.read(cx).text();
+        let normalized = match normalize_tag_input(key, &raw) {
+            Ok(value) => value,
+            Err(message) => {
+                self.message = t(message).into();
+                self.sync_info(cx);
+                cx.notify();
+                return false;
+            }
+        };
+        let value = normalized.unwrap_or_default();
+        if tag_value(self.tree(cx), key).as_deref().unwrap_or("") == value {
+            self.sync_info(cx);
+            return true;
+        }
+        if self.documents[self.game].read(cx).is_play() || !self.remember_note(cx) {
+            return false;
+        }
+        let key_owned = key.to_string();
+        let result = self.info_tree_mut(false, move |tree| tree.set_tag(&key_owned, &value), cx);
+        match result {
+            Ok(()) => {
+                self.refresh(true, cx);
+                true
+            }
+            Err(error) => {
+                self.message = format!("{}: {error}", t("Could not update game info"));
+                self.sync_info(cx);
+                cx.notify();
+                false
+            }
+        }
+    }
+
+    pub(crate) fn remove_info_tag(
+        &mut self,
+        key: &str,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.documents[self.game].read(cx).is_play() || !self.remember_note(cx) {
+            return;
+        }
+        let key_owned = key.to_string();
+        let result = self.info_tree_mut(false, move |tree| tree.set_tag(&key_owned, ""), cx);
+        match result {
+            Ok(()) => self.refresh(true, cx),
+            Err(error) => {
+                self.message = format!("{}: {error}", t("Could not update game info"));
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn add_info_tag(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        let key = self.info.add_key.read(cx).text().trim().to_string();
+        let value = self.info.add_value.read(cx).text().trim().to_string();
+        if key.is_empty() {
+            self.message = t("Tag name is required").into();
+            cx.notify();
+            return;
+        }
+        if !valid_tag_name(&key) || matches!(key.as_str(), "SetUp" | "FEN") {
+            self.message = t("Invalid tag name").into();
+            cx.notify();
+            return;
+        }
+        if value.is_empty() {
+            self.message = t("Tag value is required").into();
+            cx.notify();
+            return;
+        }
+        if tag_value(self.tree(cx), &key).is_some() {
+            self.message = t("Tag already exists").into();
+            cx.notify();
+            return;
+        }
+        if self.documents[self.game].read(cx).is_play() || !self.remember_note(cx) {
+            return;
+        }
+        let key_for_edit = key.clone();
+        let value_for_edit = value;
+        let result = self.info_tree_mut(
+            false,
+            move |tree| tree.set_tag(&key_for_edit, &value_for_edit),
+            cx,
+        );
+        match result {
+            Ok(()) => {
+                self.info
+                    .add_key
+                    .update(cx, |field, cx| field.set_text_quiet(String::new(), cx));
+                self.info
+                    .add_value
+                    .update(cx, |field, cx| field.set_text_quiet(String::new(), cx));
+                self.refresh(true, cx);
+            }
+            Err(error) => {
+                self.message = format!("{}: {error}", t("Could not update game info"));
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn cancel_info_add_tag(&mut self, cx: &mut Context<Self>) {
+        self.info
+            .add_key
+            .update(cx, |field, cx| field.set_text_quiet(String::new(), cx));
+        self.info
+            .add_value
+            .update(cx, |field, cx| field.set_text_quiet(String::new(), cx));
+        cx.notify();
+    }
+
     pub(crate) fn revert_info_field(
         &mut self,
-        _key: &'static str,
+        _key: &str,
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -542,8 +830,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let key = self.info.fields[index].key;
-        let committed = self.commit_info_field(key, window, cx);
+        let key = self.info.fields[index].key.clone();
+        let committed = self.commit_info_field(&key, window, cx);
         if !committed {
             return;
         }
@@ -559,7 +847,7 @@ impl Workspace {
             } else {
                 (next + len - 1) % len
             };
-            if self.field_visible(self.info.fields[next].key, &tree) {
+            if self.field_visible(&self.info.fields[next].key, &tree) {
                 break;
             }
         }
@@ -629,6 +917,7 @@ impl Workspace {
         );
         match result {
             Ok(()) => {
+                self.info.fen_search.reset();
                 self.refresh(true, cx);
                 true
             }
@@ -640,12 +929,60 @@ impl Workspace {
         }
     }
 
+    pub(crate) fn info_fen_changed(&mut self, text: String, cx: &mut Context<Self>) {
+        self.info
+            .fen_search
+            .schedule(text, cx, |view, generation, query, results, cx| {
+                view.info_fen_results(generation, query, results, cx);
+            });
+        cx.notify();
+    }
+
+    fn info_fen_results(
+        &mut self,
+        generation: u64,
+        query: String,
+        results: Vec<OutOpening>,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .info
+            .fen_search
+            .apply_results(generation, &query, results)
+        {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn info_fen_navigate(&mut self, delta: i8, cx: &mut Context<Self>) {
+        self.info.fen_search.navigate(delta);
+        cx.notify();
+    }
+
+    pub(crate) fn info_fen_select(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(opening) = self.info.fen_search.results.get(index).cloned() else {
+            return;
+        };
+        if self.apply_info_fen_value(opening.fen, cx) {
+            self.info.fen_search.reset();
+        }
+        cx.notify();
+    }
+
     pub(crate) fn apply_info_fen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let raw = self.info.fen.read(cx).text();
-        let fen = raw.trim().to_owned();
         if self.documents[self.game].read(cx).is_play() {
             return;
         }
+        if let Some(opening) = self.info.fen_search.selected_result().cloned() {
+            if self.apply_info_fen_value(opening.fen, cx) {
+                window.focus(&self.focus, cx);
+            } else {
+                self.reset_info_fen(window, cx);
+            }
+            return;
+        }
+        let raw = self.info.fen.read(cx).text();
+        let fen = raw.trim().to_owned();
         if fen.is_empty() {
             self.reset_info_fen(window, cx);
             return;
@@ -662,11 +999,21 @@ impl Workspace {
         }
     }
 
+    pub(crate) fn info_fen_escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.info.fen_search.open {
+            self.info.fen_search.close();
+            cx.notify();
+        } else {
+            self.reset_info_fen(window, cx);
+        }
+    }
+
     pub(crate) fn reset_info_fen(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let fen = self.tree(cx).fen();
         self.info
             .fen
-            .update(cx, |field, cx| field.set_text(fen, cx));
+            .update(cx, |field, cx| field.set_text_quiet(fen, cx));
+        self.info.fen_search.reset();
         cx.notify();
     }
 
@@ -706,7 +1053,7 @@ impl Workspace {
                     let fen = crate::diagram::position(&placement);
                     view.info
                         .fen
-                        .update(cx, |field, cx| field.set_text(fen.clone(), cx));
+                        .update(cx, |field, cx| field.set_text_quiet(fen.clone(), cx));
                     view.apply_info_fen_value(fen, cx);
                 }
                 Err(error) => {
@@ -1222,7 +1569,85 @@ impl Workspace {
             );
         }
 
-        // FEN field with image import button, matching React's FenSearch.
+        // Custom PGN tags: edit values inline, remove, or add a new pair.
+        let mut custom_section = div().flex().flex_col().gap(px(4.)).min_w_0().child(
+            div()
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                .font_weight(theme::WEIGHT_BOLD)
+                .text_color(theme::dimmed())
+                .child(t("Additional tags")),
+        );
+        for (index, row) in self.info.custom_fields.iter().enumerate() {
+            let key = row.key.clone();
+            let key_for_row = key.clone();
+            let key_for_remove = key.clone();
+            custom_section = custom_section.child(
+                div()
+                    .id(("info-custom-row", index))
+                    .debug_selector(move || format!("info-custom-row-{key_for_row}"))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .min_w_0()
+                    .child(
+                        div()
+                            .w(px(theme::scaled_font(110.)))
+                            .flex_none()
+                            .truncate()
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                            .text_color(theme::text())
+                            .child(key.clone()),
+                    )
+                    .child(div().flex_1().min_w_0().child(row.field.clone()))
+                    .child(
+                        icon_button(
+                            format!("info-custom-remove-{key_for_remove}"),
+                            "trash",
+                            "Remove tag",
+                            false,
+                            22.,
+                        )
+                        .debug_selector({
+                            let debug = format!("info-custom-remove-{key_for_remove}");
+                            move || debug.clone()
+                        })
+                        .on_click(cx.listener(
+                            move |view, _, window, cx| {
+                                view.remove_info_tag(&key_for_remove, window, cx);
+                            },
+                        )),
+                    ),
+            );
+        }
+        let add_button = button("Add")
+            .debug_selector(|| "info-custom-add".into())
+            .on_click(cx.listener(|view, _, window, cx| {
+                view.add_info_tag(window, cx);
+            }));
+        custom_section = custom_section.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .min_w_0()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(100.))
+                        .child(self.info.add_key.clone()),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(120.))
+                        .child(self.info.add_value.clone()),
+                )
+                .child(add_button),
+        );
+        panel = panel.child(custom_section);
+
+        // FEN field with opening-name autocomplete and image import button,
+        // matching React's FenSearch.
         let fen_box = div()
             .flex()
             .items_center()
@@ -1232,7 +1657,11 @@ impl Workspace {
             .px(px(8.))
             .rounded(px(theme::RADIUS_SM))
             .border_1()
-            .border_color(theme::border())
+            .border_color(if self.info.fen_search.open {
+                theme::primary()
+            } else {
+                theme::border()
+            })
             .bg(theme::surface())
             .child(
                 div()
@@ -1254,7 +1683,83 @@ impl Workspace {
                     view.prompt_info_image(cx);
                 })),
             );
-        panel = panel.child(fen_box);
+        let mut fen_area = div().flex().flex_col().gap(px(4.)).min_w_0().child(fen_box);
+        if self.info.fen_search.open {
+            let results = self.info.fen_search.results.clone();
+            let selected = self.info.fen_search.selected;
+            let loading = self.info.fen_search.loading;
+            let mut list = div()
+                .id("info-fen-options")
+                .debug_selector(|| "info-fen-options".into())
+                .role(gpui::Role::Menu)
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .p(px(4.))
+                .rounded(px(theme::RADIUS_SM))
+                .border_1()
+                .border_color(theme::border())
+                .bg(theme::surface())
+                .max_h(px(210.))
+                .overflow_y_scroll();
+            if results.is_empty() {
+                if !loading {
+                    list = list.child(
+                        div()
+                            .px(px(6.))
+                            .py(px(4.))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                            .text_color(theme::dimmed())
+                            .child(t("No matching openings")),
+                    );
+                }
+            } else {
+                for (index, opening) in results.into_iter().enumerate() {
+                    let is_selected = selected == Some(index);
+                    let name = opening.name.clone();
+                    let fen = opening.fen.clone();
+                    list = list.child(
+                        div()
+                            .id(("info-fen-option", index))
+                            .debug_selector(move || format!("info-fen-option-{index}"))
+                            .role(gpui::Role::MenuItem)
+                            .aria_label(name.clone())
+                            .aria_selected(is_selected)
+                            .tab_index(0)
+                            .focus(|s| s.bg(theme::surface_hover()))
+                            .flex()
+                            .flex_col()
+                            .gap(px(1.))
+                            .min_w_0()
+                            .px(px(6.))
+                            .py(px(4.))
+                            .rounded(px(theme::RADIUS_XS))
+                            .cursor_pointer()
+                            .when(is_selected, |d| d.bg(theme::primary_light()))
+                            .hover(|s| s.bg(theme::surface_hover()))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
+                                    .text_color(theme::text())
+                                    .child(name),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                                    .text_color(theme::dimmed())
+                                    .child(fen),
+                            )
+                            .on_click(cx.listener(move |view, _, _, cx| {
+                                view.info_fen_select(index, cx);
+                            })),
+                    );
+                }
+            }
+            fen_area = fen_area.child(list);
+        }
+        panel = panel.child(fen_area);
 
         // PGN export options and read-only preview.
         let pgn_text = tree_snapshot.to_pgn_with(pgn_options);
@@ -1408,6 +1913,7 @@ mod tests {
     use super::*;
     use crate::PanelTab;
     use crate::fide::{FideLookup, FideSummary};
+    use crate::pages::databases::fen_editor as fen_editor_test;
     use ec_accounts::{CancelToken, FidePlayer, HttpClient, HttpError, HttpRequest, HttpResponse};
     use ec_domain::PgnOptions;
     use std::collections::BTreeMap;
@@ -1760,5 +2266,291 @@ mod tests {
         cx.simulate_click(close, Default::default());
         cx.run_until_parked();
         workspace.update(cx, |view, _| assert!(view.info.fide.is_none()));
+    }
+
+    #[gpui::test]
+    fn info_fen_autocomplete_is_debounced_keyboard_navigable_and_selects(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        cx.update(crate::bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| {
+            let doc = view.documents[view.game].clone();
+            doc.update(cx, |doc, _| doc.new_tab = false);
+            view.panel_tab = PanelTab::Info;
+            view.refresh(true, cx);
+        });
+        cx.run_until_parked();
+        let field = cx.debug_bounds("info-fen-input").unwrap().center();
+        cx.simulate_click(field, Default::default());
+        cx.simulate_keystrokes(shortcut!("a"));
+        cx.simulate_input("bongcloud");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(25));
+            cx.run_until_parked();
+            let done = workspace.read_with(cx, |view, _| {
+                !view.info.fen_search.loading && !view.info.fen_search.results.is_empty()
+            });
+            if done {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "opening search timed out"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let expected = workspace.read_with(cx, |view, _| {
+            assert!(view.info.fen_search.open);
+            assert!(view.info.fen_search.results.len() <= fen_editor_test::MAX_OPENING_RESULTS);
+            assert!(
+                view.info
+                    .fen_search
+                    .results
+                    .iter()
+                    .any(|opening| opening.name == "Bongcloud Attack")
+            );
+            view.info.fen_search.results[0].fen.clone()
+        });
+        assert!(cx.debug_bounds("info-fen-options").is_some());
+        assert!(cx.debug_bounds("info-fen-option-0").is_some());
+
+        // ArrowDown highlights the first result and Enter loads its position.
+        cx.simulate_keystrokes("down");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| {
+            assert_eq!(view.info.fen_search.selected, Some(0));
+        });
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.tree(cx).fen(), expected);
+            assert!(!view.info.fen_search.open);
+            assert_eq!(view.info.fen.read(cx).text(), expected);
+            assert!(view.dirty(0, cx));
+        });
+
+        // Escape closes the suggestion list without changing the position.
+        let field = cx.debug_bounds("info-fen-input").unwrap().center();
+        cx.simulate_click(field, Default::default());
+        cx.simulate_keystrokes(shortcut!("a"));
+        cx.simulate_input("bongcloud");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(25));
+            cx.run_until_parked();
+            let done = workspace.read_with(cx, |view, _| {
+                !view.info.fen_search.loading && !view.info.fen_search.results.is_empty()
+            });
+            if done {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "opening search timed out"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert!(!view.info.fen_search.open);
+            assert_eq!(view.tree(cx).fen(), expected);
+        });
+
+        // Typing a FEN directly and pressing Enter applies it without a
+        // selection; invalid FENs are rejected and the field reverts.
+        let field = cx.debug_bounds("info-fen-input").unwrap().center();
+        cx.simulate_click(field, Default::default());
+        cx.simulate_keystrokes(shortcut!("a"));
+        let custom = "8/8/8/8/8/8/4K3/7k w - - 0 1";
+        cx.simulate_input(custom);
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.tree(cx).fen(), custom);
+        });
+        let field = cx.debug_bounds("info-fen-input").unwrap().center();
+        cx.simulate_click(field, Default::default());
+        cx.simulate_keystrokes(shortcut!("a"));
+        cx.simulate_input("not a fen");
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.tree(cx).fen(), custom);
+            assert_eq!(view.info.fen.read(cx).text(), custom);
+            assert!(!view.message.is_empty());
+        });
+    }
+
+    #[gpui::test]
+    fn info_custom_tags_partial_dates_and_result_sync(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| {
+            view.documents[view.game].update(cx, |doc, _| {
+                let mut tree = doc.tree.clone();
+                tree.set_tag("White", "Alice").unwrap();
+                tree.set_tag("Black", "Bob").unwrap();
+                tree.set_tag("Date", "2024.??.??").unwrap();
+                doc.tree = tree;
+                doc.custom_title = Some("Alice - Bob".into());
+            });
+            view.panel_tab = PanelTab::Info;
+            view.refresh(true, cx);
+        });
+        cx.run_until_parked();
+        // Partial PGN dates stay visible instead of being hidden as unknown.
+        workspace.update(cx, |view, cx| {
+            assert_eq!(
+                view.info.field("Date").unwrap().read(cx).text(),
+                "2024.??.??"
+            );
+        });
+        let date = cx.debug_bounds("info-date").unwrap().center();
+        cx.simulate_click(date, Default::default());
+        cx.simulate_keystrokes(shortcut!("a"));
+        cx.simulate_input("2024.05.??");
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(
+                tag_value(view.tree(cx), "Date").as_deref(),
+                Some("2024.05.??")
+            );
+            assert_eq!(
+                view.info.field("Date").unwrap().read(cx).text(),
+                "2024.05.??"
+            );
+        });
+
+        // Add a custom tag through the key/value row.
+        let key = cx.debug_bounds("info-custom-key").unwrap().center();
+        cx.simulate_click(key, Default::default());
+        cx.simulate_input("Annotator");
+        let value = cx.debug_bounds("info-custom-value").unwrap().center();
+        cx.simulate_click(value, Default::default());
+        cx.simulate_input("Martin");
+        let add = cx.debug_bounds("info-custom-add").unwrap().center();
+        cx.simulate_click(add, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(
+                tag_value(view.tree(cx), "Annotator").as_deref(),
+                Some("Martin")
+            );
+            assert!(view.dirty(0, cx));
+            assert_eq!(
+                view.info.add_key.read(cx).text(),
+                "",
+                "add form resets after adding"
+            );
+        });
+        assert!(cx.debug_bounds("info-custom-row-Annotator").is_some());
+        assert!(cx.debug_bounds("info-custom-value-Annotator").is_some());
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.info.custom_fields[0].field.read(cx).text(), "Martin");
+        });
+
+        // Inline edit + Enter commits the new value; Escape reverts.
+        let custom_value = cx
+            .debug_bounds("info-custom-value-Annotator")
+            .unwrap()
+            .center();
+        cx.simulate_click(custom_value, Default::default());
+        cx.simulate_keystrokes(shortcut!("a"));
+        cx.simulate_input("Annotator One");
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(
+                tag_value(view.tree(cx), "Annotator").as_deref(),
+                Some("Martin")
+            );
+        });
+        let custom_value = cx
+            .debug_bounds("info-custom-value-Annotator")
+            .unwrap()
+            .center();
+        cx.simulate_click(custom_value, Default::default());
+        cx.simulate_keystrokes(shortcut!("a"));
+        cx.simulate_input("Annotator One");
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(
+                tag_value(view.tree(cx), "Annotator").as_deref(),
+                Some("Annotator One")
+            );
+        });
+
+        // Remove the custom tag, then undo restores it.
+        let remove = cx
+            .debug_bounds("info-custom-remove-Annotator")
+            .unwrap()
+            .center();
+        cx.simulate_click(remove, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert!(tag_value(view.tree(cx), "Annotator").is_none());
+            assert!(view.dirty(0, cx));
+        });
+        assert!(cx.debug_bounds("info-custom-row-Annotator").is_none());
+        let board_square = cx.debug_bounds("e4").unwrap().center();
+        cx.simulate_click(board_square, Default::default());
+        cx.run_until_parked();
+        cx.simulate_keystrokes(shortcut!("z"));
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(
+                tag_value(view.tree(cx), "Annotator").as_deref(),
+                Some("Annotator One")
+            );
+        });
+
+        // Invalid tag names and empty values are rejected with a message.
+        let key = cx.debug_bounds("info-custom-key").unwrap().center();
+        cx.simulate_click(key, Default::default());
+        cx.simulate_input("Bad Tag");
+        let value = cx.debug_bounds("info-custom-value").unwrap().center();
+        cx.simulate_click(value, Default::default());
+        cx.simulate_input("x");
+        let add = cx.debug_bounds("info-custom-add").unwrap().center();
+        cx.simulate_click(add, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert!(tag_value(view.tree(cx), "Bad Tag").is_none());
+            assert!(!view.message.is_empty());
+            view.info
+                .add_key
+                .update(cx, |field, cx| field.set_text_quiet(String::new(), cx));
+            view.info
+                .add_value
+                .update(cx, |field, cx| field.set_text_quiet(String::new(), cx));
+        });
+
+        // Result edits keep the tag and the movetext outcome in sync.
+        let trigger = cx.debug_bounds("info-result-trigger").unwrap().center();
+        cx.simulate_click(trigger, Default::default());
+        cx.run_until_parked();
+        let option = cx.debug_bounds("info-result-0-1").unwrap().center();
+        cx.simulate_click(option, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.tree(cx).result(), "0-1");
+            assert_eq!(tag_value(view.tree(cx), "Result").as_deref(), Some("0-1"));
+            assert!(view.tree(cx).to_pgn().ends_with("0-1"));
+        });
     }
 }

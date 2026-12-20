@@ -11,7 +11,15 @@ impl Workspace {
         if self.page == Page::Setup {
             self.page = Page::Board;
         } else {
-            self.setup_board = setup::Setup::new(&self.tree(cx).fen());
+            let fen = self.tree(cx).fen();
+            let flipped = self.documents[self.game].read(cx).flipped;
+            let mut board = setup::Setup::new(&fen);
+            board.attach_inputs(cx);
+            board.set_appearance(
+                crate::board_images::background_path(&self.preferences.board_image),
+                flipped,
+            );
+            self.setup_board = board;
             self.page = Page::Setup;
         }
         self.message.clear();

@@ -35,6 +35,8 @@ actions!(
         Escape,
         InfoNext,
         InfoPrev,
+        FenNext,
+        FenPrev,
     ]
 );
 
@@ -43,6 +45,7 @@ const KEY_CONTEXT: &str = "TextInput";
 type WindowCallback = std::rc::Rc<dyn Fn(&mut Window, &mut App)>;
 type ChangeCallback = std::rc::Rc<dyn Fn(String, &mut App)>;
 type TabCallback = std::rc::Rc<dyn Fn(bool, &mut Window, &mut App)>;
+type NavCallback = std::rc::Rc<dyn Fn(i8, &mut App)>;
 
 pub fn init(cx: &mut App) {
     let scope = Some(KEY_CONTEXT);
@@ -66,6 +69,11 @@ pub fn init(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("tab", InfoNext, info_scope),
         KeyBinding::new("shift-tab", InfoPrev, info_scope),
+    ]);
+    let fen_scope = Some("FenInput");
+    cx.bind_keys([
+        KeyBinding::new("down", FenNext, fen_scope),
+        KeyBinding::new("up", FenPrev, fen_scope),
     ]);
 }
 
@@ -98,7 +106,9 @@ pub struct TextField {
     on_escape: Option<WindowCallback>,
     on_change: Option<ChangeCallback>,
     on_tab: Option<TabCallback>,
+    on_nav: Option<NavCallback>,
     info_input: bool,
+    fen_input: bool,
     compact: bool,
     inline: bool,
     align: TextAlign,
@@ -124,7 +134,9 @@ impl TextField {
             on_escape: None,
             on_change: None,
             on_tab: None,
+            on_nav: None,
             info_input: false,
+            fen_input: false,
             compact: false,
             inline: false,
             align: TextAlign::Left,
@@ -173,6 +185,35 @@ impl TextField {
     pub fn with_info_input(mut self) -> Self {
         self.info_input = true;
         self
+    }
+
+    /// Adds the `FenInput` key context so Up/Down navigate opening-name
+    /// suggestions instead of moving the caret.
+    pub fn with_fen_input(mut self) -> Self {
+        self.fen_input = true;
+        self
+    }
+
+    /// Callback for Up (-1) / Down (+1) suggestion navigation.
+    pub fn with_on_nav(mut self, callback: impl Fn(i8, &mut App) + 'static) -> Self {
+        self.on_nav = Some(std::rc::Rc::new(callback));
+        self
+    }
+
+    /// Replaces the text without firing the `on_change` callback (used when
+    /// the document syncs the field after an external change).
+    pub fn set_text_quiet(&mut self, text: String, cx: &mut Context<Self>) {
+        let normalized = normalize(&text).into();
+        if self.content == normalized {
+            return;
+        }
+        self.content = normalized;
+        self.selected_range = self.content.len()..self.content.len();
+        self.selection_reversed = false;
+        self.marked_range = None;
+        self.last_layout = None;
+        self.is_selecting = false;
+        cx.notify();
     }
 
     /// Borderless inline editor (React `.input` in `GameInfo`) used by the
@@ -295,6 +336,18 @@ impl TextField {
     fn info_prev(&mut self, _: &InfoPrev, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(callback) = self.on_tab.clone() {
             callback(false, window, cx);
+        }
+    }
+
+    fn fen_next(&mut self, _: &FenNext, _window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(callback) = self.on_nav.clone() {
+            callback(1, cx);
+        }
+    }
+
+    fn fen_prev(&mut self, _: &FenPrev, _window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(callback) = self.on_nav.clone() {
+            callback(-1, cx);
         }
     }
 
@@ -866,6 +919,7 @@ impl Render for TextField {
         let aria = self.aria_label.clone();
         let search_icon = self.search_icon;
         let info_input = self.info_input;
+        let fen_input = self.fen_input;
         let compact = self.compact;
         let inline = self.inline;
         let align = self.align;
@@ -884,7 +938,11 @@ impl Render for TextField {
             .role(role)
             .aria_label(crate::i18n::text_owned(&aria))
             .tab_index(0)
-            .key_context(if info_input {
+            .key_context(if fen_input && info_input {
+                "TextInput InfoInput FenInput"
+            } else if fen_input {
+                "TextInput FenInput"
+            } else if info_input {
                 "TextInput InfoInput"
             } else {
                 KEY_CONTEXT
@@ -925,6 +983,8 @@ impl Render for TextField {
             .on_action(cx.listener(Self::escape))
             .on_action(cx.listener(Self::info_next))
             .on_action(cx.listener(Self::info_prev))
+            .on_action(cx.listener(Self::fen_next))
+            .on_action(cx.listener(Self::fen_prev))
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::cut))
             .on_action(cx.listener(Self::copy))

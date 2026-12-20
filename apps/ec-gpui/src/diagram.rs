@@ -45,7 +45,13 @@ impl Workspace {
             this.update(cx, |view, cx| {
                 match result {
                     Ok(placement) => {
-                        view.setup_board = setup::Setup::new(&position(&placement));
+                        let mut board = setup::Setup::new(&position(&placement));
+                        board.attach_inputs(cx);
+                        board.set_appearance(
+                            crate::board_images::background_path(&view.preferences.board_image),
+                            view.documents[view.game].read(cx).flipped,
+                        );
+                        view.setup_board = board;
                         view.page = Page::Setup;
                         view.message = t(
                             "Check the recognized position, side to move and castling, then Apply.",

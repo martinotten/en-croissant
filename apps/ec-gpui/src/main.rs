@@ -454,9 +454,11 @@ impl Workspace {
                 })
         });
         let initial_panel_tab = panel_tab_for(&preferences);
+        let mut setup_board = setup::Setup::new(&Tree::default().fen());
+        setup_board.attach_inputs(cx);
         let mut view = Self {
             comparison: None,
-            setup_board: setup::Setup::new(&Tree::default().fen()),
+            setup_board,
             theme: theme::BoardTheme::from_key(&preferences.theme),
             report_dialog: None,
             report_jobs: Vec::new(),
