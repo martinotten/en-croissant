@@ -5,6 +5,7 @@ import {
     MIGRATION_EXPORT_FORMAT,
     MIGRATION_EXPORT_VERSION,
     MIGRATION_LOCAL_STORAGE_ALLOWLIST,
+    MIGRATION_LOCAL_STORAGE_PREFIXES,
     type MigrationExportSource,
     type MigrationStoredTree,
     summarizeMigrationExport,
@@ -168,4 +169,50 @@ test("survives malformed tabs and clones the captured tree", () => {
     );
     tree.state.dirty = false;
     expect(captured.trees?.tab.state).toEqual({ dirty: true });
+});
+
+function enumerableStorage(values: Record<string, string>) {
+    const keys = Object.keys(values);
+    return {
+        getItem: (key: string) => values[key] ?? null,
+        get length() {
+            return keys.length;
+        },
+        key: (index: number) => keys[index] ?? null,
+    };
+}
+
+test("exports practice decks and the interface language", () => {
+    const deck = JSON.stringify({ positions: [{ fen: "x" }], logs: [] });
+    const data = createMigrationExport(
+        {
+            localStorage: enumerableStorage({
+                "deck-/games/rep.pgn-0": deck,
+                "deck-/games/rep.pgn-3": "{}",
+                i18nextLng: "de-DE",
+                "decks-unrelated": "no",
+                sessions: "[]",
+            }),
+            sessionStorage: { getItem: () => null },
+            trees: { getItem: () => null },
+        },
+        { now: NOW },
+    );
+
+    expect(data.localStorage).toEqual({
+        "deck-/games/rep.pgn-0": deck,
+        "deck-/games/rep.pgn-3": "{}",
+        i18nextLng: "de-DE",
+    });
+    expect(MIGRATION_LOCAL_STORAGE_PREFIXES.some((prefix) => "sessions".startsWith(prefix))).toBe(
+        false,
+    );
+});
+
+test("skips prefixed keys when the storage cannot be enumerated", () => {
+    const data = createMigrationExport(
+        source({ local: { "deck-a.pgn-0": "{}", keybinds: "{}" } }),
+        { now: NOW },
+    );
+    expect(data.localStorage).toEqual({ keybinds: "{}" });
 });

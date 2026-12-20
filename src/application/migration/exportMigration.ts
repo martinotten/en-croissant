@@ -83,9 +83,19 @@ export const MIGRATION_LOCAL_STORAGE_ALLOWLIST = [
     "databases-dir",
     "engines-dir",
     "puzzles-dir",
+    // Interface language (i18next-browser-languagedetector's default key).
+    "i18nextLng",
 ] as const;
 
 export type MigrationLocalStorageKey = (typeof MIGRATION_LOCAL_STORAGE_ALLOWLIST)[number];
+
+/**
+ * Key families stored under dynamic names. `deck-<file>-<game>` holds the
+ * spaced-repetition practice deck of one repertoire game
+ * (`src/state/atoms/practice.ts`); losing it would reset the user's review
+ * schedule.
+ */
+export const MIGRATION_LOCAL_STORAGE_PREFIXES = ["deck-"] as const;
 
 export const MIGRATION_SESSION_STORAGE_ALLOWLIST = ["tabs", "activeTab"] as const;
 
@@ -94,6 +104,9 @@ export const MIGRATION_EXCLUDED_CREDENTIAL_KEYS = ["sessions"] as const;
 
 export interface MigrationStorageReader {
     getItem(key: string): string | null;
+    /** Enumeration, as on the Web Storage API; needed for prefixed keys. */
+    readonly length?: number;
+    key?(index: number): string | null;
 }
 
 export interface MigrationStoredTree {
@@ -167,6 +180,24 @@ function readAllowlistedValues(
     return values;
 }
 
+function readPrefixedValues(
+    source: MigrationStorageReader,
+    prefixes: readonly string[],
+): Record<string, string> {
+    const values: Record<string, string> = {};
+    if (source.key === undefined || source.length === undefined) return values;
+    const keys: string[] = [];
+    for (let index = 0; index < source.length; index++) {
+        const key = source.key(index);
+        if (key !== null && prefixes.some((prefix) => key.startsWith(prefix))) keys.push(key);
+    }
+    for (const key of keys.sort()) {
+        const value = source.getItem(key);
+        if (value !== null) values[key] = value;
+    }
+    return values;
+}
+
 function cloneTree(tree: MigrationStoredTree): MigrationStoredTree {
     return JSON.parse(JSON.stringify(tree)) as MigrationStoredTree;
 }
@@ -185,7 +216,10 @@ export function createMigrationExport(
         format: MIGRATION_EXPORT_FORMAT,
         version: MIGRATION_EXPORT_VERSION,
         exportedAt: now.toISOString(),
-        localStorage: readAllowlistedValues(source.localStorage, MIGRATION_LOCAL_STORAGE_ALLOWLIST),
+        localStorage: {
+            ...readAllowlistedValues(source.localStorage, MIGRATION_LOCAL_STORAGE_ALLOWLIST),
+            ...readPrefixedValues(source.localStorage, MIGRATION_LOCAL_STORAGE_PREFIXES),
+        },
     };
 
     if (!options.includeSessionSnapshot) {
