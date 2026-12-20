@@ -1,0 +1,1050 @@
+macro_rules! shortcut {
+    ($key:literal) => {
+        if cfg!(target_os = "macos") {
+            concat!("cmd-", $key)
+        } else {
+            concat!("ctrl-", $key)
+        }
+    };
+}
+
+mod board;
+mod collection;
+mod comment;
+mod diagram;
+mod document;
+mod i18n;
+mod image_export;
+mod pages;
+mod preferences;
+mod profile;
+mod report;
+mod review;
+mod save;
+mod setup;
+mod shapes;
+mod shell;
+mod shortcuts;
+mod split;
+mod tabs;
+mod text_input;
+mod theme;
+mod ui;
+
+#[cfg(test)]
+pub(crate) use pages::board::inline_moves;
+#[cfg(test)]
+pub(crate) use pages::board::player_label;
+pub(crate) use pages::board::{player_parts, player_row};
+pub(crate) use ui::button;
+
+#[derive(PartialEq, Eq, Clone, Copy)]
+enum Page {
+    Board,
+    Home,
+    Settings,
+    Setup,
+    Report,
+}
+
+#[derive(PartialEq, Eq, Clone, Copy)]
+enum PanelTab {
+    Analysis,
+    Annotate,
+    Info,
+}
+
+#[derive(PartialEq, Eq, Clone, Copy)]
+enum SettingsSection {
+    Engine,
+    Board,
+    Language,
+    Keybinds,
+}
+
+const SIDEBAR_WIDTH: f32 = 48.;
+
+use board::{Pieces, index, position, square};
+use collection::Collection;
+use comment::Comment;
+use document::Document;
+use ec_domain::Tree;
+use ec_services::{Analysis, AnalysisEvent};
+#[allow(unused_imports)]
+use gpui::{
+    App, Bounds, Context, CursorStyle, Div, Entity, FocusHandle, MouseButton, PathPromptOptions,
+    QuitMode, Task, Window, WindowBounds, WindowOptions, actions, div, img, prelude::*, px, rgb,
+    size,
+};
+use i18n::text as t;
+use preferences::Preferences;
+use std::{path::PathBuf, sync::Arc, time::Duration};
+
+actions!(
+    preview,
+    [
+        Back,
+        Forward,
+        Flip,
+        Open,
+        Start,
+        Stop,
+        New,
+        Close,
+        SaveAs,
+        Undo,
+        Redo,
+        Promote,
+        DeleteMove,
+        NextTab,
+        PreviousTab,
+        MoveLeft,
+        MoveRight,
+        GoStart,
+        GoEnd,
+        Setup,
+        CopyFen,
+        ExportImage,
+        Home,
+        Settings,
+        CycleFocus,
+        FocusNext,
+        FocusPrevious,
+        Compare,
+        BoardSetup,
+        ShowReport,
+        Escape,
+        Quit
+    ]
+);
+
+struct Workspace {
+    preferences: Preferences,
+    profile_error: Option<String>,
+    writes: Option<Task<()>>,
+    dirty_preferences: bool,
+    comparison: Option<Entity<Document>>,
+    setup_board: setup::Setup,
+    theme: theme::BoardTheme,
+    review: Option<review::Job>,
+    review_depth: u8,
+    move_input: String,
+    focus: FocusHandle,
+    documents: Vec<Entity<Document>>,
+    game: usize,
+    recent: Vec<PathBuf>,
+    engines: Vec<PathBuf>,
+    settings_search: Entity<text_input::TextField>,
+    page: Page,
+    panel_tab: PanelTab,
+    settings_section: SettingsSection,
+    confirming: bool,
+    editor: Entity<Comment>,
+    selected: Option<usize>,
+    drawing: Option<(usize, char)>,
+    promotion: Option<String>,
+    board_width: f32,
+    resizing: bool,
+    load: Option<Task<()>>,
+    search: Option<Task<()>>,
+    analysis: Option<Analysis>,
+    retiring: Vec<std::thread::JoinHandle<()>>,
+    generation: u64,
+    evaluation: String,
+    message: String,
+}
+
+impl Drop for Workspace {
+    fn drop(&mut self) {
+        self.finish_analysis();
+    }
+}
+
+impl Workspace {
+    fn new(cx: &mut Context<Self>) -> Self {
+        let (preferences, profile_error) = match Preferences::load() {
+            Ok(p) => (p, None),
+            Err(error) => (Preferences::default(), Some(error)),
+        };
+        i18n::activate(&preferences.locale);
+        let mut initial = Document::new(Tree::default(), None, 0, None);
+        initial.lines = preferences.lines.clamp(1, 5);
+        cx.on_app_quit(|view, _| {
+            view.finish_analysis();
+            // Pending background writes are cancelled; write the final state.
+            view.writes = None;
+            if view.profile_error.is_none() && view.dirty_preferences {
+                let _ = view.preferences.save();
+            }
+            async {}
+        })
+        .detach();
+        let editor = cx.new(Comment::new);
+        cx.observe(&editor, |_, _, cx| cx.notify()).detach();
+        let settings_search = cx.new(|cx| text_input::TextField::new(cx, t("Search")));
+        cx.observe(&settings_search, |_, _, cx| cx.notify())
+            .detach();
+        Self {
+            comparison: None,
+            setup_board: setup::Setup::new(&Tree::default().fen()),
+            theme: theme::BoardTheme::from_key(&preferences.theme),
+            review: None,
+            review_depth: preferences.depth,
+            move_input: String::new(),
+            focus: cx.focus_handle(),
+            documents: vec![cx.new(|_| initial)],
+            game: 0,
+            recent: preferences.recent.clone(),
+            engines: preferences.engines.clone(),
+            preferences,
+            profile_error,
+            writes: None,
+            dirty_preferences: false,
+            settings_search,
+            page: Page::Board,
+            panel_tab: PanelTab::Annotate,
+            settings_section: SettingsSection::Board,
+            confirming: false,
+            editor,
+            selected: None,
+            drawing: None,
+            promotion: None,
+            board_width: 608.,
+            resizing: false,
+            load: None,
+            search: None,
+            analysis: None,
+            retiring: Vec::new(),
+            generation: 0,
+            evaluation: String::new(),
+            message: String::new(),
+        }
+    }
+
+    fn tree<'a>(&self, cx: &'a App) -> &'a Tree {
+        &self.documents[self.game].read(cx).tree
+    }
+
+    pub(crate) fn piece_set(&self) -> theme::PieceSet {
+        theme::PieceSet::from_key(&self.preferences.piece_set)
+    }
+
+    pub(crate) fn notation_symbols(&self) -> bool {
+        self.preferences.notation == "symbols"
+    }
+
+    fn remember_note(&mut self, cx: &mut Context<Self>) -> bool {
+        let note = self.editor.read(cx).text();
+        if self.documents[self.game].read(cx).note() == note {
+            return true;
+        }
+        if let Err(error) =
+            self.documents[self.game].update(cx, |doc, _| doc.edit(|t| t.set_comment(note)))
+        {
+            self.message = error.to_string();
+            cx.notify();
+            return false;
+        }
+        let committed = self.documents[self.game].read(cx).note();
+        if self.editor.read(cx).text() != committed {
+            self.editor
+                .update(cx, |editor, cx| editor.set_text(committed, cx));
+        }
+        true
+    }
+
+    fn refresh(&mut self, _rebuild: bool, cx: &mut Context<Self>) {
+        self.drawing = None;
+        self.move_input.clear();
+        self.selected = None;
+        self.promotion = None;
+        self.message.clear();
+        self.page = Page::Board;
+        let note = self.documents[self.game].read(cx).note();
+        self.editor
+            .update(cx, |editor, cx| editor.set_text(note, cx));
+        self.analyse(cx);
+        cx.notify();
+    }
+
+    fn finish_analysis(&mut self) {
+        self.cancel_review();
+        self.search = None;
+        if let Some(analysis) = self.analysis.take() {
+            analysis.shutdown();
+        }
+        for worker in self.retiring.drain(..) {
+            let _ = worker.join();
+        }
+    }
+
+    fn analyse(&mut self, cx: &mut Context<Self>) {
+        self.cancel_review();
+        self.search = None;
+        self.retiring.retain(|worker| !worker.is_finished());
+        if let Some(analysis) = self.analysis.take() {
+            self.retiring.extend(analysis.cancel());
+        }
+        self.generation += 1;
+        self.evaluation.clear();
+        let doc = self.documents[self.game].read(cx);
+        let lines = doc.lines;
+        let Some(engine) = doc.engine.clone() else {
+            return;
+        };
+        let fen = self.tree(cx).fen();
+        let request = (self.game, self.generation);
+        self.evaluation = t("Starting analysis…").into();
+        let executor = cx.background_executor().clone();
+        self.search = Some(cx.spawn(async move |this, cx| {
+            // Debounce key repeats before starting a process.
+            executor.timer(Duration::from_millis(100)).await;
+            if this
+                .update(cx, |view, _| {
+                    if request == (view.game, view.generation) {
+                        view.analysis = Some(Analysis::launch_multi(engine, fen, lines));
+                    }
+                })
+                .is_err()
+            {
+                return;
+            }
+            loop {
+                let active = this.update(cx, |view, cx| {
+                    if request != (view.game, view.generation) {
+                        return false;
+                    }
+                    let Some(analysis) = &mut view.analysis else {
+                        return false;
+                    };
+                    let (text, keep_running) = match analysis.next_event() {
+                        None => return true,
+                        Some(AnalysisEvent::Evaluation(text)) => (text, true),
+                        Some(AnalysisEvent::BestMove(mv)) => (format!("Best move: {mv}"), false),
+                        Some(AnalysisEvent::Error(message)) => (message, false),
+                    };
+                    view.publish(request, text, cx);
+                    keep_running
+                });
+                if !matches!(active, Ok(true)) {
+                    break;
+                }
+                executor.timer(Duration::from_millis(50)).await;
+            }
+        }));
+    }
+
+    fn publish(&mut self, request: (usize, u64), text: String, cx: &mut Context<Self>) {
+        if request == (self.game, self.generation) {
+            self.evaluation = text;
+            cx.notify();
+        }
+    }
+
+    fn choose(&mut self, engine: bool, cx: &mut Context<Self>) {
+        let target = self.documents[self.game].clone();
+        let paths = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(
+                if engine {
+                    t("Run trusted UCI executable")
+                } else {
+                    t("Open a PGN or board image")
+                }
+                .into(),
+            ),
+        });
+        cx.spawn(async move |this, cx| {
+            let result = paths.await;
+            this.update(cx, |view, cx| {
+                match result {
+                    Ok(Ok(Some(mut paths))) => {
+                        if let Some(path) = paths.pop() {
+                            if engine {
+                                if view.documents[view.game]!=target {
+                                    view.message="Engine selection cancelled because the active game changed.".into();
+                                    cx.notify();
+                                    return;
+                                }
+                                Self::recent_entry(&mut view.engines, path.clone());
+                                view.persist(cx);
+                                view.set_engine(Some(path), cx);
+                            } else {
+                                view.load_game(Some(path), 0, cx);
+                            }
+                        }
+                    }
+                    Ok(Err(e)) => view.message = e.to_string(),
+                    _ => {}
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn load_game(&mut self, path: Option<PathBuf>, game: usize, cx: &mut Context<Self>) {
+        self.load = None;
+        if let Some(path) = path.as_ref().filter(|p| diagram::supports(p)) {
+            self.open_diagram(path.clone(), cx);
+            return;
+        }
+        let doc = self.documents[self.game].read(cx);
+        let collection = doc.source.clone();
+        let origin = path.clone().or_else(|| doc.path.clone());
+        if path.is_none()
+            && let Some(i) = self.documents.iter().position(|tab| {
+                let tab = tab.read(cx);
+                tab.index == game
+                    && tab
+                        .source
+                        .as_ref()
+                        .zip(collection.as_ref())
+                        .is_some_and(|(a, b)| Arc::ptr_eq(a, b))
+            })
+        {
+            self.switch(i, cx);
+            return;
+        }
+        self.message = t("Reading file…").into();
+        cx.notify();
+        let read = cx.background_spawn(async move {
+            let file = match path {
+                Some(path)
+                    if path
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("svg")) =>
+                {
+                    let (tree, flipped) = image_export::import(&path)?;
+                    return Ok((None, tree, flipped));
+                }
+                Some(path) => Arc::new(Collection::open(path)?),
+                None => collection.ok_or("No file open")?,
+            };
+            let tree = file.parse(game)?;
+            Ok::<_, String>((Some(file), tree, false))
+        });
+        self.load = Some(cx.spawn(async move |this, cx| {
+            let result = read.await;
+            this.update(cx, |view, cx| match result {
+                Ok((file, tree, flipped)) => {
+                    if let Some(path) = origin.clone() {
+                        Self::recent_entry(&mut view.recent, path);
+                        view.persist(cx);
+                    }
+                    let mut doc = Document::new(tree, file, game, origin);
+                    doc.flipped = flipped;
+                    view.add_tab(doc, cx);
+                }
+                Err(error) => {
+                    view.message = error;
+                    cx.notify();
+                }
+            })
+            .ok();
+        }));
+    }
+
+    fn navigate(&mut self, edit: impl FnOnce(&mut Tree), cx: &mut Context<Self>) {
+        if !self.remember_note(cx) {
+            return;
+        }
+        self.documents[self.game].update(cx, |doc, _| edit(&mut doc.tree));
+        self.refresh(false, cx);
+    }
+
+    fn play(&mut self, uci: &str, cx: &mut Context<Self>) {
+        if !self.remember_note(cx) {
+            return;
+        }
+        let result = self.documents[self.game].update(cx, |doc, _| {
+            doc.edit(|t| t.play(uci)).map_err(|e| e.to_string())
+        });
+        match result {
+            Ok(()) => self.refresh(true, cx),
+            Err(error) => {
+                self.message = error;
+                cx.notify();
+            }
+        }
+    }
+
+    fn click(&mut self, to: usize, cx: &mut Context<Self>) {
+        self.promotion = None;
+        let legal = self.tree(cx).legal_moves();
+        if let Some(from) = self.selected.take() {
+            let uci = square(from) + &square(to);
+            if legal.contains(&uci) {
+                self.play(&uci, cx);
+                return;
+            }
+            if legal.iter().any(|m| m.starts_with(&uci)) {
+                self.promotion = Some(uci);
+                cx.notify();
+                return;
+            }
+        }
+        self.selected = legal
+            .iter()
+            .any(|m| m.starts_with(&square(to)))
+            .then_some(to);
+        cx.notify();
+    }
+
+    fn cycle_focus(&mut self, _: &CycleFocus, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page == Page::Board && self.focus.is_focused(window) {
+            self.panel_tab = PanelTab::Annotate;
+            cx.notify();
+            self.editor
+                .update(cx, |editor, cx| editor.focus(window, cx));
+        } else if self.page != Page::Board
+            || !gpui::Focusable::focus_handle(self.editor.read(cx), cx).is_focused(window)
+        {
+            window.focus_next(cx);
+        } else {
+            self.focus.focus(window, cx);
+        }
+    }
+
+    fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
+        self.page = Page::Board;
+        self.move_input.clear();
+        self.selected = None;
+        self.promotion = None;
+        self.message.clear();
+        self.focus.focus(window, cx);
+        cx.notify();
+    }
+
+    fn type_move(
+        &mut self,
+        event: &gpui::KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let stroke = &event.keystroke;
+        let mods = stroke.modifiers;
+        if self.page != Page::Board
+            || !self.focus.is_focused(window)
+            || mods.control
+            || mods.platform
+            || mods.alt
+            || self.confirming
+        {
+            return;
+        }
+        let key = stroke.key.as_str();
+        if let Some(prefix) = &self.promotion {
+            if matches!(key, "q" | "r" | "b" | "n") {
+                self.play(&format!("{prefix}{key}"), cx);
+            }
+            return;
+        }
+        match key {
+            "enter" if !self.move_input.is_empty() => {
+                let mv = std::mem::take(&mut self.move_input);
+                self.play(&mv, cx);
+            }
+            "backspace" => {
+                self.move_input.pop();
+            }
+            _ if key.len() == 1
+                && self.move_input.len() < 5
+                && "abcdefgh12345678qrn".contains(key) =>
+            {
+                self.move_input.push_str(key)
+            }
+            _ => return,
+        }
+        cx.notify();
+    }
+
+    fn back(&mut self, _: &Back, _: &mut Window, cx: &mut Context<Self>) {
+        self.navigate(
+            |tree| {
+                tree.back();
+            },
+            cx,
+        );
+    }
+    fn forward(&mut self, _: &Forward, _: &mut Window, cx: &mut Context<Self>) {
+        self.navigate(
+            |tree| {
+                tree.forward();
+            },
+            cx,
+        );
+    }
+    fn go_start(&mut self, _: &GoStart, _: &mut Window, cx: &mut Context<Self>) {
+        self.navigate(
+            |tree| {
+                tree.select(0);
+            },
+            cx,
+        );
+    }
+    fn go_end(&mut self, _: &GoEnd, _: &mut Window, cx: &mut Context<Self>) {
+        self.navigate(
+            |tree| {
+                let mut id = tree.current();
+                while let Some(&next) = tree.nodes()[id].children.first() {
+                    id = next;
+                }
+                tree.select(id);
+            },
+            cx,
+        );
+    }
+    fn flip(&mut self, _: &Flip, _: &mut Window, cx: &mut Context<Self>) {
+        self.documents[self.game].update(cx, |doc, _| doc.flipped = !doc.flipped);
+        cx.notify();
+    }
+    fn open(&mut self, _: &Open, _: &mut Window, cx: &mut Context<Self>) {
+        self.choose(false, cx);
+    }
+    fn start(&mut self, _: &Start, _: &mut Window, cx: &mut Context<Self>) {
+        self.choose(true, cx);
+    }
+    fn stop(&mut self, _: &Stop, _: &mut Window, cx: &mut Context<Self>) {
+        self.set_engine(None, cx);
+    }
+}
+
+fn bind_keys(cx: &mut App) {
+    comment::init(cx);
+    text_input::init(cx);
+    // Missing or invalid profiles fall back to the built-in shortcuts.
+    shortcuts::init(cx, &Preferences::load().unwrap_or_default());
+}
+
+fn main() {
+    let path = std::env::args_os().nth(1).map(PathBuf::from);
+    gpui_platform::application()
+        .with_assets(Pieces::load_theme())
+        .with_quit_mode(QuitMode::LastWindowClosed)
+        .run(move |cx: &mut App| {
+            bind_keys(cx);
+            let bounds = Bounds::centered(None, size(px(1050.), px(760.)), cx);
+            cx.open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    window_min_size: Some(size(px(680.), px(540.))),
+                    ..Default::default()
+                },
+                move |window, cx| {
+                    cx.new(|cx| {
+                        let mut view = Workspace::new(cx);
+                        let weak = cx.weak_entity();
+                        window.on_window_should_close(cx, move |window, cx| {
+                            weak.update(cx, |view, cx| view.request_close(true, window, cx))
+                                .unwrap_or(true)
+                        });
+                        view.focus.focus(window, cx);
+                        if path.is_some() {
+                            view.load_game(path, 0, cx);
+                        }
+                        view
+                    })
+                },
+            )
+            .detach_and_log_err(cx);
+            cx.activate(true);
+        });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[gpui::test]
+    fn right_drag_annotations_are_undoable(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(|_, cx| Workspace::new(cx));
+        cx.run_until_parked();
+        let from = cx.debug_bounds("e2").unwrap().center();
+        let to = cx.debug_bounds("e4").unwrap().center();
+        cx.simulate_mouse_down(from, MouseButton::Right, Default::default());
+        cx.simulate_mouse_up(to, MouseButton::Right, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.editor.read(cx).text(), "[%cal Ge2e4]")
+        });
+        cx.simulate_keystrokes(shortcut!("z"));
+        workspace.update(cx, |view, cx| assert!(!view.dirty(0, cx)));
+    }
+
+    #[gpui::test]
+    fn setup_and_report_preserve_active_game(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| view.play("e4", cx));
+        cx.simulate_keystrokes(shortcut!("shift-b"));
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert!(view.page == Page::Setup));
+        cx.simulate_keystrokes(shortcut!("shift-r"));
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert!(view.page == Page::Report));
+        let start = cx.debug_bounds("report-move-0").unwrap().center();
+        cx.simulate_click(start, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert!(view.page == Page::Board);
+            assert_eq!(view.tree(cx).current(), 0);
+            assert_eq!(view.tree(cx).nodes()[1].san, "e4");
+            assert!(view.dirty(0, cx));
+        });
+    }
+
+    #[gpui::test]
+    fn keyboard_play_and_comment_focus(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.simulate_keystrokes("e 2 e 4 enter tab");
+        cx.simulate_input("test");
+        cx.simulate_keystrokes("tab c 7 c 5 enter");
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.tree(cx).nodes()[1].comments, ["test"]);
+            assert_eq!(view.tree(cx).nodes()[2].san, "c5");
+        });
+    }
+
+    #[gpui::test]
+    fn dirty_close_and_save_dialogs(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| view.play("e4", cx));
+        cx.simulate_keystrokes(shortcut!("w"));
+        cx.run_until_parked();
+        assert!(cx.has_pending_prompt());
+        cx.simulate_prompt_answer("Cancel");
+        cx.run_until_parked();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("new.pgn");
+        for existing in [false, true] {
+            cx.simulate_keystrokes(shortcut!("s"));
+            cx.simulate_new_path_selection(|_| Some(path.clone()));
+            cx.run_until_parked();
+            workspace.update(cx, |view, cx| {
+                assert_eq!(view.dirty(0, cx), existing);
+                assert_eq!(std::fs::read_to_string(&path).unwrap(), "1. e4 *");
+                if !existing {
+                    view.play("e5", cx);
+                }
+            });
+        }
+        cx.simulate_keystrokes(shortcut!("w"));
+        cx.run_until_parked();
+        cx.simulate_prompt_answer("Discard");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| assert_eq!(view.tree(cx), &Tree::default()));
+    }
+
+    #[gpui::test]
+    fn tab_edits_survive_reordering_and_export(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| {
+            view.play("e4", cx);
+            view.play("e5", cx);
+            view.navigate(|t| t.back(), cx);
+            view.play("c5", cx);
+            view.change(|t| t.toggle_nag(1), cx);
+            view.editor
+                .update(cx, |editor, cx| editor.set_text("Sicilian ♟".into(), cx));
+        });
+        cx.simulate_keystrokes(shortcut!("n"));
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.documents.len(), 2);
+            assert!(!view.dirty(1, cx));
+            view.play("d4", cx);
+            view.reorder(0, cx);
+            view.switch(1, cx);
+            assert_eq!(view.editor.read(cx).text(), "Sicilian ♟");
+        });
+        cx.simulate_keystrokes(shortcut!("shift-p"));
+        cx.simulate_keystrokes(shortcut!("shift-d"));
+        workspace.update(cx, |view, cx| assert_eq!(view.tree(cx).current(), 1));
+        cx.simulate_keystrokes(shortcut!("z"));
+        workspace.update(cx, |view, cx| {
+            let tree = view.tree(cx);
+            assert_eq!(tree.nodes()[1].children[0], tree.current());
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("tab.pgn");
+            save::save_as(&path, tree).unwrap();
+            let reopened = Collection::open(path).unwrap().parse(0).unwrap();
+            assert_eq!(reopened.to_pgn(), tree.to_pgn());
+            assert!(reopened.to_pgn().contains("c5 $1 {Sicilian ♟}"));
+            view.switch(0, cx);
+            assert_eq!(view.tree(cx).nodes()[1].san, "d4");
+        });
+    }
+
+    #[gpui::test]
+    fn drag_and_edit_unicode_comment(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(|_, cx| Workspace::new(cx));
+        cx.simulate_scale_factor_change(1.5);
+        cx.run_until_parked();
+        let from = cx.debug_bounds("e2").unwrap().center();
+        let to = cx.debug_bounds("e4").unwrap().center();
+        cx.simulate_mouse_down(from, MouseButton::Left, Default::default());
+        cx.simulate_mouse_move(
+            from + gpui::point(px(0.), px(-10.)),
+            MouseButton::Left,
+            Default::default(),
+        );
+        cx.simulate_mouse_move(to, MouseButton::Left, Default::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| assert_eq!(view.tree(cx).current(), 1));
+        let input = cx.debug_bounds("comment").unwrap().center();
+        cx.simulate_click(input, Default::default());
+        cx.simulate_input("棋♟");
+        cx.simulate_keystrokes("left backspace");
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.tree(cx).current(), 1);
+            assert_eq!(view.editor.read(cx).text(), "♟");
+        });
+    }
+
+    #[test]
+    fn inline_moves_render_variations_and_markers() {
+        let tree = Tree::parse("1. e4 e5 (1... c5 2. Nf3) 2. Nf3 Nc6 *").unwrap();
+        let tokens = inline_moves(&tree);
+        let text: Vec<&str> = tokens.iter().map(|token| token.text.as_str()).collect();
+        assert_eq!(
+            text,
+            ["1. e4", "e5", "(", "1… c5", "2. Nf3", ")", "2. Nf3", "Nc6"]
+        );
+        assert!(
+            tokens
+                .iter()
+                .filter(|token| token.id.is_some())
+                .all(|token| !token.aria.is_empty())
+        );
+        let annotated = Tree::parse("1. e4 $1 {strong} *").unwrap();
+        let tokens = inline_moves(&annotated);
+        assert_eq!(tokens[0].text, "1. e4 $1  •");
+        assert!(tokens[0].aria.contains("$1"));
+    }
+
+    #[test]
+    fn player_labels_include_elo_from_headers() {
+        let tree = Tree::parse(
+            "[White \"Alice\"]\n[Black \"Bob\"]\n[WhiteElo \"1800\"]\n[BlackElo \"+1501\"]\n\n1. e4 *",
+        )
+        .unwrap();
+        assert_eq!(
+            player_label(&tree, "White").as_deref(),
+            Some("Alice (1800)")
+        );
+        assert_eq!(player_label(&tree, "Black").as_deref(), Some("Bob (1501)"));
+        let plain = Tree::parse("[White \"Alice\"]\n\n1. e4 *").unwrap();
+        assert_eq!(player_label(&plain, "White").as_deref(), Some("Alice"));
+        assert_eq!(player_label(&plain, "Black"), None);
+    }
+
+    #[gpui::test]
+    fn navigation_jumps_to_start_and_end(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| {
+            for mv in ["e4", "e5", "Nf3", "Nc6"] {
+                view.play(mv, cx);
+            }
+        });
+        cx.simulate_keystrokes("home");
+        workspace.update(cx, |view, cx| assert_eq!(view.tree(cx).current(), 0));
+        cx.simulate_keystrokes("end");
+        workspace.update(cx, |view, cx| assert_eq!(view.tree(cx).current(), 4));
+    }
+
+    #[gpui::test]
+    fn tab_close_button_closes_by_index(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| view.play("d4", cx));
+        cx.simulate_keystrokes(shortcut!("n"));
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.documents.len(), 2);
+            assert_eq!(view.game, 1);
+            assert!(view.dirty(0, cx));
+        });
+        let close_first = cx.debug_bounds("tab-close-0").unwrap().center();
+        cx.simulate_click(close_first, Default::default());
+        cx.run_until_parked();
+        assert!(cx.has_pending_prompt());
+        cx.simulate_prompt_answer("Cancel");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert_eq!(view.documents.len(), 2));
+        cx.simulate_click(close_first, Default::default());
+        cx.run_until_parked();
+        cx.simulate_prompt_answer("Discard");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.documents.len(), 1);
+            assert_eq!(view.game, 0);
+            assert_eq!(view.tree(cx), &Tree::default());
+        });
+        cx.simulate_keystrokes(shortcut!("n"));
+        cx.run_until_parked();
+        let close_first = cx.debug_bounds("tab-close-0").unwrap().center();
+        cx.simulate_click(close_first, Default::default());
+        cx.run_until_parked();
+        assert!(!cx.has_pending_prompt());
+        workspace.update(cx, |view, _| {
+            assert_eq!(view.documents.len(), 1);
+            assert_eq!(view.game, 0);
+        });
+    }
+
+    #[gpui::test]
+    fn panels_and_settings_sections_switch(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        let info = cx.debug_bounds("panel-tab-info").unwrap().center();
+        cx.simulate_click(info, Default::default());
+        workspace.update(cx, |view, _| assert!(view.panel_tab == PanelTab::Info));
+        cx.simulate_keystrokes(shortcut!(","));
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert!(view.page == Page::Settings));
+        let board = cx.debug_bounds("settings-section-board").unwrap().center();
+        cx.simulate_click(board, Default::default());
+        workspace.update(cx, |view, _| {
+            assert!(view.settings_section == SettingsSection::Board)
+        });
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            view.page = Page::Home;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("home-page").is_some());
+    }
+
+    #[gpui::test]
+    fn fractional_board_hits_and_stale_results(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(|_, cx| Workspace::new(cx));
+        cx.simulate_scale_factor_change(1.25);
+        cx.run_until_parked();
+        for (flipped, from, to) in [(false, "e2", "e4"), (true, "e7", "e5")] {
+            workspace.update(cx, |view, cx| {
+                view.documents[view.game].update(cx, |doc, _| doc.flipped = flipped);
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let origin = cx.debug_bounds(from).unwrap().center();
+            let destination = cx.debug_bounds(to).unwrap().center();
+            assert!(origin.y > destination.y);
+            cx.simulate_click(origin, Default::default());
+            cx.simulate_click(destination, Default::default());
+            cx.run_until_parked();
+        }
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.tree(cx).nodes().len(), 3);
+            let previous = (view.game, view.generation);
+            view.navigate(
+                |tree| {
+                    tree.back();
+                },
+                cx,
+            );
+            view.publish(previous, "old".into(), cx);
+            assert!(view.evaluation.is_empty());
+            view.play("c7c5", cx);
+            assert_eq!(view.tree(cx).nodes()[1].children.len(), 2);
+        });
+    }
+    #[test]
+    fn notation_symbols_and_last_move_squares() {
+        use pages::board::{add_piece_symbol, inline_moves_with, last_move_squares};
+        assert_eq!(add_piece_symbol("Nf3"), "♘f3");
+        assert_eq!(add_piece_symbol("Qh5+"), "♕h5+");
+        assert_eq!(add_piece_symbol("e4"), "e4");
+        let tree = Tree::parse("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *").unwrap();
+        let symbols = inline_moves_with(&tree, true);
+        let text: Vec<&str> = symbols.iter().map(|token| token.text.as_str()).collect();
+        assert_eq!(text, ["1. e4", "e5", "2. ♘f3", "♘c6", "3. ♗b5", "a6"]);
+        let tree = Tree::parse("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *").unwrap();
+        let mut expected = vec![
+            (52usize, 36usize), // e2-e4
+            (12, 28),           // e7-e5
+            (62, 45),           // Ng1-f3
+            (1, 18),            // Nb8-c6
+            (61, 25),           // Bf1-b5
+            (8, 16),            // a7-a6
+        ];
+        let mut tree = tree;
+        tree.select(1);
+        for (index, pair) in expected.drain(..).enumerate() {
+            tree.select(index + 1);
+            assert_eq!(last_move_squares(&tree), Some(pair));
+            let _ = pair;
+        }
+        let mut castle = Tree::from_fen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1").unwrap();
+        castle.play("e1g1").unwrap();
+        assert_eq!(last_move_squares(&castle), Some((60, 62)));
+        let mut en_passant = Tree::from_fen("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1").unwrap();
+        en_passant.play("e5d6").unwrap();
+        assert_eq!(last_move_squares(&en_passant), Some((28, 19)));
+    }
+
+    #[gpui::test]
+    fn settings_search_filters_rows(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.simulate_keystrokes(shortcut!(","));
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            view.settings_search
+                .update(cx, |field, cx| field.set_text("notation".into(), cx));
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("settings-notation-symbols").is_some());
+        workspace.update(cx, |view, cx| {
+            view.settings_search
+                .update(cx, |field, cx| field.set_text("zzzz".into(), cx));
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("settings-notation-symbols").is_none());
+    }
+}

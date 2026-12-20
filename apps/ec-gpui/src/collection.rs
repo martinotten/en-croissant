@@ -1,0 +1,86 @@
+use ec_domain::Tree;
+use std::{
+    cell::Cell,
+    io::{self, Read},
+    ops::Range,
+    path::PathBuf,
+};
+
+pub struct Collection {
+    source: String,
+    games: Vec<Range<usize>>,
+}
+
+// Account for pgn-reader's read-ahead without seeking once per game.
+struct Counted<'a> {
+    input: &'a [u8],
+    offset: &'a Cell<usize>,
+}
+
+impl Read for Counted<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.input.read(buf)?;
+        self.offset.set(self.offset.get() + n);
+        Ok(n)
+    }
+}
+
+impl Collection {
+    pub fn open(path: PathBuf) -> Result<Self, String> {
+        Self::index(std::fs::read_to_string(path).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())
+    }
+
+    fn index(source: String) -> io::Result<Self> {
+        let offset = Cell::new(0);
+        let mut reader = pgn_reader::Reader::new(Counted {
+            input: source.as_bytes(),
+            offset: &offset,
+        });
+        let mut games = Vec::new();
+        let mut start = 0;
+        while reader.skip_game()? {
+            let end = offset.get() - reader.buffer().len();
+            if end <= start || !source.is_char_boundary(end) {
+                return Err(io::Error::other("Invalid PGN boundary"));
+            }
+            games.push(start..end);
+            start = end;
+        }
+        Ok(Self { source, games })
+    }
+    pub fn len(&self) -> usize {
+        self.games.len()
+    }
+    fn game(&self, i: usize) -> &str {
+        &self.source[self.games[i].clone()]
+    }
+    pub fn parse(&self, i: usize) -> Result<Tree, String> {
+        if i >= self.len() {
+            return Err("No games in file".into());
+        }
+        Tree::parse(self.game(i)).map_err(|e| e.to_string())
+    }
+    pub fn label(&self, i: usize) -> String {
+        let mut white = "?";
+        let mut black = "?";
+        for line in self.game(i).lines().take(40).map(str::trim) {
+            if let Some(name) = line.strip_prefix("[White \"") {
+                white = name.trim_end_matches("\"]");
+            }
+            if let Some(name) = line.strip_prefix("[Black \"") {
+                black = name.trim_end_matches("\"]");
+            }
+        }
+        format!("{}. {white} – {black}", i + 1)
+    }
+}
+
+#[test]
+fn index_keeps_multiline_comments_and_buffer_offsets() {
+    let game = "[White \"Éva\"]\n[Black \"Jan\"]\n\n1. e4 {a\n\nb} *\n\n";
+    let collection = Collection::index(game.repeat(2000)).unwrap();
+    assert_eq!(collection.len(), 2000);
+    assert_eq!(collection.label(1999), "2000. Éva – Jan");
+    assert_eq!(collection.parse(1523).unwrap().nodes().len(), 2);
+}

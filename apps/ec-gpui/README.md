@@ -1,0 +1,138 @@
+# En Croissant · native preview
+
+This is a single-window analysis preview. Tauri remains the release app.
+Use copies of UTF-8 PGNs. Save As exports the active game to a **new file**.
+Open tabs last only for this session. Recent files, engine paths, board colors,
+language, PV lines, report depth and shortcuts are saved in a separate preview
+profile (`ec-gpui-preview` in the OS config directory, or `EC_GPUI_PROFILE`).
+It never reads or writes the Tauri profile. Saved engines are never started
+automatically.
+There is no profile import, URL registration, update feed or access to the Tauri profile.
+
+The window follows the Tauri structure: a narrow left sidebar switches between
+Board, Home and Settings; tabs have per-tab close buttons and a `+` new-game
+button; the board shows player names and Elo, with Analysis, Annotate and Info
+panels above an inline move list and start/previous/next/end navigation. Home
+uses cards for new games, import, clipboard FEN setup and recent files, and
+Settings uses section navigation with title/description rows, a search box that
+filters rows, and Mantine dark-theme controls.
+
+The default board is the Tauri gray board with the Staunty piece set; Sage,
+Walnut and Blue board palettes and the Cburnett piece set remain in Settings →
+Board, along with move notation (symbols or letters), last-move highlight and
+piece-destination toggles. Tabler outline icons (MIT; see
+`assets/icons/LICENSE`) and the Staunty pieces, decoded from `public/pieces/staunty.css` (`assets/pieces/NOTICE-staunty`)
+are embedded in the combined `AssetSource`.
+
+## Source layout
+
+- `src/main.rs`: workspace state, actions, keybindings, startup and tests.
+- `src/theme.rs`: Mantine dark-theme design tokens, board palettes and piece sets.
+  All colors live here.
+- `src/ui.rs`: shared controls (buttons, icon buttons with tooltips, cards,
+  setting rows, switches, segmented controls).
+- `src/shell.rs`: sidebar, tab bar, status line and root layout.
+- `src/pages/`: one module per page (`board.rs`, `home.rs`, `settings.rs`).
+  Setup and Report remain in `setup.rs` and `review.rs`/`report.rs`.
+- `src/board.rs`: combined asset source (pieces and icons) and board helpers.
+
+### Adding a page
+
+1. Create `src/pages/<name>.rs` with `impl Workspace { pub(crate) fn <name>_page(&self, cx: &mut Context<Self>) -> ... }`
+   composed from `crate::ui` controls and `crate::theme` tokens.
+2. Add `pub mod <name>;` to `src/pages/mod.rs`.
+3. Add a `Page::<Name>` variant in `src/main.rs` (and any status hint in
+   `shell.rs` if needed).
+4. Add one sidebar entry in `src/shell.rs` (`sidebar_item`). Copy the Tabler
+   outline SVG to `assets/icons/` and add it to `ICONS` in `src/board.rs`.
+5. Add one `Page::<Name>` match arm in the `Render for Workspace` content match
+   in `src/shell.rs`.
+
+Existing page modules do not need to change.
+
+## Run
+
+With stable Rust and the [GPUI platform dependencies](https://gpui.rs/docs/installation/),
+run from the repository root:
+
+```sh
+cargo run --locked --release --manifest-path apps/ec-gpui/Cargo.toml -- path/to/game.pgn
+```
+
+Or unpack the matching unsigned CI archive and launch `preview/ec-gpui`
+(`ec-gpui.exe` on Windows). The file argument is optional. On Linux, GPUI uses
+Wayland if `WAYLAND_DISPLAY` is set; unset it to test X11. The file picker
+requires a desktop portal with a file chooser backend.
+
+- Open (Ctrl/Cmd+O) and collection rows open games in tabs. Ctrl/Cmd+N
+  creates a game. Ctrl+Tab and Ctrl+Shift+Tab cycle tabs. Use ‹ and › to
+  reorder the active tab, the tab's × (or Ctrl/Cmd+W) to close it, and + to
+  create a game. A dot marks unsaved edits.
+- Ctrl/Cmd+S opens Save As. Choose an unused filename; existing files and
+  symlinks are refused. A collection export contains only the active game.
+- Home shows cards for a new analysis board, importing a game, starting from a
+  clipboard FEN, and the session's recent files.
+  FEN copies the current position. SVG exports the current board colors and orientation.
+  Open can recover the position and orientation from the embedded FEN in these
+  SVGs. PNG, JPEG, WebP and BMP board images are recognized with the bundled
+  ChessQ model (PolyForm Noncommercial, see `vision/NOTICE-ChessQ`) and open in
+  Setup for review. Set `EC_VISION_MODEL` if the model is not beside the executable.
+- Setup (Ctrl/Cmd+Shift+B) starts from the active position. Pick a piece or
+  Erase, click squares and set turn and castling rights. Apply position opens
+  a separate tab. Painting pieces resets en passant and move counters.
+- Split (Ctrl/Cmd+Shift+L) shows the previous tab alongside the active one.
+  With only one tab, it creates an independent copy. Use the small arrows under
+  the comparison board to navigate it or click that board to swap sides.
+  Join hides the second board. Settings offers board colors, English/German/French and shortcut editing.
+- Click a move or use Left/Right for parent/main continuation. Click two
+  squares or drag to play. Choose a piece when promoting. Use Flip or Ctrl/Cmd+F.
+- Type a coordinate move such as `e2e4` or `a7a8q` and press Enter. Esc cancels
+  input. Tab switches between the board and the single-line comment field.
+- Drag the divider to adjust the board. Toggle glyphs, promote the nearest
+  variation or delete a subtree. Ctrl/Cmd+Z undoes an edit; add Shift to redo.
+  Each tab retains up to 64 edit snapshots. Comments show raw PGN markup.
+  A promoted variation's introductory notes become comments on its first move.
+- Right-click a square to highlight it, or drag with the right button to draw
+  an arrow. Repeat to remove. The default color is green; hold Shift for red,
+  Alt for blue or Ctrl/Cmd for yellow. These marks use PGN `[%csl]` and `[%cal]`.
+- **Engine…** executes a program with your account's privileges. Select only
+  a trusted local UCI executable. Settings lets you reuse an engine and select
+  1–5 PV lines per tab. Only the active tab runs analysis.
+- Report (Ctrl/Cmd+Shift+R) plots main-line `[%eval]` comments. Select a trusted
+  engine, choose a depth and click Evaluate main line for a fresh report.
+  Scores are from White's perspective. The blunder count uses a simple loss of
+  at least 1.5 pawns between consecutive scores. Click a plot column to navigate.
+  Navigating or switching tabs cancels an unfinished report. Engine scores
+  stay in the tab and are excluded from PGN exports.
+
+## Verify
+
+```sh
+cargo test --manifest-path crates/ec-domain/Cargo.toml
+cargo test --manifest-path crates/ec-services/Cargo.toml
+cargo test --locked --manifest-path apps/ec-gpui/Cargo.toml
+EC_UCI_ENGINE=/path/to/stockfish cargo test --locked --manifest-path apps/ec-gpui/Cargo.toml --test local_engine -- --ignored --nocapture
+```
+
+The fixture test checks ordered SAN and FEN, raw annotations and shapes,
+and six edit scenarios including selection and variation changes. Invalid starting positions and
+illegal SAN are rejected. Typed markup, rich comments,
+full metadata normalization and parity for malformed input remain open.
+
+## Decision record
+
+Keep Tauri as the default. The CI archives are for manual testing. A successful
+build alone does not establish installed-app parity. Test macOS arm64 and x64,
+Windows x64, Linux x64 X11 and Wayland on representative GPUs, including older
+drivers. On each, record the driver and display scale, open an annotated
+collection by CLI and dialog, play a promotion and variation in both orientations,
+switch positions rapidly during analysis, test IME and clipboard, and verify
+the engine PID exits on stop and window close (also during startup). Record
+screen-reader behavior, resizing and large-file memory use. Follow
+`docs/gpui/measurement-protocol.md` for paired Tauri and native measurements.
+Keep existing files and libraries read-only until the migration plan's gates pass.
+
+Provisional control choices: use GPUI 0.3's `uniform_list`, layout and input
+interfaces. The comment prototype adapts GPUI's Apache-2.0 `examples/input.rs`
+(see `LICENSE-APACHE`); the board embeds the existing Cburnett theme.
+Production adoption depends on IME, accessibility and installed-build testing.

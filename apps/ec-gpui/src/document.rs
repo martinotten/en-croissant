@@ -1,0 +1,142 @@
+use crate::collection::Collection;
+use ec_domain::{Tree, TreeError};
+use std::{collections::VecDeque, path::PathBuf, sync::Arc};
+
+struct Snapshot {
+    tree: Tree,
+    revision: u64,
+}
+
+#[derive(Default)]
+pub struct Document {
+    pub scores: std::collections::HashMap<String, f32>,
+    pub score_source: Option<String>,
+    pub tree: Tree,
+    pub source: Option<Arc<Collection>>,
+    pub index: usize,
+    pub path: Option<PathBuf>,
+    pub flipped: bool,
+    pub engine: Option<PathBuf>,
+    pub lines: u16,
+    pub revision: u64,
+    pub saved: u64,
+    pub saving: bool,
+    next_revision: u64,
+    undo: VecDeque<Snapshot>,
+    redo: Vec<Snapshot>,
+}
+
+impl Document {
+    pub fn from_setup(tree: Tree) -> Self {
+        let mut doc = Self::new(tree, None, 0, None);
+        doc.next_revision = 1;
+        doc.revision = 1;
+        doc
+    }
+
+    pub fn new(
+        tree: Tree,
+        source: Option<Arc<Collection>>,
+        index: usize,
+        path: Option<PathBuf>,
+    ) -> Self {
+        Self {
+            tree,
+            source,
+            index,
+            path,
+            lines: 1,
+            ..Default::default()
+        }
+    }
+
+    pub fn title(&self) -> String {
+        let name = self
+            .path
+            .as_deref()
+            .and_then(|path| path.file_name())
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "New game".into());
+        if self.source.as_ref().is_some_and(|s| s.len() > 1) {
+            format!("{name} · {}", self.index + 1)
+        } else {
+            name
+        }
+    }
+
+    pub fn note(&self) -> String {
+        self.tree.nodes()[self.tree.current()].comments.join(" ")
+    }
+
+    pub fn dirty(&self) -> bool {
+        self.saved != self.revision
+    }
+
+    // Keep selection with each edit, but don't add history for navigation
+    // (including playing a move that is already in the tree).
+    pub fn edit(
+        &mut self,
+        change: impl FnOnce(&mut Tree) -> Result<(), TreeError>,
+    ) -> Result<(), TreeError> {
+        let mut next = self.tree.clone();
+        change(&mut next)?;
+        let current = next.current();
+        next.select(self.tree.current());
+        if next == self.tree {
+            self.tree.select(current);
+            return Ok(());
+        }
+        next.select(current);
+        self.next_revision += 1;
+        let previous = self.swap(Snapshot {
+            tree: next,
+            revision: self.next_revision,
+        });
+        if self.undo.len() == 64 {
+            self.undo.pop_front();
+        }
+        self.undo.push_back(previous);
+        self.redo.clear();
+        Ok(())
+    }
+    fn swap(&mut self, mut other: Snapshot) -> Snapshot {
+        std::mem::swap(&mut self.tree, &mut other.tree);
+        std::mem::swap(&mut self.revision, &mut other.revision);
+        other
+    }
+    pub fn undo(&mut self) {
+        if let Some(old) = self.undo.pop_back() {
+            let current = self.swap(old);
+            self.redo.push(current);
+        }
+    }
+    pub fn redo(&mut self) {
+        if let Some(next) = self.redo.pop() {
+            let current = self.swap(next);
+            self.undo.push_back(current);
+        }
+    }
+}
+
+#[test]
+fn navigation_and_savepoints_are_independent() {
+    let mut doc = Document::default();
+    doc.edit(|t| t.play("e4")).unwrap();
+    let saving = doc.revision;
+    doc.tree.back();
+    doc.edit(|t| t.play("e4")).unwrap();
+    assert_eq!(doc.revision, saving);
+    doc.edit(|t| t.play("c5")).unwrap();
+    doc.saved = saving;
+    assert!(doc.dirty());
+    doc.undo();
+    assert!(!doc.dirty());
+    assert_eq!(doc.tree.current(), 1);
+    doc.redo();
+    assert!(doc.dirty());
+    doc.undo();
+    doc.edit(|t| t.play("e5")).unwrap();
+    doc.redo();
+    assert_eq!(doc.tree.nodes()[doc.tree.current()].san, "e5");
+    assert!(doc.dirty());
+}

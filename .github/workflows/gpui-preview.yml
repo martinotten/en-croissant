@@ -1,0 +1,80 @@
+name: GPUI preview
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/ec-gpui/**'
+      - 'crates/**'
+      - 'tests/gpui/**'
+      - 'scripts/gpui/**'
+      - 'src/domain/**'
+      - 'public/pieces/cburnett.css'
+      - 'src-tauri/resources/vision/**'
+      - '.github/workflows/gpui-preview.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm dlx tsx@4.21.0 scripts/gpui/export-pgn-fixtures.ts
+      - run: git diff --exit-code -- tests/gpui/fixtures/pgn/cases.json
+  preview:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/apps/ec-gpui/target
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/ec-gpui
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig-dev libwayland-dev libxkbcommon-dev libxcb1-dev libxkbcommon-x11-dev libvulkan1
+      - name: Test shared crates and enforce shell independence
+        run: |
+          for crate in ec-domain ec-services; do
+            manifest="crates/$crate/Cargo.toml"
+            cargo test --locked --all-features --manifest-path "$manifest"
+            deps=$(cargo tree --locked --all-features --manifest-path "$manifest" --target all --prefix none)
+            if grep -E '^(tauri|gpui)([-_ ]|$)' <<< "$deps"; then exit 1; fi
+          done
+      - run: cargo test --locked --manifest-path apps/ec-gpui/Cargo.toml
+      - name: Package standalone preview
+        run: |
+          cargo build --locked --manifest-path apps/ec-gpui/Cargo.toml --release
+          mkdir preview
+          cp apps/ec-gpui/README.md apps/ec-gpui/LICENSE-APACHE LICENSE preview/
+          cp -R src-tauri/resources/vision preview/
+          cp apps/ec-gpui/target/release/ec-gpui${{ runner.os == 'Windows' && '.exe' || '' }} preview/
+          tar -czf ec-gpui-${{ matrix.target }}.tar.gz preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ec-gpui-${{ matrix.target }}
+          path: ec-gpui-*.tar.gz
