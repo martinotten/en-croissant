@@ -69,7 +69,11 @@ fn sidebar_item(
                     .text_color(theme::text_bright())
             })
         })
-        .focus(|s| s.bg(theme::surface_hover()))
+        .focus(|s| {
+            s.bg(theme::surface_hover())
+                .border_1()
+                .border_color(theme::focus_ring())
+        })
         .tooltip(tooltip(label))
         .child(icon(
             icon_name,
@@ -306,12 +310,15 @@ impl Workspace {
                         s.bg(theme::surface_hover())
                             .text_color(theme::text_bright())
                     })
-                    .focus(|s| s.bg(theme::surface_hover()))
+                    .focus(|s| {
+                        s.bg(theme::surface_hover())
+                            .border_1()
+                            .border_color(theme::focus_ring())
+                    })
                     .tooltip(tooltip("About"))
                     .child(icon("info-circle", 22., theme::text()))
                     .on_click(cx.listener(|view, _, window, cx| {
-                        view.focus.focus(window, cx);
-                        view.open_about(cx);
+                        view.open_about(window, cx);
                     })),
             )
             .child(sidebar_item(
@@ -324,7 +331,11 @@ impl Workspace {
             ))
     }
 
-    pub(crate) fn tab_bar(&self, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn tab_bar(&mut self, cx: &mut Context<Self>) -> Div {
+        while self.tab_focus.len() < self.documents.len() {
+            let handle = cx.focus_handle().tab_stop(true);
+            self.tab_focus.push(handle);
+        }
         let mut tabs = div()
             .id("tabs")
             .flex()
@@ -334,6 +345,7 @@ impl Workspace {
             .flex_1()
             .overflow_x_scroll();
         for (i, tab) in self.documents.iter().enumerate() {
+            let tab_focus = self.tab_focus[i].clone();
             let title = tab.read(cx).title(cx);
             let dirty = self.dirty(i, cx);
             let display = if dirty {
@@ -411,6 +423,7 @@ impl Workspace {
                             .role(gpui::Role::Tab)
                             .aria_selected(active)
                             .aria_label(display.clone())
+                            .track_focus(&tab_focus)
                             .tab_index(0)
                             .focus(|s| s.border_1().border_color(theme::focus_ring()))
                             .flex()
@@ -461,6 +474,15 @@ impl Workspace {
                                             }
                                             _ => {}
                                         }
+                                    }
+                                },
+                            ))
+                            .on_key_down(cx.listener(
+                                move |view, event: &gpui::KeyDownEvent, window, cx| {
+                                    if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                                        view.focus.focus(window, cx);
+                                        view.tab_menu = None;
+                                        view.switch(i, cx);
                                     }
                                 },
                             )),
@@ -1066,6 +1088,57 @@ mod tests {
             assert!((view.preferences.board_split_ratio - reset).abs() < 0.001);
             assert!(!view.resizing);
         });
+    }
+
+    #[gpui::test]
+    fn tab_bar_focus_order_tabs_close_buttons_and_enter_switch(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::bind_keys);
+        let profile = tempfile::tempdir().unwrap();
+        let profile_dir = profile.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            if view.active_is_new_tab(cx) {
+                view.convert_new_tab_to_analysis(None, cx);
+            }
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            view.add_tab(
+                crate::Document::new(ec_domain::Tree::default(), None, 0, None),
+                cx,
+            );
+            view.switch(0, cx);
+        });
+        cx.run_until_parked();
+        let (tab0, tab1) = workspace.read_with(cx, |view, _| {
+            assert!(view.tab_focus.len() >= 2);
+            (view.tab_focus[0].clone(), view.tab_focus[1].clone())
+        });
+        cx.update(|window, app| tab0.focus(window, app));
+        cx.run_until_parked();
+        assert_eq!(
+            cx.update(|window, app| window.focused(app)),
+            Some(tab0.clone())
+        );
+        // Tab 0 -> its close button -> tab 1.
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+        let after_first_tab = cx.update(|window, app| window.focused(app));
+        assert_ne!(after_first_tab, Some(tab0.clone()));
+        assert_ne!(after_first_tab, Some(tab1.clone()));
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+        assert_eq!(
+            cx.update(|window, app| window.focused(app)),
+            Some(tab1.clone()),
+            "second Tab reaches the next tab"
+        );
+        // Enter on the focused tab switches to it.
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| assert_eq!(view.game, 1));
     }
 
     #[gpui::test]

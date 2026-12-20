@@ -185,6 +185,8 @@ fn to_import_preferences(preferences: &Preferences) -> GpuiPreferences {
         notation: preferences.notation.clone(),
         move_highlight: preferences.move_highlight,
         show_dests: preferences.show_dests,
+        show_sidebar: preferences.show_sidebar,
+        show_tab_bar: preferences.show_tab_bar,
         sound_collection: preferences.sound_collection.clone(),
         sound_volume: preferences.sound_volume,
         report: to_import_report(&preferences.report),
@@ -202,6 +204,7 @@ fn to_import_preferences(preferences: &Preferences) -> GpuiPreferences {
         board_scroll: preferences.board_scroll,
         material_display: preferences.material_display.clone(),
         default_panel_tab: preferences.default_panel_tab.clone(),
+        detached_engine: preferences.detached_engine.clone(),
         erase_drawables_on_click: preferences.erase_drawables_on_click,
         spell_check: preferences.spell_check,
         move_input: preferences.move_input,
@@ -258,8 +261,8 @@ fn from_import_preferences(preferences: &GpuiPreferences) -> Preferences {
         notation: preferences.notation.clone(),
         move_highlight: preferences.move_highlight,
         show_dests: preferences.show_dests,
-        show_sidebar: true,
-        show_tab_bar: true,
+        show_sidebar: preferences.show_sidebar,
+        show_tab_bar: preferences.show_tab_bar,
         sound_collection: preferences.sound_collection.clone(),
         sound_volume: preferences.sound_volume,
         report: from_import_report(&preferences.report),
@@ -278,7 +281,7 @@ fn from_import_preferences(preferences: &GpuiPreferences) -> Preferences {
         board_scroll: preferences.board_scroll,
         material_display: preferences.material_display.clone(),
         default_panel_tab: preferences.default_panel_tab.clone(),
-        detached_engine: String::new(),
+        detached_engine: preferences.detached_engine.clone(),
         erase_drawables_on_click: preferences.erase_drawables_on_click,
         spell_check: preferences.spell_check,
         move_input: preferences.move_input,
@@ -442,8 +445,6 @@ impl GpuiProfileWriter {
             .validate()
             .map_err(|error| profile_error(format!("invalid merged preferences: {error}")))?;
         let mut merged_preferences = from_import_preferences(&imported);
-        merged_preferences.show_sidebar = existing_preferences.show_sidebar;
-        merged_preferences.show_tab_bar = existing_preferences.show_tab_bar;
         merged_preferences.network_enabled = existing_preferences.network_enabled;
         preferences::save_to_dir(&dir, &merged_preferences).map_err(MigrationError::Profile)?;
 
@@ -477,9 +478,14 @@ impl GpuiProfileWriter {
                 } else {
                     entry.name.clone()
                 };
+                let id = if entry.id.trim().is_empty() {
+                    format!("imported-{:x}", stable_hash(&entry.path))
+                } else {
+                    entry.id.clone()
+                };
                 engines.push(EngineProfile {
                     kind: "local".into(),
-                    id: format!("imported-{:x}", stable_hash(&entry.path)),
+                    id,
                     name,
                     version: String::new(),
                     path: entry.path.clone(),
@@ -1807,8 +1813,15 @@ fn build_migration_export(
         "mantine-primary-color",
         json_storage_value(&prefs.accent_color)
     );
+    // Preferences with a React localStorage equivalent use React's storage
+    // key/shape so exports remain consumable by the Tauri app.
     put!("show-sidebar", json_storage_value(&prefs.show_sidebar));
     put!("show-tabbar", json_storage_value(&prefs.show_tab_bar));
+    // GPUI-only preferences are deliberately not emitted: React has no
+    // equivalent storage key for the analysis splitter ratio
+    // (`board_split_ratio`) or offline mode (`network_enabled`). Inventing
+    // keys here would leak GPUI internals into the React allowlist and still
+    // not round-trip; these values stay in GPUI's own `preferences.json`.
     put!(
         "telemetry-enabled",
         json_storage_value(&prefs.telemetry_enabled)
@@ -1863,6 +1876,7 @@ fn build_migration_export(
         json_storage_value(&prefs.flip_board_after_move),
     );
     put!("font-size", prefs.font_size.to_string());
+    put!("letters", json_storage_value(&prefs.notation));
     put!("move-notation", json_storage_value(&prefs.notation));
     put!("spell-check", json_storage_value(&prefs.spell_check));
     put!(
@@ -1870,6 +1884,14 @@ fn build_migration_export(
         json_storage_value(&prefs.sound_collection)
     );
     put!("sound-volume", prefs.sound_volume.to_string());
+    put!(
+        "detached-engine",
+        if prefs.detached_engine.is_empty() {
+            "null".to_string()
+        } else {
+            json_storage_value(&prefs.detached_engine)
+        }
+    );
     put!("i18nextLng", prefs.locale.clone());
 
     // Report settings use React's `goMode: {t, c}` shape.
@@ -2680,6 +2702,11 @@ mod tests {
             move_method: "drag".into(),
             auto_promote: false,
             show_dests: false,
+            show_sidebar: false,
+            show_tab_bar: false,
+            network_enabled: false,
+            board_split_ratio: 0.62,
+            detached_engine: "acceptance-engine".into(),
             telemetry_enabled: false,
             report: ReportSettings {
                 go_mode: ReportGoMode::Depth,
@@ -2812,7 +2839,15 @@ mod tests {
         assert_eq!(local["mantine-primary-color"], "\"violet\"");
         assert_eq!(local["font-size"], "130");
         assert_eq!(local["show-coordinates-v2"], "\"edge\"");
+        assert_eq!(local["letters"], "\"symbols\"");
+        assert_eq!(local["show-sidebar"], "false");
+        assert_eq!(local["show-tabbar"], "false");
+        assert_eq!(local["detached-engine"], "\"acceptance-engine\"");
         assert_eq!(local["auto-promote"], "false");
+        assert!(!local.contains_key("board-split-ratio"));
+        assert!(!local.contains_key("board_split_ratio"));
+        assert!(!local.contains_key("network-enabled"));
+        assert!(!local.contains_key("network_enabled"));
         assert_eq!(local["telemetry-enabled"], "false");
         assert_eq!(local["i18nextLng"], "de");
         assert_eq!(local["sound-collection"], "\"piano\"");
@@ -2846,6 +2881,12 @@ mod tests {
         assert_eq!(plan.preferences.app_theme.as_deref(), Some("light"));
         assert_eq!(plan.preferences.accent_color.as_deref(), Some("violet"));
         assert_eq!(plan.preferences.font_size, Some(130));
+        assert_eq!(plan.preferences.show_sidebar, Some(false));
+        assert_eq!(plan.preferences.show_tab_bar, Some(false));
+        assert_eq!(
+            plan.preferences.detached_engine.as_deref(),
+            Some("acceptance-engine")
+        );
         assert_eq!(plan.preferences.auto_promote, Some(false));
         assert_eq!(plan.preferences.telemetry_enabled, Some(false));
         assert_eq!(plan.preferences.report.as_ref().unwrap().go_value, 18);
@@ -2901,6 +2942,9 @@ mod tests {
         assert_eq!(reloaded.board_image, "wood.jpg");
         assert_eq!(reloaded.app_theme, "light");
         assert_eq!(reloaded.font_size, 130);
+        assert!(!reloaded.show_sidebar);
+        assert!(!reloaded.show_tab_bar);
+        assert_eq!(reloaded.detached_engine, "acceptance-engine");
         assert_eq!(read_saved_tabs(&fresh).unwrap().tabs.len(), 1);
         assert_eq!(
             read_practice_settings(&fresh).unwrap().coverage_min_games,

@@ -140,6 +140,7 @@ pub const DEFAULT_REPORT_NODES: u32 = 1_000_000;
 pub const MIN_REPORT_GO_VALUE: u32 = 1;
 pub const MAX_REPORT_GO_VALUE: u32 = u32::MAX;
 pub const MAX_REPORT_ENGINE_BYTES: usize = 512;
+pub const MAX_DETACHED_ENGINE_BYTES: usize = 512;
 
 /// Go mode selected in the "Generate report" dialog (React `goMode.t`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -366,6 +367,10 @@ pub struct GpuiPreferences {
     pub move_highlight: bool,
     #[serde(default = "default_true")]
     pub show_dests: bool,
+    #[serde(default = "default_true")]
+    pub show_sidebar: bool,
+    #[serde(default = "default_true")]
+    pub show_tab_bar: bool,
     #[serde(default = "default_sound_collection")]
     pub sound_collection: String,
     #[serde(default = "default_sound_volume")]
@@ -400,6 +405,8 @@ pub struct GpuiPreferences {
     pub material_display: String,
     #[serde(default = "default_default_panel_tab")]
     pub default_panel_tab: String,
+    #[serde(default)]
+    pub detached_engine: String,
     #[serde(default)]
     pub erase_drawables_on_click: bool,
     #[serde(default)]
@@ -500,6 +507,8 @@ impl Default for GpuiPreferences {
             notation: DEFAULT_NOTATION.to_string(),
             move_highlight: true,
             show_dests: true,
+            show_sidebar: true,
+            show_tab_bar: true,
             sound_collection: DEFAULT_SOUND_COLLECTION.to_string(),
             sound_volume: DEFAULT_SOUND_VOLUME,
             report: ReportSettings::default(),
@@ -517,6 +526,7 @@ impl Default for GpuiPreferences {
             board_scroll: true,
             material_display: "diff".into(),
             default_panel_tab: "info".into(),
+            detached_engine: String::new(),
             erase_drawables_on_click: false,
             spell_check: false,
             move_input: false,
@@ -624,6 +634,14 @@ impl GpuiPreferences {
                 self.board_image
             ));
         }
+        if self.detached_engine.len() > MAX_DETACHED_ENGINE_BYTES
+            || self
+                .detached_engine
+                .chars()
+                .any(|character| character == '\0' || character.is_control())
+        {
+            return Err("detached engine id is invalid".to_string());
+        }
         self.report.validate()?;
         if self.shortcuts.len() > MAX_SHORTCUTS {
             return Err(format!(
@@ -655,6 +673,8 @@ pub struct GpuiPreferencesPatch {
     pub notation: Option<String>,
     pub move_highlight: Option<bool>,
     pub show_dests: Option<bool>,
+    pub show_sidebar: Option<bool>,
+    pub show_tab_bar: Option<bool>,
     pub lines: Option<u16>,
     pub depth: Option<u8>,
     pub shortcuts: Option<BTreeMap<String, String>>,
@@ -675,6 +695,7 @@ pub struct GpuiPreferencesPatch {
     pub board_scroll: Option<bool>,
     pub material_display: Option<String>,
     pub default_panel_tab: Option<String>,
+    pub detached_engine: Option<String>,
     pub erase_drawables_on_click: Option<bool>,
     pub spell_check: Option<bool>,
     pub move_input: Option<bool>,
@@ -695,6 +716,8 @@ impl GpuiPreferencesPatch {
             && self.notation.is_none()
             && self.move_highlight.is_none()
             && self.show_dests.is_none()
+            && self.show_sidebar.is_none()
+            && self.show_tab_bar.is_none()
             && self.lines.is_none()
             && self.depth.is_none()
             && self.shortcuts.is_none()
@@ -715,6 +738,7 @@ impl GpuiPreferencesPatch {
             && self.board_scroll.is_none()
             && self.material_display.is_none()
             && self.default_panel_tab.is_none()
+            && self.detached_engine.is_none()
             && self.erase_drawables_on_click.is_none()
             && self.spell_check.is_none()
             && self.move_input.is_none()
@@ -749,6 +773,12 @@ impl GpuiPreferencesPatch {
         if let Some(show_dests) = self.show_dests {
             preferences.show_dests = show_dests;
         }
+        if let Some(show_sidebar) = self.show_sidebar {
+            preferences.show_sidebar = show_sidebar;
+        }
+        if let Some(show_tab_bar) = self.show_tab_bar {
+            preferences.show_tab_bar = show_tab_bar;
+        }
         if let Some(lines) = self.lines {
             preferences.lines = lines;
         }
@@ -763,6 +793,9 @@ impl GpuiPreferencesPatch {
         }
         if let Some(report) = &self.report {
             preferences.report = report.clone();
+        }
+        if let Some(detached_engine) = &self.detached_engine {
+            preferences.detached_engine = detached_engine.clone();
         }
         macro_rules! apply {
             ($($field:ident),* $(,)?) => {
@@ -1240,6 +1273,9 @@ pub struct RecentFile {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EngineEntry {
+    /// Original React engine id, preserved so a migrated `detached-engine`
+    /// preference can still resolve to the imported engine.
+    pub id: String,
     pub path: PathBuf,
     pub name: String,
     pub enabled: bool,

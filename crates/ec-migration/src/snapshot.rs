@@ -343,10 +343,16 @@ fn plan_mapped_local_key(
             }
             Err(error) => invalid(error),
         },
-        "move-notation" => match parse_json_string(raw) {
+        "letters" | "move-notation" => match parse_json_string(raw) {
             Ok(value) if matches!(value.as_str(), "letters" | "symbols" | "lan") => {
-                plan.preferences.notation = Some(value.clone());
-                MappedOutcome::Imported(format!("preferences.notation = {value}"))
+                if key == "move-notation" && plan.preferences.notation.is_some() {
+                    // The real React atom key is `letters`; the legacy
+                    // `move-notation` alias must not override it.
+                    MappedOutcome::Imported(String::new())
+                } else {
+                    plan.preferences.notation = Some(value.clone());
+                    MappedOutcome::Imported(format!("preferences.notation = {value}"))
+                }
             }
             Ok(value) => invalid(format!("unknown move notation `{value}`")),
             Err(error) => invalid(error),
@@ -521,6 +527,28 @@ fn plan_mapped_local_key(
                 MappedOutcome::Imported(format!("preferences.accent_color = {value}"))
             }
             Ok(value) => invalid(format!("unknown accent color `{value}`")),
+            Err(error) => invalid(error),
+        },
+        "show-sidebar" => plan_bool(raw, &mut plan.preferences.show_sidebar, "show_sidebar"),
+        "show-tabbar" => plan_bool(raw, &mut plan.preferences.show_tab_bar, "show_tab_bar"),
+        "detached-engine" => match parse_optional_string(raw) {
+            Ok(None) => {
+                plan.preferences.detached_engine = Some(String::new());
+                MappedOutcome::Imported("preferences.detached_engine = none".to_string())
+            }
+            Ok(Some(text)) if text.trim().is_empty() => {
+                invalid("detached engine id must not be empty")
+            }
+            Ok(Some(text))
+                if text.len() <= crate::preferences::MAX_DETACHED_ENGINE_BYTES
+                    && !text
+                        .chars()
+                        .any(|character| character == '\0' || character.is_control()) =>
+            {
+                plan.preferences.detached_engine = Some(text.clone());
+                MappedOutcome::Imported(format!("preferences.detached_engine = {text}"))
+            }
+            Ok(Some(_)) => invalid("detached engine id is invalid"),
             Err(error) => invalid(error),
         },
         "auto-save" => plan_bool(raw, &mut plan.preferences.auto_save, "auto_save"),

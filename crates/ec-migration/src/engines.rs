@@ -16,7 +16,7 @@ struct LocalEngineRecord {
     #[serde(rename = "type")]
     _kind: String,
     #[serde(rename = "id", default)]
-    _id: Option<String>,
+    id: Option<String>,
     name: String,
     #[serde(rename = "version", default)]
     _version: Option<String>,
@@ -122,6 +122,7 @@ pub fn plan_engines_value(
                 }
                 let exists = path.is_file();
                 engines.push(EngineEntry {
+                    id: record.id.clone().unwrap_or_default(),
                     path: path.clone(),
                     name: record.name.clone(),
                     enabled: record.enabled.unwrap_or(true),

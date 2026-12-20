@@ -19,8 +19,8 @@ use ec_accounts::{
     engine_binary_path, is_bmi2_compatible, platform_os,
 };
 use gpui::{
-    AnyElement, Context, Div, Entity, IntoElement, Role, SharedString, Stateful, div, prelude::*,
-    px,
+    AnyElement, Context, Div, Entity, FocusHandle, IntoElement, Role, SharedString, Stateful,
+    Window, div, prelude::*, px,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -446,6 +446,24 @@ fn field(
 
 impl EnginesState {
     pub(crate) fn new(cx: &mut Context<Workspace>) -> Self {
+        let dialog_field = |cx: &mut Context<Workspace>,
+                            debug: &'static str,
+                            aria: &'static str,
+                            placeholder: &'static str| {
+            let weak = cx.weak_entity();
+            cx.new(move |cx| {
+                TextField::new(cx, placeholder)
+                    .with_identity(debug, aria)
+                    .without_icon()
+                    .with_on_escape(move |window, cx| {
+                        let _ = weak.update(cx, |view, cx| {
+                            if view.engines_page.add_open {
+                                view.engine_close_add_dialog(window, cx);
+                            }
+                        });
+                    })
+            })
+        };
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .thread_name("ec-engines")
@@ -470,8 +488,8 @@ impl EnginesState {
             add_config: None,
             add_loading: false,
             add_error: String::new(),
-            add_name: field(cx, "engine-add-name", "Engine name", "Autodetect"),
-            add_elo: field(cx, "engine-add-elo", "Engine ELO", "Engine's Elo"),
+            add_name: dialog_field(cx, "engine-add-name", "Engine name", "Autodetect"),
+            add_elo: dialog_field(cx, "engine-add-elo", "Engine ELO", "Engine's Elo"),
             add_generation: 0,
             catalog_entries: Vec::new(),
             catalog_loading: false,
@@ -1219,17 +1237,25 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(crate) fn engine_request_delete(&mut self, id: String, cx: &mut Context<Self>) {
+    pub(crate) fn engine_request_delete(
+        &mut self,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.remember_dialog_opener(window, cx);
         self.engines_page.delete_confirm = Some(id);
+        self.focus_dialog_control(window, cx);
         cx.notify();
     }
 
-    pub(crate) fn engine_cancel_delete(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn engine_cancel_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.engines_page.delete_confirm = None;
+        self.restore_dialog_opener(window, cx);
         cx.notify();
     }
 
-    pub(crate) fn engine_confirm_delete(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn engine_confirm_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.engines_page.delete_confirm.take() else {
             return;
         };
@@ -1239,18 +1265,22 @@ impl Workspace {
         }
         self.persist_engines();
         self.engine_sync_selected_fields(cx);
+        self.restore_dialog_opener(window, cx);
         cx.notify();
     }
 
-    pub(crate) fn engine_open_json(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn engine_open_json(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.engine_selected().is_some() {
+            self.remember_dialog_opener(window, cx);
             self.engines_page.json_open = true;
+            self.focus_dialog_control(window, cx);
             cx.notify();
         }
     }
 
-    pub(crate) fn engine_close_json(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn engine_close_json(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.engines_page.json_open = false;
+        self.restore_dialog_opener(window, cx);
         cx.notify();
     }
 
@@ -1262,7 +1292,8 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(crate) fn engine_open_add_dialog(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn engine_open_add_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.remember_dialog_opener(window, cx);
         self.engines_page.add_open = true;
         self.engines_page.add_tab = EngineAddTab::Download;
         self.engines_page.add_path = None;
@@ -1279,10 +1310,11 @@ impl Workspace {
         {
             self.engine_fetch_catalog(cx);
         }
+        self.focus_dialog_control(window, cx);
         cx.notify();
     }
 
-    pub(crate) fn engine_close_add_dialog(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn engine_close_add_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.engines_page.add_open = false;
         self.engines_page.add_loading = false;
         self.engines_page.add_generation += 1;
@@ -1291,6 +1323,7 @@ impl Workspace {
         }
         self.engines_page.catalog_generation += 1;
         self.engines_page.catalog_loading = false;
+        self.restore_dialog_opener(window, cx);
         cx.notify();
     }
 
@@ -1602,7 +1635,7 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(crate) fn engine_add_confirm(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn engine_add_confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(path) = self.engines_page.add_path.clone() else {
             self.engines_page.add_error = t("Path is required").to_string();
             cx.notify();
@@ -1643,6 +1676,7 @@ impl Workspace {
         self.engines_page.add_loading = false;
         self.persist_engines();
         self.engine_sync_selected_fields(cx);
+        self.restore_dialog_opener(window, cx);
         cx.notify();
     }
 
@@ -1818,8 +1852,7 @@ impl Workspace {
                     icon_button("engine-add", "plus", "Add New", false, 32.)
                         .debug_selector(|| "engine-add".into())
                         .on_click(cx.listener(|view, _, window, cx| {
-                            view.focus.focus(window, cx);
-                            view.engine_open_add_dialog(cx);
+                            view.engine_open_add_dialog(window, cx);
                         })),
                 ),
         );
@@ -2225,13 +2258,15 @@ impl Workspace {
                 .child(
                     button("Edit JSON")
                         .debug_selector(|| "engine-json".into())
-                        .on_click(cx.listener(|view, _, _, cx| view.engine_open_json(cx))),
+                        .on_click(
+                            cx.listener(|view, _, window, cx| view.engine_open_json(window, cx)),
+                        ),
                 )
                 .child(
                     danger_button("engine-remove", "Remove", "Remove engine")
                         .debug_selector(|| "engine-remove".into())
-                        .on_click(cx.listener(move |view, _, _, cx| {
-                            view.engine_request_delete(engine_id.clone(), cx)
+                        .on_click(cx.listener(move |view, _, window, cx| {
+                            view.engine_request_delete(engine_id.clone(), window, cx)
                         })),
                 ),
         );
@@ -2844,21 +2879,25 @@ impl Workspace {
                         .justify_end()
                         .gap(px(8.))
                         .pt(px(4.))
-                        .child(
+                        .child(activate_with_key(
                             button("Cancel")
                                 .debug_selector(|| "engine-add-cancel".into())
-                                .on_click(cx.listener(|view, _, _, cx| {
-                                    view.engine_close_add_dialog(cx);
+                                .on_click(cx.listener(|view, _, window, cx| {
+                                    view.engine_close_add_dialog(window, cx);
                                 })),
-                        )
-                        .child(
+                            cx,
+                            |view, window, cx| view.engine_close_add_dialog(window, cx),
+                        ))
+                        .child(activate_with_key(
                             primary_button("engine-add-confirm", "Add", "Add engine")
                                 .debug_selector(|| "engine-add-confirm".into())
                                 .when(self.engines_page.add_loading, |d| d.opacity(0.6))
-                                .on_click(cx.listener(|view, _, _, cx| {
-                                    view.engine_add_confirm(cx);
+                                .on_click(cx.listener(|view, _, window, cx| {
+                                    view.engine_add_confirm(window, cx);
                                 })),
-                        ),
+                            cx,
+                            |view, window, cx| view.engine_add_confirm(window, cx),
+                        )),
                 );
                 content = content.child(body);
             }
@@ -2875,9 +2914,11 @@ impl Workspace {
         modal_shell(
             "engine-add-dialog",
             t("Add Engine"),
-            cx.listener(|view, _, _, cx| view.engine_close_add_dialog(cx)),
+            |view, window, cx| view.engine_close_add_dialog(window, cx),
             body,
             860.,
+            &self.dialog_focus,
+            cx,
         )
     }
 
@@ -2922,27 +2963,33 @@ impl Workspace {
                     .justify_end()
                     .gap(px(8.))
                     .pt(px(4.))
-                    .child(
+                    .child(activate_with_key(
                         button("Cancel")
                             .debug_selector(|| "engine-delete-cancel".into())
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                view.engine_cancel_delete(cx);
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.engine_cancel_delete(window, cx);
                             })),
-                    )
-                    .child(
+                        cx,
+                        |view, window, cx| view.engine_cancel_delete(window, cx),
+                    ))
+                    .child(activate_with_key(
                         danger_button("engine-delete-confirm", "Remove", "Confirm remove engine")
                             .debug_selector(|| "engine-delete-confirm".into())
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                view.engine_confirm_delete(cx);
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.engine_confirm_delete(window, cx);
                             })),
-                    ),
+                        cx,
+                        |view, window, cx| view.engine_confirm_delete(window, cx),
+                    )),
             );
         modal_shell(
             "engine-delete-dialog",
             t("Remove Engine"),
-            cx.listener(|view, _, _, cx| view.engine_cancel_delete(cx)),
+            |view, window, cx| view.engine_cancel_delete(window, cx),
             body,
             440.,
+            &self.dialog_focus,
+            cx,
         )
     }
 
@@ -2979,23 +3026,31 @@ impl Workspace {
                     .items_center()
                     .justify_end()
                     .gap(px(8.))
-                    .child(
+                    .child(activate_with_key(
                         button("Copy JSON")
                             .debug_selector(|| "engine-json-copy".into())
                             .on_click(cx.listener(|view, _, _, cx| view.engine_copy_json(cx))),
-                    )
-                    .child(
+                        cx,
+                        |view, _, cx| view.engine_copy_json(cx),
+                    ))
+                    .child(activate_with_key(
                         button("Close")
                             .debug_selector(|| "engine-json-close".into())
-                            .on_click(cx.listener(|view, _, _, cx| view.engine_close_json(cx))),
-                    ),
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.engine_close_json(window, cx)
+                            })),
+                        cx,
+                        |view, window, cx| view.engine_close_json(window, cx),
+                    )),
             );
         modal_shell(
             "engine-json-dialog",
             t("Edit JSON"),
-            cx.listener(|view, _, _, cx| view.engine_close_json(cx)),
+            |view, window, cx| view.engine_close_json(window, cx),
             body,
             640.,
+            &self.dialog_focus,
+            cx,
         )
     }
 }
@@ -3003,9 +3058,11 @@ impl Workspace {
 fn modal_shell(
     id: &'static str,
     title: &'static str,
-    close: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
+    close: fn(&mut Workspace, &mut gpui::Window, &mut gpui::Context<Workspace>),
     body: impl IntoElement,
     width: f32,
+    focus: &FocusHandle,
+    cx: &mut Context<Workspace>,
 ) -> Stateful<Div> {
     div()
         .id(id)
@@ -3035,10 +3092,15 @@ fn modal_shell(
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .child(t(title)),
                         )
-                        .child(
+                        .child(activate_with_key(
                             icon_button(format!("{id}-close"), "x", "Close", false, 28.)
-                                .on_click(close),
-                        ),
+                                .track_focus(focus)
+                                .on_click(
+                                    cx.listener(move |view, _, window, cx| close(view, window, cx)),
+                                ),
+                            cx,
+                            close,
+                        )),
                 )
                 .child(
                     div()
@@ -3355,10 +3417,10 @@ done
             assert_eq!(engine.setting_string("SyzygyPath", ""), "/tmp/tb");
             assert_eq!(engine.multi_pv(), 3);
         });
-        workspace.update(cx, |view, cx| view.engine_open_json(cx));
+        workspace.update_in(cx, |view, window, cx| view.engine_open_json(window, cx));
         cx.run_until_parked();
         assert!(cx.debug_bounds("engine-json-view").is_some());
-        workspace.update(cx, |view, cx| view.engine_close_json(cx));
+        workspace.update_in(cx, |view, window, cx| view.engine_close_json(window, cx));
         cx.run_until_parked();
         assert!(cx.debug_bounds("engine-json-view").is_none());
 
@@ -3386,10 +3448,10 @@ done
         );
 
         // Delete requires confirmation; cancel keeps the engine.
-        reloaded.update(cx2, |view, cx| {
+        reloaded.update_in(cx2, |view, window, cx| {
             view.navigate_sidebar(Page::Engines, cx);
             let id = view.engines[0].id.clone();
-            view.engine_request_delete(id, cx);
+            view.engine_request_delete(id, window, cx);
         });
         cx2.run_until_parked();
         assert!(cx2.debug_bounds("engine-delete-dialog").is_some());
@@ -3397,9 +3459,9 @@ done
         cx2.simulate_click(cancel, Default::default());
         cx2.run_until_parked();
         reloaded.read_with(cx2, |view, _| assert_eq!(view.engines.len(), 1));
-        reloaded.update(cx2, |view, cx| {
+        reloaded.update_in(cx2, |view, window, cx| {
             let id = view.engines[0].id.clone();
-            view.engine_request_delete(id, cx);
+            view.engine_request_delete(id, window, cx);
         });
         cx2.run_until_parked();
         let confirm_delete = cx2.debug_bounds("engine-delete-confirm").unwrap().center();

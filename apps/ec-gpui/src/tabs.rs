@@ -1,7 +1,7 @@
 use super::*;
 use crate::text_input::TextField;
 use crate::theme;
-use crate::ui::{button, card, danger_button, icon_button, primary_button};
+use crate::ui::{activate_with_key, button, card, danger_button, icon_button, primary_button};
 use gpui::{ClipboardItem, Context, Entity, MouseButton, Stateful, Window, div, prelude::*, px};
 
 pub(crate) struct TabRename {
@@ -420,7 +420,7 @@ impl Workspace {
     pub(super) fn request_close_tab(
         &mut self,
         index: usize,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
         if self.confirm.is_some() || index >= self.documents.len() {
@@ -435,7 +435,9 @@ impl Workspace {
             self.discard(index, cx);
             return true;
         }
+        self.remember_dialog_opener(window, cx);
         self.confirm = Some(ConfirmState::new(ConfirmKind::CloseTab(index)));
+        self.focus_dialog_control(window, cx);
         cx.notify();
         false
     }
@@ -465,7 +467,9 @@ impl Workspace {
         if count == 0 {
             return true;
         }
+        self.remember_dialog_opener(window, cx);
         self.confirm = Some(ConfirmState::new(ConfirmKind::CloseAll));
+        self.focus_dialog_control(window, cx);
         cx.notify();
         false
     }
@@ -599,6 +603,9 @@ impl Workspace {
                             view.switch_game_in_tab(tab, target, cx)
                         }
                         ConfirmKind::ClearData => {}
+                    }
+                    if view.confirm.is_none() {
+                        view.restore_dialog_opener(window, cx);
                     }
                 } else {
                     current.error = Some(t("Could not save changes. Please try again.").into());
@@ -740,6 +747,8 @@ impl Workspace {
                             error: None,
                             on_done,
                         });
+                        view.remember_dialog_opener(window, cx);
+                        view.focus_dialog_control(window, cx);
                     }
                     Err(save::SaveError::ReadOnly(path)) => {
                         target.update(cx, |doc, _| doc.saving = false);
@@ -751,6 +760,8 @@ impl Workspace {
                             error: None,
                             on_done,
                         });
+                        view.remember_dialog_opener(window, cx);
+                        view.focus_dialog_control(window, cx);
                     }
                     Err(save::SaveError::Encoding(path)) => {
                         target.update(cx, |doc, _| doc.saving = false);
@@ -764,6 +775,8 @@ impl Workspace {
                             error: None,
                             on_done,
                         });
+                        view.remember_dialog_opener(window, cx);
+                        view.focus_dialog_control(window, cx);
                     }
                     Err(save::SaveError::Other(error)) => {
                         target.update(cx, |doc, _| doc.saving = false);
@@ -962,22 +975,29 @@ impl Workspace {
         let saving = state.saving;
         let cancel = button("Cancel")
             .debug_selector(|| "file-dialog-cancel".into())
+            .track_focus(&self.dialog_focus)
             .on_click(cx.listener(|view, _, window, cx| {
                 view.file_dialog_cancel(window, cx);
-                view.focus.focus(window, cx);
+                view.restore_dialog_opener(window, cx);
             }));
-        let cancel = crate::ui::activate_with_key(cancel, cx, |view, window, cx| {
+        let cancel = activate_with_key(cancel, cx, |view, window, cx| {
             view.file_dialog_cancel(window, cx);
+            view.restore_dialog_opener(window, cx);
         });
         let save_as = primary_button("file-dialog-save-as", "Save As…", "Save As…")
             .debug_selector(|| "file-dialog-save-as".into())
             .h(px(32.))
             .on_click(cx.listener(|view, _, window, cx| {
                 view.file_dialog_save_as(window, cx);
-                view.focus.focus(window, cx);
+                if view.file_dialog.is_none() {
+                    view.restore_dialog_opener(window, cx);
+                }
             }));
-        let save_as = crate::ui::activate_with_key(save_as, cx, |view, window, cx| {
+        let save_as = activate_with_key(save_as, cx, |view, window, cx| {
             view.file_dialog_save_as(window, cx);
+            if view.file_dialog.is_none() {
+                view.restore_dialog_opener(window, cx);
+            }
         });
         let mut buttons = div().flex().items_center().justify_end().gap(px(8.));
         buttons = buttons.child(cancel);
@@ -987,10 +1007,15 @@ impl Workspace {
                 .when(saving, |b| b.opacity(0.6))
                 .on_click(cx.listener(|view, _, window, cx| {
                     view.file_dialog_overwrite(window, cx);
-                    view.focus.focus(window, cx);
+                    if view.file_dialog.is_none() {
+                        view.restore_dialog_opener(window, cx);
+                    }
                 }));
-            let overwrite = crate::ui::activate_with_key(overwrite, cx, |view, window, cx| {
+            let overwrite = activate_with_key(overwrite, cx, |view, window, cx| {
                 view.file_dialog_overwrite(window, cx);
+                if view.file_dialog.is_none() {
+                    view.restore_dialog_opener(window, cx);
+                }
             });
             buttons = buttons.child(overwrite);
         }
@@ -1031,6 +1056,7 @@ impl Workspace {
                     MouseButton::Left,
                     cx.listener(|view, _, window, cx| {
                         view.file_dialog_cancel(window, cx);
+                        view.restore_dialog_opener(window, cx);
                     }),
                 )
                 .child(
@@ -1058,7 +1084,7 @@ impl Workspace {
                                         .debug_selector(|| "file-dialog-close".into())
                                         .on_click(cx.listener(|view, _, window, cx| {
                                             view.file_dialog_cancel(window, cx);
-                                            view.focus.focus(window, cx);
+                                            view.restore_dialog_opener(window, cx);
                                         })),
                                 ),
                         )
@@ -1271,7 +1297,13 @@ impl Workspace {
                 .role(gpui::Role::Button)
                 .aria_label(t(label))
                 .tab_index(0)
-                .focus(|s| s.bg(theme::surface_hover()))
+                .border_1()
+                .border_color(gpui::transparent_black())
+                .focus(|s| {
+                    s.bg(theme::surface_hover())
+                        .border_1()
+                        .border_color(theme::focus_ring())
+                })
                 .px(px(10.))
                 .py(px(6.))
                 .rounded(px(theme::RADIUS_XS))
@@ -1315,25 +1347,33 @@ impl Workspace {
                         .bg(theme::overlay())
                         .shadow_md()
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(item("tab-menu-duplicate", "Duplicate Tab", false).on_click(
-                            cx.listener(|view, _, _, cx| {
-                                view.tab_menu_duplicate(cx);
-                            }),
+                        .child(activate_with_key(
+                            item("tab-menu-duplicate", "Duplicate Tab", false).on_click(
+                                cx.listener(|view, _, _, cx| {
+                                    view.tab_menu_duplicate(cx);
+                                }),
+                            ),
+                            cx,
+                            |view, _, cx| view.tab_menu_duplicate(cx),
                         ))
-                        .child(
+                        .child(activate_with_key(
                             item("tab-menu-rename", "Rename Tab", false).on_click(cx.listener(
                                 |view, _, window, cx| {
                                     view.tab_menu_rename(window, cx);
                                 },
                             )),
-                        )
-                        .child(
+                            cx,
+                            |view, window, cx| view.tab_menu_rename(window, cx),
+                        ))
+                        .child(activate_with_key(
                             item("tab-menu-close", "Close Tab", true).on_click(cx.listener(
                                 |view, _, window, cx| {
                                     view.tab_menu_close(window, cx);
                                 },
                             )),
-                        ),
+                            cx,
+                            |view, window, cx| view.tab_menu_close(window, cx),
+                        )),
                 ),
         )
     }
@@ -1362,36 +1402,49 @@ impl Workspace {
         };
         let saving = state.saving;
         let mut buttons = div().flex().items_center().justify_end().gap(px(8.));
-        buttons = buttons.child(
-            button("Cancel")
-                .debug_selector(|| "confirm-cancel".into())
-                .on_click(cx.listener(|view, _, window, cx| {
-                    if !view.confirm.as_ref().is_some_and(|state| state.saving) {
-                        view.confirm_cancel(cx);
-                        view.focus.focus(window, cx);
-                    }
-                })),
-        );
-        buttons = buttons.child(
-            danger_button("confirm-discard", discard_label, discard_label)
-                .debug_selector(|| "confirm-discard".into())
+        let cancel = button("Cancel")
+            .debug_selector(|| "confirm-cancel".into())
+            .track_focus(&self.dialog_focus)
+            .on_click(cx.listener(|view, _, window, cx| {
+                if !view.confirm.as_ref().is_some_and(|state| state.saving) {
+                    view.confirm_cancel(cx);
+                    view.restore_dialog_opener(window, cx);
+                }
+            }));
+        buttons = buttons.child(activate_with_key(cancel, cx, |view, window, cx| {
+            if !view.confirm.as_ref().is_some_and(|state| state.saving) {
+                view.confirm_cancel(cx);
+                view.restore_dialog_opener(window, cx);
+            }
+        }));
+        let discard = danger_button("confirm-discard", discard_label, discard_label)
+            .debug_selector(|| "confirm-discard".into())
+            .when(saving, |b| b.opacity(0.6))
+            .on_click(cx.listener(|view, _, window, cx| {
+                view.confirm_discard(window, cx);
+                view.restore_dialog_opener(window, cx);
+            }));
+        buttons = buttons.child(activate_with_key(discard, cx, |view, window, cx| {
+            view.confirm_discard(window, cx);
+            view.restore_dialog_opener(window, cx);
+        }));
+        if let Some(label) = save_label {
+            let save = primary_button("confirm-save", label, label)
+                .debug_selector(|| "confirm-save".into())
+                .h(px(32.))
                 .when(saving, |b| b.opacity(0.6))
                 .on_click(cx.listener(|view, _, window, cx| {
-                    view.confirm_discard(window, cx);
-                    view.focus.focus(window, cx);
-                })),
-        );
-        if let Some(label) = save_label {
-            buttons = buttons.child(
-                primary_button("confirm-save", label, label)
-                    .debug_selector(|| "confirm-save".into())
-                    .h(px(32.))
-                    .when(saving, |b| b.opacity(0.6))
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        view.confirm_save(window, cx);
-                        view.focus.focus(window, cx);
-                    })),
-            );
+                    view.confirm_save(window, cx);
+                    if view.confirm.is_none() {
+                        view.restore_dialog_opener(window, cx);
+                    }
+                }));
+            buttons = buttons.child(activate_with_key(save, cx, |view, window, cx| {
+                view.confirm_save(window, cx);
+                if view.confirm.is_none() {
+                    view.restore_dialog_opener(window, cx);
+                }
+            }));
         }
         let mut body = div()
             .flex()
@@ -1426,9 +1479,10 @@ impl Workspace {
                 .bg(theme::dim_black())
                 .on_mouse_down(
                     MouseButton::Left,
-                    cx.listener(|view, _, _, cx| {
+                    cx.listener(|view, _, window, cx| {
                         if !view.confirm.as_ref().is_some_and(|state| state.saving) {
                             view.confirm_cancel(cx);
+                            view.restore_dialog_opener(window, cx);
                         }
                     }),
                 )
@@ -1451,7 +1505,7 @@ impl Workspace {
                                         .font_weight(theme::WEIGHT_BOLD)
                                         .child(t(title)),
                                 )
-                                .child(
+                                .child(activate_with_key(
                                     icon_button("confirm-close", "x", "Close", false, 26.)
                                         .on_click(cx.listener(|view, _, window, cx| {
                                             if !view
@@ -1460,10 +1514,18 @@ impl Workspace {
                                                 .is_some_and(|state| state.saving)
                                             {
                                                 view.confirm_cancel(cx);
-                                                view.focus.focus(window, cx);
+                                                view.restore_dialog_opener(window, cx);
                                             }
                                         })),
-                                ),
+                                    cx,
+                                    |view, window, cx| {
+                                        if !view.confirm.as_ref().is_some_and(|state| state.saving)
+                                        {
+                                            view.confirm_cancel(cx);
+                                            view.restore_dialog_opener(window, cx);
+                                        }
+                                    },
+                                )),
                         )
                         .child(body),
                 ),

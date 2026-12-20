@@ -4,7 +4,7 @@ use crate::Workspace;
 use crate::i18n::text as t;
 use crate::theme;
 use crate::ui::{card, icon_button, primary_button};
-use gpui::{Context, Div, MouseButton, Stateful, div, prelude::*, px};
+use gpui::{Context, Div, MouseButton, Stateful, Window, div, prelude::*, px};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -96,13 +96,16 @@ impl Workspace {
         }
     }
 
-    pub(crate) fn open_about(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn open_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.remember_dialog_opener(window, cx);
         self.about_open = true;
+        self.focus_dialog_control(window, cx);
         cx.notify();
     }
 
-    pub(crate) fn close_about(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn close_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.about_open = false;
+        self.restore_dialog_opener(window, cx);
         cx.notify();
     }
 
@@ -132,6 +135,16 @@ impl Workspace {
             crate::tabs::ConfirmKind::ClearData,
         ));
         cx.notify();
+    }
+
+    pub(crate) fn request_clear_data_with_focus(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.remember_dialog_opener(window, cx);
+        self.request_clear_data(cx);
+        self.focus_dialog_control(window, cx);
     }
 
     pub(crate) fn clear_saved_data_now(&mut self, cx: &mut Context<Self>) {
@@ -213,6 +226,7 @@ impl Workspace {
                     .debug_selector(|| "about-link".into())
                     .role(gpui::Role::Link)
                     .aria_label("www.encroissant.org")
+                    .track_focus(&self.dialog_focus)
                     .tab_index(0)
                     .focus(|s| s.border_1().border_color(theme::focus_ring()))
                     .pt(px(4.))
@@ -227,10 +241,16 @@ impl Workspace {
             )
             .child(
                 div().flex().items_center().justify_end().pt(px(4.)).child(
-                    primary_button("about-close", "Close", "Close")
-                        .debug_selector(|| "about-close".into())
-                        .h(px(32.))
-                        .on_click(cx.listener(|view, _, _, cx| view.close_about(cx))),
+                    crate::ui::activate_with_key(
+                        primary_button("about-close", "Close", "Close")
+                            .debug_selector(|| "about-close".into())
+                            .h(px(32.))
+                            .on_click(
+                                cx.listener(|view, _, window, cx| view.close_about(window, cx)),
+                            ),
+                        cx,
+                        |view, window, cx| view.close_about(window, cx),
+                    ),
                 ),
             );
         div()
@@ -244,10 +264,7 @@ impl Workspace {
             .bg(theme::dim_black())
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|view, _, window, cx| {
-                    view.close_about(cx);
-                    view.focus.focus(window, cx);
-                }),
+                cx.listener(|view, _, window, cx| view.close_about(window, cx)),
             )
             .child(
                 card()
@@ -269,10 +286,9 @@ impl Workspace {
                                     .text_color(theme::text_bright())
                                     .child("En Croissant"),
                             )
-                            .child(
-                                icon_button("about-x", "x", "Close", false, 26.)
-                                    .on_click(cx.listener(|view, _, _, cx| view.close_about(cx))),
-                            ),
+                            .child(icon_button("about-x", "x", "Close", false, 26.).on_click(
+                                cx.listener(|view, _, window, cx| view.close_about(window, cx)),
+                            )),
                     )
                     .child(body),
             )
@@ -336,6 +352,64 @@ mod tests {
         cx.run_until_parked();
         workspace.update(cx, |view, _| assert!(!view.about_open));
         assert!(cx.debug_bounds("about-dialog").is_none());
+    }
+
+    #[gpui::test]
+    fn about_dialog_focus_order_and_opener_restore(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::bind_keys);
+        let dir = tempfile::tempdir().unwrap();
+        let profile_dir = dir.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            view.navigate_sidebar(crate::Page::Settings, cx)
+        });
+        cx.run_until_parked();
+        // Focused search field is the dialog opener.
+        workspace.update_in(cx, |view, window, cx| {
+            view.settings_search
+                .update(cx, |field, cx| field.focus(window, cx));
+            view.open_about(window, cx);
+        });
+        cx.run_until_parked();
+        let search_handle = workspace.read_with(cx, |view, app| {
+            gpui::Focusable::focus_handle(view.settings_search.read(app), app)
+        });
+        let dialog_handle = workspace.read_with(cx, |view, _| view.dialog_focus.clone());
+        assert!(cx.debug_bounds("about-dialog").is_some());
+        assert_eq!(
+            cx.update(|window, app| window.focused(app)),
+            Some(dialog_handle.clone()),
+            "dialog focuses its first control (link)"
+        );
+        // Link -> Close tab order, then Enter on Close dismisses and returns
+        // focus to the opener.
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+        let second = cx.update(|window, app| window.focused(app));
+        assert_ne!(second, Some(dialog_handle));
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("about-dialog").is_none());
+        assert_eq!(
+            cx.update(|window, app| window.focused(app)),
+            Some(search_handle.clone())
+        );
+        // Escape closes the dialog and returns focus to the opener as well.
+        workspace.update_in(cx, |view, window, cx| view.open_about(window, cx));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("about-dialog").is_some());
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("about-dialog").is_none());
+        assert_eq!(
+            cx.update(|window, app| window.focused(app)),
+            Some(search_handle)
+        );
     }
 
     #[gpui::test]
