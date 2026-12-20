@@ -47,3 +47,6 @@ src-tauri/gen/
 .pi/sandbox.json
 .claude/CLAUDE.md
 src-tauri/lcov.info
+
+# Local GPUI performance reports (apps/ec-gpui/scripts/perf-mac.sh)
+perf-results/

@@ -524,6 +524,148 @@ and six edit scenarios including selection and variation changes. Invalid starti
 illegal SAN are rejected. Typed markup, rich comments,
 full metadata normalization and parity for malformed input remain open.
 
+## Measuring performance
+
+The release gate measures p95 drag frame time under engine analysis (target
+≤16.7 ms at 60 Hz). The GPUI preview has an opt-in recorder that is compiled
+into release builds but does nothing unless `EC_GPUI_PERF` is set: startup
+timing, per-frame intervals/CPU time, drag/analysis tagging, peak RSS and
+environment metadata are collected only when the variable is present.
+
+### On macOS (Apple Silicon, Metal)
+
+```sh
+apps/ec-gpui/scripts/perf-mac.sh                 # finds stockfish via PATH
+apps/ec-gpui/scripts/perf-mac.sh /opt/homebrew/bin/stockfish
+```
+
+The script builds the release binary (`cargo build --release --locked
+--manifest-path apps/ec-gpui/Cargo.toml`), creates an isolated temporary
+profile (`EC_GPUI_PROFILE`) seeded with the engine (Threads=1, Hash=64,
+MultiPV=1) and the bundled `apps/ec-gpui/scripts/perf-sample.pgn`, opens the
+sample, records to `perf-results/gpui-<date>-<host-hash>.json` (ignored by git)
+and prints step-by-step instructions: wait for the board, press A to open the
+Analysis panel and click the play button on the Stockfish card to start
+analysis (Cmd+A pauses/resumes analysis for the tab), drag pieces continuously
+for ~30 s, scroll the notation, then quit with Cmd+Q or close the window so the
+JSON is written. The summary is
+printed after exit, including the dragging + analysing p95 and a PASS/FAIL line
+against 16.7 ms. If `/Applications/En Croissant.app` exists and is not already
+running, the script also reports a best-effort Tauri cold start (`open -a` +
+window poll; may need Accessibility permission) and sampled peak RSS (`ps -o
+rss`), clearly labelled as informational.
+
+For a reproducible synthetic run set `EC_GPUI_PERF_AUTODRAG=1` before invoking
+the script (or run the binary directly). GPUI's public
+`Window::dispatch_event` accepts `PlatformInput` mouse events, so the recorder
+drives a scripted drag loop: press a legal piece, move it across the board in
+`MouseMove` steps (24 frames), release off the board so the position does not
+change, wait 6 frames, repeat. Start analysis from the Analysis panel (A, then
+the Stockfish card's play button) and quit when done; the script instructions
+adapt automatically. Synthetic dragging tags frames
+exactly like a human drag (`dragging=true`).
+
+### Direct invocation
+
+```sh
+EC_GPUI_PROFILE="$(mktemp -d)" \
+EC_GPUI_PERF="$PWD/perf-results/gpui.json" \
+EC_GPUI_PERF_AUTODRAG=1 \
+cargo run --locked --release --manifest-path apps/ec-gpui/Cargo.toml -- apps/ec-gpui/scripts/perf-sample.pgn
+```
+
+Other environment variables: `EC_GPUI_PERF_GPU` overrides the recorded GPU name
+(on macOS the recorder also probes `system_profiler` best-effort at quit);
+`EC_GPUI_GIT_COMMIT` embeds a commit at build time (otherwise the recorder runs
+`git rev-parse HEAD` in the manifest directory at quit, else `"unknown"`).
+
+### What is measured and JSON schema
+
+- `startup`: `first_frame_ms` is `main` entry → first frame callback (just
+  before the first draw); `first_board_ms` is `main` entry → first frame
+  callback where the board page is active; `first_board_frame` is the callback
+  index.
+- `frames[]`: one entry per frame after the first callback.
+  `t_ms` (ms since `main` entry), `interval_ms` (time since previous frame
+  callback), `cpu_ms` (UI-thread CPU time consumed since the previous callback,
+  via `clock_gettime(CLOCK_THREAD_CPUTIME_ID)` — an approximation of
+  layout/prepaint/paint/present plus event dispatch), `dragging` (GPUI has an
+  active drag, i.e. a piece or tab drag), `analysing` (at least one engine run
+  has a live `Analysis`).
+- `summary`: `count`, `mean_ms`, `p50_ms`, `p95_ms`, `p99_ms`, `max_ms`,
+  `pct_over_16_7` and CPU-time equivalents (`cpu_mean_ms`, `cpu_p50_ms`,
+  `cpu_p95_ms`, `cpu_p99_ms`, `cpu_max_ms`) for mutually exclusive categories:
+  `dragging_and_analysing`, `dragging` (no analysis), `analysing` (no drag),
+  `idle` (neither), plus `all`. Percentiles use linear interpolation; the
+  >16.7 ms percentage is strictly greater than 16.7. Empty categories report
+  `count: 0` and zeroes.
+- `display`: `scale_factor`, `refresh_hz`/`refresh_interval_ms` (from
+  `Window::refresh_interval`), viewport size.
+- `memory`: `peak_rss_bytes`/`peak_rss_mb` from `getrusage(RUSAGE_SELF)`
+  (`ru_maxrss` is bytes on macOS, kilobytes on Linux).
+- Top level: `schema_version`, `app_version`, `git_commit`, `os`,
+  `os_version`, `arch`, `gpu`, `started_at`, `duration_ms`,
+  `synthetic_autodrag`.
+
+```json
+{
+  "schema_version": 1,
+  "app_version": "0.1.0",
+  "git_commit": "…",
+  "os": "macos",
+  "os_version": "15.2",
+  "arch": "aarch64",
+  "gpu": "Apple M3 Pro",
+  "started_at": "2026-12-20T12:00:00.000Z",
+  "duration_ms": 45123.4,
+  "display": {
+    "scale_factor": 2.0,
+    "refresh_hz": 120.0,
+    "refresh_interval_ms": 8.333,
+    "viewport_width": 1200.0,
+    "viewport_height": 800.0
+  },
+  "startup": {
+    "first_frame_ms": 412.3,
+    "first_board_ms": 455.1,
+    "first_board_frame": 3
+  },
+  "memory": { "peak_rss_bytes": 251658240, "peak_rss_mb": 240.0 },
+  "synthetic_autodrag": false,
+  "summary": {
+    "dragging_and_analysing": {
+      "count": 1800, "mean_ms": 9.4, "p50_ms": 8.4, "p95_ms": 15.2,
+      "p99_ms": 17.1, "max_ms": 22.0, "pct_over_16_7": 4.2,
+      "cpu_mean_ms": 2.1, "cpu_p50_ms": 1.9, "cpu_p95_ms": 4.0,
+      "cpu_p99_ms": 5.5, "cpu_max_ms": 9.0
+    },
+    "dragging": { "…": "…" },
+    "analysing": { "…": "…" },
+    "idle": { "…": "…" },
+    "all": { "…": "…" }
+  },
+  "frames": [
+    { "t_ms": 412.3, "interval_ms": 16.7, "cpu_ms": 1.2, "dragging": false, "analysing": false }
+  ]
+}
+```
+
+### Caveats
+
+- The recorder uses GPUI 0.3's public `Window::on_next_frame` chain (the
+  built-in `profiler` feature is off and only exposes histograms). Re-arming a
+  next-frame callback keeps the window waking at the display refresh rate while
+  recording, so idle numbers include that wake-up cost; this mode is for
+  measurement, not production.
+- `cpu_ms` is UI-thread CPU between frame callbacks, not a GPU present-time
+  breakdown; GPU/vsync stalls appear in `interval_ms`.
+- On Linux/X11 under Xvfb/software Vulkan the numbers are not representative;
+  they only prove the recorder writes the JSON and tags drag/analysis frames
+  (e.g. with `xdotool` dragging a piece and clicking the Analysis panel's
+  engine play button).
+- Only a clean quit (Cmd+Q, close window, Ctrl/Cmd+Q) writes the report; a
+  killed process writes nothing.
+
 ## Decision record
 
 Keep Tauri as the default. The CI archives are for manual testing. A successful
