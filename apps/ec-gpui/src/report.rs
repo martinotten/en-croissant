@@ -559,17 +559,14 @@ fn draw_chart(
             if !run.is_empty() {
                 runs.push(run);
             }
-            let bands: [Rgba; 3] = [
-                gpui::rgb(0xFFFFFF).opacity(0.8),
-                theme::chart_draw().opacity(0.8),
-                theme::chart_black_fill().opacity(0.8),
-            ];
+            let bands: [Rgba; 3] = theme::chart_wdl_bands();
             for run in &runs {
                 if run.len() < 2 {
                     continue;
                 }
                 // Recharts percentage mode normalizes each point and stacks
                 // White, Draw and Black from the bottom up.
+                let mut white_outline: Option<Vec<(f32, f32)>> = None;
                 for (band, color) in bands.iter().enumerate() {
                     let mut lower = Vec::new();
                     let mut upper = Vec::new();
@@ -589,6 +586,25 @@ fn draw_chart(
                     polygon.extend(upper_sampled.into_iter().rev());
                     if let Some(path) = build_fill_path(&polygon, origin, 1.0) {
                         window.paint_path(path, *color);
+                    }
+                    if band == 0 {
+                        white_outline = Some(polygon);
+                    }
+                }
+                // The React white band is white at 0.8 opacity; a subtle 1px
+                // outline keeps it legible on the white light-mode card.
+                if let Some(polygon) = white_outline {
+                    let mut builder = PathBuilder::stroke(px(1.));
+                    let map = |p: (f32, f32)| point(px(origin.0 + p.0), px(origin.1 + p.1));
+                    if let Some(&first) = polygon.first() {
+                        builder.move_to(map(first));
+                        for &p in polygon.iter().skip(1) {
+                            builder.line_to(map(p));
+                        }
+                        builder.close();
+                        if let Ok(path) = builder.build() {
+                            window.paint_path(path, theme::chart_wdl_outline());
+                        }
                     }
                 }
             }
@@ -899,6 +915,9 @@ pub(crate) fn panel(
             .w_full()
             .min_w_0()
             .h(px(CHART_HEIGHT))
+            .when(mode == EvalChartMode::Wdl, |area| {
+                area.bg(theme::chart_wdl_background())
+            })
             .child(chart_canvas)
             .child(hit_layer);
 

@@ -378,6 +378,32 @@ pub fn chart_black_fill() -> Rgba {
 pub fn chart_draw() -> Rgba {
     rgb(0x868E96)
 }
+/// React EvalChart WDL series colours: `white`, `gray`, `black` at 0.8
+/// `fillOpacity`.
+pub fn chart_wdl_bands() -> [Rgba; 3] {
+    [
+        rgb(0xFFFFFF).opacity(0.8),
+        chart_draw().opacity(0.8),
+        chart_black_fill().opacity(0.8),
+    ]
+}
+fn chart_wdl_background_for(dark: bool) -> Rgba {
+    rgb(if dark { DARK_6 } else { 0xE9ECEF })
+}
+/// Subtle plot tint behind the WDL bands. React's chart sits on a plain white
+/// Paper in light mode, where its white win band blends into the card; the
+/// inset keeps all three bands distinct in both themes.
+pub fn chart_wdl_background() -> Rgba {
+    chart_wdl_background_for(is_dark())
+}
+fn chart_wdl_outline_for(dark: bool) -> Rgba {
+    chart_line().opacity(if dark { 0.65 } else { 1.0 })
+}
+/// 1px outline for the WDL white-win band, matching its React `white` series
+/// colour while keeping it visible over the light card/plot background.
+pub fn chart_wdl_outline() -> Rgba {
+    chart_wdl_outline_for(is_dark())
+}
 /// Mantine `blue.7`, the EvalChart current-move indicator line.
 pub fn chart_current() -> Rgba {
     rgb(0x1C7ED6)
@@ -504,5 +530,31 @@ impl PieceSet {
         crate::pieces::def(self.0)
             .map(|set| set.label)
             .unwrap_or("Staunty")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wdl_chart_colors_match_react_and_stay_distinct_on_tinted_background() {
+        let bands = chart_wdl_bands();
+        assert_eq!(
+            bands,
+            [
+                rgb(0xFFFFFF).opacity(0.8),
+                rgb(0x868E96).opacity(0.8),
+                rgb(0x000000).opacity(0.8),
+            ]
+        );
+        assert_eq!(chart_wdl_background_for(false), rgb(0xE9ECEF));
+        assert_ne!(chart_wdl_background_for(false), rgb(WHITE));
+        assert_eq!(chart_wdl_background_for(true), rgb(DARK_6));
+        let outline = chart_wdl_outline_for(false);
+        assert_eq!(outline, rgb(0xADB5BD));
+        assert_ne!(outline, bands[0]);
+        assert_ne!(outline, chart_wdl_background_for(false));
+        assert_ne!(chart_wdl_outline_for(true), outline);
     }
 }
