@@ -18,7 +18,7 @@ use gpui::{
 
 use crate::preferences::Preferences;
 
-const KEY_CONTEXT: &str = "Board";
+pub(crate) const KEY_CONTEXT: &str = "Board";
 
 /// A user-customizable shortcut action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -507,6 +507,48 @@ pub fn init(cx: &mut App, prefs: &Preferences) {
         }
     }
     cx.bind_keys(bindings);
+}
+
+/// Returns the primary configured shortcut for an action id formatted for
+/// display in the in-app menu (for example `Ctrl+Shift+B`).
+pub(crate) fn display_binding(
+    prefs: &Preferences,
+    os: OperatingSystem,
+    id: &str,
+) -> Option<String> {
+    let resolved = resolve(prefs, os);
+    let item = resolved.iter().find(|item| item.spec.id == id)?;
+    let binding = item.bindings.first()?;
+    Some(format_binding(binding))
+}
+
+pub(crate) fn format_binding(binding: &str) -> String {
+    let mut parts: Vec<String> = binding
+        .split('-')
+        .map(|part| match part.to_ascii_lowercase().as_str() {
+            "ctrl" | "control" => "Ctrl".to_string(),
+            "cmd" | "meta" | "super" => "Cmd".to_string(),
+            "alt" | "option" => "Alt".to_string(),
+            "shift" => "Shift".to_string(),
+            "enter" | "return" => "Enter".to_string(),
+            "escape" | "esc" => "Esc".to_string(),
+            "space" => "Space".to_string(),
+            "tab" => "Tab".to_string(),
+            "backspace" => "Backspace".to_string(),
+            "delete" => "Del".to_string(),
+            "up" => "↑".to_string(),
+            "down" => "↓".to_string(),
+            "left" => "←".to_string(),
+            "right" => "→".to_string(),
+            other if other.len() == 1 => other.to_ascii_uppercase(),
+            other => other.to_string(),
+        })
+        .collect();
+    if parts.len() == 1 {
+        return parts.pop().unwrap_or_default();
+    }
+    // Keep the key last (bindings are written modifiers-first).
+    parts.join("+")
 }
 
 /// Renders the keyboard shortcut customization section for the Settings page.

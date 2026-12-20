@@ -1,6 +1,6 @@
 use crate::collection::Collection;
 use crate::pages::play::PlayTab;
-use ec_domain::{Tree, TreeError};
+use ec_domain::{PgnOptions, Tree, TreeError};
 use ec_practice::PracticeSession;
 use gpui::{App, Entity};
 use std::{collections::VecDeque, path::PathBuf, sync::Arc};
@@ -39,6 +39,8 @@ pub struct Document {
     pub notation_blurred: bool,
     /// Whether the active analysis engine runs for this tab.
     pub analysis_enabled: bool,
+    /// Info panel PGN export checkbox state (React tab-scoped `currentPgnOptionsAtom`).
+    pub pgn_options: PgnOptions,
     pub revision: u64,
     pub saved: u64,
     pub saving: bool,

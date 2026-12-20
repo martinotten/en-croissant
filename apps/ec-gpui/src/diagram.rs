@@ -19,7 +19,7 @@ pub(super) fn supports(path: &Path) -> bool {
 /// Model lookup goes through the shared installed-app resource resolver
 /// (`src/resources.rs`): `EC_VISION_MODEL`, executable-relative packaged
 /// locations, then the repository resources for local builds.
-fn model() -> Result<PathBuf, String> {
+pub(crate) fn model_path() -> Result<PathBuf, String> {
     crate::resources::vision_model_path()
         .ok_or_else(|| "Board recognition model not found. Set EC_VISION_MODEL.".to_owned())
 }
@@ -33,7 +33,7 @@ impl Workspace {
         self.message = t("Recognizing board image…").into();
         cx.notify();
         let job = cx.background_spawn(async move {
-            let weights = model()?;
+            let weights = model_path()?;
             let path = path
                 .to_str()
                 .ok_or("Image path is not valid UTF-8")?
@@ -88,6 +88,6 @@ fn recognizes_rendered_export() {
         .unwrap();
     assert!(status.success());
     let placement =
-        ec_services::vision::recognize(png.to_str().unwrap(), &model().unwrap()).unwrap();
+        ec_services::vision::recognize(png.to_str().unwrap(), &model_path().unwrap()).unwrap();
     assert_eq!(placement, fen.split(' ').next().unwrap());
 }

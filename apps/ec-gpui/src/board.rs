@@ -78,6 +78,7 @@ const ICONS: &[(&str, &[u8])] = asset_files!(
     "chart-bar.svg",
     "player-play.svg",
     "photo.svg",
+    "photo-plus.svg",
     "calendar.svg",
     "key.svg",
     "chess-knight.svg",

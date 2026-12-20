@@ -8,9 +8,9 @@ use std::ops::Range;
 use gpui::{
     App, Bounds, ClipboardItem, Context, CursorStyle, ElementId, ElementInputHandler, Entity,
     EntityInputHandler, FocusHandle, Focusable, GlobalElementId, Hsla, KeyBinding, LayoutId,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point,
-    SharedString, Style, StyledText, TextLayout, TextRun, UTF16Selection, Window, actions, div,
-    fill, point, prelude::*, px, relative, size,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, Role,
+    SharedString, Style, StyledText, TextAlign, TextLayout, TextRun, UTF16Selection, Window,
+    actions, div, fill, point, prelude::*, px, relative, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -33,6 +33,8 @@ actions!(
         Cut,
         Copy,
         Escape,
+        InfoNext,
+        InfoPrev,
     ]
 );
 
@@ -40,6 +42,7 @@ const KEY_CONTEXT: &str = "TextInput";
 
 type WindowCallback = std::rc::Rc<dyn Fn(&mut Window, &mut App)>;
 type ChangeCallback = std::rc::Rc<dyn Fn(String, &mut App)>;
+type TabCallback = std::rc::Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 pub fn init(cx: &mut App) {
     let scope = Some(KEY_CONTEXT);
@@ -58,6 +61,11 @@ pub fn init(cx: &mut App) {
         KeyBinding::new(shortcut!("v"), Paste, scope),
         KeyBinding::new(shortcut!("c"), Copy, scope),
         KeyBinding::new(shortcut!("x"), Cut, scope),
+    ]);
+    let info_scope = Some("InfoInput");
+    cx.bind_keys([
+        KeyBinding::new("tab", InfoNext, info_scope),
+        KeyBinding::new("shift-tab", InfoPrev, info_scope),
     ]);
 }
 
@@ -89,6 +97,13 @@ pub struct TextField {
     on_enter: Option<WindowCallback>,
     on_escape: Option<WindowCallback>,
     on_change: Option<ChangeCallback>,
+    on_tab: Option<TabCallback>,
+    info_input: bool,
+    compact: bool,
+    inline: bool,
+    align: TextAlign,
+    role: Role,
+    font_size: f32,
 }
 
 impl TextField {
@@ -108,6 +123,13 @@ impl TextField {
             on_enter: None,
             on_escape: None,
             on_change: None,
+            on_tab: None,
+            info_input: false,
+            compact: false,
+            inline: false,
+            align: TextAlign::Left,
+            role: Role::SearchInput,
+            font_size: theme::FONT_SM,
         }
     }
 
@@ -138,6 +160,41 @@ impl TextField {
 
     pub fn without_icon(mut self) -> Self {
         self.search_icon = false;
+        self
+    }
+
+    pub fn with_on_tab(mut self, callback: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
+        self.on_tab = Some(std::rc::Rc::new(callback));
+        self
+    }
+
+    /// Adds the `InfoInput` key context so Tab/Shift+Tab move between the
+    /// editable game-info fields instead of triggering focus traversal.
+    pub fn with_info_input(mut self) -> Self {
+        self.info_input = true;
+        self
+    }
+
+    /// Borderless inline editor (React `.input` in `GameInfo`) used by the
+    /// Info panel metadata grid.
+    pub fn with_inline(mut self) -> Self {
+        self.inline = true;
+        self.compact = true;
+        self
+    }
+
+    pub fn with_text_align(mut self, align: TextAlign) -> Self {
+        self.align = align;
+        self
+    }
+
+    pub fn with_role(mut self, role: Role) -> Self {
+        self.role = role;
+        self
+    }
+
+    pub fn with_font_size(mut self, size: f32) -> Self {
+        self.font_size = size;
         self
     }
 
@@ -227,6 +284,18 @@ impl TextField {
         self.marked_range = None;
         window.notify_text_input_changed(&self.focus_handle);
         cx.notify();
+    }
+
+    fn info_next(&mut self, _: &InfoNext, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(callback) = self.on_tab.clone() {
+            callback(true, window, cx);
+        }
+    }
+
+    fn info_prev(&mut self, _: &InfoPrev, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(callback) = self.on_tab.clone() {
+            callback(false, window, cx);
+        }
     }
 
     fn backspace(&mut self, _: &Backspace, window: &mut Window, cx: &mut Context<Self>) {
@@ -796,23 +865,48 @@ impl Render for TextField {
         let debug = self.debug_selector.clone();
         let aria = self.aria_label.clone();
         let search_icon = self.search_icon;
+        let info_input = self.info_input;
+        let compact = self.compact;
+        let inline = self.inline;
+        let align = self.align;
+        let role = self.role;
+        let font_size = self.font_size;
         div()
             .id(debug.clone())
             .debug_selector(move || debug.to_string())
-            .role(gpui::Role::SearchInput)
+            .role(role)
             .aria_label(crate::i18n::text_owned(&aria))
             .tab_index(0)
-            .key_context(KEY_CONTEXT)
+            .key_context(if info_input {
+                "TextInput InfoInput"
+            } else {
+                KEY_CONTEXT
+            })
             .flex()
             .items_center()
             .w_full()
-            .h(px(theme::CONTROL_HEIGHT))
+            .h(px(if inline {
+                24.
+            } else if compact {
+                28.
+            } else {
+                theme::CONTROL_HEIGHT
+            }))
             .rounded(px(theme::RADIUS_SM))
             .border_1()
-            .border_color(theme::border())
+            .border_color(if inline {
+                theme::background().opacity(0.0)
+            } else {
+                theme::border()
+            })
             .focus(|s| s.border_color(theme::focus_ring()))
-            .bg(theme::surface())
-            .text_size(px(theme::FONT_SM))
+            .bg(if inline {
+                theme::background().opacity(0.0)
+            } else {
+                theme::surface()
+            })
+            .text_size(px(font_size))
+            .text_align(align)
             .text_color(theme::text())
             .track_focus(&self.focus_handle(cx))
             .on_action(cx.listener(Self::backspace))
@@ -826,6 +920,8 @@ impl Render for TextField {
             .on_action(cx.listener(Self::end))
             .on_action(cx.listener(Self::enter))
             .on_action(cx.listener(Self::escape))
+            .on_action(cx.listener(Self::info_next))
+            .on_action(cx.listener(Self::info_prev))
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::cut))
             .on_action(cx.listener(Self::copy))
@@ -835,7 +931,13 @@ impl Render for TextField {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .px(px(theme::SPACE_SM))
+                    .px(px(if inline {
+                        2.
+                    } else if compact {
+                        6.
+                    } else {
+                        theme::SPACE_SM
+                    }))
                     .flex_1()
                     .min_w_0()
                     .when(search_icon, |row| {

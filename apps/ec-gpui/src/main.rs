@@ -18,9 +18,11 @@ mod document;
 mod files;
 mod i18n;
 mod image_export;
+mod info;
 mod instance;
 mod key_actions;
 mod launch;
+mod menus;
 mod migration;
 mod navigation;
 mod pages;
@@ -168,7 +170,15 @@ actions!(
         AnnotationDubious,
         AnnotationMistake,
         AnnotationBlunder,
-        RenameTab
+        RenameTab,
+        Reload,
+        ToggleFullscreen,
+        OpenDocumentation,
+        ClearSavedData,
+        OpenLogs,
+        CheckForUpdates,
+        ShowAbout,
+        HideWindow
     ]
 );
 
@@ -202,6 +212,8 @@ struct Workspace {
     settings_section: SettingsSection,
     confirming: bool,
     editor: Entity<Comment>,
+    pub(crate) info: info::InfoState,
+    pub(crate) fide_http: Arc<dyn ec_accounts::HttpClient>,
     selected: Option<usize>,
     drawing: Option<(usize, char)>,
     promotion: Option<String>,
@@ -229,6 +241,7 @@ struct Workspace {
     practice_ui: pages::practice::PracticeUi,
     tab_rename: Option<tabs::TabRename>,
     tab_menu: Option<tabs::TabMenu>,
+    pub(crate) menu: menus::MenuState,
     confirm: Option<tabs::ConfirmState>,
     file_dialog: Option<tabs::FileDialogState>,
     session_ready: bool,
@@ -326,6 +339,10 @@ impl Workspace {
             cx.notify();
         })
         .detach();
+        let info_weak = cx.weak_entity();
+        let info = info::InfoState::new(cx, info_weak);
+        let native_menus = menus::native_menus(&preferences, cx.platform_info().os);
+        cx.set_menus(native_menus);
         let settings_search = cx.new(|cx| text_input::TextField::new(cx, t("Search")));
         cx.observe(&settings_search, |_, _, cx| cx.notify())
             .detach();
@@ -416,6 +433,8 @@ impl Workspace {
             settings_section: SettingsSection::Board,
             confirming: false,
             editor,
+            info,
+            fide_http: Arc::new(ec_accounts::ReqwestHttpClient::new()),
             selected: None,
             drawing: None,
             promotion: None,
@@ -443,6 +462,7 @@ impl Workspace {
             practice_ui: pages::practice::PracticeUi::default(),
             tab_rename: None,
             tab_menu: None,
+            menu: menus::MenuState::default(),
             confirm: None,
             file_dialog: None,
             session_ready: false,
@@ -505,6 +525,7 @@ impl Workspace {
             view.load_account_state_from_dir(dir.clone(), cx);
             view.restore_session_from_dir(&dir, cx);
         }
+        view.sync_info(cx);
         view.session_ready = true;
         view.log_startup();
         view
@@ -651,6 +672,7 @@ impl Workspace {
         let note = self.documents[self.game].read(cx).note();
         self.editor
             .update(cx, |editor, cx| editor.set_text(note, cx));
+        self.sync_info(cx);
         self.analyse(cx);
         self.sync_database_panel(cx);
         self.mark_session_dirty(cx);
@@ -1085,6 +1107,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.menu_keydown(event, window, cx) {
+            return;
+        }
         let stroke = &event.keystroke;
         let mods = stroke.modifiers;
         let key = stroke.key.as_str();
@@ -1375,7 +1400,7 @@ impl Workspace {
     }
 }
 
-fn game_title(tree: &Tree) -> Option<String> {
+pub(crate) fn game_title(tree: &Tree) -> Option<String> {
     if tree.tags().is_empty() {
         return None;
     }
@@ -1411,6 +1436,7 @@ fn bind_keys(cx: &mut App) {
     // Register the global shortcuts first so the text-input/comment editors'
     // own bindings win (same context depth, later definitions take priority).
     shortcuts::init(cx, &Preferences::load().unwrap_or_default());
+    menus::init(cx);
     comment::init(cx);
     text_input::init(cx);
 }

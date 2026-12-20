@@ -19,8 +19,8 @@ use shakmaty::{CastlingMode, Chess, EnPassantMode, Move, Position};
 mod analysis;
 
 pub use analysis::{
-    annotation_nag, get_accuracy, get_annotation, get_cp_loss, get_win_chance, normalize_score,
-    AnalysisMove, AnalysisStep, ApplyOptions, MoveAnalysisLike, ScoreValue,
+    AnalysisMove, AnalysisStep, ApplyOptions, MoveAnalysisLike, ScoreValue, annotation_nag,
+    get_accuracy, get_annotation, get_cp_loss, get_win_chance, normalize_score,
 };
 
 /// Standard initial position FEN.
@@ -37,6 +37,10 @@ pub enum TreeError {
     Pgn(String),
     /// A comment contained a closing brace, which cannot be represented in PGN.
     InvalidComment(String),
+    /// A PGN tag name was empty or contained characters not allowed in a tag.
+    InvalidTag(String),
+    /// A PGN tag value contained control characters or an invalid result token.
+    InvalidTagValue(String),
 }
 
 impl fmt::Display for TreeError {
@@ -48,6 +52,8 @@ impl fmt::Display for TreeError {
             TreeError::InvalidComment(comment) => {
                 write!(f, "invalid comment: {comment}")
             }
+            TreeError::InvalidTag(name) => write!(f, "invalid tag name: {name}"),
+            TreeError::InvalidTagValue(value) => write!(f, "invalid tag value: {value}"),
         }
     }
 }
@@ -73,6 +79,26 @@ pub struct Node {
     /// Position after the move leading to this node (or the starting FEN for
     /// the root).
     pub fen: String,
+}
+
+/// Options controlling PGN export (React `getPGN` options).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PgnOptions {
+    pub comments: bool,
+    pub glyphs: bool,
+    pub variations: bool,
+    pub extra_markups: bool,
+}
+
+impl Default for PgnOptions {
+    fn default() -> Self {
+        Self {
+            comments: true,
+            glyphs: true,
+            variations: true,
+            extra_markups: true,
+        }
+    }
 }
 
 /// An editable tree of chess positions.
@@ -399,6 +425,45 @@ impl Tree {
         &self.tags
     }
 
+    /// Sets (or removes, when `value` is empty) a PGN tag pair.
+    ///
+    /// Tag names follow the PGN symbol syntax (an ASCII letter followed by
+    /// ASCII letters, digits, `_`, `+`, `#`, `=`, `:`, or `-`). Values are
+    /// stored decoded; `to_pgn` escapes quotes and backslashes so every
+    /// accepted value round-trips through PGN. Control characters are
+    /// rejected because they cannot appear in a PGN tag value. `Result` is
+    /// restricted to the four PGN outcomes and updates the movetext result.
+    pub fn set_tag(&mut self, name: &str, value: &str) -> Result<(), TreeError> {
+        let mut chars = name.chars();
+        let valid_name = chars.next().is_some_and(|ch| ch.is_ascii_alphabetic())
+            && chars.all(|ch| {
+                ch.is_ascii_alphanumeric() || matches!(ch, '_' | '+' | '#' | '=' | ':' | '-')
+            });
+        if !valid_name {
+            return Err(TreeError::InvalidTag(name.to_owned()));
+        }
+        if value.chars().any(char::is_control) {
+            return Err(TreeError::InvalidTagValue(value.to_owned()));
+        }
+        if name == "Result" {
+            if !matches!(value, "1-0" | "0-1" | "1/2-1/2" | "*") {
+                return Err(TreeError::InvalidTagValue(value.to_owned()));
+            }
+            self.set_result(value);
+            return Ok(());
+        }
+        if value.is_empty() {
+            self.tags.retain(|(key, _)| key != name);
+            return Ok(());
+        }
+        if let Some((_, existing)) = self.tags.iter_mut().find(|(key, _)| key == name) {
+            *existing = value.to_owned();
+        } else {
+            self.tags.push((name.to_owned(), value.to_owned()));
+        }
+        Ok(())
+    }
+
     /// Game result token (`1-0`, `0-1`, `1/2-1/2` or `*`). An explicit
     /// movetext outcome takes precedence over the `Result` tag, matching PGN
     /// readers.
@@ -467,6 +532,147 @@ impl Tree {
         push_token(&mut movetext, &self.result);
         out.push_str(&movetext);
         out
+    }
+
+    /// Serializes the tree as PGN using the React export options.
+    ///
+    /// Unlike [`Tree::to_pgn`] (which round-trips only the tags present), this
+    /// always emits the seven-roster headers with PGN defaults, omits tags
+    /// controlled by [`PgnOptions`] and filters comments, marks and markup.
+    pub fn to_pgn_with(&self, options: PgnOptions) -> String {
+        let mut out = String::new();
+        let roster = [
+            ("Event", "?"),
+            ("Site", "?"),
+            ("Date", "????.??.??"),
+            ("Round", "?"),
+            ("White", "?"),
+            ("Black", "?"),
+        ];
+        let tag = |name: &str| {
+            self.tags
+                .iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.as_str())
+        };
+        let mut write_tag = |name: &str, value: &str| {
+            out.push('[');
+            out.push_str(name);
+            out.push_str(" \"");
+            for ch in value.chars() {
+                if ch == '\\' || ch == '"' {
+                    out.push('\\');
+                }
+                out.push(ch);
+            }
+            out.push_str("\"]\n");
+        };
+        for (name, default) in roster {
+            write_tag(name, tag(name).unwrap_or(default));
+        }
+        write_tag("Result", &self.result);
+        for (name, value) in &self.tags {
+            if roster.iter().any(|(key, _)| key == name)
+                || matches!(name.as_str(), "Result" | "SetUp" | "FEN")
+            {
+                continue;
+            }
+            write_tag(name, value);
+        }
+        if self.nodes[0].fen != INITIAL_FEN {
+            write_tag("SetUp", "1");
+            write_tag("FEN", &self.nodes[0].fen);
+        }
+        out.push('\n');
+
+        let mut movetext = String::new();
+        for comment in &self.nodes[0].comments {
+            if let Some(token) = format_comment(comment, options) {
+                push_token(&mut movetext, &token);
+            }
+        }
+        if options.glyphs {
+            for nag in &self.nodes[0].nags {
+                push_token(&mut movetext, &format!("${nag}"));
+            }
+        }
+        enum Step {
+            Continue(usize),
+            Alternative(usize, usize),
+            Close,
+        }
+        let mut stack = vec![Step::Continue(0)];
+        while let Some(step) = stack.pop() {
+            match step {
+                Step::Continue(parent) => {
+                    let node = &self.nodes[parent];
+                    if let Some((&main, alternatives)) = node.children.split_first() {
+                        self.write_move_with(main, &node.fen, parent == 0, options, &mut movetext);
+                        stack.push(Step::Continue(main));
+                        if options.variations {
+                            stack.extend(
+                                alternatives
+                                    .iter()
+                                    .rev()
+                                    .map(|&id| Step::Alternative(parent, id)),
+                            );
+                        }
+                    }
+                }
+                Step::Alternative(parent, id) => {
+                    push_token(&mut movetext, "(");
+                    self.write_move_with(id, &self.nodes[parent].fen, true, options, &mut movetext);
+                    stack.push(Step::Close);
+                    stack.push(Step::Continue(id));
+                }
+                Step::Close => movetext.push(')'),
+            }
+        }
+        push_token(&mut movetext, &self.result);
+        out.push_str(&movetext);
+        out
+    }
+
+    fn write_move_with(
+        &self,
+        index: usize,
+        parent_fen: &str,
+        line_start: bool,
+        options: PgnOptions,
+        out: &mut String,
+    ) {
+        let node = &self.nodes[index];
+        for comment in &node.starting_comments {
+            if let Some(token) = format_comment(comment, options) {
+                push_token(out, &token);
+            }
+        }
+        let fen_parts: Vec<&str> = parent_fen.split_whitespace().collect();
+        let turn = fen_parts.get(1).copied().unwrap_or("w");
+        let fullmove = fen_parts
+            .get(5)
+            .and_then(|value| value.parse::<u32>().ok())
+            .unwrap_or(1);
+        let token = if turn == "b" {
+            if line_start {
+                format!("{fullmove}... {}", node.san)
+            } else {
+                node.san.clone()
+            }
+        } else {
+            format!("{fullmove}. {}", node.san)
+        };
+        push_token(out, &token);
+        if options.glyphs {
+            for nag in &node.nags {
+                push_token(out, &format!("${nag}"));
+            }
+        }
+        for comment in &node.comments {
+            if let Some(token) = format_comment(comment, options) {
+                push_token(out, &token);
+            }
+        }
     }
 
     fn write_move(&self, index: usize, parent_fen: &str, line_start: bool, out: &mut String) {
@@ -595,6 +801,26 @@ fn extract_comment_markup(comment: &str) -> Vec<String> {
         rest = &rest[end..];
     }
     markups
+}
+
+fn format_comment(comment: &str, options: PgnOptions) -> Option<String> {
+    let markup = if options.extra_markups {
+        extract_comment_markup(comment).join(" ")
+    } else {
+        String::new()
+    };
+    let text = if options.comments {
+        comment_text(comment)
+    } else {
+        String::new()
+    };
+    let content = match (markup.is_empty(), text.is_empty()) {
+        (true, true) => return None,
+        (true, false) => text,
+        (false, true) => markup,
+        (false, false) => format!("{markup} {text}"),
+    };
+    Some(format!("{{{}}}", content.trim()))
 }
 
 fn push_token(out: &mut String, token: &str) {
@@ -1435,6 +1661,158 @@ mod tests {
         let before = tree.clone();
         tree.delete();
         assert_eq!(tree, before);
+    }
+
+    #[test]
+    fn set_tag_updates_inserts_removes_and_validates() {
+        let mut tree = Tree::parse("[Event \"Old\"]\n[White \"Alice\"]\n\n1. e4 *").unwrap();
+        tree.set_tag("Event", "New").unwrap();
+        assert_eq!(tree.tags()[0], ("Event".to_string(), "New".to_string()));
+        tree.set_tag("Site", "Paris").unwrap();
+        tree.set_tag("WhiteElo", "2100").unwrap();
+        assert_eq!(
+            tree.tags(),
+            [
+                ("Event".to_string(), "New".to_string()),
+                ("White".to_string(), "Alice".to_string()),
+                ("Site".to_string(), "Paris".to_string()),
+                ("WhiteElo".to_string(), "2100".to_string()),
+            ]
+        );
+        // Empty values remove the tag instead of writing an empty pair.
+        tree.set_tag("Site", "").unwrap();
+        assert!(tree.tags().iter().all(|(key, _)| key != "Site"));
+        tree.set_tag("White", "").unwrap();
+        assert!(tree.tags().iter().all(|(key, _)| key != "White"));
+
+        // Result stays in sync with the movetext outcome.
+        tree.set_tag("Result", "1-0").unwrap();
+        assert_eq!(tree.result(), "1-0");
+        assert!(tree.to_pgn().ends_with("1. e4 1-0"));
+        assert!(
+            tree.tags()
+                .iter()
+                .any(|(key, value)| key == "Result" && value == "1-0")
+        );
+        tree.set_tag("Result", "0-1").unwrap();
+        assert_eq!(tree.result(), "0-1");
+        assert_eq!(
+            tree.tags()
+                .iter()
+                .find(|(key, _)| key == "Result")
+                .unwrap()
+                .1,
+            "0-1"
+        );
+
+        // Quotes and backslashes are escaped on export and decode back.
+        let value = "A \"quoted\" name \\ path";
+        tree.set_tag("Event", value).unwrap();
+        let pgn = tree.to_pgn();
+        assert!(
+            pgn.contains("[Event \"A \\\"quoted\\\" name \\\\ path\"]\n"),
+            "{pgn}"
+        );
+        assert_eq!(
+            Tree::parse(&pgn)
+                .unwrap()
+                .tags()
+                .iter()
+                .find(|(key, _)| key == "Event")
+                .unwrap()
+                .1,
+            value
+        );
+
+        // Invalid names, control characters and result tokens are rejected
+        // without mutating the tree.
+        let before = tree.clone();
+        for name in ["", "White Player", "1White", "White\"", "Whi te"] {
+            assert!(matches!(
+                tree.set_tag(name, "x"),
+                Err(TreeError::InvalidTag(_))
+            ));
+        }
+        for value in ["line\nbreak", "nul\0", "tab\t"] {
+            assert!(matches!(
+                tree.set_tag("Site", value),
+                Err(TreeError::InvalidTagValue(_))
+            ));
+        }
+        for result in ["", "2-0", "white"] {
+            assert!(matches!(
+                tree.set_tag("Result", result),
+                Err(TreeError::InvalidTagValue(_))
+            ));
+        }
+        assert_eq!(tree, before);
+        assert!(tree.set_tag("Custom-Tag_1", "ok").is_ok());
+    }
+
+    #[test]
+    fn to_pgn_with_matches_react_export_options() {
+        // An empty tree exports the full default header roster.
+        assert_eq!(
+            Tree::default().to_pgn_with(PgnOptions::default()),
+            "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n*"
+        );
+
+        let mut tree = Tree::parse(
+            "[Event \"Test \\\"Cup\\\"\"]\n[White \"Alice\"]\n[Black \"Bob\"]\n[TimeControl \"300+3\"]\n[Result \"1-0\"]\n\n1. e4 {best} $1 e5 (1... c5 2. Nf3) 2. Nf3 { [%eval 0.3] good } 1-0",
+        )
+        .unwrap();
+        tree.set_tag("White", "A \\ \"B\"").unwrap();
+        let full = tree.to_pgn_with(PgnOptions::default());
+        assert!(full.starts_with(
+            "[Event \"Test \\\"Cup\\\"\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"A \\\\ \\\"B\\\"\"]\n[Black \"Bob\"]\n[Result \"1-0\"]\n[TimeControl \"300+3\"]\n\n"
+        ));
+        assert!(full.contains("1. e4 $1 {best} e5"));
+        assert!(full.contains("(1... c5 2. Nf3)"));
+        assert!(full.contains("{[%eval 0.3] good}"));
+        assert!(full.ends_with("1-0"));
+
+        let plain = tree.to_pgn_with(PgnOptions {
+            comments: false,
+            glyphs: false,
+            variations: false,
+            extra_markups: false,
+        });
+        assert!(plain.contains("1. e4 e5 2. Nf3 1-0"));
+        assert!(!plain.contains("{best}"));
+        assert!(!plain.contains("$1"));
+        assert!(!plain.contains("(1... c5"));
+        assert!(!plain.contains("[%eval"));
+
+        let markup_only = tree.to_pgn_with(PgnOptions {
+            comments: false,
+            glyphs: true,
+            variations: true,
+            extra_markups: true,
+        });
+        assert!(markup_only.contains("[%eval 0.3]"));
+        assert!(!markup_only.contains("good"));
+        assert!(markup_only.contains("$1"));
+        assert!(markup_only.contains("(1... c5 2. Nf3)"));
+
+        let text_only = tree.to_pgn_with(PgnOptions {
+            comments: true,
+            glyphs: false,
+            variations: false,
+            extra_markups: false,
+        });
+        assert!(text_only.contains("{best}"));
+        assert!(text_only.contains("{good}"));
+        assert!(!text_only.contains("[%eval"));
+
+        // Custom starting positions export SetUp/FEN after the roster.
+        let custom =
+            Tree::parse("[FEN \"r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 7\"]\n\n7... O-O-O *").unwrap();
+        let out = custom.to_pgn_with(PgnOptions::default());
+        assert!(out.contains(
+            "[SetUp \"1\"]\n[FEN \"r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 7\"]\n\n7... O-O-O *"
+        ));
+        // Existing round-trip export is unaffected by the new helper.
+        assert_eq!(tree.to_pgn(), Tree::parse(&tree.to_pgn()).unwrap().to_pgn());
     }
 
     #[test]

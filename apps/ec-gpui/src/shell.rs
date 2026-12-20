@@ -566,6 +566,7 @@ impl Render for Workspace {
         };
         let show_sidebar = self.preferences.show_sidebar;
         let show_tab_bar = self.preferences.show_tab_bar;
+        let menu_active = self.menu.is_active();
         div()
             .size_full()
             .relative()
@@ -574,7 +575,7 @@ impl Render for Workspace {
             .text_color(theme::text())
             .text_size(px(theme::FONT_BASE))
             .track_focus(&self.focus)
-            .key_context("Board")
+            .key_context(if menu_active { "Menu" } else { "Board" })
             .on_key_down(cx.listener(Self::type_move))
             .on_action(cx.listener(Self::cycle_focus))
             .on_action(cx.listener(Self::compare))
@@ -630,6 +631,14 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::rename_active_tab))
             .on_action(cx.listener(Self::flip))
             .on_action(cx.listener(Self::open))
+            .on_action(cx.listener(Self::menu_reload))
+            .on_action(cx.listener(Self::menu_toggle_fullscreen))
+            .on_action(cx.listener(Self::menu_open_documentation))
+            .on_action(cx.listener(Self::menu_clear_saved_data))
+            .on_action(cx.listener(Self::menu_open_logs))
+            .on_action(cx.listener(Self::menu_check_for_updates))
+            .on_action(cx.listener(Self::menu_show_about))
+            .on_action(cx.listener(Self::menu_hide_window))
             .on_action(cx.listener(Self::start))
             .on_action(cx.listener(Self::stop))
             .on_drop(cx.listener(|view, paths: &ExternalPaths, _, cx| {
@@ -665,6 +674,9 @@ impl Render for Workspace {
                     .flex_1()
                     .min_w_0()
                     .h_full()
+                    .when(crate::menus::shows_in_app_menu(), |column| {
+                        column.child(self.menu_bar(cx))
+                    })
                     .when(show_tab_bar, |column| column.child(self.tab_bar(cx)))
                     .child(div().flex().flex_1().min_h_0().min_w_0().child(content))
                     .children(promotion)
@@ -680,6 +692,7 @@ impl Render for Workspace {
                             .child(status),
                     ),
             )
+            .children(self.menu_overlay(cx))
             .children(self.tab_menu_overlay(cx))
             .children(self.confirm_dialog(cx))
             .children(self.file_dialog(cx))
@@ -689,5 +702,6 @@ impl Render for Workspace {
                 None
             })
             .children(self.report_dialog_overlay(cx))
+            .children(self.fide_dialog_overlay(cx))
     }
 }
