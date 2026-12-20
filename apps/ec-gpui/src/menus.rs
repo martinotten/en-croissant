@@ -821,8 +821,7 @@ impl Workspace {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.message = t("Updates are not available in this preview.").into();
-        cx.notify();
+        self.check_for_updates(cx);
     }
 
     pub(crate) fn menu_show_about(

@@ -150,11 +150,6 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
         ("Paste", "Einfügen", "Coller"),
         ("Select All", "Alles auswählen", "Tout sélectionner"),
         (
-            "Updates are not available in this preview.",
-            "In dieser Vorschau sind keine Updates verfügbar.",
-            "Les mises à jour ne sont pas disponibles dans cet aperçu.",
-        ),
-        (
             "No games in file",
             "Keine Partien in der Datei",
             "Aucune partie dans le fichier",
@@ -823,6 +818,31 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
         ("Save PGN", "PGN speichern", "Enregistrer le PGN"),
         ("Flip Board", "Brett drehen", "Retourner l’échiquier"),
         ("Play from here", "Ab hier spielen", "Jouer à partir d’ici"),
+        (
+            "Checking for updates…",
+            "Updates werden gesucht…",
+            "Recherche de mises à jour…",
+        ),
+        (
+            "You are up to date",
+            "Sie sind auf dem neuesten Stand",
+            "Vous êtes à jour",
+        ),
+        (
+            "Version {version} available",
+            "Version {version} verfügbar",
+            "Version {version} disponible",
+        ),
+        (
+            "Open release page",
+            "Release-Seite öffnen",
+            "Ouvrir la page de version",
+        ),
+        (
+            "Update check failed",
+            "Updateprüfung fehlgeschlagen",
+            "Échec de la vérification des mises à jour",
+        ),
         ("Play again", "Erneut spielen", "Rejouer"),
         ("Saved game", "Gespeicherte Partie", "Partie enregistrée"),
         ("Piece", "Figur", "Pièce"),

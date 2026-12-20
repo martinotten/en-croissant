@@ -762,6 +762,7 @@ impl Render for Workspace {
             } else {
                 None
             })
+            .children(self.update_dialog(cx))
             .children(self.report_dialog_overlay(cx))
             .children(self.fide_dialog_overlay(cx))
             .children((!self.toasts.is_empty()).then(|| crate::ui::toast_overlay(&self.toasts)))

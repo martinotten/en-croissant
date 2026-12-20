@@ -51,6 +51,7 @@ mod tabs;
 mod text_input;
 mod theme;
 mod ui;
+mod updates;
 mod window_state;
 
 #[cfg(test)]
@@ -252,6 +253,7 @@ struct Workspace {
     evaluation: String,
     message: String,
     toasts: ui::ToastQueue,
+    pub(crate) updates: updates::UpdatesState,
     play_clock: Arc<dyn ec_game::GameClock>,
     play_service: Option<Arc<pages::play::PlayService>>,
     play_sessions: Vec<Arc<std::sync::Mutex<Option<String>>>>,
@@ -508,6 +510,7 @@ impl Workspace {
             evaluation: String::new(),
             message: String::new(),
             toasts: ui::ToastQueue::new(),
+            updates: updates::UpdatesState::new(),
             play_clock: Arc::new(ec_game::SystemClock),
             play_service: None,
             play_sessions: Vec::new(),
@@ -1164,6 +1167,12 @@ impl Workspace {
             cx.notify();
             return;
         }
+        if self.updates.open {
+            self.close_update_dialog(cx);
+            self.focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
         if self.about_open {
             self.close_about(cx);
             self.focus.focus(window, cx);
@@ -1279,7 +1288,11 @@ impl Workspace {
         let stroke = &event.keystroke;
         let mods = stroke.modifiers;
         let key = stroke.key.as_str();
-        if self.confirm.is_some() || self.about_open || self.report_dialog.is_some() {
+        if self.confirm.is_some()
+            || self.about_open
+            || self.updates.open
+            || self.report_dialog.is_some()
+        {
             return;
         }
         if self.page == Page::Files {
