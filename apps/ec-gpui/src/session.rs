@@ -457,10 +457,14 @@ mod tests {
     #[test]
     fn stale_session_snapshot_never_overwrites_a_newer_one() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let mut newer = SavedTabs::default();
-        newer.active = Some("newer".into());
-        let mut older = SavedTabs::default();
-        older.active = Some("older".into());
+        let newer = SavedTabs {
+            active: Some("newer".into()),
+            ..SavedTabs::default()
+        };
+        let older = SavedTabs {
+            active: Some("older".into()),
+            ..SavedTabs::default()
+        };
         let first = next_session_write_seq();
         let second = next_session_write_seq();
         // The newer snapshot (e.g. the quit flush) lands first...
