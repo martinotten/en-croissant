@@ -193,7 +193,7 @@ impl Workspace {
                 .gap(px(12.))
                 .child(
                     div()
-                        .w(px(110.))
+                        .w(px(theme::scaled_font(110.)))
                         .flex_none()
                         .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())

@@ -889,8 +889,8 @@ pub fn slider(
         })
         .flex()
         .items_center()
+        .flex_none()
         .gap(px(10.))
-        .w(px(TRACK_WIDTH + 46.))
         .h(px(40.))
         .rounded(px(theme::RADIUS_SM))
         .cursor_pointer()
@@ -971,7 +971,9 @@ pub fn slider(
         )
         .child(
             div()
-                .w(px(36.))
+                .flex_none()
+                .whitespace_nowrap()
+                .min_w(px(theme::scaled_font(36.)))
                 .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::text())
                 .child(format!("{percent}%")),
