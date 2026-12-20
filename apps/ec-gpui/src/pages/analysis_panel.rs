@@ -1065,7 +1065,7 @@ fn score_bubble(
                 .justify_center()
                 .overflow_hidden()
                 .bg(bg)
-                .text_size(px(10.))
+                .text_size(px(theme::scaled_font(10.)))
                 .font_weight(theme::WEIGHT_BOLD)
                 .text_color(fg)
                 .child(label)
@@ -1109,7 +1109,7 @@ fn score_bubble(
         .bg(bg)
         .font_family("monospace")
         .font_weight(theme::WEIGHT_BOLD)
-        .text_size(px(font))
+        .text_size(px(theme::scaled_font(font)))
         .text_color(fg)
         .child(report::format_score(score.to_domain(), 2))
 }
@@ -1154,7 +1154,7 @@ fn chip_button(id: String, label: String, selected: bool, color: Rgba) -> Statef
         .px(px(8.))
         .rounded(px(theme::RADIUS_XS))
         .cursor_pointer()
-        .text_size(px(theme::FONT_XS))
+        .text_size(px(theme::scaled_font(theme::FONT_XS)))
         .font_weight(theme::WEIGHT_MEDIUM)
         .text_color(if selected {
             theme::text_bright()
@@ -1180,7 +1180,7 @@ fn labeled_row(label: String, control: impl IntoElement) -> Div {
             div()
                 .w(px(118.))
                 .flex_none()
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .font_weight(theme::WEIGHT_BOLD)
                 .text_color(theme::text())
                 .child(label),
@@ -1195,7 +1195,7 @@ fn section_message(message: String) -> Div {
         .justify_center()
         .w_full()
         .py(px(14.))
-        .text_size(px(theme::FONT_SM))
+        .text_size(px(theme::scaled_font(theme::FONT_SM)))
         .text_color(theme::dimmed())
         .child(message)
 }
@@ -1335,7 +1335,7 @@ impl Workspace {
                 .min_w_0()
                 .child(
                     div()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .font_weight(theme::WEIGHT_BOLD)
                         .text_color(color)
                         .truncate()
@@ -1351,7 +1351,7 @@ impl Workspace {
                 )),
                 None => summary.child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(theme::dimmed())
                         .child("???"),
                 ),
@@ -1471,7 +1471,7 @@ impl Workspace {
             .child(toggle)
             .child(
                 div()
-                    .text_size(px(theme::FONT_LG))
+                    .text_size(px(theme::scaled_font(theme::FONT_LG)))
                     .font_weight(theme::WEIGHT_BOLD)
                     .text_color(theme::text_bright())
                     .truncate()
@@ -1486,7 +1486,7 @@ impl Workspace {
                         .rounded(px(theme::RADIUS_XS))
                         .bg(theme::surface_deep())
                         .font_family("monospace")
-                        .text_size(px(10.))
+                        .text_size(px(theme::scaled_font(10.)))
                         .text_color(theme::text())
                         .child(t("Loading...")),
                 );
@@ -1501,7 +1501,7 @@ impl Workspace {
                         .rounded(px(theme::RADIUS_XS))
                         .bg(theme::surface_deep())
                         .font_family("monospace")
-                        .text_size(px(10.))
+                        .text_size(px(theme::scaled_font(10.)))
                         .text_color(theme::text())
                         .tooltip(tooltip_owned(
                             t("How fast the engine is running").to_string(),
@@ -1531,14 +1531,14 @@ impl Workspace {
                         .items_center()
                         .child(
                             div()
-                                .text_size(px(10.))
+                                .text_size(px(theme::scaled_font(10.)))
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .text_color(theme::dimmed())
                                 .child(label.to_uppercase()),
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .text_color(theme::text_bright())
                                 .child(value),
@@ -1711,7 +1711,7 @@ impl Workspace {
                 })
                 .h(px(26.))
                 .px(px(8.))
-                .text_size(px(theme::FONT_XS));
+                .text_size(px(theme::scaled_font(theme::FONT_XS)));
             let seg = activate_with_key(seg, cx, {
                 let key = key.to_string();
                 let go = go.clone();
@@ -1790,7 +1790,7 @@ impl Workspace {
                             div()
                                 .debug_selector(move || format!("analysis-go-value-{index}"))
                                 .min_w(px(74.))
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::text())
                                 .child(display),
                         )
@@ -1811,7 +1811,7 @@ impl Workspace {
                 })
                 .h(px(26.))
                 .px(px(8.))
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .child(option.to_string());
             let seg = activate_with_key(seg, cx, {
                 let key = key.to_string();
@@ -1844,7 +1844,7 @@ impl Workspace {
                     })
                     .h(px(26.))
                     .px(px(7.))
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .child(option.to_string());
                 let seg = activate_with_key(seg, cx, {
                     let key = key.to_string();
@@ -1931,7 +1931,7 @@ impl Workspace {
                         div()
                             .debug_selector(move || format!("analysis-hash-value-{index}"))
                             .min_w(px(74.))
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::text())
                             .child(format_bytes((hash as u64) * 1024 * 1024, 2)),
                     )
@@ -2011,7 +2011,7 @@ impl Workspace {
                         .child(sync_box)
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::text())
                                 .child(t("Sync globally")),
                         ),
@@ -2167,7 +2167,7 @@ impl Workspace {
                     .px(px(3.))
                     .py(px(2.))
                     .rounded(px(theme::RADIUS_XS))
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::move_text())
                     .symbol_fallback()
                     .when(!effective_threat, |d| {
@@ -2347,7 +2347,7 @@ impl Workspace {
                         ))
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::text())
                                 .truncate()
                                 .child(engine_label(engine)),

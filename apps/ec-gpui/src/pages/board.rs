@@ -336,7 +336,7 @@ impl Workspace {
                                 .absolute()
                                 .bottom(px(1.))
                                 .right(px(3.))
-                                .text_size(px(10.))
+                                .text_size(px(theme::scaled_font(10.)))
                                 .font_weight(theme::WEIGHT_SEMIBOLD)
                                 .text_color(coord_color)
                                 .child(file_char),
@@ -350,7 +350,7 @@ impl Workspace {
                                 .absolute()
                                 .top(px(1.))
                                 .left(px(3.))
-                                .text_size(px(10.))
+                                .text_size(px(theme::scaled_font(10.)))
                                 .font_weight(theme::WEIGHT_SEMIBOLD)
                                 .text_color(coord_color)
                                 .child(rank_char),
@@ -585,8 +585,8 @@ pub(crate) fn material_row(fen: &str, color: &str, mode: &str, piece_set: PieceS
     if let Some(diff) = display.diff_label {
         row = row.child(
             div()
-                .text_size(px(theme::FONT_SM))
-                .line_height(px(16.))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
+                .line_height(px(theme::scaled_font(16.)))
                 .text_color(theme::text())
                 .child(format!("+{}", diff.abs())),
         );
@@ -604,7 +604,7 @@ pub(crate) fn player_row_with_material(
     if let Some(name) = name {
         left = left.child(
             div()
-                .text_size(px(theme::FONT_MD))
+                .text_size(px(theme::scaled_font(theme::FONT_MD)))
                 .font_weight(theme::WEIGHT_BOLD)
                 .text_color(theme::text())
                 .truncate()
@@ -615,7 +615,7 @@ pub(crate) fn player_row_with_material(
         left = left.child(
             div()
                 .flex_none()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::dimmed())
                 .child(format!("({elo})")),
         );
