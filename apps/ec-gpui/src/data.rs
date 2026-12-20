@@ -19,6 +19,7 @@ const LOG_FILE: &str = "ec-gpui.log";
 /// entries are ignored.
 const PROFILE_FILES: &[&str] = &[
     "preferences.json",
+    crate::preferences::FIRST_RUN_MARKER,
     "window.json",
     "engines.json",
     "tabs.json",

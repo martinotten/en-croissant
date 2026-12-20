@@ -55,6 +55,7 @@ mod text_input;
 mod theme;
 mod ui;
 mod updates;
+mod welcome;
 mod window_state;
 
 #[cfg(test)]
@@ -193,6 +194,7 @@ actions!(
         OpenDocumentation,
         ClearSavedData,
         OpenLogs,
+        ImportFromTauri,
         CheckForUpdates,
         ShowAbout,
         HideWindow
@@ -287,6 +289,7 @@ struct Workspace {
     auto_save_flush_active: bool,
     session_tab_counter: u64,
     about_open: bool,
+    welcome: welcome::WelcomeState,
     home_rep_open: bool,
     home_rep_name: Entity<text_input::TextField>,
     home_rep_black: bool,
@@ -318,7 +321,7 @@ impl Drop for Workspace {
 impl Workspace {
     fn new(cx: &mut Context<Self>) -> Self {
         let profile_dir = preferences::profile_dir_path().ok();
-        let (preferences, profile_error) = match &profile_dir {
+        let (mut preferences, profile_error) = match &profile_dir {
             Some(dir) => match preferences::load_from_dir(dir) {
                 Ok(p) => (p, None),
                 Err(error) => (Preferences::default(), Some(error)),
@@ -328,7 +331,11 @@ impl Workspace {
                 Err(error) => (Preferences::default(), Some(error)),
             },
         };
-        Self::build(cx, preferences, profile_error, profile_dir)
+        let first_run = welcome::welcome_required_for_current_profile(profile_dir.as_deref());
+        if first_run {
+            preferences.locale = welcome::os_locale();
+        }
+        Self::build(cx, preferences, profile_error, profile_dir, first_run)
     }
 
     #[cfg(test)]
@@ -337,7 +344,29 @@ impl Workspace {
             Ok(p) => (p, None),
             Err(error) => (Preferences::default(), Some(error)),
         };
-        Self::build(cx, preferences, profile_error, Some(dir))
+        Self::build(cx, preferences, profile_error, Some(dir), false)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn new_with_profile_dir_checked(
+        cx: &mut Context<Self>,
+        dir: PathBuf,
+        perf_active: bool,
+    ) -> Self {
+        let (mut preferences, profile_error) = match preferences::load_from_dir(&dir) {
+            Ok(p) => (p, None),
+            Err(error) => (Preferences::default(), Some(error)),
+        };
+        let first_run = welcome::welcome_required(Some(&dir), perf_active);
+        if first_run {
+            preferences.locale = welcome::os_locale();
+        }
+        Self::build(cx, preferences, profile_error, Some(dir), first_run)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn new_first_run_with_profile_dir(cx: &mut Context<Self>, dir: PathBuf) -> Self {
+        Self::new_with_profile_dir_checked(cx, dir, false)
     }
 
     #[cfg(test)]
@@ -354,6 +383,7 @@ impl Workspace {
         preferences: Preferences,
         profile_error: Option<String>,
         profile_dir: Option<PathBuf>,
+        first_run: bool,
     ) -> Self {
         i18n::activate(&preferences.locale);
         theme::apply_appearance(
@@ -383,7 +413,9 @@ impl Workspace {
                 let _ = window_state::save_to_dir(dir, state);
             }
             view.session_save = None;
-            view.write_session_now(cx);
+            if !view.welcome.open {
+                view.write_session_now(cx);
+            }
             async {}
         })
         .detach();
@@ -466,6 +498,14 @@ impl Workspace {
         let initial_panel_tab = panel_tab_for(&preferences);
         let mut setup_board = setup::Setup::new(&Tree::default().fen());
         setup_board.attach_inputs(cx);
+        let welcome = welcome::WelcomeState::new(
+            first_run,
+            if first_run {
+                welcome::detect_existing_tauri_data()
+            } else {
+                None
+            },
+        );
         let mut view = Self {
             comparison: None,
             setup_board,
@@ -554,6 +594,7 @@ impl Workspace {
             auto_save_flush_active: false,
             session_tab_counter: 0,
             about_open: false,
+            welcome,
             home_rep_open: false,
             home_rep_name,
             home_rep_black: false,
@@ -609,7 +650,9 @@ impl Workspace {
             view.engine_field_edited(pages::engines::EngineField::Elo, field.clone(), cx);
         })
         .detach();
-        if let Some(dir) = profile_dir {
+        if let Some(dir) = profile_dir
+            && !view.welcome.open
+        {
             view.load_puzzle_state_from_dir(dir.clone(), cx);
             view.load_database_state_from_dir(dir.clone(), cx);
             view.load_engine_state_from_dir(dir.clone(), cx);
@@ -617,7 +660,7 @@ impl Workspace {
             view.restore_session_from_dir(&dir, cx);
         }
         view.sync_info(cx);
-        view.session_ready = true;
+        view.session_ready = !view.welcome.open;
         view.log_startup();
         view
     }
@@ -1170,6 +1213,18 @@ impl Workspace {
     }
 
     fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
+        if self.welcome.open {
+            if self.welcome.language_open {
+                self.welcome.language_open = false;
+                window.focus(&self.dialog_focus, cx);
+            } else if self.welcome.step == welcome::WelcomeStep::Import {
+                self.welcome_back_to_choice(window, cx);
+            } else {
+                window.focus(&self.dialog_focus, cx);
+            }
+            cx.notify();
+            return;
+        }
         if self.report_dialog.is_some() {
             self.close_report_dialog(cx);
             self.restore_dialog_opener(window, cx);
@@ -1831,6 +1886,9 @@ fn main() {
                             .unwrap_or(true)
                     });
                     view.focus.focus(window, cx);
+                    if view.welcome.open {
+                        view.focus_welcome(window, cx);
+                    }
                     view.attach_launch_inbox(window_inbox, cx);
                     if !initial_actions.is_empty() {
                         view.handle_launch_actions(initial_actions, cx);

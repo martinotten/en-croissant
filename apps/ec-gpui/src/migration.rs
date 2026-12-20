@@ -27,7 +27,8 @@ use ec_migration::{
 };
 use ec_practice::PracticeData;
 use gpui::{
-    Context, Div, Entity, PathPromptOptions, Role, SharedString, Stateful, div, prelude::*, px,
+    Context, Div, Entity, PathPromptOptions, Role, SharedString, Stateful, Window, div, prelude::*,
+    px,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -1130,16 +1131,29 @@ impl Workspace {
             .profile_dir
             .clone()
             .ok_or_else(|| t("Profile directory unavailable").to_string())?;
+        let was_welcome = self.welcome.open;
         let page = self.page;
         let settings_section = self.settings_section;
+        if was_welcome && !preferences::preferences_file_exists(&dir) {
+            // Preserve the language/theme picked on the welcome screen before
+            // the writer merges the imported preferences on top.
+            preferences::save_to_dir(&dir, &self.preferences)
+                .map_err(|error| format!("{}: {error}", t("Migration failed")))?;
+        }
         let mut writer = GpuiProfileWriter::new(dir.clone());
         writer
             .apply(plan)
             .map_err(|error| format!("{}: {error}", t("Migration failed")))?;
         self.reload_after_migration(&dir, cx)?;
-        // Keep the wizard visible so the final report is shown.
-        self.page = page;
-        self.settings_section = settings_section;
+        preferences::mark_first_run_done(&dir)
+            .map_err(|error| format!("{}: {error}", t("Migration failed")))?;
+        if was_welcome {
+            self.welcome_complete_import(cx);
+        } else {
+            // Keep the wizard visible so the final report is shown.
+            self.page = page;
+            self.settings_section = settings_section;
+        }
         self.migration.applied = Some(plan.report.clone());
         self.migration.error = None;
         self.toast_success(t("Import applied"), cx);
@@ -1151,6 +1165,38 @@ impl Workspace {
         }
         cx.notify();
         Ok(())
+    }
+
+    pub(crate) fn migration_reset_for_welcome(&mut self, cx: &mut Context<Self>) {
+        self.migration.source = None;
+        self.migration.plan = None;
+        self.migration.applied = None;
+        self.migration.error = None;
+        self.migration.expanded_imported = false;
+        self.migration.expanded_skipped = true;
+        self.migration.expanded_unsupported = true;
+        self.migration.path.update(cx, |field, cx| {
+            field.set_text(String::new(), cx);
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn menu_import_from_tauri(
+        &mut self,
+        _: &crate::ImportFromTauri,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.welcome.open {
+            self.welcome_open_import(window, cx);
+        } else {
+            self.page = crate::Page::Settings;
+            self.settings_section = crate::SettingsSection::Import;
+            self.migration
+                .path
+                .update(cx, |field, cx| field.focus(window, cx));
+            cx.notify();
+        }
     }
 
     pub(crate) fn migration_load_path(&mut self, path: PathBuf, cx: &mut Context<Self>) {

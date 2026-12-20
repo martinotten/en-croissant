@@ -30,6 +30,7 @@ use std::path::{Component, Path, PathBuf};
 
 const APP_DIR: &str = crate::brand::PROFILE_DIR_NAME;
 const FILE_NAME: &str = "preferences.json";
+pub(crate) const FIRST_RUN_MARKER: &str = "first_run_done";
 const PROFILE_ENV: &str = "EC_GPUI_PROFILE";
 const SCHEMA_VERSION: u32 = 1;
 
@@ -1068,6 +1069,58 @@ fn load_file(path: &Path) -> Result<Preferences, String> {
 
 pub(crate) fn load_from_dir(dir: &Path) -> Result<Preferences, String> {
     load_file(&dir.join(FILE_NAME))
+}
+
+/// True when a regular `preferences.json` exists in the profile directory.
+pub(crate) fn preferences_file_exists(dir: &Path) -> bool {
+    fs::symlink_metadata(dir.join(FILE_NAME)).is_ok_and(|metadata| metadata.file_type().is_file())
+}
+
+/// True when the first-run welcome marker exists as a regular file.
+pub(crate) fn first_run_marker_exists(dir: &Path) -> bool {
+    fs::symlink_metadata(dir.join(FIRST_RUN_MARKER))
+        .is_ok_and(|metadata| metadata.file_type().is_file())
+}
+
+/// Writes the first-run marker atomically so the welcome screen does not
+/// return after Start fresh or Apply import.
+pub(crate) fn mark_first_run_done(dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|err| {
+        format!(
+            "failed to create profile directory {}: {err}",
+            dir.display()
+        )
+    })?;
+    let path = dir.join(FIRST_RUN_MARKER);
+    let mut temporary = tempfile::Builder::new()
+        .prefix(".ec-gpui-first-run-")
+        .suffix(".tmp")
+        .tempfile_in(dir)
+        .map_err(|err| {
+            format!(
+                "failed to create temporary first-run marker in {}: {err}",
+                dir.display()
+            )
+        })?;
+    temporary
+        .write_all(b"done\n")
+        .map_err(|err| format!("failed to write first-run marker: {err}"))?;
+    temporary
+        .as_file()
+        .sync_all()
+        .map_err(|err| format!("failed to flush first-run marker: {err}"))?;
+    temporary.persist(&path).map_err(|err| {
+        format!(
+            "failed to write first-run marker at {}: {}",
+            path.display(),
+            err.error
+        )
+    })?;
+    #[cfg(unix)]
+    if let Ok(directory) = fs::File::open(dir) {
+        let _ = directory.sync_all();
+    }
+    Ok(())
 }
 
 pub(crate) fn save_to_dir(dir: &Path, preferences: &Preferences) -> Result<(), String> {
