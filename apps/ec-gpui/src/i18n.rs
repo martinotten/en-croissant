@@ -56,6 +56,55 @@ pub fn text_owned(source: &str) -> String {
 fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
     &[
         ("Language", "Sprache", "Langue"),
+        ("Saving…", "Speichern…", "Enregistrement…"),
+        ("Saved {path}", "Gespeichert: {path}", "Enregistré : {path}"),
+        (
+            "Save failed: {error}",
+            "Speichern fehlgeschlagen: {error}",
+            "Échec de l’enregistrement : {error}",
+        ),
+        (
+            "The file changed on disk",
+            "Die Datei wurde auf der Festplatte geändert",
+            "Le fichier a été modifié sur le disque",
+        ),
+        (
+            "{path} was modified outside En Croissant. Overwrite it with your changes?",
+            "{path} wurde außerhalb von En Croissant geändert. Mit deinen Änderungen überschreiben?",
+            "{path} a été modifié en dehors d’En Croissant. L’écraser avec vos modifications ?",
+        ),
+        (
+            "Read-only file",
+            "Schreibgeschützte Datei",
+            "Fichier en lecture seule",
+        ),
+        (
+            "This file is read-only. Use Save As to save a copy.",
+            "Diese Datei ist schreibgeschützt. Verwende Speichern unter, um eine Kopie zu speichern.",
+            "Ce fichier est en lecture seule. Utilisez Enregistrer sous pour enregistrer une copie.",
+        ),
+        (
+            "{path} is read-only. Use Save As to save a copy.",
+            "{path} ist schreibgeschützt. Verwende Speichern unter, um eine Kopie zu speichern.",
+            "{path} est en lecture seule. Utilisez Enregistrer sous pour enregistrer une copie.",
+        ),
+        ("Overwrite", "Überschreiben", "Écraser"),
+        ("Save As…", "Speichern unter…", "Enregistrer sous…"),
+        (
+            "Could not save session: {error}",
+            "Sitzung konnte nicht gespeichert werden: {error}",
+            "Impossible d’enregistrer la session : {error}",
+        ),
+        (
+            "Saved tabs could not be read: {error}",
+            "Gespeicherte Tabs konnten nicht gelesen werden: {error}",
+            "Impossible de lire les onglets enregistrés : {error}",
+        ),
+        (
+            "Saved tabs could not be read. Moved the damaged file to {file}.",
+            "Gespeicherte Tabs konnten nicht gelesen werden. Die beschädigte Datei wurde nach {file} verschoben.",
+            "Impossible de lire les onglets enregistrés. Le fichier endommagé a été déplacé vers {file}.",
+        ),
         (
             "Recognizing board image…",
             "Schachbild wird erkannt…",
@@ -504,7 +553,7 @@ const EN: &[(&str, &str)] = &[
     ),
     (
         "status.board",
-        "Type a move (e2e4) and press Enter · Tab for comments · Save As creates a new file",
+        "Type a move (e2e4) and press Enter · Tab for comments · Ctrl/Cmd+S saves to the file · Save As creates a copy",
     ),
     (
         "status.move_input",
@@ -1432,7 +1481,7 @@ const DE: &[(&str, &str)] = &[
     ),
     (
         "status.board",
-        "Zug eingeben (e2e4) und Enter drücken · Tab für Kommentare · Speichern unter erstellt eine neue Datei",
+        "Zug eingeben (e2e4) und Enter drücken · Tab für Kommentare · Strg/Cmd+S speichert in die Datei · Speichern unter erstellt eine Kopie",
     ),
     (
         "status.move_input",
@@ -2435,7 +2484,7 @@ const FR: &[(&str, &str)] = &[
     ),
     (
         "status.board",
-        "Tapez un coup (e2e4) puis Entrée · Tab pour les commentaires · Enregistrer sous crée un fichier",
+        "Tapez un coup (e2e4) puis Entrée · Tab pour les commentaires · Ctrl/Cmd+S enregistre dans le fichier · Enregistrer sous crée une copie",
     ),
     (
         "status.move_input",

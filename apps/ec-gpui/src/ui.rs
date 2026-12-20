@@ -351,13 +351,19 @@ pub fn switch(
             Toggled::False
         })
         .tab_index(0)
-        .focus(|s| s.border_1().border_color(theme::focus_ring()))
+        // A permanent transparent border keeps the focus ring from shifting
+        // the knob.
+        .border_1()
+        .border_color(gpui::transparent_black())
+        .focus(|s| s.border_color(theme::focus_ring()))
         .flex()
+        // The knob sits left when off and right when on, like Mantine.
+        .when(!checked, |row| row.flex_row_reverse())
         .items_center()
         .justify_between()
         .w(px(58.))
         .h(px(30.))
-        .px(px(5.))
+        .px(px(4.))
         .rounded_full()
         .bg(if checked {
             theme::primary()

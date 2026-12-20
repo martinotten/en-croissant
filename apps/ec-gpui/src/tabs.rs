@@ -43,7 +43,21 @@ impl ConfirmState {
     }
 }
 
-type SaveCallback = Box<dyn FnOnce(&mut Workspace, &mut Window, bool, &mut Context<Workspace>)>;
+pub(crate) type SaveCallback =
+    Box<dyn FnOnce(&mut Workspace, &mut Window, bool, &mut Context<Workspace>)>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum FileDialogKind {
+    ChangedOnDisk { index: usize, path: PathBuf },
+    ReadOnly { index: usize, path: PathBuf },
+}
+
+pub(crate) struct FileDialogState {
+    pub(crate) kind: FileDialogKind,
+    pub(crate) saving: bool,
+    pub(crate) error: Option<String>,
+    on_done: Option<SaveCallback>,
+}
 
 impl Workspace {
     pub(super) fn recent_entry(entries: &mut Vec<PathBuf>, path: PathBuf) {
@@ -57,7 +71,9 @@ impl Workspace {
             return;
         }
         self.game = self.documents.len();
-        self.documents.push(cx.new(|_| doc));
+        let entity = cx.new(|_| doc);
+        self.observe_document(&entity, cx);
+        self.documents.push(entity);
         self.refresh(true, cx);
     }
 
@@ -106,6 +122,7 @@ impl Workspace {
         self.documents.swap(self.game, index);
         self.game = index;
         self.analyse(cx);
+        self.mark_session_dirty(cx);
         cx.notify();
     }
     pub(super) fn left(&mut self, _: &MoveLeft, _: &mut Window, cx: &mut Context<Self>) {
@@ -130,6 +147,7 @@ impl Workspace {
             .position(|doc| *doc == active)
             .unwrap_or(0);
         self.analyse(cx);
+        self.mark_session_dirty(cx);
         cx.notify();
     }
 
@@ -158,7 +176,9 @@ impl Workspace {
             return;
         };
         let new_index = self.documents.len();
-        self.documents.push(cx.new(|_| copy));
+        let entity = cx.new(|_| copy);
+        self.observe_document(&entity, cx);
+        self.documents.push(entity);
         self.game = new_index;
         self.refresh(true, cx);
     }
@@ -255,6 +275,7 @@ impl Workspace {
                 });
             }
         }
+        self.mark_session_dirty(cx);
         self.focus.focus(window, cx);
         cx.notify();
     }
@@ -282,8 +303,9 @@ impl Workspace {
             self.comparison = None;
         }
         if self.documents.is_empty() {
-            self.documents
-                .push(cx.new(|_| Document::new(Tree::default(), None, 0, None)));
+            let blank = cx.new(|_| Document::new(Tree::default(), None, 0, None));
+            self.observe_document(&blank, cx);
+            self.documents.push(blank);
         }
         if index < self.game {
             self.game -= 1;
@@ -467,7 +489,7 @@ impl Workspace {
             current.error = None;
         }
         let kind = state.kind;
-        self.save_document(
+        self.save_document_in_place(
             index,
             false,
             window,
@@ -504,17 +526,167 @@ impl Workspace {
         );
     }
 
-    pub(super) fn save(&mut self, _: &SaveAs, window: &mut Window, cx: &mut Context<Self>) {
-        self.export(false, window, cx);
-    }
-    pub(super) fn image(&mut self, _: &ExportImage, window: &mut Window, cx: &mut Context<Self>) {
-        self.export(true, window, cx);
-    }
-    fn export(&mut self, image: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.save_document(self.game, image, window, None, cx);
+    /// Save (Ctrl/Cmd+S): writes back into the file the document was opened
+    /// from, or prompts Save As when the document has no PGN file origin.
+    pub(super) fn save(&mut self, _: &Save, window: &mut Window, cx: &mut Context<Self>) {
+        if self.confirm.is_some() || self.file_dialog.is_some() {
+            return;
+        }
+        self.save_document_in_place(self.game, false, window, None, cx);
     }
 
-    fn save_document(
+    /// Explicit Save As (Ctrl/Cmd+Shift+S): always prompts for a new file and
+    /// never overwrites an existing file or symlink.
+    pub(super) fn save_as(&mut self, _: &SaveAs, window: &mut Window, cx: &mut Context<Self>) {
+        if self.confirm.is_some() || self.file_dialog.is_some() {
+            return;
+        }
+        self.save_as_document(self.game, false, window, None, cx);
+    }
+
+    pub(super) fn image(&mut self, _: &ExportImage, window: &mut Window, cx: &mut Context<Self>) {
+        self.save_as_document(self.game, true, window, None, cx);
+    }
+
+    fn save_document_in_place(
+        &mut self,
+        index: usize,
+        overwrite: bool,
+        window: &mut Window,
+        on_done: Option<SaveCallback>,
+        cx: &mut Context<Self>,
+    ) {
+        if index >= self.documents.len() {
+            if let Some(callback) = on_done {
+                callback(self, window, false, cx);
+            }
+            return;
+        }
+        if self.documents[index].read(cx).is_play() {
+            if let Some(callback) = on_done {
+                callback(self, window, false, cx);
+            }
+            return;
+        }
+        if self.documents[index].read(cx).saving || (index == self.game && !self.remember_note(cx))
+        {
+            if let Some(callback) = on_done {
+                callback(self, window, false, cx);
+            }
+            return;
+        }
+        let target = self.documents[index].clone();
+        let is_database_tab = {
+            let doc = target.read(cx);
+            doc.database.is_some() && doc.path.is_none()
+        };
+        if is_database_tab {
+            self.save_document_to_database_at(index, window, on_done, cx);
+            return;
+        }
+        let (path, expected, game_index, tree, revision) = {
+            let doc = target.read(cx);
+            let path = doc.path.clone().filter(|path| {
+                path.extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("pgn"))
+            });
+            (
+                path,
+                doc.file_state.clone(),
+                doc.index,
+                doc.tree.clone(),
+                doc.revision,
+            )
+        };
+        let Some(path) = path else {
+            // No PGN file origin (untitled tab, SVG import, database tab):
+            // fall back to the Save As prompt.
+            self.save_as_document(index, false, window, on_done, cx);
+            return;
+        };
+        target.update(cx, |doc, _| doc.saving = true);
+        self.message = t("Saving…").into();
+        cx.notify();
+        cx.spawn_in(window, async move |view, cx| {
+            let result = cx
+                .background_spawn(async move {
+                    let saved = if overwrite {
+                        save::overwrite_in_place(&path, game_index, &tree)
+                    } else {
+                        match expected.as_ref() {
+                            Some(expected) => {
+                                save::save_in_place(&path, expected, game_index, &tree)
+                            }
+                            // Unknown baseline (for example an old tabs.json
+                            // without a persisted fingerprint): force the
+                            // conflict dialog instead of silently overwriting.
+                            None => Err(save::SaveError::ChangedOnDisk(path.clone())),
+                        }
+                    }?;
+                    let collection = Collection::open(saved.path.clone()).ok().map(Arc::new);
+                    Ok::<_, save::SaveError>((saved, collection))
+                })
+                .await;
+            view.update_in(cx, |view, window, cx| {
+                match result {
+                    Ok((saved, collection)) => {
+                        target.update(cx, |doc, _| {
+                            doc.saving = false;
+                            doc.saved = revision;
+                            doc.path = Some(saved.path.clone());
+                            doc.file_state = Some(saved.fingerprint);
+                            if let Some(collection) = collection {
+                                doc.source = Some(collection);
+                            }
+                        });
+                        Self::recent_entry(&mut view.recent, saved.path.clone());
+                        view.message =
+                            t("Saved {path}").replace("{path}", &saved.path.display().to_string());
+                        view.persist(cx);
+                        view.mark_session_dirty(cx);
+                        if let Some(callback) = on_done {
+                            callback(view, window, true, cx);
+                        }
+                    }
+                    Err(save::SaveError::ChangedOnDisk(path)) => {
+                        target.update(cx, |doc, _| doc.saving = false);
+                        view.message = t("The file changed on disk").into();
+                        view.file_dialog = Some(FileDialogState {
+                            kind: FileDialogKind::ChangedOnDisk { index, path },
+                            saving: false,
+                            error: None,
+                            on_done,
+                        });
+                    }
+                    Err(save::SaveError::ReadOnly(path)) => {
+                        target.update(cx, |doc, _| doc.saving = false);
+                        view.message =
+                            t("This file is read-only. Use Save As to save a copy.").into();
+                        view.file_dialog = Some(FileDialogState {
+                            kind: FileDialogKind::ReadOnly { index, path },
+                            saving: false,
+                            error: None,
+                            on_done,
+                        });
+                    }
+                    Err(save::SaveError::Other(error)) => {
+                        target.update(cx, |doc, _| doc.saving = false);
+                        view.message = t("Save failed: {error}").replace("{error}", &error);
+                        if let Some(callback) = on_done {
+                            callback(view, window, false, cx);
+                        }
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Prompts for a new path and exports the active game (or board SVG when
+    /// `image` is set). PGN Save As never overwrites an existing file.
+    fn save_as_document(
         &mut self,
         index: usize,
         image: bool,
@@ -562,52 +734,232 @@ impl Workspace {
         });
         self.message = t("Choose a new file name…").into();
         cx.notify();
+        enum SaveAsOutcome {
+            Image(PathBuf),
+            Pgn(PathBuf, save::FileFingerprint, Option<Arc<Collection>>),
+        }
         cx.spawn_in(window, async move |view, cx| {
             let result = match prompt.await {
                 Ok(Ok(Some(path))) => {
                     cx.background_spawn(async move {
                         if image {
                             image_export::export_svg(&path, &tree.fen(), flipped, colors)?;
+                            Ok::<_, String>(Some(SaveAsOutcome::Image(path)))
                         } else {
                             save::save_as(&path, &tree)?;
+                            let canonical = std::fs::canonicalize(&path).map_err(|err| {
+                                format!("failed to resolve {}: {err}", path.display())
+                            })?;
+                            let fingerprint = save::fingerprint_file(&canonical)?;
+                            let collection = Collection::open(canonical.clone()).ok().map(Arc::new);
+                            Ok(Some(SaveAsOutcome::Pgn(canonical, fingerprint, collection)))
                         }
-                        Ok(Some(path))
                     })
                     .await
                 }
                 Ok(Err(err)) => Err(err.to_string()),
                 _ => Ok(None),
             };
-            let saved = matches!(result, Ok(Some(_)));
+            let saved = matches!(result, Ok(Some(SaveAsOutcome::Pgn(_, _, _))));
             view.update_in(cx, |view, window, cx| {
                 target.update(cx, |doc, _| {
                     doc.saving = false;
-                    if !image && let Ok(Some(path)) = &result {
+                    if let Ok(Some(SaveAsOutcome::Pgn(path, fingerprint, collection))) = &result {
                         // A newer edit may have landed while the write was pending.
                         doc.saved = revision;
-                        if doc.source.is_none() {
-                            doc.path = Some(path.clone());
-                        }
+                        doc.path = Some(path.clone());
+                        doc.file_state = Some(fingerprint.clone());
+                        doc.index = 0;
+                        doc.source = collection.clone();
                     }
                 });
                 view.message = match &result {
-                    Ok(Some(path)) => {
-                        if !image {
-                            Self::recent_entry(&mut view.recent, path.clone());
-                        }
-                        format!("Exported {}", path.display())
+                    Ok(Some(SaveAsOutcome::Pgn(path, _, _))) => {
+                        Self::recent_entry(&mut view.recent, path.clone());
+                        t("Saved {path}").replace("{path}", &path.display().to_string())
+                    }
+                    Ok(Some(SaveAsOutcome::Image(path))) => {
+                        t("Exported {path}").replace("{path}", &path.display().to_string())
                     }
                     Ok(None) => String::new(),
-                    Err(error) => format!("Export failed: {error}"),
+                    Err(error) => {
+                        if image {
+                            t("Export failed: {error}").replace("{error}", error)
+                        } else {
+                            t("Save failed: {error}").replace("{error}", error)
+                        }
+                    }
                 };
                 if let Some(callback) = on_done {
-                    callback(view, window, saved && !image, cx);
+                    callback(view, window, saved, cx);
                 }
+                view.mark_session_dirty(cx);
                 cx.notify();
             })
             .ok();
         })
         .detach();
+    }
+
+    pub(crate) fn file_dialog_cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(state) = self.file_dialog.take() else {
+            return;
+        };
+        if state.saving {
+            self.file_dialog = Some(state);
+            return;
+        }
+        if let Some(callback) = state.on_done {
+            callback(self, window, false, cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn file_dialog_overwrite(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(state) = self.file_dialog.take() else {
+            return;
+        };
+        let FileDialogKind::ChangedOnDisk { index, .. } = &state.kind else {
+            self.file_dialog = Some(state);
+            return;
+        };
+        let index = *index;
+        self.save_document_in_place(index, true, window, state.on_done, cx);
+    }
+
+    pub(crate) fn file_dialog_save_as(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(state) = self.file_dialog.take() else {
+            return;
+        };
+        let index = match state.kind {
+            FileDialogKind::ChangedOnDisk { index, .. }
+            | FileDialogKind::ReadOnly { index, .. } => index,
+        };
+        self.save_as_document(index, false, window, state.on_done, cx);
+    }
+
+    pub(crate) fn file_dialog(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let state = self.file_dialog.as_ref()?;
+        let (title, body, changed) = match &state.kind {
+            FileDialogKind::ChangedOnDisk { path, .. } => (
+                "The file changed on disk",
+                t("{path} was modified outside En Croissant. Overwrite it with your changes?")
+                    .replace("{path}", &path.display().to_string()),
+                true,
+            ),
+            FileDialogKind::ReadOnly { path, .. } => (
+                "Read-only file",
+                t("{path} is read-only. Use Save As to save a copy.")
+                    .replace("{path}", &path.display().to_string()),
+                false,
+            ),
+        };
+        let saving = state.saving;
+        let cancel = button("Cancel")
+            .debug_selector(|| "file-dialog-cancel".into())
+            .on_click(cx.listener(|view, _, window, cx| {
+                view.file_dialog_cancel(window, cx);
+                view.focus.focus(window, cx);
+            }));
+        let cancel = crate::ui::activate_with_key(cancel, cx, |view, window, cx| {
+            view.file_dialog_cancel(window, cx);
+        });
+        let save_as = primary_button("file-dialog-save-as", "Save As…", "Save As…")
+            .debug_selector(|| "file-dialog-save-as".into())
+            .h(px(32.))
+            .on_click(cx.listener(|view, _, window, cx| {
+                view.file_dialog_save_as(window, cx);
+                view.focus.focus(window, cx);
+            }));
+        let save_as = crate::ui::activate_with_key(save_as, cx, |view, window, cx| {
+            view.file_dialog_save_as(window, cx);
+        });
+        let mut buttons = div().flex().items_center().justify_end().gap(px(8.));
+        buttons = buttons.child(cancel);
+        if changed {
+            let overwrite = danger_button("file-dialog-overwrite", "Overwrite", "Overwrite")
+                .debug_selector(|| "file-dialog-overwrite".into())
+                .when(saving, |b| b.opacity(0.6))
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.file_dialog_overwrite(window, cx);
+                    view.focus.focus(window, cx);
+                }));
+            let overwrite = crate::ui::activate_with_key(overwrite, cx, |view, window, cx| {
+                view.file_dialog_overwrite(window, cx);
+            });
+            buttons = buttons.child(overwrite);
+        }
+        buttons = buttons.child(save_as);
+        let mut content = div()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .p(px(theme::SPACE_MD))
+            .child(
+                div()
+                    .min_w_0()
+                    .text_size(px(theme::FONT_SM))
+                    .text_color(theme::text())
+                    .child(body),
+            );
+        if let Some(error) = &state.error {
+            content = content.child(
+                div()
+                    .debug_selector(|| "file-dialog-error".into())
+                    .text_size(px(theme::FONT_SM))
+                    .text_color(theme::danger())
+                    .child(error.clone()),
+            );
+        }
+        content = content.child(div().mt(px(6.)).child(buttons));
+        Some(
+            div()
+                .id("file-dialog")
+                .debug_selector(|| "file-dialog".into())
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(theme::dim_black())
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|view, _, window, cx| {
+                        view.file_dialog_cancel(window, cx);
+                    }),
+                )
+                .child(
+                    card()
+                        .w(px(460.))
+                        .overflow_hidden()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .p(px(theme::SPACE_MD))
+                                .border_b_1()
+                                .border_color(theme::border())
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .text_size(px(theme::FONT_MD))
+                                        .font_weight(theme::WEIGHT_BOLD)
+                                        .child(t(title)),
+                                )
+                                .child(
+                                    icon_button("file-dialog-close", "x", "Close", false, 26.)
+                                        .debug_selector(|| "file-dialog-close".into())
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            view.file_dialog_cancel(window, cx);
+                                            view.focus.focus(window, cx);
+                                        })),
+                                ),
+                        )
+                        .child(content),
+                ),
+        )
     }
 
     pub(crate) fn handle_dropped_paths(

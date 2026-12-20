@@ -29,6 +29,7 @@ mod report;
 mod resources;
 mod review;
 mod save;
+mod session;
 mod setup;
 mod shapes;
 mod shell;
@@ -116,6 +117,7 @@ actions!(
         Stop,
         New,
         Close,
+        Save,
         SaveAs,
         Undo,
         Redo,
@@ -223,6 +225,11 @@ struct Workspace {
     tab_rename: Option<tabs::TabRename>,
     tab_menu: Option<tabs::TabMenu>,
     confirm: Option<tabs::ConfirmState>,
+    file_dialog: Option<tabs::FileDialogState>,
+    session_ready: bool,
+    session_generation: u64,
+    session_save: Option<Task<()>>,
+    session_tab_counter: u64,
     about_open: bool,
     home_rep_open: bool,
     home_rep_name: Entity<text_input::TextField>,
@@ -276,7 +283,7 @@ impl Workspace {
         i18n::activate(&preferences.locale);
         let mut initial = Document::new(Tree::default(), None, 0, None);
         initial.lines = preferences.lines.clamp(1, 5);
-        cx.on_app_quit(|view, _| {
+        cx.on_app_quit(|view, cx| {
             view.finish_analysis();
             view.shutdown_play_games();
             view.shutdown_databases();
@@ -294,11 +301,17 @@ impl Workspace {
                 view.window_save = None;
                 let _ = window_state::save_to_dir(dir, state);
             }
+            view.session_save = None;
+            view.write_session_now(cx);
             async {}
         })
         .detach();
         let editor = cx.new(Comment::new);
-        cx.observe(&editor, |_, _, cx| cx.notify()).detach();
+        cx.observe(&editor, |view, _, cx| {
+            view.mark_session_dirty(cx);
+            cx.notify();
+        })
+        .detach();
         let settings_search = cx.new(|cx| text_input::TextField::new(cx, t("Search")));
         cx.observe(&settings_search, |_, _, cx| cx.notify())
             .detach();
@@ -411,6 +424,11 @@ impl Workspace {
             tab_rename: None,
             tab_menu: None,
             confirm: None,
+            file_dialog: None,
+            session_ready: false,
+            session_generation: 0,
+            session_save: None,
+            session_tab_counter: 0,
             about_open: false,
             home_rep_open: false,
             home_rep_name,
@@ -465,8 +483,9 @@ impl Workspace {
             view.load_database_state_from_dir(dir.clone(), cx);
             view.load_engine_state_from_dir(dir.clone(), cx);
             view.load_account_state_from_dir(dir.clone(), cx);
-            view.load_saved_tabs_from_dir(&dir, cx);
+            view.restore_session_from_dir(&dir, cx);
         }
+        view.session_ready = true;
         view.log_startup();
         view
     }
@@ -614,6 +633,7 @@ impl Workspace {
             .update(cx, |editor, cx| editor.set_text(note, cx));
         self.analyse(cx);
         self.sync_database_panel(cx);
+        self.mark_session_dirty(cx);
         cx.notify();
     }
 
@@ -919,6 +939,12 @@ impl Workspace {
     }
 
     fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
+        if self.file_dialog.is_some() {
+            self.file_dialog_cancel(window, cx);
+            self.focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
         if self.confirm.is_some() {
             self.confirm_cancel(cx);
             self.focus.focus(window, cx);
@@ -1304,6 +1330,7 @@ impl Workspace {
             return;
         }
         self.documents[self.game].update(cx, |doc, _| doc.flipped = !doc.flipped);
+        self.mark_session_dirty(cx);
         cx.notify();
     }
     fn open(&mut self, _: &Open, _: &mut Window, cx: &mut Context<Self>) {
@@ -1541,14 +1568,20 @@ mod tests {
         });
     }
 
-    #[gpui::test]
-    fn dirty_close_and_save_dialogs(cx: &mut gpui::TestAppContext) {
+    fn open_test_workspace(
+        cx: &mut gpui::TestAppContext,
+    ) -> (Entity<Workspace>, &mut gpui::VisualTestContext) {
         cx.update(bind_keys);
-        let (workspace, cx) = cx.add_window_view(|window, cx| {
+        cx.add_window_view(|window, cx| {
             let view = Workspace::new(cx);
             view.focus.focus(window, cx);
             view
-        });
+        })
+    }
+
+    #[gpui::test]
+    fn dirty_close_and_save_dialogs(cx: &mut gpui::TestAppContext) {
+        let (workspace, cx) = open_test_workspace(cx);
         workspace.update(cx, |view, cx| view.play("e4", cx));
         cx.simulate_keystrokes(shortcut!("w"));
         cx.run_until_parked();
@@ -1562,38 +1595,61 @@ mod tests {
             assert_eq!(view.tree(cx).nodes()[1].san, "e4");
         });
 
+        // Untitled tab: Ctrl/Cmd+S prompts Save As, then subsequent saves
+        // write into that file in place and clear the dirty flag.
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("new.pgn");
-        for existing in [false, true] {
-            cx.simulate_keystrokes(shortcut!("s"));
-            cx.simulate_new_path_selection(|_| Some(path.clone()));
-            cx.run_until_parked();
-            workspace.update(cx, |view, cx| {
-                assert_eq!(view.dirty(0, cx), existing);
-                assert_eq!(std::fs::read_to_string(&path).unwrap(), "1. e4 *");
-                if !existing {
-                    view.play("e5", cx);
-                }
-            });
-        }
+        cx.simulate_keystrokes(shortcut!("s"));
+        cx.simulate_new_path_selection(|_| Some(path.clone()));
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert!(!view.dirty(0, cx));
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), "1. e4 *");
+            assert_eq!(view.documents[0].read(cx).title(cx), "new.pgn");
+            assert!(view.documents[0].read(cx).source.is_some());
+            view.play("e5", cx);
+        });
+        cx.simulate_keystrokes(shortcut!("s"));
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert!(!view.dirty(0, cx));
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), "1. e4 e5 *");
+            assert_eq!(view.documents[0].read(cx).title(cx), "new.pgn");
+        });
 
-        // Save and Close asks for a new path and closes on success.
+        // Close-dirty "Save and Close" on a file-backed tab saves in place
+        // without prompting.
+        workspace.update(cx, |view, cx| {
+            view.documents[view.game].update(cx, |doc, _| doc.tree.select(2));
+            view.play("Nf3", cx);
+        });
+        cx.simulate_keystrokes(shortcut!("w"));
+        cx.run_until_parked();
+        let save = cx.debug_bounds("confirm-save").unwrap().center();
+        cx.simulate_click(save, Default::default());
+        cx.run_until_parked();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "1. e4 e5 2. Nf3 *");
+        assert!(cx.debug_bounds("confirm-dialog").is_none());
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.documents.len(), 1);
+            assert_eq!(view.tree(cx), &Tree::default());
+        });
+
+        // Untitled dirty tab: Save and Close still prompts Save As.
+        workspace.update(cx, |view, cx| {
+            view.play("d4", cx);
+        });
         let saved_close = dir.path().join("saved-close.pgn");
         cx.simulate_keystrokes(shortcut!("w"));
         cx.run_until_parked();
-        assert!(cx.debug_bounds("confirm-dialog").is_some());
         let save = cx.debug_bounds("confirm-save").unwrap().center();
         cx.simulate_click(save, Default::default());
         cx.run_until_parked();
         assert!(cx.debug_bounds("confirm-dialog").is_some());
         cx.simulate_new_path_selection(|_| Some(saved_close.clone()));
         cx.run_until_parked();
-        assert_eq!(std::fs::read_to_string(&saved_close).unwrap(), "1. e4 e5 *");
+        assert_eq!(std::fs::read_to_string(&saved_close).unwrap(), "1. d4 *");
         assert!(cx.debug_bounds("confirm-dialog").is_none());
-        workspace.update(cx, |view, cx| {
-            assert_eq!(view.documents.len(), 1);
-            assert_eq!(view.tree(cx), &Tree::default());
-        });
 
         // Discard closes without writing.
         workspace.update(cx, |view, cx| view.play("d4", cx));
@@ -1603,6 +1659,185 @@ mod tests {
         cx.simulate_click(discard, Default::default());
         cx.run_until_parked();
         workspace.update(cx, |view, cx| assert_eq!(view.tree(cx), &Tree::default()));
+    }
+
+    #[gpui::test]
+    fn save_in_place_keeps_other_games_and_save_as_never_clobbers(cx: &mut gpui::TestAppContext) {
+        let (workspace, cx) = open_test_workspace(cx);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("multi.pgn");
+        let first = "[Event \"One\"]\r\n[White \"A\"]\r\n[Result \"*\"]\r\n\r\n1. e4 {keep\r\ncomment} e5 *\r\n\r\n";
+        let second =
+            "[Event \"Two\"]\n[White \"B\"]  \n[Result \"*\"]\n\n  1.   d4\t{odd   space} d5 *\n\n";
+        let third = "[Event \"Three\"]\n[White \"C\"]\n[Result \"*\"]\n\n1. c4 c5 *\n";
+        let original = format!("{first}{second}{third}");
+        std::fs::write(&path, &original).unwrap();
+        workspace.update(cx, |view, cx| view.load_game(Some(path.clone()), 1, cx));
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.documents.len(), 2);
+            let doc = view.documents[view.game].read(cx);
+            assert_eq!(doc.index, 1);
+            view.documents[view.game].update(cx, |doc, _| doc.tree.select(2));
+        });
+        workspace.update(cx, |view, cx| view.play("Nc3", cx));
+        cx.simulate_keystrokes(shortcut!("s"));
+        cx.run_until_parked();
+        let updated = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            updated.starts_with(first),
+            "game 1 bytes changed: {updated:?}"
+        );
+        assert!(
+            updated.ends_with(third),
+            "game 3 bytes changed: {updated:?}"
+        );
+        assert!(updated.contains("Nc3"));
+        workspace.update(cx, |view, cx| assert!(!view.dirty(view.game, cx)));
+
+        // Explicit Save As always prompts and refuses to replace an existing
+        // file or symlink.
+        let existing = dir.path().join("existing.pgn");
+        std::fs::write(&existing, "keep me").unwrap();
+        workspace.update(cx, |view, cx| {
+            view.documents[view.game].update(cx, |doc, _| doc.tree.select(3));
+            view.play("e6", cx);
+        });
+        cx.simulate_keystrokes(shortcut!("shift-s"));
+        cx.simulate_new_path_selection(|_| Some(existing.clone()));
+        cx.run_until_parked();
+        assert_eq!(std::fs::read_to_string(&existing).unwrap(), "keep me");
+        workspace.update(cx, |view, cx| {
+            assert!(view.dirty(view.game, cx));
+            assert!(view.message.contains("Save failed"), "{}", view.message);
+        });
+
+        // A fresh Save As path updates the origin, title and dirty flag.
+        let copy = dir.path().join("copy.pgn");
+        cx.simulate_keystrokes(shortcut!("shift-s"));
+        cx.simulate_new_path_selection(|_| Some(copy.clone()));
+        cx.run_until_parked();
+        assert!(std::fs::read_to_string(&copy).unwrap().contains("e6"));
+        workspace.update(cx, |view, cx| {
+            let doc = view.documents[view.game].read(cx);
+            assert_eq!(
+                doc.path.as_deref(),
+                Some(std::fs::canonicalize(&copy).unwrap().as_path())
+            );
+            assert!(!view.dirty(view.game, cx));
+        });
+    }
+
+    #[gpui::test]
+    fn external_change_shows_conflict_dialog_and_overwrite_proceeds(cx: &mut gpui::TestAppContext) {
+        let (workspace, cx) = open_test_workspace(cx);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("game.pgn");
+        std::fs::write(&path, "[White \"Alice\"]\n[Black \"Bob\"]\n\n1. e4 e5 *\n").unwrap();
+        workspace.update(cx, |view, cx| view.load_game(Some(path.clone()), 0, cx));
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            view.documents[view.game].update(cx, |doc, _| doc.tree.select(2));
+            view.play("Nf3", cx);
+        });
+        let external = "[White \"Changed\"]\n\n1. d4 *\n";
+        std::fs::write(&path, external).unwrap();
+        cx.simulate_keystrokes(shortcut!("s"));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("file-dialog").is_some());
+        assert!(cx.debug_bounds("file-dialog-overwrite").is_some());
+        assert!(cx.debug_bounds("file-dialog-save-as").is_some());
+        assert!(cx.debug_bounds("file-dialog-cancel").is_some());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), external);
+        workspace.update(cx, |view, cx| {
+            assert!(view.dirty(view.game, cx));
+            assert!(view.message.contains("changed on disk"), "{}", view.message);
+        });
+        // Cancel leaves the file untouched.
+        let cancel = cx.debug_bounds("file-dialog-cancel").unwrap().center();
+        cx.simulate_click(cancel, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("file-dialog").is_none());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), external);
+
+        // Save As from the conflict dialog writes a new file and keeps the
+        // externally changed file untouched.
+        cx.simulate_keystrokes(shortcut!("s"));
+        cx.run_until_parked();
+        let save_as = cx.debug_bounds("file-dialog-save-as").unwrap().center();
+        cx.simulate_click(save_as, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("file-dialog").is_none());
+        let copy = dir.path().join("conflict-copy.pgn");
+        cx.simulate_new_path_selection(|_| Some(copy.clone()));
+        cx.run_until_parked();
+        assert!(std::fs::read_to_string(&copy).unwrap().contains("Nf3"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), external);
+        workspace.update(cx, |view, cx| assert!(!view.dirty(view.game, cx)));
+
+        // Overwrite proceeds after a fresh external change on the new origin.
+        workspace.update(cx, |view, cx| {
+            view.change(
+                |tree| {
+                    let _ = tree.set_comment("second edit".into());
+                },
+                cx,
+            );
+        });
+        let external_two = "[White \"Changed Again\"]\n\n1. c4 *\n";
+        std::fs::write(&copy, external_two).unwrap();
+        cx.simulate_keystrokes(shortcut!("s"));
+        cx.run_until_parked();
+        let overwrite = cx.debug_bounds("file-dialog-overwrite").unwrap().center();
+        cx.simulate_click(overwrite, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("file-dialog").is_none());
+        let overwritten = std::fs::read_to_string(&copy).unwrap();
+        assert!(overwritten.contains("{second edit}"), "{overwritten}");
+        assert!(!overwritten.contains("Changed Again"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), external);
+        workspace.update(cx, |view, cx| assert!(!view.dirty(view.game, cx)));
+    }
+
+    #[gpui::test]
+    fn read_only_file_is_refused_and_offers_save_as(cx: &mut gpui::TestAppContext) {
+        let (workspace, cx) = open_test_workspace(cx);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("readonly.pgn");
+        std::fs::write(&path, "[White \"Alice\"]\n\n1. e4 *\n").unwrap();
+        workspace.update(cx, |view, cx| view.load_game(Some(path.clone()), 0, cx));
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            view.documents[view.game].update(cx, |doc, _| doc.tree.select(1));
+            view.play("e5", cx);
+        });
+        let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(&path, permissions).unwrap();
+        cx.simulate_keystrokes(shortcut!("s"));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("file-dialog").is_some());
+        assert!(cx.debug_bounds("file-dialog-save-as").is_some());
+        assert!(cx.debug_bounds("file-dialog-overwrite").is_none());
+        assert!(std::fs::read_to_string(&path).unwrap().contains("1. e4 *"));
+        workspace.update(cx, |view, cx| {
+            assert!(view.dirty(view.game, cx));
+            assert!(view.message.contains("read-only"), "{}", view.message);
+        });
+        let save_as = cx.debug_bounds("file-dialog-save-as").unwrap().center();
+        cx.simulate_click(save_as, Default::default());
+        cx.run_until_parked();
+        let copy = dir.path().join("readonly-copy.pgn");
+        cx.simulate_new_path_selection(|_| Some(copy.clone()));
+        cx.run_until_parked();
+        assert!(std::fs::read_to_string(&copy).unwrap().contains("e5"));
+        assert!(std::fs::read_to_string(&path).unwrap().contains("1. e4 *"));
+        workspace.update(cx, |view, cx| assert!(!view.dirty(view.game, cx)));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644));
+        }
     }
 
     #[gpui::test]
@@ -1694,8 +1929,15 @@ mod tests {
         );
         let annotated = Tree::parse("1. e4 $1 {strong} *").unwrap();
         let tokens = inline_moves(&annotated);
-        assert_eq!(tokens[0].text, "1. e4 $1  •");
-        assert!(tokens[0].aria.contains("$1"));
+        assert_eq!(tokens[0].text, "1. e4!  •");
+        assert_eq!(tokens[0].quality, Some(1));
+        // Quality glyphs attach to the move, position glyphs follow it and
+        // NAGs without a glyph keep their PGN form.
+        let annotated = Tree::parse("1. e4 $16 $4 $99 *").unwrap();
+        let tokens = inline_moves(&annotated);
+        assert_eq!(tokens[0].text, "1. e4?? ± $99");
+        assert_eq!(tokens[0].quality, Some(4));
+        assert!(theme::annotation_color(4).is_some());
     }
 
     #[test]

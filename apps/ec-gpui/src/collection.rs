@@ -1,14 +1,18 @@
+use crate::save::FileFingerprint;
 use ec_domain::Tree;
 use std::{
     cell::Cell,
     io::{self, Read},
     ops::Range,
-    path::PathBuf,
+    path::{Path, PathBuf},
+    sync::Arc,
 };
 
 pub struct Collection {
     source: String,
     games: Vec<Range<usize>>,
+    path: Option<PathBuf>,
+    fingerprint: Option<FileFingerprint>,
 }
 
 // Account for pgn-reader's read-ahead without seeking once per game.
@@ -26,12 +30,21 @@ impl Read for Counted<'_> {
 }
 
 impl Collection {
+    /// Opens a PGN file, resolving symlinks once so later saves always write
+    /// next to the canonical path rather than re-following the original link.
     pub fn open(path: PathBuf) -> Result<Self, String> {
-        Self::index(std::fs::read_to_string(path).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())
+        let canonical = std::fs::canonicalize(&path)
+            .map_err(|e| format!("failed to resolve {}: {e}", path.display()))?;
+        let source = std::fs::read_to_string(&canonical)
+            .map_err(|e| format!("failed to read {}: {e}", canonical.display()))?;
+        let fingerprint = crate::save::fingerprint_bytes(&canonical, source.as_bytes())?;
+        let mut collection = Self::index(source).map_err(|e| e.to_string())?;
+        collection.path = Some(canonical);
+        collection.fingerprint = Some(fingerprint);
+        Ok(collection)
     }
 
-    fn index(source: String) -> io::Result<Self> {
+    pub(crate) fn index(source: String) -> io::Result<Self> {
         let offset = Cell::new(0);
         let mut reader = pgn_reader::Reader::new(Counted {
             input: source.as_bytes(),
@@ -47,8 +60,26 @@ impl Collection {
             games.push(start..end);
             start = end;
         }
-        Ok(Self { source, games })
+        Ok(Self {
+            source,
+            games,
+            path: None,
+            fingerprint: None,
+        })
     }
+
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+
+    pub fn fingerprint(&self) -> Option<&FileFingerprint> {
+        self.fingerprint.as_ref()
+    }
+
+    pub fn byte_range(&self, i: usize) -> Option<Range<usize>> {
+        self.games.get(i).cloned()
+    }
+
     pub fn len(&self) -> usize {
         self.games.len()
     }
@@ -61,6 +92,10 @@ impl Collection {
         }
         Tree::parse(self.game(i)).map_err(|e| e.to_string())
     }
+    pub(crate) fn into_arc(self) -> Arc<Self> {
+        Arc::new(self)
+    }
+
     pub fn label(&self, i: usize) -> String {
         let mut white = "?";
         let mut black = "?";

@@ -8,7 +8,7 @@ use crate::theme::{self, PieceSet};
 use crate::ui::{button, icon, icon_button, panel};
 use crate::{
     Back, BoardSetup, Compare, CopyFen, DeleteMove, ExportImage, Flip, Forward, GoEnd, GoStart,
-    New, Open, PanelTab, Promote, Redo, SaveAs, ShowReport, Start, Stop, Undo, Workspace,
+    New, Open, PanelTab, Promote, Redo, Save, SaveAs, ShowReport, Start, Stop, Undo, Workspace,
 };
 use ec_domain::Tree;
 use gpui::{
@@ -324,6 +324,8 @@ pub(crate) struct MoveToken {
     pub(crate) id: Option<usize>,
     pub(crate) text: String,
     pub(crate) aria: String,
+    /// First move-quality NAG (`!`, `?`, ...), which colours the move.
+    pub(crate) quality: Option<u8>,
 }
 
 #[cfg(test)]
@@ -382,11 +384,23 @@ fn emit_move_sequence(
     } else {
         format!("{number}… {san}")
     };
-    for nag in &node.nags {
-        let marker = format!(" ${nag}");
+    // Move-quality glyphs attach to the move (`e4??`), others follow it
+    // (`e4 ±`); NAGs without a glyph keep their PGN form.
+    let mut nags = node.nags.clone();
+    nags.sort_by_key(|nag| !ec_domain::is_move_quality_nag(*nag));
+    for nag in &nags {
+        let marker = match ec_domain::nag_glyph(*nag) {
+            Some(glyph) if ec_domain::is_move_quality_nag(*nag) => glyph.to_string(),
+            Some(glyph) => format!(" {glyph}"),
+            None => format!(" ${nag}"),
+        };
         text.push_str(&marker);
         aria.push_str(&marker);
     }
+    let quality = nags
+        .iter()
+        .copied()
+        .find(|nag| ec_domain::is_move_quality_nag(*nag));
     if !node.comments.is_empty() || !node.starting_comments.is_empty() {
         text.push_str("  •");
         aria.push_str("  •");
@@ -395,6 +409,7 @@ fn emit_move_sequence(
         id: Some(id),
         text,
         aria,
+        quality,
     });
     if child_index == 0 {
         for alt in 1..nodes[parent].children.len() {
@@ -402,12 +417,14 @@ fn emit_move_sequence(
                 id: None,
                 text: "(".into(),
                 aria: String::new(),
+                quality: None,
             });
             emit_move_sequence(tree, parent, alt, false, symbols, tokens);
             tokens.push(MoveToken {
                 id: None,
                 text: ")".into(),
                 aria: String::new(),
+                quality: None,
             });
         }
     }
@@ -447,13 +464,14 @@ impl Workspace {
         }
         action!("new", "file-plus", "New", New, new_game, "action-new");
         action!("open", "folder-open", "Open", Open, open, "action-open");
+        action!("save", "device-floppy", "Save", Save, save, "action-save");
         action!(
-            "save",
-            "device-floppy",
-            "Save As",
+            "save-as",
+            "copy",
+            "Save As…",
             SaveAs,
-            save,
-            "action-save"
+            save_as,
+            "action-save-as"
         );
         if self.documents[self.game]
             .read(cx)
@@ -972,6 +990,7 @@ impl Workspace {
                             view.practice_ensure_for_active(cx);
                         }
                         view.sync_database_panel(cx);
+                        view.mark_session_dirty(cx);
                         cx.notify();
                     })),
             );
@@ -1051,6 +1070,10 @@ impl Workspace {
                             .cursor_pointer()
                             .when(selected, |d| d.bg(theme::surface_hover()))
                             .hover(|d| d.bg(theme::surface_hover()))
+                            .when_some(
+                                token.quality.and_then(theme::annotation_color),
+                                |d, color| d.text_color(color),
+                            )
                             .child(token.text)
                             .on_click(cx.listener(move |view, _, window, cx| {
                                 view.focus.focus(window, cx);

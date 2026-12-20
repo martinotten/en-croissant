@@ -154,11 +154,13 @@ impl Workspace {
         self.practice_settings = crate::migration::PracticeSettingsStore::default();
         self.practice_ui = crate::pages::practice::PracticeUi::default();
         let lines = self.preferences.lines;
-        self.documents = vec![cx.new(|_| {
+        let blank = cx.new(|_| {
             let mut doc = crate::document::Document::new(ec_domain::Tree::default(), None, 0, None);
             doc.lines = lines;
             doc
-        })];
+        });
+        self.observe_document(&blank, cx);
+        self.documents = vec![blank];
         self.game = 0;
         self.panel_tab = crate::PanelTab::Annotate;
         self.page = crate::Page::Board;

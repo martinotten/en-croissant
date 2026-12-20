@@ -90,7 +90,12 @@ const ACTIONS: &[ActionSpec] = &[
     ActionSpec {
         id: "save",
         label: "Save File",
-        defaults: &[shortcut!("s"), shortcut!("shift-s")],
+        defaults: &[shortcut!("s")],
+    },
+    ActionSpec {
+        id: "save-as",
+        label: "Save As…",
+        defaults: &[shortcut!("shift-s")],
     },
     ActionSpec {
         id: "close",
@@ -380,7 +385,8 @@ fn action_for(id: &str) -> Option<Box<dyn gpui::Action>> {
         "escape" => Box::new(crate::Escape),
         "open" => Box::new(crate::Open),
         "new" => Box::new(crate::New),
-        "save" => Box::new(crate::SaveAs),
+        "save" => Box::new(crate::Save),
+        "save-as" => Box::new(crate::SaveAs),
         "close" => Box::new(crate::Close),
         "quit" => Box::new(crate::Quit),
         "undo" => Box::new(crate::Undo),
@@ -1225,7 +1231,7 @@ mod tests {
         assert!(!prefs.shortcuts.contains_key("new"));
 
         // Assigning the default removes the override instead of persisting it.
-        let save_default = shortcut!("shift-s");
+        let save_default = shortcut!("s");
         let message = set_override(&mut prefs, "save", save_default, linux).unwrap();
         assert!(message.starts_with("Default shortcut kept"), "{message}");
         assert!(!prefs.shortcuts.contains_key("save"));

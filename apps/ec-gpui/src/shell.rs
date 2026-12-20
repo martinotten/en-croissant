@@ -441,7 +441,7 @@ impl Workspace {
                 Page::Home => "Open a PGN or an exported SVG · Esc returns to the board",
                 Page::Settings => "Preview settings · Esc returns to the board",
                 Page::Board if split => "Click the second board to swap sides · Join hides it without closing its tab",
-                Page::Board => "Type a move (e2e4) and press Enter · Tab for comments · Save As creates a new file",
+                Page::Board => "Type a move (e2e4) and press Enter · Tab for comments · Ctrl/Cmd+S saves to the file · Save As creates a copy",
             })
             .to_owned()
         } else {
@@ -589,6 +589,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::escape))
             .on_action(cx.listener(Self::new_game))
             .on_action(cx.listener(Self::save))
+            .on_action(cx.listener(Self::save_as))
             .on_action(cx.listener(Self::close))
             .on_action(cx.listener(Self::quit))
             .on_action(cx.listener(Self::undo))
@@ -687,6 +688,7 @@ impl Render for Workspace {
             )
             .children(self.tab_menu_overlay(cx))
             .children(self.confirm_dialog(cx))
+            .children(self.file_dialog(cx))
             .children(if self.about_open {
                 Some(self.about_dialog(cx))
             } else {

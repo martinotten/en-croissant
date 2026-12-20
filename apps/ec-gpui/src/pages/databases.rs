@@ -270,6 +270,45 @@ fn spawn_db_future<T, Fut>(
     .detach();
 }
 
+fn spawn_db_future_in<T, Fut>(
+    cx: &mut Context<Workspace>,
+    window: &mut gpui::Window,
+    service: &Arc<DatabaseService>,
+    future: Fut,
+    handler: impl FnOnce(&mut Workspace, &mut gpui::Window, T, &mut Context<Workspace>) + 'static,
+) where
+    T: Send + 'static,
+    Fut: Future<Output = T> + Send + 'static,
+{
+    let slot = Arc::new(Mutex::new(None::<T>));
+    let task_slot = Arc::clone(&slot);
+    service.runtime.spawn(async move {
+        let value = future.await;
+        if let Ok(mut slot) = task_slot.lock() {
+            *slot = Some(value);
+        }
+    });
+    let executor = cx.background_executor().clone();
+    cx.spawn_in(window, async move |this, cx| {
+        loop {
+            let value = slot.lock().ok().and_then(|mut slot| slot.take());
+            if let Some(value) = value {
+                this.update_in(cx, |view, window, cx| {
+                    handler(view, window, value, cx);
+                    cx.notify();
+                })
+                .ok();
+                return;
+            }
+            executor.timer(Duration::from_millis(10)).await;
+            if this.update(cx, |_, _| ()).is_err() {
+                return;
+            }
+        }
+    })
+    .detach();
+}
+
 /// Runs an `ec-db` future on the owned runtime and forwards its progress
 /// events from `ec_db::channel_sink` into GPUI state.
 fn spawn_progress_task<T, Fut>(
@@ -2762,6 +2801,94 @@ impl Workspace {
                     }
                     Err(error) => {
                         view.message = format!("{}: {}", t("Database error"), db_error_text(&error))
+                    }
+                }
+            },
+        );
+    }
+
+    /// Saves a database-origin document through the same `write_db_game`
+    /// path as the "Save to database" button, invoking the optional callback
+    /// so Ctrl/Cmd+S and close-dirty Save can share it.
+    pub(crate) fn save_document_to_database_at(
+        &mut self,
+        index: usize,
+        window: &mut gpui::Window,
+        on_done: Option<crate::tabs::SaveCallback>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(target) = self.documents.get(index).cloned() else {
+            if let Some(callback) = on_done {
+                callback(self, window, false, cx);
+            }
+            return;
+        };
+        let Some(origin) = target.read(cx).database.clone() else {
+            if let Some(callback) = on_done {
+                callback(self, window, false, cx);
+            }
+            return;
+        };
+        if !origin.managed {
+            self.message =
+                t("This database was opened read-only. Use Save As to export a copy.").to_string();
+            if let Some(callback) = on_done {
+                callback(self, window, false, cx);
+            }
+            cx.notify();
+            return;
+        }
+        if target.read(cx).saving || (index == self.game && !self.remember_note(cx)) {
+            if let Some(callback) = on_done {
+                callback(self, window, false, cx);
+            }
+            return;
+        }
+        let tree = target.read(cx).tree.clone();
+        let revision = target.update(cx, |doc, _| {
+            doc.saving = true;
+            doc.revision
+        });
+        let pgn = tree.to_pgn();
+        self.message = t("Saving to database…").to_string();
+        cx.notify();
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        let path = origin.path.clone();
+        spawn_db_future_in(
+            cx,
+            window,
+            &service,
+            async move { db.write_db_game(path, origin.game_id, pgn).await },
+            move |view, window, result, cx| {
+                target.update(cx, |doc, _| {
+                    doc.saving = false;
+                    if result.is_ok() {
+                        doc.saved = revision;
+                    }
+                });
+                match result {
+                    Ok(()) => {
+                        view.message = t("Saved to database").to_string();
+                        if view
+                            .databases
+                            .view
+                            .as_ref()
+                            .is_some_and(|state| state.path == origin.path)
+                        {
+                            view.reload_current_view(cx);
+                        }
+                        view.mark_session_dirty(cx);
+                        if let Some(callback) = on_done {
+                            callback(view, window, true, cx);
+                        }
+                    }
+                    Err(error) => {
+                        view.message =
+                            format!("{}: {}", t("Database error"), db_error_text(&error));
+                        if let Some(callback) = on_done {
+                            callback(view, window, false, cx);
+                        }
                     }
                 }
             },
@@ -9038,6 +9165,34 @@ mod tests {
             .find(|game| game.id == game_id)
             .expect("saved game");
         assert!(saved.moves.contains("Nf3"), "moves: {}", saved.moves);
+
+        // Ctrl/Cmd+S on a database-origin tab routes through write_db_game
+        // (the existing "Save to database" path) instead of Save As.
+        workspace.update(cx, |view, cx| {
+            let doc = view.documents[view.game].clone();
+            doc.update(cx, |doc, _| {
+                let mut tree = doc.tree.clone();
+                while let Some(&child) = tree.nodes()[tree.current()].children.first() {
+                    tree.select(child);
+                }
+                doc.tree = tree;
+            });
+            view.play("Nc6", cx);
+        });
+        cx.update(|window, cx| {
+            workspace.update(cx, |view, cx| view.focus.focus(window, cx));
+        });
+        cx.simulate_keystrokes(shortcut!("s"));
+        wait_until(cx, &workspace, |view, cx| {
+            let doc = view.documents[view.game].read(cx);
+            !doc.saving && !doc.dirty() && view.file_dialog.is_none()
+        });
+        let saved_games = blocking_games(&workspace, cx, &db_path, all_games_query());
+        let saved = saved_games
+            .iter()
+            .find(|game| game.id == game_id)
+            .expect("saved game");
+        assert!(saved.moves.contains("Nc6"), "moves: {}", saved.moves);
 
         // Export the whole database to a new PGN file only.
         let database_export = export_dir.path().join("database.pgn");

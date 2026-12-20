@@ -1,17 +1,20 @@
 # En Croissant · native preview
 
 This is a single-window analysis preview. Tauri remains the release app.
-Use copies of UTF-8 PGNs. Save As exports the active game to a **new file**.
-Recent files, engine paths, board colors, language, sound collection/volume,
-PV lines, report depth and shortcuts are saved in a separate preview profile
-(`ec-gpui-preview` in the OS config directory, or `EC_GPUI_PROFILE`). Settings →
-**Import from En Croissant (Tauri)** can read an exporter JSON snapshot or a
-Tauri app-data folder (read-only) and write selected data into the GPUI
-profile: preferences (including locale, sound and shortcuts), recent files,
-engines, puzzle/database settings, migrated tabs and practice decks. Imported
-tabs are stored in `tabs.json` and restored on startup. Saved engines are never
-started automatically. The Tauri profile is never modified; there is no
-update feed.
+UTF-8 PGNs are supported. Ctrl/Cmd+S saves the active game **in place** when
+the tab has a PGN origin file; untitled tabs prompt Save As. Ctrl/Cmd+Shift+S
+is an explicit **Save As** that creates a new file and never overwrites an
+existing file or symlink. Recent files, engine paths, board colors, language,
+sound collection/volume, PV lines, report depth and shortcuts are saved in a
+separate preview profile (`ec-gpui-preview` in the OS config directory, or
+`EC_GPUI_PROFILE`). The live tab session is stored in `<profile>/tabs.json`
+and restored on startup. Settings → **Import from En Croissant (Tauri)** can
+read an exporter JSON snapshot or a Tauri app-data folder (read-only) and write
+selected data into the GPUI profile: preferences (including locale, sound and
+shortcuts), recent files, engines, puzzle/database settings, migrated tabs and
+practice decks. Imported tabs use the same `tabs.json` store and are restored
+on startup. Saved engines are never started automatically. The Tauri profile is
+never modified; there is no update feed.
 
 The window follows the Tauri structure: a narrow left sidebar switches between
 Board, Play, Puzzles, Accounts, Home, Files, Databases, Engines and Settings
@@ -54,6 +57,12 @@ are embedded in the combined `AssetSource`.
 - `src/migration.rs`: GPUI `ProfileWriter` mapping `ec-migration` plans onto
   real profile stores and the Settings import wizard UI (path field, native
   file/folder pickers, preview counts/expandable lists, Apply, Retry skipped).
+- `src/session.rs`: live session persistence (`<profile>/tabs.json`, debounced
+  on changes and on quit, atomic writes) and startup restore, including
+  corrupt-file backup and missing-origin handling.
+- `src/save.rs`: round-trip-verified PGN serialization, no-clobber Save As and
+  atomic in-place save with canonical-path, permission, multi-game byte-range
+  and external-change conflict safety helpers.
 - `src/theme.rs`: Mantine dark-theme design tokens, board palettes and piece sets.
   All colors live here.
 - `src/ui.rs`: shared controls (buttons, icon buttons with tooltips, cards,
@@ -133,11 +142,48 @@ development builds.
   reordered by dragging or with ‹ and ›. The tab's × (or Ctrl/Cmd+W) asks to
   Cancel / Close Without Saving / Save and Close when dirty. A dot marks
   unsaved edits.
-- Ctrl/Cmd+S opens Save As. Choose an unused filename; existing files and
-  symlinks are refused. A collection export contains only the active game.
+- Ctrl/Cmd+S (**Save**) writes back into the file the tab was opened from
+  (Tauri semantics). The write is atomic (temporary file in the same directory,
+  fsync, rename over), preserves the file's permissions, is verified by a
+  semantic round-trip before writing, and resolves the canonical path once at
+  open so symlink target swaps cannot redirect a save. In a multi-game PGN only
+  game N's byte range is replaced; every other game is kept byte-for-byte
+  (including comments, awkward whitespace and CRLF line endings). Repertoire
+  `.pgn` files and other PGN tabs save in place the same way. If the file's
+  mtime, length or content hash changed since open/last save, nothing is written
+  and **The file changed on disk** offers Overwrite / Save As… / Cancel.
+  Read-only files are refused with a message that offers Save As. Tabs without
+  a PGN file (untitled tabs and imported board SVGs) prompt for a new file.
+  Database-origin tabs route Ctrl/Cmd+S through `write_db_game`, the same
+  **Save to database** path as the toolbar button. Ctrl/Cmd+Shift+S is an explicit
+  **Save As…** action (also a toolbar button) that always prompts and creates a
+  new file without clobbering existing files or symlinks; its export contains
+  only the active game. Save-and-Close (from the dirty-close dialog) uses the
+  same in-place save when the tab has a file. On success the dirty flag clears,
+  the tab title reflects the new origin and errors appear in the status area.
   Opening a PGN tab uses the game players/event as its title, and switching
   games in the Info panel or with PageUp/PageDown updates the active tab in
   place (dirty tabs ask before discarding).
+- **Session restore**: the live workspace is written atomically to
+  `<profile>/tabs.json` (the version-1 format the migration importer also
+  reads/writes, extended compatibly with per-tab `flipped` and top-level
+  `panel`). It is debounced (~300 ms) after tab/document changes and flushed on
+  quit. Each analysis/repertoire tab stores its tree (including unsaved edits),
+  dirty flag, title, origin PGN path + game index, board orientation and current
+  position; the active tab and the side-panel tab are restored too. If a
+  restored tab's origin file is missing, the tree is kept and the tab is marked
+  unsaved. Tabs also persist their file save fingerprint (length, mtime and
+  content hash) so an externally modified origin file still triggers the
+  **The file changed on disk** conflict dialog after a restart instead of
+  silently overwriting it; older `tabs.json` files without a fingerprint treat
+  dirty tabs as an unknown baseline (conflict on first save) and clean tabs take
+  a fresh baseline and reload the tree from the file if it differs. Play tabs
+  are stored as analysis snapshots of the current moves and
+  reopen as analysis tabs; live game clocks, engines and connections do not
+  resume (a Play setup tab with no moves is not saved). A corrupt or
+  unsupported `tabs.json` is moved to `tabs.json.corrupt-<timestamp>` (never
+  deleted), the problem is reported in the status area, and the app starts with
+  a blank analysis tab.
 - Home shows cards for a new analysis board, importing a game, starting from a
   clipboard FEN, and the session's recent files.
   FEN copies the current position. SVG exports the current board colors and orientation.

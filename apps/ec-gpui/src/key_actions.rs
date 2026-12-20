@@ -348,6 +348,7 @@ impl Workspace {
             self.practice_ensure_for_active(cx);
         }
         self.sync_database_panel(cx);
+        self.mark_session_dirty(cx);
         cx.notify();
     }
 

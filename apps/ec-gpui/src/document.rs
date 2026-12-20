@@ -27,6 +27,8 @@ pub struct Document {
     pub source: Option<Arc<Collection>>,
     pub index: usize,
     pub path: Option<PathBuf>,
+    /// File identity captured at open or the last successful in-place save.
+    pub file_state: Option<crate::save::FileFingerprint>,
     pub database: Option<DatabaseOrigin>,
     pub custom_title: Option<String>,
     pub saved_tab_id: Option<String>,
@@ -66,11 +68,19 @@ impl Document {
         index: usize,
         path: Option<PathBuf>,
     ) -> Self {
+        let canonical = source
+            .as_ref()
+            .and_then(|collection| collection.path().map(PathBuf::from))
+            .or(path);
+        let file_state = source
+            .as_ref()
+            .and_then(|collection| collection.fingerprint().cloned());
         Self {
             tree,
             source,
             index,
-            path,
+            path: canonical,
+            file_state,
             lines: 1,
             eval_open: true,
             notation_blurred: false,
@@ -128,6 +138,7 @@ impl Document {
             self.path.clone(),
         );
         copy.database = self.database.clone();
+        copy.file_state = self.file_state.clone();
         copy.custom_title = self.custom_title.clone();
         copy.saved_tab_id = self.saved_tab_id.clone();
         copy.flipped = self.flipped;
@@ -138,8 +149,18 @@ impl Document {
         copy.analysis_enabled = self.analysis_enabled;
         copy.practice_path = self.practice_path.clone();
         copy.revision = 1;
+        copy.next_revision = 1;
         copy.saved = if self.dirty() { 0 } else { 1 };
         Some(copy)
+    }
+
+    /// Restores persisted session state (dirty flag and orientation) with a
+    /// consistent revision/savepoint so subsequent edits always mark dirty.
+    pub(crate) fn restore_session_state(&mut self, dirty: bool, flipped: bool) {
+        self.flipped = flipped;
+        self.revision = 1;
+        self.next_revision = 1;
+        self.saved = if dirty { 0 } else { 1 };
     }
 
     /// Replaces the active game inside this tab while keeping its identity

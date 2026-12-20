@@ -137,6 +137,19 @@ pub fn success() -> Rgba {
 pub fn warning() -> Rgba {
     rgb(YELLOW_4)
 }
+/// Move colour for a move-quality NAG, as in `src/presentation/annotation.ts`
+/// (Mantine shade 5 of cyan, teal, lime, yellow, orange and red).
+pub fn annotation_color(nag: u8) -> Option<Rgba> {
+    Some(rgb(match nag {
+        3 => 0x22B8CF,
+        1 => 0x20C997,
+        5 => 0x94D82D,
+        6 => 0xFCC419,
+        2 => 0xFF922B,
+        4 => 0xFF6B6B,
+        _ => return None,
+    }))
+}
 pub fn switch_off() -> Rgba {
     rgb(DARK_5)
 }

@@ -63,6 +63,14 @@ pub(crate) struct SavedTab {
     pub origin_path: Option<String>,
     #[serde(default)]
     pub game: i64,
+    /// Board orientation for this tab.
+    #[serde(default)]
+    pub flipped: bool,
+    /// Save fingerprint (mtime/length/content hash) captured at open or the
+    /// last successful in-place save. Optional for compatibility with old
+    /// migration-written `tabs.json` files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<crate::save::FileFingerprint>,
 }
 
 fn default_tabs_version() -> u32 {
@@ -77,6 +85,10 @@ pub(crate) struct SavedTabs {
     pub tabs: Vec<SavedTab>,
     #[serde(default)]
     pub active: Option<String>,
+    /// Active side-panel tab (`analysis`, `annotate`, `info`, `practice`,
+    /// `database`). Absent in older migration-written files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panel: Option<String>,
 }
 
 impl Default for SavedTabs {
@@ -85,6 +97,7 @@ impl Default for SavedTabs {
             version: TABS_SCHEMA_VERSION,
             tabs: Vec::new(),
             active: None,
+            panel: None,
         }
     }
 }
@@ -451,6 +464,8 @@ impl GpuiProfileWriter {
                 practice_path: tree.practice_path.clone(),
                 origin_path,
                 game,
+                flipped: false,
+                fingerprint: None,
             };
             if let Some(existing) = tabs.tabs.iter_mut().find(|item| item.id == stored.id) {
                 *existing = stored;
@@ -615,6 +630,19 @@ pub(crate) fn read_saved_tabs(dir: &Path) -> Result<SavedTabs, String> {
     Ok(tabs)
 }
 
+/// Atomically persists `tabs.json` in the GPUI profile directory.
+pub(crate) fn write_saved_tabs(dir: &Path, tabs: &SavedTabs) -> Result<(), String> {
+    if tabs.version != TABS_SCHEMA_VERSION {
+        return Err(format!("unsupported tabs file version {}", tabs.version));
+    }
+    let bytes = json_bytes(tabs).map_err(|error| error.to_string())?;
+    atomic_write(dir, &dir.join(TABS_FILE), &bytes).map_err(|error| error.to_string())
+}
+
+pub(crate) fn tabs_file_path(dir: &Path) -> PathBuf {
+    dir.join(TABS_FILE)
+}
+
 fn select_tree_path(tree: &mut Tree, path: &[usize]) {
     let mut node = 0;
     for &index in path {
@@ -626,16 +654,72 @@ fn select_tree_path(tree: &mut Tree, path: &[usize]) {
     tree.select(node);
 }
 
-fn document_from_saved(tab: &SavedTab) -> Option<Document> {
+pub(crate) fn document_from_saved(tab: &SavedTab) -> Option<Document> {
     let pgn = tab.pgn.as_ref()?;
     let mut tree = Tree::parse(pgn).ok()?;
     select_tree_path(&mut tree, &tab.position);
-    let path = tab
+    let stored_path = tab
         .origin_path
         .as_deref()
         .filter(|path| !path.is_empty())
         .map(PathBuf::from);
-    let mut document = Document::new(tree, None, tab.game.max(0) as usize, path);
+    let game_index = tab.game.max(0) as usize;
+    let stored_fingerprint = tab.fingerprint.clone();
+    let mut missing_origin = false;
+    let mut collection = None;
+    let mut resolved_path = None;
+    let mut fingerprint = None;
+    if let Some(path) = stored_path {
+        match crate::collection::Collection::open(path) {
+            Ok(opened) if game_index < opened.len() => {
+                resolved_path = opened.path().map(Path::to_path_buf);
+                match stored_fingerprint {
+                    Some(saved) => {
+                        // Restore the exact baseline captured when the file was
+                        // opened/last saved so external changes made while the
+                        // app was closed are detected on the next save.
+                        fingerprint = Some(saved);
+                    }
+                    None if tab.dirty => {
+                        // Old tabs.json with a dirty tab but no baseline:
+                        // leave the fingerprint unknown so the first save
+                        // shows the conflict dialog (safe default).
+                        fingerprint = None;
+                    }
+                    None => {
+                        // Old clean tab: take a fresh baseline and reload the
+                        // tree from the file if it differs from the stored
+                        // snapshot.
+                        fingerprint = opened.fingerprint().cloned();
+                        if let Ok(mut file_tree) = opened.parse(game_index)
+                            && file_tree.to_pgn() != tree.to_pgn()
+                        {
+                            select_tree_path(&mut file_tree, &tab.position);
+                            tree = file_tree;
+                        }
+                    }
+                }
+                collection = Some(opened.into_arc());
+            }
+            _ => {
+                // Keep the restored tree, but surface it as an unsaved
+                // document when its origin file disappeared or no longer has
+                // this game.
+                missing_origin = true;
+            }
+        }
+    }
+    let mut document = Document::new(
+        tree,
+        collection,
+        if resolved_path.is_some() {
+            game_index
+        } else {
+            0
+        },
+        resolved_path,
+    );
+    document.file_state = fingerprint;
     document.practice_path = tab.practice_path.clone();
     document.custom_title = Some(if tab.name.trim().is_empty() {
         t("New game").to_string()
@@ -643,8 +727,7 @@ fn document_from_saved(tab: &SavedTab) -> Option<Document> {
         tab.name.clone()
     });
     document.saved_tab_id = Some(tab.id.clone());
-    document.revision = 1;
-    document.saved = if tab.dirty { 0 } else { 1 };
+    document.restore_session_state(tab.dirty || missing_origin, tab.flipped);
     Some(document)
 }
 
@@ -691,7 +774,9 @@ impl Workspace {
                 continue;
             }
             let index = self.documents.len();
-            self.documents.push(cx.new(|_| document));
+            let entity = cx.new(|_| document);
+            self.observe_document(&entity, cx);
+            self.documents.push(entity);
             if first_added.is_none() {
                 first_added = Some(index);
             }
@@ -700,8 +785,9 @@ impl Workspace {
             }
         }
         if self.documents.is_empty() {
-            self.documents
-                .push(cx.new(|_| Document::new(Tree::default(), None, 0, None)));
+            let blank = cx.new(|_| Document::new(Tree::default(), None, 0, None));
+            self.observe_document(&blank, cx);
+            self.documents.push(blank);
         }
         if pristine_blank {
             if let Some(index) = active_index.or(first_added) {

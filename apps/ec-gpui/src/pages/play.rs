@@ -1403,6 +1403,34 @@ impl PlayTab {
         let _ = cx;
         Some((self.initial_fen.clone(), moves, result))
     }
+
+    /// Builds the analysis tree snapshot of the current live game (used by
+    /// "Analyze" and by session persistence, which stores play tabs as
+    /// analysis snapshots without resuming clocks/engines).
+    pub(crate) fn analysis_tree(&self, cx: &App) -> Option<(Tree, bool)> {
+        let (initial_fen, moves, result) = self.analyze_data(cx)?;
+        Some((
+            tree_from_play_snapshot(&initial_fen, moves, result),
+            self.flipped,
+        ))
+    }
+}
+
+fn tree_from_play_snapshot(
+    initial_fen: &str,
+    moves: impl IntoIterator<Item = String>,
+    result: Option<GameResult>,
+) -> Tree {
+    let mut tree = Tree::from_fen(initial_fen).unwrap_or_default();
+    for mv in moves {
+        if tree.play(&mv).is_err() {
+            break;
+        }
+    }
+    if let Some(result) = result {
+        tree.set_result(result_pgn(&result));
+    }
+    tree
 }
 
 pub(crate) fn format_clock(ms: u64) -> String {
@@ -1635,7 +1663,11 @@ impl Workspace {
         self.play_sessions.push(Arc::clone(&session));
         let sound = Arc::clone(&self.sound);
         let play = cx.new(|cx| PlayTab::new(cx, service, session, id, fen, sound));
-        cx.observe(&play, |_, _, cx| cx.notify()).detach();
+        cx.observe(&play, |view, _, cx| {
+            view.mark_session_dirty(cx);
+            cx.notify();
+        })
+        .detach();
         let blank = {
             let doc = self.documents[self.game].read(cx);
             doc.play.is_none()
@@ -1649,7 +1681,9 @@ impl Workspace {
         if blank {
             let mut doc = Document::new(Tree::default(), None, 0, None);
             doc.play = Some(play);
-            self.documents[self.game] = cx.new(|_| doc);
+            let entity = cx.new(|_| doc);
+            self.observe_document(&entity, cx);
+            self.documents[self.game] = entity;
             self.page = Page::Play;
             self.selected = None;
             self.promotion = None;
@@ -1662,7 +1696,9 @@ impl Workspace {
             let mut doc = Document::new(Tree::default(), None, 0, None);
             doc.play = Some(play);
             self.game = self.documents.len();
-            self.documents.push(cx.new(|_| doc));
+            let entity = cx.new(|_| doc);
+            self.observe_document(&entity, cx);
+            self.documents.push(entity);
             self.refresh(true, cx);
         }
     }
@@ -1705,20 +1741,9 @@ impl Workspace {
         let Some(play) = self.active_play_tab(cx) else {
             return;
         };
-        let Some((initial_fen, moves, result)) = play.read(cx).analyze_data(cx) else {
+        let Some((tree, flipped)) = play.read(cx).analysis_tree(cx) else {
             return;
         };
-        let mut tree = Tree::from_fen(&initial_fen).unwrap_or_default();
-        for mv in moves {
-            if tree.play(&mv).is_err() {
-                // Ignore moves that cannot be replayed into the tree.
-                break;
-            }
-        }
-        if let Some(result) = result {
-            tree.set_result(result_pgn(&result));
-        }
-        let flipped = play.read(cx).flipped;
         play.update(cx, |tab, _| tab.shutdown());
         let mut doc = Document::new(tree, None, 0, None);
         doc.flipped = flipped;
@@ -3507,5 +3532,19 @@ mod tests {
             assert_eq!(view.documents.len(), 1);
             assert!(view.active_play_tab(cx).is_none());
         });
+    }
+
+    #[test]
+    fn play_session_snapshot_builds_analysis_tree_with_result() {
+        let tree = tree_from_play_snapshot(
+            &Tree::default().fen(),
+            ["e2e4".to_string(), "e7e5".to_string()],
+            Some(GameResult::Draw {
+                reason: ec_game::DrawReason::Agreement,
+            }),
+        );
+        assert_eq!(tree.nodes()[1].san, "e4");
+        assert_eq!(tree.nodes()[2].san, "e5");
+        assert_eq!(tree.result(), "1/2-1/2");
     }
 }
