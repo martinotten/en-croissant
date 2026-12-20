@@ -1,0 +1,33 @@
+[package]
+name = "ec-db"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "UI-framework-free DuckDB chess database service, PGN import/export, search and collections for En Croissant"
+
+[dependencies]
+aix-chess-compression = { git = "https://github.com/franciscoBSalgueiro/aix", package = "aix-chess-compression" }
+bzip2 = "0.4.3"
+chrono = "0.4.23"
+csv = "1.1.6"
+dashmap = "6.0.1"
+duckdb = { git = "https://github.com/duckdb/duckdb-rs", rev = "4acbea84794582c4cd962ee971a3d7a5dcb72e39", features = [
+  "bundled",
+  "r2d2",
+  "chrono",
+  "appender-arrow",
+] }
+lazy_static = "1.4.0"
+log = "0.4.20"
+pgn-reader = "0.29.0"
+r2d2 = "0.8.10"
+rand = "0.8.5"
+rusqlite = { version = "0.41.1", features = ["bundled"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+shakmaty = "0.30.0"
+strsim = "0.11.0"
+tempfile = "3.6.0"
+thiserror = "2"
+tokio = { version = "1.33", features = ["full"] }
+zstd = "0.14.3"
