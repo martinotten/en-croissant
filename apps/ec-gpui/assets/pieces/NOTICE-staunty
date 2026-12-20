@@ -1,11 +1,11 @@
-Staunty chess piece set
-========================
+Staunty chess piece set (staunty)
+===============================
 
-The SVGs are decoded at startup from the base64 data URIs in the Tauri
-app's bundled stylesheet `public/pieces/staunty.css` (source: Lichess
-`lila/public/piece/staunty`, set "staunty" by sadsnake1, distributed under
-Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International:
-https://creativecommons.org/licenses/by-nc-sa/4.0/).
+Author: sadsnake1
+License: CC BY-NC-SA 4.0
+Source: https://github.com/lichess-org/lila/tree/master/public/piece/staunty
 
-They ship in the Tauri application. Retain this attribution and license notice
-when redistributing the native preview.
+Embedded unmodified from the Tauri app's bundled stylesheet
+`public/pieces/staunty.css` (data URIs decoded at startup from base64).
+Retain this notice and the licence terms when redistributing the native
+preview.

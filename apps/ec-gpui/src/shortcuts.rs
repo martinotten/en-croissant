@@ -297,7 +297,7 @@ const ACTIONS: &[ActionSpec] = &[
 /// Tauri keymap action ids that map to the same GPUI action. Migration writes
 /// canonical ids, but accepting these aliases keeps hand-edited or older
 /// profiles working.
-fn tauri_alias(id: &str) -> Option<&'static str> {
+pub(crate) fn tauri_alias(id: &str) -> Option<&'static str> {
     Some(match id {
         "new" => "NEW_TAB",
         "close" => "CLOSE_TAB",
@@ -340,6 +340,37 @@ fn tauri_alias(id: &str) -> Option<&'static str> {
         "toggle-tab-bar" => "TOGGLE_TAB_BAR",
         _ => return None,
     })
+}
+
+/// Formats a persisted GPUI binding (`ctrl-alt-o`, `cmd-shift-b`) in the
+/// Tauri keymap syntax (`ctrl+alt+o`, `cmd+shift+b`) for migration export.
+pub(crate) fn to_tauri_binding(binding: &str) -> Option<String> {
+    if binding.is_empty() || binding.len() > 64 {
+        return None;
+    }
+    let mut parts = Vec::new();
+    for part in binding.split('-') {
+        if part.is_empty() {
+            return None;
+        }
+        let lower = part.to_ascii_lowercase();
+        let mapped = match lower.as_str() {
+            "up" => "arrowup",
+            "down" => "arrowdown",
+            "left" => "arrowleft",
+            "right" => "arrowright",
+            "secondary" => {
+                if cfg!(target_os = "macos") {
+                    "cmd"
+                } else {
+                    "ctrl"
+                }
+            }
+            other => other,
+        };
+        parts.push(mapped.to_string());
+    }
+    Some(parts.join("+"))
 }
 
 /// A resolved action after validating overrides and removing conflicts.

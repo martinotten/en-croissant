@@ -1,5 +1,6 @@
 //! Settings page: search, React-style section list, setting rows and controls.
 
+use crate::board::piece_path;
 use crate::files;
 use crate::i18n::text as t;
 use crate::theme::{self, Accent, BoardTheme, PieceSet};
@@ -8,7 +9,8 @@ use crate::ui::{
     segment_group, setting_row, slider, switch,
 };
 use crate::{SettingsSection, Workspace, shortcuts};
-use gpui::{AnyElement, Context, Div, PathPromptOptions, div, prelude::*, px};
+use gpui::{AnyElement, Context, Div, PathPromptOptions, div, img, prelude::*, px};
+use std::path::PathBuf;
 
 struct Entry {
     section: SettingsSection,
@@ -120,12 +122,33 @@ impl Workspace {
         self.persist(cx);
     }
 
-    fn settings_pick_directory(&mut self, key: &'static str, cx: &mut Context<Self>) {
+    /// Validates, persists and applies a Settings → Directories picker value.
+    pub(crate) fn settings_set_directory(
+        &mut self,
+        key: &'static str,
+        path: PathBuf,
+        cx: &mut Context<Self>,
+    ) -> Result<(), files::FileError> {
         let Some(profile) = self.profile_dir.clone() else {
-            self.files.error = Some(t("Profile directory unavailable").to_string());
-            cx.notify();
-            return;
+            return Err(files::FileError::Io(
+                t("Profile directory unavailable").to_string(),
+            ));
         };
+        std::fs::create_dir_all(&path).map_err(|error| files::FileError::Io(error.to_string()))?;
+        files::set_directory(&profile, key, &path)?;
+        match key {
+            files::DOCUMENT_DIR_KEY => self.files_refresh(cx),
+            files::PUZZLES_DIR_KEY => self.load_puzzle_state_from_dir(profile, cx),
+            files::DATABASES_DIR_KEY => self.load_database_state_from_dir(profile, cx),
+            files::ENGINES_DIR_KEY => self.load_engine_state_from_dir(profile, cx),
+            _ => {}
+        }
+        self.files.error = None;
+        cx.notify();
+        Ok(())
+    }
+
+    fn settings_pick_directory(&mut self, key: &'static str, cx: &mut Context<Self>) {
         let prompt: gpui::SharedString = t("Choose directory").into();
         let paths = cx.prompt_for_paths(PathPromptOptions {
             files: false,
@@ -137,26 +160,18 @@ impl Workspace {
             if let Ok(Ok(Some(mut paths))) = paths.await
                 && let Some(path) = paths.pop()
             {
-                let result = std::fs::create_dir_all(&path)
-                    .map_err(|error| files::FileError::Io(error.to_string()))
-                    .and_then(|_| files::set_directory(&profile, key, &path));
-                this.update(cx, |view, cx| match result {
-                    Ok(()) => {
-                        if key == files::DOCUMENT_DIR_KEY {
-                            view.files_refresh(cx);
-                        }
-                        view.files.error = None;
-                        view.toast_success(
+                this.update(cx, |view, cx| {
+                    match view.settings_set_directory(key, path.clone(), cx) {
+                        Ok(()) => view.toast_success(
                             format!("{}: {}", t("Directory saved"), path.display()),
                             cx,
-                        );
-                        cx.notify();
+                        ),
+                        Err(error) => {
+                            view.files.error = Some(error.message());
+                            view.toast_error(error.message(), cx);
+                        }
                     }
-                    Err(error) => {
-                        view.files.error = Some(error.message());
-                        view.toast_error(error.message(), cx);
-                        cx.notify();
-                    }
+                    cx.notify();
                 })
                 .ok();
             }
@@ -575,7 +590,7 @@ impl Workspace {
                     div()
                         .debug_selector(|| "settings-font-size-value".into())
                         .min_w(px(44.))
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(format!("{}%", self.preferences.font_size)),
                 )
@@ -588,28 +603,101 @@ impl Workspace {
         });
 
         let piece_set = self.piece_set();
-        let pieces_control = segment_group([
-            segment(
-                "piece-staunty",
-                PieceSet::Staunty.label(),
-                piece_set == PieceSet::Staunty,
-            )
-            .debug_selector(|| "settings-piece-staunty".into())
-            .on_click(cx.listener(|view, _, _, cx| {
-                view.preferences.piece_set = "staunty".into();
+        let mut piece_options = Vec::new();
+        for set in PieceSet::all() {
+            let key = set.key();
+            let selected = piece_set == set;
+            let card = div()
+                .id(format!("settings-piece-{key}"))
+                .debug_selector(move || format!("settings-piece-{key}"))
+                .role(gpui::Role::RadioButton)
+                .aria_label(set.label())
+                .aria_selected(selected)
+                .tab_index(0)
+                .focus(|style| style.border_1().border_color(theme::focus_ring()))
+                .flex()
+                .items_center()
+                .gap(px(5.))
+                .h(px(34.))
+                .px(px(7.))
+                .rounded(px(theme::RADIUS_SM))
+                .border_1()
+                .border_color(if selected {
+                    theme::primary()
+                } else {
+                    theme::border()
+                })
+                .bg(if selected {
+                    theme::primary_light()
+                } else {
+                    theme::surface()
+                })
+                .cursor_pointer()
+                .hover(|style| style.bg(theme::surface_hover()))
+                .child(
+                    div()
+                        .debug_selector(move || format!("settings-piece-preview-{key}"))
+                        .flex()
+                        .items_center()
+                        .gap(px(1.))
+                        .children(
+                            "KQNk"
+                                .chars()
+                                .map(|piece| img(piece_path(set, piece)).size(px(16.))),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                        .text_color(if selected {
+                            theme::primary_light_text()
+                        } else {
+                            theme::text()
+                        })
+                        .child(set.label()),
+                )
+                .tooltip(crate::ui::tooltip_owned(
+                    crate::pieces::def(key)
+                        .map(|def| {
+                            format!(
+                                "{} — {} · {} · {}",
+                                set.label(),
+                                def.author,
+                                def.license,
+                                def.source
+                            )
+                        })
+                        .unwrap_or_else(|| set.label().to_string()),
+                ))
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.preferences.piece_set = key.into();
+                    view.persist(cx);
+                }));
+            piece_options.push(activate_with_key(card, cx, move |view, _, cx| {
+                view.preferences.piece_set = key.into();
                 view.persist(cx);
-            })),
-            segment(
-                "piece-cburnett",
-                PieceSet::Cburnett.label(),
-                piece_set == PieceSet::Cburnett,
-            )
-            .debug_selector(|| "settings-piece-cburnett".into())
-            .on_click(cx.listener(|view, _, _, cx| {
-                view.preferences.piece_set = "cburnett".into();
-                view.persist(cx);
-            })),
-        ]);
+            }));
+        }
+        let pieces_control = div()
+            .flex()
+            .flex_wrap()
+            .justify_end()
+            .items_center()
+            .gap(px(4.))
+            .max_w(px(380.))
+            .children(piece_options)
+            .child(
+                div()
+                    .w_full()
+                    .text_right()
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                    .text_color(theme::dimmed())
+                    .child(format!(
+                        "{} {}",
+                        crate::pieces::EXCLUDED_PIECE_SETS.len(),
+                        t("sets omitted for licensing")
+                    )),
+            );
         entries.push(Entry {
             section: SettingsSection::Appearance,
             title: "Piece Set",
@@ -833,7 +921,7 @@ impl Workspace {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(display_path),
                 )
@@ -905,7 +993,7 @@ impl Workspace {
                             .debug_selector(|| "settings-repertoire-min-games".into())
                             .min_w(px(32.))
                             .text_center()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .child(min_games.to_string()),
                     )
                     .child(
@@ -976,6 +1064,12 @@ impl Workspace {
             self.preferences.telemetry_enabled,
             |view| view.preferences.telemetry_enabled = !view.preferences.telemetry_enabled,
         );
+        entries.push(Entry {
+            section: SettingsSection::Privacy,
+            title: "Data export",
+            description: "Save preferences, shortcuts, recent file paths and custom folders for future migration.",
+            control: self.migration_export_control(cx).into_any_element(),
+        });
         entries.push(Entry {
             section: SettingsSection::Privacy,
             title: "Import from En Croissant (Tauri)",
@@ -1126,7 +1220,7 @@ impl Workspace {
                     .when(!active, |d| {
                         d.hover(|style| style.bg(theme::surface_hover()))
                     })
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(if active {
                         theme::text_bright()
                     } else {
@@ -1253,7 +1347,7 @@ impl Workspace {
                         .child(icon(icon_name, 16., theme::dimmed()))
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .font_weight(theme::WEIGHT_SEMIBOLD)
                                 .text_color(theme::dimmed())
                                 .child(t(label)),
@@ -1286,7 +1380,7 @@ impl Workspace {
                         .py(px(theme::SPACE_XL))
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::dimmed())
                                 .child(
                                     t("No settings found for \"{query}\"")
@@ -1310,7 +1404,7 @@ impl Workspace {
             content = content.child(
                 div()
                     .pb(px(theme::SPACE_SM))
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::danger())
                     .child(format!("{}: {error}", t("Settings are not saved"))),
             );
@@ -1515,6 +1609,8 @@ mod tests {
             "settings-board-image-gray",
             "settings-3d-true",
             "settings-accent-violet",
+            "settings-piece-preview-staunty",
+            "settings-piece-fantasy",
         ] {
             assert!(
                 cx.debug_bounds(id).is_some(),
@@ -1586,6 +1682,12 @@ mod tests {
         workspace.read_with(cx, |view, _| {
             assert!(!view.preferences.telemetry_enabled);
         });
+        assert!(cx.debug_bounds("migration-export-button").is_some());
+        assert!(cx.debug_bounds("migration-export-snapshot").is_some());
+        click(cx, "migration-export-snapshot");
+        workspace.read_with(cx, |view, _| {
+            assert!(view.migration.export_include_snapshot);
+        });
         click(cx, "settings-open-import");
         workspace.read_with(cx, |view, _| {
             assert_eq!(view.settings_section, SettingsSection::Import);
@@ -1608,5 +1710,98 @@ mod tests {
         });
         cx.run_until_parked();
         assert!(cx.debug_bounds("settings-accent-violet").is_some());
+    }
+    #[gpui::test]
+    fn custom_directories_apply_live_and_keep_external_databases_read_only(
+        cx: &mut TestAppContext,
+    ) {
+        let root = tempfile::tempdir().unwrap();
+        let profile = root.path().join("profile");
+        let docs = root.path().join("docs");
+        let custom_db = root.path().join("custom-db");
+        let external = root.path().join("external");
+        for dir in [&profile, &docs, &custom_db, &external] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        files::set_directory(&profile, files::DOCUMENT_DIR_KEY, &docs).unwrap();
+        files::set_directory(&profile, files::DATABASES_DIR_KEY, &custom_db).unwrap();
+        let custom_file = custom_db.join("managed.duckdb");
+        let external_file = external.join("external.duckdb");
+        std::fs::write(&custom_file, b"not a db").unwrap();
+        std::fs::write(&external_file, b"not a db").unwrap();
+        std::fs::write(
+            profile.join("databases.json"),
+            serde_json::to_string(&serde_json::json!({
+                "opened": [external_file],
+                "reference": null
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        cx.update(crate::bind_keys);
+        let profile_dir = profile.clone();
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            view.page = crate::Page::Settings;
+            view.focus.focus(window, cx);
+            view
+        });
+        // Wait for the async database info task to populate entries.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(25));
+            cx.run_until_parked();
+            let ready = workspace.read_with(cx, |view, _| {
+                view.databases
+                    .entries
+                    .iter()
+                    .any(|entry| entry.path == custom_file)
+                    && view
+                        .databases
+                        .entries
+                        .iter()
+                        .any(|entry| entry.path == external_file)
+            });
+            if ready || std::time::Instant::now() > deadline {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        workspace.read_with(cx, |view, _| {
+            let managed = view
+                .databases
+                .entries
+                .iter()
+                .find(|entry| entry.path == custom_file)
+                .expect("custom database listed");
+            assert!(managed.managed, "configured databases-dir is managed");
+            let external = view
+                .databases
+                .entries
+                .iter()
+                .find(|entry| entry.path == external_file)
+                .expect("external opened database listed");
+            assert!(!external.managed, "external database stays read-only");
+        });
+
+        // Live directory change: puzzles and engines reload from directories.json.
+        let new_puzzles = root.path().join("new-puzzles");
+        let new_engines = root.path().join("new-engines");
+        let new_docs = root.path().join("new-docs");
+        workspace.update(cx, |view, cx| {
+            view.settings_set_directory(files::PUZZLES_DIR_KEY, new_puzzles.clone(), cx)
+                .unwrap();
+            view.settings_set_directory(files::ENGINES_DIR_KEY, new_engines.clone(), cx)
+                .unwrap();
+            view.settings_set_directory(files::DOCUMENT_DIR_KEY, new_docs.clone(), cx)
+                .unwrap();
+        });
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(view.puzzles_dir(), Some(new_puzzles.clone()));
+            assert_eq!(view.engine_dir(), Some(new_engines.clone()));
+            assert_eq!(files::document_dir(Some(&profile)), new_docs);
+        });
     }
 }

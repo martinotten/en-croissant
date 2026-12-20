@@ -26,6 +26,7 @@ use gpui::{
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Write;
@@ -1114,7 +1115,7 @@ impl Workspace {
             ))
             .child(
                 div()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .font_weight(theme::WEIGHT_MEDIUM)
                     .text_color(theme::text())
                     .child(format!("{} ({count})", t(label))),
@@ -1158,7 +1159,7 @@ impl Workspace {
                     div()
                         .px(px(4.))
                         .py(px(2.))
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(t("Nothing listed")),
                 );
@@ -1173,14 +1174,14 @@ impl Workspace {
                         .py(px(3.))
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .font_weight(theme::WEIGHT_MEDIUM)
                                 .text_color(theme::text())
                                 .child(key),
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(detail),
                         ),
@@ -1203,7 +1204,7 @@ impl Workspace {
             .max_w(px(820.))
             .child(
                 div()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .child(t("Import preferences, tabs, engines and practice decks from an En Croissant (Tauri) export. The Tauri profile is only read, never modified.")),
             );
@@ -1267,7 +1268,7 @@ impl Workspace {
                     .bg(theme::danger().opacity(0.12))
                     .px(px(10.))
                     .py(px(8.))
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::danger())
                     .child(error),
             );
@@ -1294,13 +1295,13 @@ impl Workspace {
                         .bg(theme::surface())
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t(label)),
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_MD))
+                                .text_size(px(theme::scaled_font(theme::FONT_MD)))
                                 .font_weight(theme::WEIGHT_SEMIBOLD)
                                 .text_color(color)
                                 .child(count.to_string()),
@@ -1360,13 +1361,13 @@ impl Workspace {
                         .bg(theme::background())
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t(label)),
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::text_bright())
                                 .child(value),
                         ),
@@ -1446,13 +1447,13 @@ impl Workspace {
                     .child(icon("file-import", 36., theme::dimmed()))
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::text())
                             .child(t("No import preview yet")),
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(t("Choose an export file or Tauri folder above to preview the import.")),
                     ),
@@ -1472,14 +1473,14 @@ impl Workspace {
                 .p(px(theme::SPACE_SM))
                 .child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .font_weight(theme::WEIGHT_SEMIBOLD)
                         .text_color(theme::success())
                         .child(t("Import complete")),
                 )
                 .child(
                     div()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::text())
                         .child(format!(
                             "{}: {} · {}: {} · {}: {}",
@@ -1494,7 +1495,7 @@ impl Workspace {
             if summary.skipped > 0 {
                 report_box = report_box.child(
                     div()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(t("Retry skipped re-reads the same source after fixing missing paths or directories.")),
                 );
@@ -1540,6 +1541,17 @@ impl MigrationSource {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ExportStatus {
+    Success {
+        path: String,
+        local_entries: usize,
+        tree_count: usize,
+        missing_tree_count: usize,
+    },
+    Error(String),
+}
+
 pub(crate) struct MigrationState {
     pub(crate) path: Entity<TextField>,
     source: Option<MigrationSource>,
@@ -1549,6 +1561,8 @@ pub(crate) struct MigrationState {
     expanded_imported: bool,
     expanded_skipped: bool,
     expanded_unsupported: bool,
+    pub(crate) export_include_snapshot: bool,
+    export_status: Option<ExportStatus>,
 }
 
 impl MigrationState {
@@ -1567,7 +1581,743 @@ impl MigrationState {
             expanded_imported: false,
             expanded_skipped: true,
             expanded_unsupported: true,
+            export_include_snapshot: false,
+            export_status: None,
         }
+    }
+}
+
+fn json_storage_value<T: Serialize>(value: &T) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "null".to_string())
+}
+
+fn read_info_metadata(path: &Path) -> crate::files::FileInfoMetadata {
+    fs::read(path.with_extension("info"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<crate::files::FileInfoMetadata>(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn file_modified_secs(path: &Path) -> i64 {
+    fs::metadata(path)
+        .ok()
+        .and_then(|metadata| metadata.modified().ok())
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn file_type_key(kind: crate::files::FileType) -> &'static str {
+    kind.as_str()
+}
+
+/// Converts a GPUI tree into the loosely-typed Tauri tree session state
+/// accepted by `ec_migration::plan_tree_session`.
+fn tree_to_tauri_state(
+    tree: &Tree,
+    dirty: bool,
+    position: Vec<usize>,
+    practice_path: Option<Vec<usize>>,
+) -> Value {
+    fn annotations_and_unknown(nags: &[u8]) -> (Vec<Value>, Vec<Value>) {
+        let mut annotations = Vec::new();
+        let mut unknown = Vec::new();
+        for &nag in nags {
+            let annotation = match nag {
+                1 => Some("!"),
+                2 => Some("?"),
+                3 => Some("!!"),
+                4 => Some("??"),
+                5 => Some("!?"),
+                6 => Some("?!"),
+                7 => Some("□"),
+                9 => Some("⊗"),
+                10 => Some("="),
+                13 => Some("∞"),
+                14 => Some("⩲"),
+                15 => Some("⩱"),
+                16 => Some("±"),
+                17 => Some("∓"),
+                18 => Some("+-"),
+                19 => Some("-+"),
+                22 => Some("⨀"),
+                32 => Some("↑↑"),
+                36 => Some("↑"),
+                40 => Some("→"),
+                44 => Some("=∞"),
+                132 => Some("⇆"),
+                138 => Some("⊕"),
+                140 => Some("∆"),
+                146 => Some("N"),
+                _ => None,
+            };
+            match annotation {
+                Some(text) => annotations.push(Value::String(text.to_string())),
+                None => unknown.push(json!(nag)),
+            }
+        }
+        (annotations, unknown)
+    }
+
+    fn node_json(tree: &Tree, index: usize) -> Value {
+        let node = &tree.nodes()[index];
+        let (annotations, unknown) = annotations_and_unknown(&node.nags);
+        let mut object = Map::new();
+        object.insert("fen".into(), Value::String(node.fen.clone()));
+        object.insert(
+            "san".into(),
+            if index == 0 {
+                Value::Null
+            } else {
+                Value::String(node.san.clone())
+            },
+        );
+        object.insert(
+            "children".into(),
+            Value::Array(
+                node.children
+                    .iter()
+                    .map(|&child| node_json(tree, child))
+                    .collect(),
+            ),
+        );
+        object.insert("annotations".into(), Value::Array(annotations));
+        if !unknown.is_empty() {
+            object.insert("unknownNags".into(), Value::Array(unknown));
+        }
+        object.insert("comment".into(), Value::String(node.comments.join(" ")));
+        if !node.starting_comments.is_empty() {
+            object.insert(
+                "startingComments".into(),
+                Value::Array(
+                    node.starting_comments
+                        .iter()
+                        .map(|comment| Value::String(comment.clone()))
+                        .collect(),
+                ),
+            );
+        }
+        Value::Object(object)
+    }
+
+    let tags = tree.tags();
+    let tag = |name: &str| {
+        tags.iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.clone())
+    };
+    let mut headers = Map::new();
+    headers.insert(
+        "event".into(),
+        Value::String(tag("Event").unwrap_or_default()),
+    );
+    headers.insert(
+        "site".into(),
+        Value::String(tag("Site").unwrap_or_default()),
+    );
+    headers.insert(
+        "white".into(),
+        Value::String(tag("White").unwrap_or_default()),
+    );
+    headers.insert(
+        "black".into(),
+        Value::String(tag("Black").unwrap_or_default()),
+    );
+    headers.insert("result".into(), Value::String(tree.result().to_string()));
+    for (field, name) in [
+        ("date", "Date"),
+        ("round", "Round"),
+        ("time_control", "TimeControl"),
+        ("white_time_control", "WhiteTimeControl"),
+        ("black_time_control", "BlackTimeControl"),
+        ("eco", "ECO"),
+        ("variant", "Variant"),
+    ] {
+        if let Some(value) = tag(name)
+            && !value.is_empty()
+        {
+            headers.insert(field.into(), Value::String(value));
+        }
+    }
+    for (field, name) in [("white_elo", "WhiteElo"), ("black_elo", "BlackElo")] {
+        if let Some(value) = tag(name).and_then(|value| value.parse::<i64>().ok()) {
+            headers.insert(field.into(), json!(value));
+        }
+    }
+    let known = [
+        "Event",
+        "Site",
+        "White",
+        "Black",
+        "Result",
+        "Date",
+        "Round",
+        "TimeControl",
+        "WhiteTimeControl",
+        "BlackTimeControl",
+        "ECO",
+        "Variant",
+        "WhiteElo",
+        "BlackElo",
+        "SetUp",
+        "FEN",
+    ];
+    let mut other = Map::new();
+    for (name, value) in tags {
+        if !known.iter().any(|known| known.eq_ignore_ascii_case(name)) {
+            other.insert(name.clone(), Value::String(value.clone()));
+        }
+    }
+    headers.insert("other".into(), Value::Object(other));
+
+    let mut state = Map::new();
+    state.insert("dirty".into(), json!(dirty));
+    state.insert("position".into(), json!(position));
+    state.insert("root".into(), node_json(tree, 0));
+    state.insert("headers".into(), Value::Object(headers));
+    if let Some(path) = practice_path {
+        state.insert("practicePath".into(), json!(path));
+    }
+    json!({"version": 0, "state": Value::Object(state)})
+}
+
+/// Builds a React-compatible `encroissant-migration` v1 snapshot string.
+fn build_migration_export(
+    workspace: &Workspace,
+    include_snapshot: bool,
+    cx: &mut Context<Workspace>,
+) -> Result<(String, ExportStatus), String> {
+    let profile = workspace.profile_dir.as_deref();
+    let prefs = &workspace.preferences;
+    let mut local = BTreeMap::<String, String>::new();
+    macro_rules! put {
+        ($key:expr, $value:expr $(,)?) => {
+            local.insert($key.to_string(), $value);
+        };
+    }
+    put!("mantine-color-scheme", json_storage_value(&prefs.app_theme));
+    put!(
+        "mantine-primary-color",
+        json_storage_value(&prefs.accent_color)
+    );
+    put!("show-sidebar", json_storage_value(&prefs.show_sidebar));
+    put!("show-tabbar", json_storage_value(&prefs.show_tab_bar));
+    put!(
+        "telemetry-enabled",
+        json_storage_value(&prefs.telemetry_enabled)
+    );
+    put!("auto-save", json_storage_value(&prefs.auto_save));
+    put!(
+        "default-panel-tab",
+        json_storage_value(&prefs.default_panel_tab)
+    );
+    put!("move-method", json_storage_value(&prefs.move_method));
+    put!(
+        "piece-animation",
+        json_storage_value(&prefs.piece_animation)
+    );
+    put!("move-input", json_storage_value(&prefs.move_input));
+    put!("show-dests", json_storage_value(&prefs.show_dests));
+    put!("move-highlight", json_storage_value(&prefs.move_highlight));
+    put!("snap-dests", json_storage_value(&prefs.snap_arrows));
+    put!("show-arrows", json_storage_value(&prefs.show_arrows));
+    put!(
+        "show-consecutive-arrows",
+        json_storage_value(&prefs.show_consecutive_arrows),
+    );
+    put!(
+        "show-variation-arrows",
+        json_storage_value(&prefs.show_variation_arrows),
+    );
+    put!(
+        "erase-drawables-on-click",
+        json_storage_value(&prefs.erase_drawables_on_click),
+    );
+    put!("auto-promote", json_storage_value(&prefs.auto_promote));
+    put!("board-scroll", json_storage_value(&prefs.board_scroll));
+    put!(
+        "material-display",
+        json_storage_value(&prefs.material_display)
+    );
+    put!("forced-ep", json_storage_value(&prefs.forced_en_passant));
+    put!(
+        "show-coordinates-v2",
+        json_storage_value(&prefs.show_coordinates),
+    );
+    put!("piece-set", json_storage_value(&prefs.piece_set));
+    put!("board-image", json_storage_value(&prefs.board_image));
+    put!("is-3d", json_storage_value(&prefs.is_3d));
+    put!(
+        "preview-board-on-hover",
+        json_storage_value(&prefs.preview_board_on_hover),
+    );
+    put!(
+        "flip-board-after-move",
+        json_storage_value(&prefs.flip_board_after_move),
+    );
+    put!("font-size", prefs.font_size.to_string());
+    put!("move-notation", json_storage_value(&prefs.notation));
+    put!("spell-check", json_storage_value(&prefs.spell_check));
+    put!(
+        "sound-collection",
+        json_storage_value(&prefs.sound_collection)
+    );
+    put!("sound-volume", prefs.sound_volume.to_string());
+    put!("i18nextLng", prefs.locale.clone());
+
+    // Report settings use React's `goMode: {t, c}` shape.
+    let go_t = match prefs.report.go_mode {
+        ReportGoMode::Depth => "Depth",
+        ReportGoMode::Time => "Time",
+        ReportGoMode::Nodes => "Nodes",
+    };
+    put!(
+        "report-settings",
+        json_storage_value(&json!({
+            "novelty": prefs.report.novelty,
+            "reversed": prefs.report.reversed,
+            "variations": prefs.report.variations,
+            "goMode": {"t": go_t, "c": prefs.report.go_value},
+            "engine": prefs.report.engine,
+        })),
+    );
+
+    // Only user overrides need to be exported; defaults stay defaults.
+    let mut keybinds = Map::new();
+    for (action, binding) in &prefs.shortcuts {
+        let Some(tauri_action) = crate::shortcuts::tauri_alias(action) else {
+            continue;
+        };
+        let Some(tauri_binding) = crate::shortcuts::to_tauri_binding(binding) else {
+            continue;
+        };
+        keybinds.insert(tauri_action.to_string(), json!({"keys": tauri_binding}));
+    }
+    put!("keybinds", Value::Object(keybinds).to_string());
+
+    put!(
+        "coverage-min-games",
+        workspace.practice_settings.coverage_min_games.to_string(),
+    );
+    put!(
+        "practice-auto-difficulty",
+        json_storage_value(&workspace.practice_settings.auto_difficulty),
+    );
+
+    // Practice decks live in `<profile>/practice/decks.json`.
+    if let Some(dir) = profile
+        && let Ok(decks) = read_practice_state(dir)
+    {
+        for (key, data) in decks.decks {
+            if let Ok(raw) = data.to_storage_json() {
+                put!(key, raw);
+            }
+        }
+    }
+
+    // Recent files (name/path/type/lastOpened array).
+    let recent: Vec<Value> = workspace
+        .recent
+        .iter()
+        .map(|path| {
+            let kind = read_info_metadata(path).kind;
+            json!({
+                "name": path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),
+                "path": path.display().to_string(),
+                "type": file_type_key(kind),
+                "lastOpened": file_modified_secs(path).saturating_mul(1000),
+            })
+        })
+        .collect();
+    put!("recent-files", Value::Array(recent).to_string());
+
+    // Custom directories.
+    for (key, path) in crate::files::read_directories(profile) {
+        if matches!(
+            key.as_str(),
+            crate::files::DOCUMENT_DIR_KEY
+                | crate::files::DATABASES_DIR_KEY
+                | crate::files::ENGINES_DIR_KEY
+                | crate::files::PUZZLES_DIR_KEY
+        ) && !path.as_os_str().is_empty()
+        {
+            put!(&key, json_storage_value(&path.display().to_string()));
+        }
+    }
+
+    // Puzzle settings and database reference.
+    if let Some(dir) = profile {
+        if let Ok(puzzles) =
+            read_optional_json::<ec_migration::preferences::PuzzleSettings>(&dir.join(PUZZLES_FILE))
+        {
+            put!("puzzle-db", json_storage_value(&puzzles.selected));
+            put!(
+                "puzzle-ratings",
+                json!([puzzles.min_rating, puzzles.max_rating]).to_string(),
+            );
+            put!("puzzle-theme", json_storage_value(&puzzles.theme));
+            put!(
+                "hide-puzzle-rating",
+                json_storage_value(&puzzles.hide_rating),
+            );
+            put!(
+                "progressive-puzzles",
+                json_storage_value(&puzzles.progressive)
+            );
+            put!(
+                "puzzle-jump-immediately",
+                json_storage_value(&puzzles.jump_immediately),
+            );
+            put!("track-puzzle-time", json_storage_value(&puzzles.track_time));
+        }
+        if let Ok(databases) = read_optional_json::<ec_migration::preferences::DatabasesProfile>(
+            &dir.join(DATABASES_FILE),
+        ) {
+            put!(
+                "reference-database",
+                json_storage_value(&databases.reference)
+            );
+        }
+        if let Ok(panel) = read_optional_json::<Value>(&dir.join("database-panel.json")) {
+            if let Some(lichess) = panel.get("lichess") {
+                put!("lichess-all-options", lichess.to_string());
+            }
+            if let Some(masters) = panel.get("masters") {
+                put!("lichess-master-options", masters.to_string());
+            }
+        }
+    }
+
+    let exported_at = chrono::Utc::now()
+        .format("%Y-%m-%dT%H:%M:%S%.3fZ")
+        .to_string();
+    let mut root = Map::new();
+    root.insert(
+        "format".into(),
+        Value::String("encroissant-migration".into()),
+    );
+    root.insert("version".into(), json!(1));
+    root.insert("exportedAt".into(), Value::String(exported_at));
+    root.insert("localStorage".into(), json!(local));
+
+    let local_entries = local.len();
+    let mut tree_count = 0usize;
+    let missing_tree_count = 0usize;
+
+    if include_snapshot {
+        let mut tabs = Vec::new();
+        let mut trees = Map::new();
+        let mut used_ids = BTreeSet::new();
+        let active_index = workspace.game;
+        let mut active_id: Option<String> = None;
+        for (index, entity) in workspace.documents.iter().enumerate() {
+            let entity = entity.clone();
+            let document = entity.read(cx);
+            if document.new_tab {
+                continue;
+            }
+            let id = document
+                .saved_tab_id
+                .clone()
+                .filter(|id| !id.is_empty() && used_ids.insert(id.clone()))
+                .unwrap_or_else(|| {
+                    let mut n = index + 1;
+                    loop {
+                        let candidate = format!("gpui-tab-{n}");
+                        if used_ids.insert(candidate.clone()) {
+                            break candidate;
+                        }
+                        n += 1;
+                    }
+                });
+            if index == active_index {
+                active_id = Some(id.clone());
+            }
+            let (tree, kind, origin, flipped) = if document.is_play() {
+                let Some((tree, flipped)) = document
+                    .play
+                    .as_ref()
+                    .and_then(|play| play.read(cx).analysis_tree(cx))
+                else {
+                    continue;
+                };
+                (tree, "analysis", json!({"kind": "none"}), flipped)
+            } else {
+                let origin = if let Some(path) = &document.path {
+                    let info = read_info_metadata(path);
+                    let count = document
+                        .source
+                        .as_ref()
+                        .map(|source| source.len())
+                        .unwrap_or(1);
+                    json!({
+                        "kind": "file",
+                        "file": {
+                            "type": "file",
+                            "name": path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),
+                            "path": path.display().to_string(),
+                            "numGames": count,
+                            "metadata": {"type": file_type_key(info.kind), "tags": info.tags},
+                            "lastModified": file_modified_secs(path),
+                        },
+                        "gameNumber": document.index,
+                    })
+                } else if let Some(database) = &document.database {
+                    json!({
+                        "kind": "database",
+                        "database": database.path.display().to_string(),
+                        "gameId": database.game_id,
+                    })
+                } else {
+                    json!({"kind": "none"})
+                };
+                (document.tree.clone(), "analysis", origin, document.flipped)
+            };
+            let name = document.title(cx);
+            let position = crate::navigation::path_of(&tree, tree.current());
+            let dirty = document.dirty();
+            tabs.push(json!({
+                "name": name,
+                "value": id,
+                "type": kind,
+                "gameOrigin": origin,
+            }));
+            let state = tree_to_tauri_state(&tree, dirty, position, document.practice_path.clone());
+            trees.insert(id.clone(), state);
+            tree_count += 1;
+            let _ = flipped;
+        }
+        let tabs_value = Value::Array(tabs);
+        let mut session_storage = BTreeMap::new();
+        session_storage.insert("tabs".to_string(), tabs_value.to_string());
+        session_storage.insert("activeTab".to_string(), json_storage_value(&active_id));
+        root.insert("sessionStorage".into(), json!(session_storage));
+        root.insert("trees".into(), Value::Object(trees));
+        root.insert("missingTrees".into(), Value::Array(Vec::new()));
+    }
+
+    let json_bytes = serde_json::to_vec_pretty(&Value::Object(root))
+        .map_err(|error| format!("failed to serialize export: {error}"))?;
+    let mut contents =
+        String::from_utf8(json_bytes).map_err(|error| format!("export is not UTF-8: {error}"))?;
+    contents.push('\n');
+    Ok((
+        contents,
+        ExportStatus::Success {
+            path: String::new(),
+            local_entries,
+            tree_count,
+            missing_tree_count,
+        },
+    ))
+}
+
+fn write_export_no_clobber(path: &Path, contents: &str) -> Result<(), String> {
+    if path.as_os_str().is_empty() {
+        return Err(t("Path is required").to_string());
+    }
+    match fs::symlink_metadata(path) {
+        Ok(_) => return Err(t("File already exists").to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.to_string()),
+    }
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    let mut temporary = tempfile::Builder::new()
+        .prefix(".ec-gpui-export-")
+        .suffix(".tmp")
+        .tempfile_in(parent)
+        .map_err(|error| error.to_string())?;
+    temporary
+        .write_all(contents.as_bytes())
+        .map_err(|error| error.to_string())?;
+    temporary
+        .as_file()
+        .sync_all()
+        .map_err(|error| error.to_string())?;
+    temporary
+        .persist_noclobber(path)
+        .map_err(|error| error.error.to_string())?;
+    #[cfg(unix)]
+    if let Ok(directory) = fs::File::open(parent) {
+        let _ = directory.sync_all();
+    }
+    Ok(())
+}
+
+impl Workspace {
+    pub(crate) fn migration_export_control(&self, cx: &mut Context<Self>) -> Div {
+        let checked = self.migration.export_include_snapshot;
+        let checkbox = crate::ui::checkbox(
+            "migration-export-snapshot",
+            "Include open tabs and unsaved trees",
+            checked,
+        )
+        .debug_selector(|| "migration-export-snapshot".into())
+        .on_click(cx.listener(|view, _, _, cx| {
+            view.migration.export_include_snapshot = !view.migration.export_include_snapshot;
+            cx.notify();
+        }));
+        let checkbox = activate_with_key(checkbox, cx, |view, _, cx| {
+            view.migration.export_include_snapshot = !view.migration.export_include_snapshot;
+            cx.notify();
+        });
+        let export = primary_button(
+            "migration-export-button",
+            "Export migration data",
+            "Export migration data",
+        )
+        .debug_selector(|| "migration-export-button".into())
+        .h(px(32.))
+        .on_click(cx.listener(|view, _, _, cx| {
+            view.migration_request_export(cx);
+        }));
+        let mut column = div()
+            .flex()
+            .flex_col()
+            .items_end()
+            .gap(px(6.))
+            .max_w(px(360.))
+            .child(export)
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(6.))
+                    .max_w(px(360.))
+                    .child(checkbox)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(1.))
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                                    .text_color(theme::text())
+                                    .child(t("Include open tabs and unsaved trees")),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                                    .text_color(theme::dimmed())
+                                    .child(t("Optional snapshot of the current tabs and trees, including pending writes. Take it before closing tabs; sessions that were already discarded cannot be recovered.")),
+                            ),
+                    ),
+            );
+        if let Some(status) = &self.migration.export_status {
+            match status {
+                ExportStatus::Success {
+                    path,
+                    local_entries,
+                    tree_count,
+                    missing_tree_count,
+                } => {
+                    column = column.child(
+                        div()
+                            .debug_selector(|| "migration-export-status".into())
+                            .text_right()
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                            .text_color(theme::success())
+                            .child(
+                                t("Exported {localCount} setting(s) and {treeCount} tree(s) to {path}")
+                                    .replace("{localCount}", &local_entries.to_string())
+                                    .replace("{treeCount}", &tree_count.to_string())
+                                    .replace("{path}", path),
+                            ),
+                    );
+                    if *missing_tree_count > 0 {
+                        column = column.child(
+                            div()
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                                .text_color(theme::warning())
+                                .child(
+                                    t("{count} open tab session(s) had no recoverable tree and were skipped.")
+                                        .replace("{count}", &missing_tree_count.to_string()),
+                                ),
+                        );
+                    }
+                }
+                ExportStatus::Error(error) => {
+                    column = column.child(
+                        div()
+                            .debug_selector(|| "migration-export-error".into())
+                            .text_right()
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                            .text_color(theme::danger())
+                            .child(t("Export failed: {error}").replace("{error}", error)),
+                    );
+                }
+            }
+        }
+        column
+    }
+
+    pub(crate) fn migration_request_export(&mut self, cx: &mut Context<Self>) {
+        let include = self.migration.export_include_snapshot;
+        let built = match build_migration_export(self, include, cx) {
+            Ok(built) => built,
+            Err(error) => {
+                self.migration.export_status = Some(ExportStatus::Error(error.clone()));
+                self.toast_error(error, cx);
+                cx.notify();
+                return;
+            }
+        };
+        let (contents, status) = built;
+        let folder = self
+            .profile_dir
+            .clone()
+            .or_else(std::env::home_dir)
+            .unwrap_or_else(|| PathBuf::from("."));
+        let suggested = format!(
+            "en-croissant-migration-{}.json",
+            chrono::Utc::now().format("%Y-%m-%d")
+        );
+        let prompt = cx.prompt_for_new_path(&folder, Some(&suggested));
+        self.migration.export_status = None;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = prompt.await;
+            this.update(cx, |view, cx| match result {
+                Ok(Ok(Some(path))) => match write_export_no_clobber(&path, &contents) {
+                    Ok(()) => {
+                        let status = match status {
+                            ExportStatus::Success {
+                                local_entries,
+                                tree_count,
+                                missing_tree_count,
+                                ..
+                            } => ExportStatus::Success {
+                                path: path.display().to_string(),
+                                local_entries,
+                                tree_count,
+                                missing_tree_count,
+                            },
+                            other => other,
+                        };
+                        view.migration.export_status = Some(status);
+                        view.toast_success(
+                            format!("{}: {}", t("Export complete"), path.display()),
+                            cx,
+                        );
+                    }
+                    Err(error) => {
+                        view.migration.export_status = Some(ExportStatus::Error(error.clone()));
+                        view.toast_error(error, cx);
+                    }
+                },
+                Ok(Err(error)) => {
+                    let error = error.to_string();
+                    view.migration.export_status = Some(ExportStatus::Error(error.clone()));
+                    view.toast_error(error, cx);
+                }
+                _ => {}
+            })
+            .ok();
+        })
+        .detach();
     }
 }
 
@@ -1892,5 +2642,295 @@ mod tests {
                 engine: "stockfish".into(),
             }
         );
+    }
+    #[gpui::test]
+    fn export_snapshot_roundtrips_and_never_overwrites(cx: &mut TestAppContext) {
+        let root = tempfile::tempdir().unwrap();
+        let profile = root.path().join("profile");
+        let docs = tempfile::tempdir().unwrap();
+        fs::create_dir_all(&profile).unwrap();
+        crate::files::set_document_dir(&profile, docs.path()).unwrap();
+        let pgn = docs.path().join("game.pgn");
+        write_file(
+            &pgn,
+            "[Event \"Export Test\"]\n[White \"Alice\"]\n[Black \"Bob\"]\n[Result \"1-0\"]\n\n1. e4 e5 2. Nf3! 1-0\n",
+        );
+        write_file(
+            &docs.path().join("game.info"),
+            "{\"type\":\"game\",\"tags\":[\"t\"]}",
+        );
+        let mut prefs = Preferences {
+            locale: "de".into(),
+            theme: "walnut".into(),
+            board_image: "wood.jpg".into(),
+            piece_set: "fantasy".into(),
+            app_theme: "light".into(),
+            accent_color: "violet".into(),
+            font_size: 130,
+            sound_collection: "piano".into(),
+            sound_volume: 0.4,
+            show_coordinates: "edge".into(),
+            move_method: "drag".into(),
+            auto_promote: false,
+            show_dests: false,
+            telemetry_enabled: false,
+            report: ReportSettings {
+                go_mode: ReportGoMode::Depth,
+                go_value: 18,
+                novelty: false,
+                engine: "engine-1".into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        prefs
+            .shortcuts
+            .insert("toggle-sidebar".into(), "ctrl-alt-b".into());
+        preferences::save_to_dir(&profile, &prefs).unwrap();
+        save_practice_settings(
+            &profile,
+            &PracticeSettingsStore {
+                coverage_min_games: 25,
+                auto_difficulty: "3".into(),
+            },
+        )
+        .unwrap();
+        let deck = PracticeData::default();
+        save_practice_deck(
+            &profile,
+            &ec_practice::deck_storage_key(pgn.to_str().unwrap(), 0),
+            &deck,
+        )
+        .unwrap();
+        write_file(
+            &profile.join("puzzles.json"),
+            &serde_json::to_string(&json!({
+                "databases": [profile.join("puzzles/a.duckdb")],
+                "selected": profile.join("puzzles/a.duckdb"),
+                "min_rating": 1200,
+                "max_rating": 1800,
+                "theme": "fork",
+                "hide_rating": true,
+                "progressive": true,
+                "jump_immediately": false,
+                "track_time": false
+            }))
+            .unwrap(),
+        );
+        write_file(
+            &profile.join("databases.json"),
+            &serde_json::to_string(&json!({
+                "opened": [profile.join("databases/ref.duckdb")],
+                "reference": profile.join("databases/ref.duckdb")
+            }))
+            .unwrap(),
+        );
+        write_file(
+            &profile.join("database-panel.json"),
+            &serde_json::to_string(&json!({
+                "version": 1,
+                "lichess": {"ratings": [1200, 1400], "speeds": ["blitz"], "color": "white"},
+                "masters": {"moves": 12}
+            }))
+            .unwrap(),
+        );
+        cx.update(crate::bind_keys);
+        let profile_dir = profile.clone();
+        let file = pgn.clone();
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            view.focus.focus(window, cx);
+            view.load_game(Some(file.clone()), 0, cx);
+            view
+        });
+        cx.run_until_parked();
+        // Write the puzzle/database stores after startup so the database
+        // refresh (which clears a non-existent reference) does not reset them.
+        write_file(
+            &profile.join("puzzles.json"),
+            &serde_json::to_string(&json!({
+                "databases": [profile.join("puzzles/a.duckdb")],
+                "selected": profile.join("puzzles/a.duckdb"),
+                "min_rating": 1200,
+                "max_rating": 1800,
+                "theme": "fork",
+                "hide_rating": true,
+                "progressive": true,
+                "jump_immediately": false,
+                "track_time": false
+            }))
+            .unwrap(),
+        );
+        write_file(
+            &profile.join("databases.json"),
+            &serde_json::to_string(&json!({
+                "opened": [profile.join("databases/ref.duckdb")],
+                "reference": profile.join("databases/ref.duckdb")
+            }))
+            .unwrap(),
+        );
+        write_file(
+            &profile.join("database-panel.json"),
+            &serde_json::to_string(&json!({
+                "version": 1,
+                "lichess": {"ratings": [1200, 1400], "speeds": ["blitz"], "color": "white"},
+                "masters": {"moves": 12}
+            }))
+            .unwrap(),
+        );
+
+        let (contents, status) = workspace.update(cx, |view, cx| {
+            let built = build_migration_export(view, true, cx).unwrap();
+            // Without the snapshot checkbox the session keys are absent.
+            let (without_snapshot, _) = build_migration_export(view, false, cx).unwrap();
+            assert!(!without_snapshot.contains("sessionStorage"));
+            assert!(!without_snapshot.contains("\"trees\""));
+            built
+        });
+        assert!(matches!(
+            status,
+            ExportStatus::Success {
+                tree_count: 1,
+                missing_tree_count: 0,
+                ..
+            }
+        ));
+        let parsed: Value = serde_json::from_str(&contents).unwrap();
+        assert_eq!(parsed["format"], "encroissant-migration");
+        assert_eq!(parsed["version"], 1);
+        let local = parsed["localStorage"].as_object().unwrap();
+        assert_eq!(local["piece-set"], "\"fantasy\"");
+        assert_eq!(local["board-image"], "\"wood.jpg\"");
+        assert_eq!(local["mantine-color-scheme"], "\"light\"");
+        assert_eq!(local["mantine-primary-color"], "\"violet\"");
+        assert_eq!(local["font-size"], "130");
+        assert_eq!(local["show-coordinates-v2"], "\"edge\"");
+        assert_eq!(local["auto-promote"], "false");
+        assert_eq!(local["telemetry-enabled"], "false");
+        assert_eq!(local["i18nextLng"], "de");
+        assert_eq!(local["sound-collection"], "\"piano\"");
+        assert_eq!(local["sound-volume"], "0.4");
+        assert_eq!(local["coverage-min-games"], "25");
+        assert_eq!(local["practice-auto-difficulty"], "\"3\"");
+        assert_eq!(local["puzzle-ratings"], "[1200,1800]");
+        assert_eq!(local["hide-puzzle-rating"], "true");
+        assert_eq!(
+            local["reference-database"],
+            json!(profile.join("databases/ref.duckdb").display().to_string()).to_string()
+        );
+        assert!(local.contains_key(&ec_practice::deck_storage_key(pgn.to_str().unwrap(), 0)));
+        assert_eq!(
+            local["keybinds"],
+            "{\"TOGGLE_SIDEBAR\":{\"keys\":\"ctrl+alt+b\"}}"
+        );
+        let report: Value =
+            serde_json::from_str(local["report-settings"].as_str().unwrap()).unwrap();
+        assert_eq!(report["goMode"]["t"], "Depth");
+        assert_eq!(report["goMode"]["c"], 18);
+        assert_eq!(report["novelty"], false);
+        let recent: Value = serde_json::from_str(local["recent-files"].as_str().unwrap()).unwrap();
+        assert_eq!(recent[0]["path"], pgn.display().to_string());
+
+        let plan = plan_import_json(&contents).unwrap();
+        assert_eq!(plan.preferences.locale.as_deref(), Some("de"));
+        assert_eq!(plan.preferences.theme.as_deref(), Some("walnut"));
+        assert_eq!(plan.preferences.board_image.as_deref(), Some("wood.jpg"));
+        assert_eq!(plan.preferences.piece_set.as_deref(), Some("fantasy"));
+        assert_eq!(plan.preferences.app_theme.as_deref(), Some("light"));
+        assert_eq!(plan.preferences.accent_color.as_deref(), Some("violet"));
+        assert_eq!(plan.preferences.font_size, Some(130));
+        assert_eq!(plan.preferences.auto_promote, Some(false));
+        assert_eq!(plan.preferences.telemetry_enabled, Some(false));
+        assert_eq!(plan.preferences.report.as_ref().unwrap().go_value, 18);
+        assert_eq!(
+            plan.preferences
+                .shortcuts
+                .as_ref()
+                .unwrap()
+                .get("toggle-sidebar")
+                .map(String::as_str),
+            Some("ctrl-alt-b")
+        );
+        assert_eq!(plan.practice.coverage_min_games, Some(25));
+        assert_eq!(plan.practice.decks.len(), 1);
+        assert_eq!(plan.tabs.tabs.len(), 1);
+        let imported = plan.tabs.tabs[0].tree.as_ref().expect("tree imported");
+        assert_eq!(imported.tree.nodes()[1].san, "e4");
+        assert_eq!(imported.tree.nodes()[2].san, "e5");
+        assert_eq!(imported.tree.result(), "1-0");
+        assert_eq!(
+            imported
+                .tree
+                .tags()
+                .iter()
+                .find(|(k, _)| k == "Event")
+                .map(|(_, v)| v.as_str()),
+            Some("Export Test")
+        );
+        assert!(plan.tabs.active.is_some());
+
+        // No-clobber writer: creates a new file, then refuses existing/symlink.
+        let dest = root.path().join("out.json");
+        write_export_no_clobber(&dest, &contents).unwrap();
+        assert_eq!(fs::read_to_string(&dest).unwrap(), contents);
+        let error = write_export_no_clobber(&dest, "changed").unwrap_err();
+        assert!(!error.is_empty(), "expected no-clobber error");
+        assert_eq!(fs::read_to_string(&dest).unwrap(), contents);
+        #[cfg(unix)]
+        {
+            let link = root.path().join("link.json");
+            std::os::unix::fs::symlink(&dest, &link).unwrap();
+            assert!(write_export_no_clobber(&link, "x").is_err());
+            assert_eq!(fs::read_to_string(&dest).unwrap(), contents);
+        }
+
+        // Applying the exported plan to a fresh profile keeps the settings.
+        let fresh = root.path().join("fresh");
+        fs::create_dir_all(&fresh).unwrap();
+        let mut writer = GpuiProfileWriter::new(&fresh);
+        writer.apply(&plan).unwrap();
+        let reloaded = preferences::load_from_dir(&fresh).unwrap();
+        assert_eq!(reloaded.piece_set, "fantasy");
+        assert_eq!(reloaded.board_image, "wood.jpg");
+        assert_eq!(reloaded.app_theme, "light");
+        assert_eq!(reloaded.font_size, 130);
+        assert_eq!(read_saved_tabs(&fresh).unwrap().tabs.len(), 1);
+        assert_eq!(
+            read_practice_settings(&fresh).unwrap().coverage_min_games,
+            25
+        );
+
+        // Data export UI prompts for a new path, never overwrites an existing
+        // file, and reports success/error status.
+        let ui_dest = root.path().join("ui-export.json");
+        workspace.update(cx, |view, cx| {
+            view.migration.export_include_snapshot = true;
+            view.migration_request_export(cx);
+        });
+        cx.simulate_new_path_selection(|_| Some(ui_dest.clone()));
+        cx.run_until_parked();
+        assert!(ui_dest.is_file());
+        let exported = fs::read_to_string(&ui_dest).unwrap();
+        assert!(exported.contains("\"format\": \"encroissant-migration\""));
+        assert!(exported.contains("\"sessionStorage\""));
+        workspace.read_with(cx, |view, _| {
+            assert!(matches!(
+                &view.migration.export_status,
+                Some(ExportStatus::Success {
+                    local_entries,
+                    tree_count,
+                    missing_tree_count: 0,
+                    ..
+                }) if *local_entries > 10 && *tree_count == 1
+            ));
+        });
+        workspace.update(cx, |view, cx| view.migration_request_export(cx));
+        cx.simulate_new_path_selection(|_| Some(ui_dest.clone()));
+        cx.run_until_parked();
+        assert!(matches!(
+            workspace.read_with(cx, |view, _| view.migration.export_status.clone()),
+            Some(ExportStatus::Error(_))
+        ));
+        assert_eq!(fs::read_to_string(&ui_dest).unwrap(), exported);
     }
 }

@@ -13,6 +13,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 type SliderCallback = Rc<dyn Fn(f32, &mut Window, &mut App)>;
+type StartCardActivation<V> = Rc<dyn Fn(&mut V, &mut Window, &mut Context<V>)>;
 
 /// Kind/colour of a Mantine-style notification toast.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -365,7 +366,7 @@ pub fn section_heading(title: &'static str, description: &'static str) -> Div {
             div()
                 .text_size(px(theme::scaled_font(theme::FONT_LG)))
                 .font_weight(theme::WEIGHT_MEDIUM)
-                .line_height(px(18.))
+                .line_height(px(theme::scaled_font(18.)))
                 .text_color(theme::text())
                 .child(t(title)),
         )
@@ -414,41 +415,95 @@ pub fn setting_row(
         .child(div().flex_none().child(control))
 }
 
-pub fn home_card(
+/// Shared Home / New Tab action card (React `NewTabHome`): icon, title,
+/// description and action are aligned in one fixed-height top-aligned column.
+pub fn start_card<V: 'static>(
+    id: &'static str,
     icon_name: &'static str,
     title: &'static str,
     description: &'static str,
-    action: impl IntoElement,
-) -> Div {
-    card()
+    action_label: &'static str,
+    cx: &mut Context<V>,
+    on_activate: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static,
+) -> Stateful<Div> {
+    let activate: StartCardActivation<V> = Rc::new(on_activate);
+    let click = Rc::clone(&activate);
+    let key = Rc::clone(&activate);
+    let label = t(title);
+    let element = div()
+        .id(id)
+        .debug_selector(move || id.into())
+        .role(gpui::Role::Button)
+        .aria_label(label)
+        .tab_index(0)
+        .focus(|style| style.border_color(theme::focus_ring()))
+        .flex()
+        .flex_col()
         .items_center()
-        .justify_between()
-        .gap(px(theme::SPACE_MD))
-        .p(px(theme::SPACE_LG))
-        .min_h(px(240.))
+        .px(px(14.))
+        .py(px(theme::SPACE_MD))
+        .min_h(px(192.))
         .h_full()
+        .w_full()
+        .min_w_0()
+        .rounded(px(theme::RADIUS_MD))
+        .border_1()
+        .border_color(theme::border())
+        .bg(theme::surface())
+        .cursor_pointer()
+        .hover(|style| style.border_color(theme::border_subtle()))
+        .tooltip(tooltip_owned(format!("{} — {}", t(title), t(description))))
         .child(icon(icon_name, 60., theme::text()))
         .child(
             div()
+                .mt(px(theme::SPACE_SM))
                 .flex()
                 .flex_col()
                 .items_center()
                 .gap(px(2.))
+                .w_full()
+                .min_w_0()
                 .child(
                     div()
+                        .w_full()
+                        .min_w_0()
+                        .text_center()
                         .text_size(px(theme::scaled_font(theme::FONT_MD)))
+                        .line_height(px(theme::scaled_font(20.)))
                         .font_weight(theme::WEIGHT_MEDIUM)
                         .text_color(theme::text_bright())
                         .child(t(title)),
                 )
                 .child(
                     div()
-                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
+                        .w_full()
+                        .min_w_0()
+                        .text_center()
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                        .line_height(px(theme::scaled_font(16.)))
                         .text_color(theme::dimmed())
                         .child(t(description)),
                 ),
         )
-        .child(action)
+        .child(div().flex_1().min_h(px(8.)))
+        .child(
+            div()
+                .debug_selector(move || format!("{id}-action"))
+                .flex()
+                .items_center()
+                .justify_center()
+                .w_full()
+                .h(px(theme::CONTROL_HEIGHT))
+                .px(px(theme::SPACE_MD))
+                .rounded(px(theme::RADIUS_MD))
+                .bg(theme::primary_light())
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
+                .font_weight(theme::WEIGHT_MEDIUM)
+                .text_color(theme::primary_light_text())
+                .child(t(action_label)),
+        )
+        .on_click(cx.listener(move |view, _, window, cx| click(view, window, cx)));
+    activate_with_key(element, cx, move |view, window, cx| key(view, window, cx))
 }
 
 /// Mantine-style switch with the ON/OFF labels shown by the Tauri settings.
@@ -490,7 +545,7 @@ pub fn switch(
         .cursor_pointer()
         .child(
             div()
-                .text_size(px(9.))
+                .text_size(px(theme::scaled_font(9.)))
                 .font_weight(theme::WEIGHT_BOLD)
                 .text_color(if checked {
                     theme::text_bright()
@@ -584,7 +639,7 @@ pub fn checkbox(
         .when(checked, |d| {
             d.child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(px(theme::scaled_font(12.)))
                     .font_weight(theme::WEIGHT_BOLD)
                     .text_color(theme::text_bright())
                     .child("✓"),
@@ -845,7 +900,7 @@ pub fn slider(
                         .absolute()
                         .left(px(31.))
                         .top(px(23.))
-                        .text_size(px(9.))
+                        .text_size(px(theme::scaled_font(9.)))
                         .text_color(theme::dimmed())
                         .child("20%"),
                 )
@@ -854,7 +909,7 @@ pub fn slider(
                         .absolute()
                         .left(px(97.))
                         .top(px(23.))
-                        .text_size(px(9.))
+                        .text_size(px(theme::scaled_font(9.)))
                         .text_color(theme::dimmed())
                         .child("50%"),
                 )
@@ -863,7 +918,7 @@ pub fn slider(
                         .absolute()
                         .left(px(163.))
                         .top(px(23.))
-                        .text_size(px(9.))
+                        .text_size(px(theme::scaled_font(9.)))
                         .text_color(theme::dimmed())
                         .child("80%"),
                 ),

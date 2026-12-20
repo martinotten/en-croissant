@@ -301,12 +301,12 @@ fn plan_mapped_local_key(
         },
         "piece-set" => match parse_json_string(raw) {
             Ok(value) if value.trim().is_empty() => invalid("piece set must not be empty"),
-            Ok(value) if matches!(value.as_str(), "staunty" | "cburnett") => {
+            Ok(value) if crate::preferences::SUPPORTED_PIECE_SETS.contains(&value.as_str()) => {
                 plan.preferences.piece_set = Some(value.clone());
                 MappedOutcome::Imported(format!("preferences.piece_set = {value}"))
             }
             Ok(value) if TAURI_PIECE_SETS.contains(&value.as_str()) => unsupported(format!(
-                "piece set `{value}` is not supported by GPUI (staunty, cburnett)"
+                "piece set `{value}` has non-free or unclear licence and is not bundled"
             )),
             Ok(value) => invalid(format!("unknown piece set `{value}`")),
             Err(error) => invalid(error),

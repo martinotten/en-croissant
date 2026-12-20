@@ -1,0 +1,11 @@
+Pixel chess piece set (pixel)
+===============================
+
+Author: therealqtpi
+License: AGPL-3.0-or-later
+Source: https://github.com/lichess-org/lila/tree/master/public/piece/pixel
+
+Embedded unmodified from the Tauri app's bundled stylesheet
+`public/pieces/pixel.css` (data URIs decoded at startup from base64).
+Retain this notice and the licence terms when redistributing the native
+preview.

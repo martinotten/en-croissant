@@ -130,7 +130,7 @@ pub fn local_key_metadata(key: &str) -> Option<KeyMetadata> {
     Some(match key {
         "show-dests" => mapped("GPUI preferences.show_dests"),
         "move-highlight" => mapped("GPUI preferences.move_highlight"),
-        "piece-set" => mapped("GPUI preferences.piece_set (staunty, cburnett)"),
+        "piece-set" => mapped("GPUI preferences.piece_set (25 licensed 2D sets)"),
         "board-image" => mapped("GPUI preferences.board_image and board colors theme"),
         "move-notation" => mapped("GPUI preferences.notation (letters, symbols, lan)"),
         "coverage-min-games" => mapped("GPUI practice coverage_min_games"),

@@ -1,0 +1,11 @@
+California chess piece set (california)
+===============================
+
+Author: Jerry S.
+License: CC BY-NC-SA 4.0
+Source: https://github.com/lichess-org/lila/tree/master/public/piece/california
+
+Embedded unmodified from the Tauri app's bundled stylesheet
+`public/pieces/california.css` (data URIs decoded at startup from base64).
+Retain this notice and the licence terms when redistributing the native
+preview.

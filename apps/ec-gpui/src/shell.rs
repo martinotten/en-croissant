@@ -26,7 +26,7 @@ impl Render for TabDragPreview {
             .bg(theme::surface())
             .border_1()
             .border_color(theme::border())
-            .text_size(px(theme::FONT_XS))
+            .text_size(px(theme::scaled_font(theme::FONT_XS)))
             .child(t("Tab"))
     }
 }
@@ -249,7 +249,7 @@ impl Workspace {
                 div()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(13.))
+                    .text_size(px(theme::scaled_font(13.)))
                     .text_color(if active {
                         theme::text_bright()
                     } else {
@@ -538,7 +538,7 @@ impl Render for Workspace {
                 .items_center()
                 .gap(px(8.))
                 .px(px(theme::SPACE_SM))
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .text_color(theme::text())
                 .child(t("Promote to"))
                 .children(choices.map(|(label, piece)| {
@@ -747,7 +747,7 @@ impl Render for Workspace {
                             .px(px(theme::SPACE_SM))
                             .pb(px(6.))
                             .pt(px(2.))
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .truncate()
                             .child(status),

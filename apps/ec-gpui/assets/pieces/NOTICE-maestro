@@ -1,0 +1,11 @@
+Maestro chess piece set (maestro)
+===============================
+
+Author: sadsnake1
+License: CC BY-NC-SA 4.0
+Source: https://github.com/lichess-org/lila/tree/master/public/piece/maestro
+
+Embedded unmodified from the Tauri app's bundled stylesheet
+`public/pieces/maestro.css` (data URIs decoded at startup from base64).
+Retain this notice and the licence terms when redistributing the native
+preview.

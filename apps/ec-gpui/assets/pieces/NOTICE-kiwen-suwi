@@ -1,0 +1,11 @@
+Kiwen Suwi chess piece set (kiwen-suwi)
+===============================
+
+Author: neverRare
+License: CC BY 4.0
+Source: https://github.com/neverRare/kiwen-suwi
+
+Embedded unmodified from the Tauri app's bundled stylesheet
+`public/pieces/kiwen-suwi.css` (data URIs decoded at startup from base64).
+Retain this notice and the licence terms when redistributing the native
+preview.

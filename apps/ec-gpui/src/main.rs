@@ -9,6 +9,7 @@ macro_rules! shortcut {
 }
 
 mod board;
+mod board_images;
 mod catalog;
 mod collection;
 mod comment;
@@ -28,6 +29,7 @@ mod migration;
 mod navigation;
 mod notation;
 mod pages;
+mod pieces;
 mod preferences;
 mod profile;
 mod report;
