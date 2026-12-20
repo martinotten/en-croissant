@@ -1,0 +1,124 @@
+//! Round 4 acceptance scenarios from `GPUI-MIGRATION.md` §2 and §3.
+//!
+//! Each test uses a temporary profile, disposable copies of fixtures and
+//! scripted engines or local test doubles; no network access is required.
+
+mod analysis;
+mod databases;
+mod play;
+mod puzzles;
+
+use crate::{PanelTab, Workspace, bind_keys};
+use gpui::{App, Entity, TestAppContext, VisualTestContext};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+#[track_caller]
+pub(crate) fn wait_until(
+    cx: &mut VisualTestContext,
+    workspace: &Entity<Workspace>,
+    mut check: impl FnMut(&Workspace, &App) -> bool,
+) {
+    let caller = std::panic::Location::caller();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        cx.executor().advance_clock(Duration::from_millis(25));
+        cx.run_until_parked();
+        if workspace.read_with(cx, |view, app| check(view, app)) {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for acceptance condition (line {})",
+            caller.line()
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[track_caller]
+pub(crate) fn wait_for_bounds(cx: &mut VisualTestContext, id: &'static str) {
+    let caller = std::panic::Location::caller();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        cx.executor().advance_clock(Duration::from_millis(25));
+        cx.run_until_parked();
+        if cx.debug_bounds(id).is_some() {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for debug bounds {id} (line {})",
+            caller.line()
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[track_caller]
+pub(crate) fn click(cx: &mut VisualTestContext, id: &'static str) {
+    let bounds = cx
+        .debug_bounds(id)
+        .unwrap_or_else(|| panic!("missing debug bounds for {id}"));
+    cx.simulate_click(bounds.center(), Default::default());
+    cx.run_until_parked();
+}
+
+pub(crate) fn open_workspace<'a>(
+    cx: &'a mut TestAppContext,
+    profile: &Path,
+    panel_tab: PanelTab,
+) -> (Entity<Workspace>, &'a mut VisualTestContext) {
+    cx.update(bind_keys);
+    let profile = profile.to_path_buf();
+    cx.add_window_view(move |window, cx| {
+        let mut view = Workspace::new_with_profile_dir(cx, profile);
+        if view.active_is_new_tab(cx) {
+            view.convert_new_tab_to_analysis(None, cx);
+        }
+        view.panel_tab = panel_tab;
+        view.preferences.flip_board_after_move = false;
+        view.focus.focus(window, cx);
+        view
+    })
+}
+
+#[cfg(unix)]
+pub(crate) fn write_script(dir: &Path, name: &str, body: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join(name);
+    std::fs::write(&path, body).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+#[cfg(unix)]
+pub(crate) fn process_alive(pid: u32) -> bool {
+    std::process::Command::new("/bin/sh")
+        .arg("-c")
+        .arg(format!("kill -0 {pid} 2>/dev/null"))
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
+pub(crate) struct OfflineHttp;
+
+#[async_trait::async_trait]
+impl ec_accounts::HttpClient for OfflineHttp {
+    async fn send(
+        &self,
+        _request: ec_accounts::HttpRequest,
+        _cancel: &ec_accounts::CancelToken,
+    ) -> Result<ec_accounts::HttpResponse, ec_accounts::HttpError> {
+        Err(ec_accounts::HttpError::Transport("offline".into()))
+    }
+
+    async fn stream(
+        &self,
+        _request: ec_accounts::HttpRequest,
+        _cancel: &ec_accounts::CancelToken,
+    ) -> Result<ec_accounts::HttpStream, ec_accounts::HttpError> {
+        Err(ec_accounts::HttpError::Transport("offline".into()))
+    }
+}
