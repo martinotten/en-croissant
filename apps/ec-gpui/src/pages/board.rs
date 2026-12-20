@@ -319,6 +319,19 @@ pub(crate) fn add_piece_symbol(san: &str) -> String {
     format!("{symbol}{}", chars.as_str())
 }
 
+/// Spoken name of a move-quality NAG, as in `src/presentation/annotation.ts`.
+fn quality_name(nag: u8) -> Option<&'static str> {
+    Some(match nag {
+        1 => "Good",
+        2 => "Mistake",
+        3 => "Brilliant",
+        4 => "Blunder",
+        5 => "Interesting",
+        6 => "Dubious",
+        _ => return None,
+    })
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct MoveToken {
     pub(crate) id: Option<usize>,
@@ -395,7 +408,11 @@ fn emit_move_sequence(
             None => format!(" ${nag}"),
         };
         text.push_str(&marker);
-        aria.push_str(&marker);
+        // Screen readers announce the judgement, not the punctuation.
+        match quality_name(*nag) {
+            Some(name) => aria.push_str(&format!(", {}", t(name))),
+            None => aria.push_str(&marker),
+        }
     }
     let quality = nags
         .iter()

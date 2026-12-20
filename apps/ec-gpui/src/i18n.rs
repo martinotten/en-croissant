@@ -56,6 +56,12 @@ pub fn text_owned(source: &str) -> String {
 fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
     &[
         ("Language", "Sprache", "Langue"),
+        ("Brilliant", "Brillant", "Brillant"),
+        ("Good", "Gut", "Bon"),
+        ("Interesting", "Interessant", "Intéressant"),
+        ("Dubious", "Zweifelhaft", "Douteux"),
+        ("Mistake", "Fehler", "Erreur"),
+        ("Blunder", "Grober Fehler", "Gaffe"),
         ("Saving…", "Speichern…", "Enregistrement…"),
         ("Saved {path}", "Gespeichert: {path}", "Enregistré : {path}"),
         (

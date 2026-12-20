@@ -1937,6 +1937,8 @@ mod tests {
         let tokens = inline_moves(&annotated);
         assert_eq!(tokens[0].text, "1. e4?? ± $99");
         assert_eq!(tokens[0].quality, Some(4));
+        assert!(tokens[0].aria.contains("Blunder"), "{}", tokens[0].aria);
+        assert!(!tokens[0].aria.contains("??"));
         assert!(theme::annotation_color(4).is_some());
     }
 
