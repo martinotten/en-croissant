@@ -659,8 +659,6 @@ def main():
         directory = Path(args.out).resolve()
     else:
         directory = REPO_ROOT / "perf-results" / "suite-{}-{}".format(dt.datetime.now().strftime("%Y%m%d-%H%M"), commit)
-    suite = Suite(directory)
-
     log("Suite folder: {}".format(directory))
     log("Engine:       {}".format(engine))
     log("Displays:     {}".format(", ".join(args.display) if args.display else "current mode"))
@@ -685,6 +683,9 @@ def main():
     if not os.access(binary, os.X_OK):
         raise SystemExit("binary not found: {}".format(binary))
 
+    # Created only once the run really starts, so a cancelled prompt, a failed
+    # sudo or a failed build leaves no empty suite folder behind.
+    suite = Suite(directory)
     large_pgn = directory / "large-pgn-10000.pgn"
     if not large_pgn.exists():
         subprocess.run([sys.executable, str(SCRIPT_DIR / "gen-large-pgn.py"), "--output", str(large_pgn)], check=True)
