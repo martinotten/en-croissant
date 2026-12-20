@@ -20,6 +20,7 @@ use crate::ui::{
 };
 
 use crate::{Page, Workspace};
+use ec_accounts::CancelToken;
 use ec_domain::{EvalArrow, EvalLine, Tree, build_eval_arrows};
 use ec_services::game_analysis::GoMode as ServiceGoMode;
 use ec_services::{Analysis, AnalysisEvent, AnalysisLine, AnalysisScore};
@@ -28,6 +29,7 @@ use gpui::{
     rgb,
 };
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Per-tab, per-engine analysis settings (React `tabEngineSettingsFamily`).
@@ -155,10 +157,176 @@ pub(crate) struct EngineRun {
     pub lines: Vec<AnalysisLine>,
     pub progress: f32,
     pub error: Option<String>,
+    /// Non-error empty state such as Lichess cloud "Not in cloud database".
+    pub empty_message: Option<String>,
     pub status: EngineRunStatus,
     pub analysis: Option<Analysis>,
     pub started: Option<Instant>,
     pub go: GoMode,
+}
+
+pub(crate) const CLOUD_ENGINE_KEY: &str = "lichess-cloud";
+const CLOUD_DEBOUNCE_MS: u64 = 120;
+const CLOUD_CACHE_LIMIT: usize = 128;
+
+/// Result of one Lichess cloud-eval query for a `(fen, multipv)` key.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum CloudOutcome {
+    Lines(Vec<AnalysisLine>),
+    NotFound,
+}
+
+#[derive(Default)]
+pub(crate) struct CloudState {
+    pub cache: BTreeMap<(String, u16), CloudOutcome>,
+    pub generation: u64,
+    pub cancel: Option<CancelToken>,
+}
+
+/// Built-in Lichess cloud engine profile shown as a card in Analysis →
+/// Engines. It is never persisted in `engines.json` and never starts
+/// automatically.
+pub(crate) fn cloud_engine() -> EngineProfile {
+    EngineProfile {
+        kind: "lichess".into(),
+        id: CLOUD_ENGINE_KEY.into(),
+        name: "Lichess Cloud".into(),
+        version: "https://lichess.org".into(),
+        go: Some(GoMode::Infinite),
+        settings: vec![EngineSetting {
+            name: "MultiPV".into(),
+            value: serde_json::json!(1),
+        }],
+        loaded: true,
+        ..Default::default()
+    }
+}
+
+/// Convert a Lichess cloud evaluation into the same typed lines a local UCI
+/// engine streams. Cloud `cp`/`mate` values are side-to-move relative; the
+/// typed lines use the white perspective like [`ec_services::Analysis`].
+pub(crate) fn cloud_evaluation_lines(
+    fen: &str,
+    evaluation: &ec_accounts::CloudEvaluation,
+) -> Vec<AnalysisLine> {
+    use shakmaty::{CastlingMode, Color, Position, fen::Fen, san::SanPlus, uci::UciMove};
+    let Ok(parsed) = fen.parse::<Fen>() else {
+        return Vec::new();
+    };
+    let setup = parsed.as_setup().clone();
+    let castling_mode = CastlingMode::detect(&setup);
+    let pos = match setup.position::<shakmaty::Chess>(castling_mode) {
+        Ok(pos) => pos,
+        Err(error) => match error.ignore_too_much_material() {
+            Ok(pos) => pos,
+            Err(_) => return Vec::new(),
+        },
+    };
+    let turn = pos.turn();
+    let nodes = (evaluation.knodes * 1000.0).clamp(0.0, u32::MAX as f64) as u32;
+    let depth = evaluation.depth.max(0.0).round() as u32;
+    let mut lines = Vec::new();
+    for (index, pv) in evaluation.pvs.iter().enumerate() {
+        let (score, moves) = match pv {
+            ec_accounts::CloudPv::Cp { cp, moves } => (AnalysisScore::Cp(cp.round() as i32), moves),
+            ec_accounts::CloudPv::Mate { mate, moves } => {
+                (AnalysisScore::Mate(mate.round() as i32), moves)
+            }
+        };
+        let mut line_pos = pos.clone();
+        let mut pv_uci = Vec::new();
+        let mut pv_san = Vec::new();
+        for token in moves.split_whitespace() {
+            let Ok(uci) = token.parse::<UciMove>() else {
+                break;
+            };
+            let Ok(legal) = uci.to_move(&line_pos) else {
+                break;
+            };
+            let san = SanPlus::from_move_and_play_unchecked(&mut line_pos, legal);
+            pv_uci.push(uci.to_string());
+            pv_san.push(san.to_string());
+        }
+        if pv_san.is_empty() {
+            continue;
+        }
+        let score = match (turn, score) {
+            (Color::Black, AnalysisScore::Cp(value)) => AnalysisScore::Cp(-value),
+            (Color::Black, AnalysisScore::Mate(value)) => AnalysisScore::Mate(-value),
+            _ => score,
+        };
+        lines.push(AnalysisLine {
+            multipv: (index + 1).min(u16::MAX as usize) as u16,
+            score,
+            depth,
+            seldepth: 0,
+            nodes,
+            nps: 0,
+            pv_uci,
+            pv_san,
+            win_chance: score.win_chance(),
+            wdl: None,
+        });
+    }
+    lines
+}
+
+#[cfg(debug_assertions)]
+fn cloud_mock_http() -> Option<Arc<dyn ec_accounts::HttpClient>> {
+    std::env::var_os("EC_GPUI_EXPLORER_MOCK")
+        .filter(|value| !value.is_empty())
+        .map(|dir| {
+            Arc::new(CloudMockHttp {
+                dir: std::path::PathBuf::from(dir),
+            }) as Arc<dyn ec_accounts::HttpClient>
+        })
+}
+
+#[cfg(not(debug_assertions))]
+fn cloud_mock_http() -> Option<Arc<dyn ec_accounts::HttpClient>> {
+    None
+}
+
+/// Debug-only file-backed HTTP double for cloud evaluation, matching the
+/// explorer mock (`EC_GPUI_EXPLORER_MOCK=<dir>` with `cloud.json`). A missing
+/// file answers 404, which maps to the "not in cloud database" state.
+#[cfg(debug_assertions)]
+struct CloudMockHttp {
+    dir: std::path::PathBuf,
+}
+
+#[cfg(debug_assertions)]
+#[async_trait::async_trait]
+impl ec_accounts::HttpClient for CloudMockHttp {
+    async fn send(
+        &self,
+        request: ec_accounts::HttpRequest,
+        cancel: &CancelToken,
+    ) -> Result<ec_accounts::HttpResponse, ec_accounts::HttpError> {
+        if cancel.is_cancelled() {
+            return Err(ec_accounts::HttpError::Cancelled);
+        }
+        let (status, status_text, body) = std::fs::read(self.dir.join("cloud.json"))
+            .map(|body| (200, "OK", body))
+            .unwrap_or_else(|_| (404, "Not Found", Vec::new()));
+        Ok(ec_accounts::HttpResponse {
+            status,
+            status_text: status_text.into(),
+            url: request.url,
+            headers: ec_accounts::HttpHeaders::new().with("Content-Type", "application/json"),
+            body,
+        })
+    }
+
+    async fn stream(
+        &self,
+        _request: ec_accounts::HttpRequest,
+        _cancel: &CancelToken,
+    ) -> Result<ec_accounts::HttpStream, ec_accounts::HttpError> {
+        Err(ec_accounts::HttpError::Transport(
+            "stream is not used by the cloud mock".into(),
+        ))
+    }
 }
 
 /// Hover preview of a PV move (React `BoardPopover` preview in `AnalysisRow`).
@@ -181,6 +349,9 @@ pub(crate) struct AnalysisPanelState {
     pub expanded_lines: BTreeSet<(String, u16)>,
     pub wdl_display: BTreeSet<String>,
     pub preview: Option<PreviewBoard>,
+    pub cloud: CloudState,
+    /// Snapshot camera popover with SVG/PNG choices.
+    pub export_menu_open: bool,
 }
 
 // --- formatting helpers ----------------------------------------------------
@@ -411,6 +582,28 @@ impl Workspace {
             .position(|engine| crate::review::engine_key(engine) == key)
     }
 
+    fn analysis_engine(&self, key: &str) -> Option<EngineProfile> {
+        if key == CLOUD_ENGINE_KEY {
+            Some(cloud_engine())
+        } else {
+            self.find_engine_index(key)
+                .map(|index| self.engines[index].clone())
+        }
+    }
+
+    /// Saved loaded engines followed by the built-in Lichess Cloud engine.
+    fn loaded_analysis_engines(&self) -> Vec<(usize, EngineProfile)> {
+        let mut loaded: Vec<(usize, EngineProfile)> = self
+            .engines
+            .iter()
+            .cloned()
+            .enumerate()
+            .filter(|(_, engine)| engine.loaded)
+            .collect();
+        loaded.push((self.engines.len(), cloud_engine()));
+        loaded
+    }
+
     pub(crate) fn effective_tab_settings(
         &self,
         engine: &EngineProfile,
@@ -418,15 +611,25 @@ impl Workspace {
     ) -> TabEngineSettings {
         let key = crate::review::engine_key(engine);
         let doc = self.documents[self.game].read(cx);
-        doc.analysis_engines
+        let stored = doc
+            .analysis_engines
             .get(&key)
             .cloned()
-            .unwrap_or_else(|| TabEngineSettings::for_engine(engine))
-            .effective(engine)
+            .unwrap_or_else(|| TabEngineSettings::for_engine(engine));
+        if key == CLOUD_ENGINE_KEY {
+            // The built-in cloud engine has no saved profile to sync with.
+            stored
+        } else {
+            stored.effective(engine)
+        }
     }
 
     pub(crate) fn analysis_cancel_all(&mut self, _cx: &mut Context<Self>) {
         self.analysis_panel.tasks.clear();
+        if let Some(cancel) = self.analysis_panel.cloud.cancel.take() {
+            cancel.cancel();
+        }
+        self.analysis_panel.cloud.generation += 1;
         for run in &mut self.analysis_panel.runs {
             if let Some(analysis) = run.analysis.take() {
                 self.retiring.extend(analysis.cancel());
@@ -438,6 +641,10 @@ impl Workspace {
 
     pub(crate) fn analysis_shutdown(&mut self) {
         self.analysis_panel.tasks.clear();
+        if let Some(cancel) = self.analysis_panel.cloud.cancel.take() {
+            cancel.cancel();
+        }
+        self.analysis_panel.cloud.generation += 1;
         for run in self.analysis_panel.runs.drain(..) {
             if let Some(analysis) = run.analysis {
                 analysis.shutdown();
@@ -488,7 +695,10 @@ impl Workspace {
                 launches.push((index, engine, settings));
             }
         }
-        if launches.is_empty() {
+        let cloud = cloud_engine();
+        let cloud_settings = self.effective_tab_settings(&cloud, cx);
+        let cloud_enabled = cloud_settings.enabled;
+        if launches.is_empty() && !cloud_enabled {
             return;
         }
         let request = (self.game, self.generation);
@@ -512,6 +722,7 @@ impl Workspace {
                 lines: Vec::new(),
                 progress: 0.0,
                 error: None,
+                empty_message: None,
                 status: EngineRunStatus::Idle,
                 analysis: None,
                 started: None,
@@ -675,19 +886,188 @@ impl Workspace {
             });
             self.analysis_panel.tasks.push(task);
         }
+        if cloud_enabled {
+            self.start_cloud_eval(searching_fen, cloud_settings.multi_pv(), request, cx);
+        }
+    }
+
+    fn cloud_http(&self) -> Arc<dyn ec_accounts::HttpClient> {
+        cloud_mock_http().unwrap_or_else(|| self.fide_http.clone())
+    }
+
+    fn apply_cloud_outcome(&mut self, key: &str, outcome: CloudOutcome, cx: &mut Context<Self>) {
+        if let Some(run) = self
+            .analysis_panel
+            .runs
+            .iter_mut()
+            .find(|run| run.key == key)
+        {
+            match outcome {
+                CloudOutcome::Lines(lines) => {
+                    run.lines = lines;
+                    run.error = None;
+                    run.empty_message = None;
+                    run.status = EngineRunStatus::Finished;
+                    run.progress = 100.0;
+                }
+                CloudOutcome::NotFound => {
+                    run.lines.clear();
+                    run.error = None;
+                    run.empty_message = Some(t("Not in cloud database").to_string());
+                    run.status = EngineRunStatus::Finished;
+                    run.progress = 100.0;
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn start_cloud_eval(
+        &mut self,
+        fen: String,
+        lines: u16,
+        request: (usize, u64),
+        cx: &mut Context<Self>,
+    ) {
+        let key = CLOUD_ENGINE_KEY.to_string();
+        self.analysis_panel.runs.push(EngineRun {
+            key: key.clone(),
+            lines: Vec::new(),
+            progress: 0.0,
+            error: None,
+            empty_message: None,
+            status: EngineRunStatus::Running,
+            analysis: None,
+            started: Some(Instant::now()),
+            go: GoMode::Infinite,
+        });
+        if let Some(cancel) = self.analysis_panel.cloud.cancel.take() {
+            cancel.cancel();
+        }
+        self.analysis_panel.cloud.generation += 1;
+        let generation = self.analysis_panel.cloud.generation;
+        let cache_key = (fen.clone(), lines);
+        if let Some(outcome) = self.analysis_panel.cloud.cache.get(&cache_key).cloned() {
+            self.apply_cloud_outcome(&key, outcome, cx);
+            return;
+        }
+        if !self.preferences.network_enabled {
+            if let Some(run) = self
+                .analysis_panel
+                .runs
+                .iter_mut()
+                .find(|run| run.key == key)
+            {
+                run.error = Some(t("Network access is disabled in Settings.").to_string());
+                run.status = EngineRunStatus::Finished;
+            }
+            return;
+        }
+        let http = self.cloud_http();
+        let agent = ec_accounts::api_user_agent(Some(env!("CARGO_PKG_VERSION")));
+        let executor = cx.background_executor().clone();
+        let task = cx.spawn(async move |this, cx| {
+            executor
+                .timer(Duration::from_millis(CLOUD_DEBOUNCE_MS))
+                .await;
+            let prepared = this.update(cx, |view, cx| {
+                if request != (view.game, view.generation)
+                    || view.analysis_panel.cloud.generation != generation
+                    || !view.preferences.network_enabled
+                {
+                    return None;
+                }
+                let cloud = cloud_engine();
+                if !view.effective_tab_settings(&cloud, cx).enabled {
+                    return None;
+                }
+                let cancel = CancelToken::new();
+                view.analysis_panel.cloud.cancel = Some(cancel.clone());
+                Some(cancel)
+            });
+            let Ok(Some(cancel)) = prepared else {
+                return;
+            };
+            let request_fen = fen.clone();
+            let result = ec_accounts::get_cloud_evaluation(
+                http.as_ref(),
+                &agent,
+                &request_fen,
+                lines as u32,
+                &cancel,
+            )
+            .await;
+            this.update(cx, |view, cx| {
+                if request != (view.game, view.generation)
+                    || view.analysis_panel.cloud.generation != generation
+                {
+                    return;
+                }
+                view.analysis_panel.cloud.cancel = None;
+                let key = CLOUD_ENGINE_KEY.to_string();
+                if !view.preferences.network_enabled {
+                    if let Some(run) = view
+                        .analysis_panel
+                        .runs
+                        .iter_mut()
+                        .find(|run| run.key == key)
+                    {
+                        run.error = Some(t("Network access is disabled in Settings.").to_string());
+                        run.status = EngineRunStatus::Finished;
+                    }
+                    cx.notify();
+                    return;
+                }
+                let outcome = match result {
+                    Ok(evaluation) => {
+                        let converted = cloud_evaluation_lines(&fen, &evaluation);
+                        if converted.is_empty() {
+                            CloudOutcome::NotFound
+                        } else {
+                            CloudOutcome::Lines(converted)
+                        }
+                    }
+                    Err(ec_accounts::AccountsError::Cancelled) => return,
+                    Err(ec_accounts::AccountsError::Http(ec_accounts::HttpError::Status {
+                        status: 404,
+                        ..
+                    })) => CloudOutcome::NotFound,
+                    Err(error) => {
+                        if let Some(run) = view
+                            .analysis_panel
+                            .runs
+                            .iter_mut()
+                            .find(|run| run.key == key)
+                        {
+                            run.error = Some(error.to_string());
+                            run.status = EngineRunStatus::Finished;
+                        }
+                        cx.notify();
+                        return;
+                    }
+                };
+                if view.analysis_panel.cloud.cache.len() >= CLOUD_CACHE_LIMIT
+                    && let Some(oldest) = view.analysis_panel.cloud.cache.keys().next().cloned()
+                {
+                    view.analysis_panel.cloud.cache.remove(&oldest);
+                }
+                view.analysis_panel
+                    .cloud
+                    .cache
+                    .insert(cache_key.clone(), outcome.clone());
+                view.apply_cloud_outcome(&key, outcome, cx);
+            })
+            .ok();
+        });
+        self.analysis_panel.tasks.push(task);
     }
 
     /// Ordered evaluation arrows for the active board (React
     /// `bestMovesFamily` + `buildEvalArrows`).
     pub(crate) fn analysis_arrows(&self) -> Vec<EvalArrow> {
-        let loaded: Vec<EngineProfile> = self
-            .engines
-            .iter()
-            .filter(|engine| engine.loaded)
-            .cloned()
-            .collect();
+        let loaded = self.loaded_analysis_engines();
         let mut arrows: BTreeMap<usize, Vec<EvalLine>> = BTreeMap::new();
-        for (index, engine) in loaded.iter().enumerate() {
+        for (index, engine) in &loaded {
             let key = crate::review::engine_key(engine);
             let Some(run) = self.analysis_panel.runs.iter().find(|run| run.key == key) else {
                 continue;
@@ -705,7 +1085,7 @@ impl Workspace {
                 })
                 .collect();
             if !lines.is_empty() {
-                arrows.insert(index, lines);
+                arrows.insert(*index, lines);
             }
         }
         build_eval_arrows(&arrows, self.preferences.show_consecutive_arrows)
@@ -713,8 +1093,8 @@ impl Workspace {
 
     /// Score of the first loaded engine with lines, for the eval bar.
     pub(crate) fn primary_analysis_score(&self) -> Option<ec_domain::ScoreValue> {
-        for engine in self.engines.iter().filter(|engine| engine.loaded) {
-            let key = crate::review::engine_key(engine);
+        for (_, engine) in self.loaded_analysis_engines() {
+            let key = crate::review::engine_key(&engine);
             if let Some(run) = self.analysis_panel.runs.iter().find(|run| run.key == key)
                 && let Some(line) = run.lines.first()
             {
@@ -732,18 +1112,22 @@ impl Workspace {
         cx: &mut Context<Self>,
         change: impl FnOnce(&mut TabEngineSettings, &EngineProfile),
     ) {
-        let Some(index) = self.find_engine_index(key) else {
+        let Some(engine) = self.analysis_engine(key) else {
             return;
         };
-        let engine = self.engines[index].clone();
+        let index = self.find_engine_index(key);
         let doc = self.documents[self.game].clone();
-        let mut settings = doc
+        let stored = doc
             .read(cx)
             .analysis_engines
             .get(key)
             .cloned()
-            .unwrap_or_else(|| TabEngineSettings::for_engine(&engine))
-            .effective(&engine);
+            .unwrap_or_else(|| TabEngineSettings::for_engine(&engine));
+        let mut settings = if key == CLOUD_ENGINE_KEY {
+            stored
+        } else {
+            stored.effective(&engine)
+        };
         change(&mut settings, &engine);
         let synced = settings.synced;
         let enabled = settings.enabled;
@@ -752,7 +1136,7 @@ impl Workspace {
         doc.update(cx, |doc, _| {
             doc.analysis_engines.insert(key.to_string(), settings);
         });
-        if synced {
+        if synced && let Some(index) = index {
             let profile = &mut self.engines[index];
             profile.settings = profile_settings;
             profile.go = Some(profile_go);
@@ -765,10 +1149,10 @@ impl Workspace {
     }
 
     pub(crate) fn analysis_toggle_engine(&mut self, key: String, cx: &mut Context<Self>) {
-        let Some(index) = self.find_engine_index(&key) else {
+        let Some(engine) = self.analysis_engine(&key) else {
             return;
         };
-        let engine = self.engines[index].clone();
+        let is_cloud = key == CLOUD_ENGINE_KEY;
         let doc = self.documents[self.game].clone();
         let mut settings = doc
             .read(cx)
@@ -781,7 +1165,7 @@ impl Workspace {
         let enabled = settings.enabled;
         doc.update(cx, |doc, _| {
             doc.analysis_engines.insert(key.clone(), settings);
-            if enabled {
+            if enabled && !is_cloud {
                 doc.engine = Some(engine.path.clone());
             }
         });
@@ -790,22 +1174,14 @@ impl Workspace {
     }
 
     pub(crate) fn analysis_toggle_all(&mut self, cx: &mut Context<Self>) {
-        let loaded: Vec<EngineProfile> = self
-            .engines
-            .iter()
-            .filter(|engine| engine.loaded)
-            .cloned()
-            .collect();
-        if loaded.is_empty() {
-            return;
-        }
+        let loaded: Vec<(usize, EngineProfile)> = self.loaded_analysis_engines();
         let all_enabled = loaded
             .iter()
-            .all(|engine| self.effective_tab_settings(engine, cx).enabled);
+            .all(|(_, engine)| self.effective_tab_settings(engine, cx).enabled);
         let target = !all_enabled;
         let doc = self.documents[self.game].clone();
         let mut updates = Vec::new();
-        for engine in &loaded {
+        for (_, engine) in &loaded {
             let key = crate::review::engine_key(engine);
             let mut settings = doc
                 .read(cx)
@@ -821,8 +1197,13 @@ impl Workspace {
             for (key, settings) in updates {
                 doc.analysis_engines.insert(key, settings);
             }
-            if target {
-                doc.engine = Some(loaded[0].path.clone());
+            if target
+                && let Some(local) = loaded
+                    .iter()
+                    .map(|(_, engine)| engine)
+                    .find(|engine| engine.id != CLOUD_ENGINE_KEY)
+            {
+                doc.engine = Some(local.path.clone());
             }
         });
         self.analyse(cx);
@@ -886,6 +1267,184 @@ impl Workspace {
             self.analysis_panel.wdl_display.insert(key);
         }
         cx.notify();
+    }
+
+    pub(crate) fn analysis_toggle_detached(&mut self, key: String, cx: &mut Context<Self>) {
+        if self.preferences.detached_engine == key {
+            self.preferences.detached_engine.clear();
+        } else {
+            self.preferences.detached_engine = key;
+        }
+        self.persist(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn analysis_clear_detached(&mut self, cx: &mut Context<Self>) {
+        self.preferences.detached_engine.clear();
+        self.persist(cx);
+        cx.notify();
+    }
+
+    /// Pinned engine strip shown above the notation panel (React
+    /// `DetachedEval`). Renders only while the pinned engine exists and is
+    /// loaded.
+    pub(crate) fn detached_engine_bar(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let key = self.preferences.detached_engine.clone();
+        if key.is_empty() {
+            return None;
+        }
+        let engine = self.analysis_engine(&key)?;
+        if !engine.loaded {
+            return None;
+        }
+        let settings = self.effective_tab_settings(&engine, cx);
+        let enabled = settings.enabled;
+        let (fen, doc_threat) = {
+            let tree = self.tree(cx);
+            (tree.fen(), self.documents[self.game].read(cx).threat)
+        };
+        let (game_over, check, _invalid_fen) = position_status(&fen);
+        let effective_threat = doc_threat && !check;
+        let search_fen = if effective_threat {
+            swap_turn_fen(&fen)
+        } else {
+            fen
+        };
+        let line = self
+            .analysis_panel
+            .runs
+            .iter()
+            .find(|run| run.key == key)
+            .and_then(|run| run.lines.first())
+            .cloned();
+        let notation = self.preferences.notation.clone();
+        let line_text = line.as_ref().map(|line| {
+            format_pv_moves(&search_fen, &line.pv_uci, &line.pv_san, &notation)
+                .into_iter()
+                .take(8)
+                .collect::<Vec<_>>()
+                .join(" ")
+        });
+        let toggle_icon = if enabled {
+            "player-pause"
+        } else {
+            "player-play"
+        };
+        let toggle_label = if enabled {
+            t("Pause engine")
+        } else {
+            t("Start engine")
+        };
+        let toggle_key = key.clone();
+        let toggle = activate_with_key(
+            div()
+                .id("detached-eval-toggle")
+                .debug_selector(|| "detached-eval-toggle".into())
+                .role(gpui::Role::Button)
+                .aria_label(toggle_label)
+                .tab_index(0)
+                .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_none()
+                .size(px(24.))
+                .rounded(px(theme::RADIUS_XS))
+                .cursor_pointer()
+                .when(enabled, |d| d.bg(theme::primary()))
+                .hover(|s| s.bg(theme::surface_hover()))
+                .tooltip(tooltip_owned(toggle_label.to_string()))
+                .child(icon(
+                    toggle_icon,
+                    14.,
+                    if enabled {
+                        theme::text_bright()
+                    } else {
+                        theme::primary()
+                    },
+                )),
+            cx,
+            {
+                let key = toggle_key.clone();
+                move |view, _, cx| view.analysis_toggle_engine(key.clone(), cx)
+            },
+        )
+        .on_click(
+            cx.listener(move |view, _, _, cx| view.analysis_toggle_engine(toggle_key.clone(), cx)),
+        );
+        let mut left = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .min_w_0()
+            .flex_1()
+            .child(toggle)
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
+                    .font_weight(theme::WEIGHT_BOLD)
+                    .text_color(theme::text_bright())
+                    .child(engine_label(&engine)),
+            );
+        if let Some(line) = &line {
+            left = left
+                .child(score_bubble(
+                    line.score,
+                    None,
+                    false,
+                    false,
+                    "detached-eval-score".to_string(),
+                ))
+                .child(
+                    div()
+                        .debug_selector(|| "detached-eval-line".into())
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                        .text_color(theme::dimmed())
+                        .symbol_fallback()
+                        .child(line_text.unwrap_or_default()),
+                );
+        } else {
+            let placeholder = if game_over { t("Game over") } else { "—" };
+            left = left.child(
+                div()
+                    .debug_selector(|| "detached-eval-line".into())
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                    .text_color(theme::dimmed())
+                    .child(placeholder),
+            );
+        }
+        let unpin = activate_with_key(
+            icon_button("detached-eval-unpin", "pin-off", "Unpin engine", false, 24.)
+                .debug_selector(|| "detached-eval-unpin".into()),
+            cx,
+            |view, _, cx| view.analysis_clear_detached(cx),
+        )
+        .on_click(cx.listener(|view, _, _, cx| view.analysis_clear_detached(cx)));
+        Some(
+            div()
+                .id("detached-eval")
+                .debug_selector(|| "detached-eval".into())
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.))
+                .w_full()
+                .flex_none()
+                .px(px(12.))
+                .py(px(6.))
+                .rounded(px(theme::RADIUS_SM))
+                .border_1()
+                .border_color(theme::border())
+                .bg(theme::surface())
+                .child(left)
+                .child(unpin),
+        )
     }
 
     pub(crate) fn analysis_hover_pv(
@@ -1040,8 +1599,9 @@ fn score_bubble(
     size_md: bool,
     debug: String,
 ) -> Stateful<Div> {
-    let width = if size_md { 64.0 } else { 56.0 };
-    let height = if size_md { 30.0 } else { 26.0 };
+    let scale = theme::font_size_pct() as f32 / 100.0;
+    let width = if size_md { 64.0 * scale } else { 56.0 * scale };
+    let height = if size_md { 30.0 * scale } else { 26.0 * scale };
     let font = if size_md {
         theme::FONT_MD
     } else {
@@ -1065,7 +1625,7 @@ fn score_bubble(
                 .justify_center()
                 .overflow_hidden()
                 .bg(bg)
-                .text_size(px(10.))
+                .text_size(px(theme::scaled_font(10.)))
                 .font_weight(theme::WEIGHT_BOLD)
                 .text_color(fg)
                 .child(label)
@@ -1109,7 +1669,7 @@ fn score_bubble(
         .bg(bg)
         .font_family("monospace")
         .font_weight(theme::WEIGHT_BOLD)
-        .text_size(px(font))
+        .text_size(px(theme::scaled_font(font)))
         .text_color(fg)
         .child(report::format_score(score.to_domain(), 2))
 }
@@ -1154,7 +1714,7 @@ fn chip_button(id: String, label: String, selected: bool, color: Rgba) -> Statef
         .px(px(8.))
         .rounded(px(theme::RADIUS_XS))
         .cursor_pointer()
-        .text_size(px(theme::FONT_XS))
+        .text_size(px(theme::scaled_font(theme::FONT_XS)))
         .font_weight(theme::WEIGHT_MEDIUM)
         .text_color(if selected {
             theme::text_bright()
@@ -1180,7 +1740,7 @@ fn labeled_row(label: String, control: impl IntoElement) -> Div {
             div()
                 .w(px(118.))
                 .flex_none()
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .font_weight(theme::WEIGHT_BOLD)
                 .text_color(theme::text())
                 .child(label),
@@ -1195,7 +1755,7 @@ fn section_message(message: String) -> Div {
         .justify_center()
         .w_full()
         .py(px(14.))
-        .text_size(px(theme::FONT_SM))
+        .text_size(px(theme::scaled_font(theme::FONT_SM)))
         .text_color(theme::dimmed())
         .child(message)
 }
@@ -1212,13 +1772,7 @@ impl Workspace {
         };
         let (game_over, check, invalid_fen) = position_status(&fen);
         let effective_threat = doc_threat && !check;
-        let loaded: Vec<(usize, EngineProfile)> = self
-            .engines
-            .iter()
-            .cloned()
-            .enumerate()
-            .filter(|(_, engine)| engine.loaded)
-            .collect();
+        let loaded: Vec<(usize, EngineProfile)> = self.loaded_analysis_engines();
         let mut panel = div()
             .id("analysis-engines-panel")
             .debug_selector(|| "analysis-engines-panel".into())
@@ -1335,7 +1889,7 @@ impl Workspace {
                 .min_w_0()
                 .child(
                     div()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .font_weight(theme::WEIGHT_BOLD)
                         .text_color(color)
                         .truncate()
@@ -1351,7 +1905,7 @@ impl Workspace {
                 )),
                 None => summary.child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(theme::dimmed())
                         .child("???"),
                 ),
@@ -1471,13 +2025,19 @@ impl Workspace {
             .child(toggle)
             .child(
                 div()
-                    .text_size(px(theme::FONT_LG))
+                    .text_size(px(theme::scaled_font(theme::FONT_LG)))
                     .font_weight(theme::WEIGHT_BOLD)
                     .text_color(theme::text_bright())
                     .truncate()
                     .child(engine_label(engine)),
             );
-        if settings.enabled && !game_over && run_error.is_none() {
+        if settings.enabled
+            && !game_over
+            && run_error.is_none()
+            && run.is_none_or(|run| {
+                run.status != EngineRunStatus::Finished && run.empty_message.is_none()
+            })
+        {
             if !has_lines {
                 header_left = header_left.child(
                     div()
@@ -1486,7 +2046,7 @@ impl Workspace {
                         .rounded(px(theme::RADIUS_XS))
                         .bg(theme::surface_deep())
                         .font_family("monospace")
-                        .text_size(px(10.))
+                        .text_size(px(theme::scaled_font(10.)))
                         .text_color(theme::text())
                         .child(t("Loading...")),
                 );
@@ -1501,7 +2061,7 @@ impl Workspace {
                         .rounded(px(theme::RADIUS_XS))
                         .bg(theme::surface_deep())
                         .font_family("monospace")
-                        .text_size(px(10.))
+                        .text_size(px(theme::scaled_font(10.)))
                         .text_color(theme::text())
                         .tooltip(tooltip_owned(
                             t("How fast the engine is running").to_string(),
@@ -1510,14 +2070,7 @@ impl Workspace {
                 );
             }
         }
-        let mut header = div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .min_w_0()
-            .w_full()
-            .child(header_left);
-        if !game_over && let Some(best) = best {
+        let stats = if !game_over && let Some(best) = best {
             let mut stats = div().flex().items_center().gap(px(12.)).flex_none();
             for (label, value) in [
                 (t("Eval"), report::format_score(best.score.to_domain(), 1)),
@@ -1531,22 +2084,24 @@ impl Workspace {
                         .items_center()
                         .child(
                             div()
-                                .text_size(px(10.))
+                                .text_size(px(theme::scaled_font(10.)))
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .text_color(theme::dimmed())
                                 .child(label.to_uppercase()),
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .text_color(theme::text_bright())
                                 .child(value),
                         ),
                 );
             }
-            header = header.child(stats);
-        }
+            Some(stats)
+        } else {
+            None
+        };
         let doc_threat = self.documents[self.game].read(cx).threat;
         let threat_button = activate_with_key(
             div()
@@ -1617,15 +2172,91 @@ impl Workspace {
             let key = key.clone();
             move |view, _, _, cx| view.analysis_toggle_settings(key.clone(), cx)
         }));
-        header = header.child(
+        let is_detached = self.preferences.detached_engine == key;
+        let pin_label = if is_detached {
+            t("Unpin from notation")
+        } else {
+            t("Pin above notation")
+        };
+        let pin_button = activate_with_key(
             div()
+                .id(("analysis-pin", index))
+                .debug_selector(move || format!("analysis-pin-{index}"))
+                .role(gpui::Role::Button)
+                .aria_label(pin_label)
+                .tab_index(0)
+                .focus(|s| s.border_1().border_color(theme::focus_ring()))
                 .flex()
                 .items_center()
-                .gap(px(2.))
+                .justify_center()
                 .flex_none()
-                .child(threat_button)
-                .child(settings_button),
-        );
+                .size(px(28.))
+                .rounded(px(theme::RADIUS_SM))
+                .cursor_pointer()
+                .when(is_detached, |d| d.bg(theme::primary_light()))
+                .hover(|s| s.bg(theme::surface_hover()))
+                .tooltip(tooltip_owned(pin_label.to_string()))
+                .child(icon(
+                    if is_detached { "pin-off" } else { "pin" },
+                    18.,
+                    if is_detached {
+                        theme::primary_light_text()
+                    } else {
+                        theme::text()
+                    },
+                )),
+            cx,
+            {
+                let key = key.clone();
+                move |view, _, cx| view.analysis_toggle_detached(key.clone(), cx)
+            },
+        )
+        .on_click(cx.listener({
+            let key = key.clone();
+            move |view, _, _, cx| view.analysis_toggle_detached(key.clone(), cx)
+        }));
+        let actions = div()
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .flex_none()
+            .child(threat_button)
+            .child(pin_button)
+            .child(settings_button);
+        let header = if theme::font_size_pct() > 100 {
+            let mut column = div()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .min_w_0()
+                .w_full()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .min_w_0()
+                        .w_full()
+                        .child(header_left)
+                        .child(actions),
+                );
+            if let Some(stats) = stats {
+                column = column.child(div().flex().justify_end().w_full().child(stats));
+            }
+            column
+        } else {
+            let mut row = div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .min_w_0()
+                .w_full()
+                .child(header_left);
+            if let Some(stats) = stats {
+                row = row.child(stats);
+            }
+            row.child(actions)
+        };
 
         let mut card = div()
             .id(("analysis-card", index))
@@ -1642,7 +2273,11 @@ impl Workspace {
             .overflow_hidden()
             .child(div().p(px(8.)).min_w_0().w_full().child(header));
         if settings_open {
-            card = card.child(self.engine_settings_form(index, &key, engine, &settings, cx));
+            if key == CLOUD_ENGINE_KEY {
+                card = card.child(self.cloud_settings_form(index, &key, &settings, cx));
+            } else {
+                card = card.child(self.engine_settings_form(index, &key, engine, &settings, cx));
+            }
         }
         card = card.child(progress_bar_colored(
             progress / 100.0,
@@ -1665,6 +2300,55 @@ impl Workspace {
             cx,
         ));
         card
+    }
+
+    fn cloud_settings_form(
+        &self,
+        index: usize,
+        key: &str,
+        settings: &TabEngineSettings,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let lines = settings.multi_pv();
+        let mut line_segments = Vec::new();
+        for option in 1u16..=5 {
+            let debug = format!("analysis-lines-{index}-{option}");
+            let seg = segment(SharedString::from(debug.clone()), "1", lines == option)
+                .debug_selector({
+                    let debug = debug.clone();
+                    move || debug.clone()
+                })
+                .h(px(26.))
+                .px(px(8.))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                .child(option.to_string());
+            let seg = activate_with_key(seg, cx, {
+                let key = key.to_string();
+                move |view, _, cx| view.analysis_set_multi_pv(key.clone(), option, cx)
+            })
+            .on_click(cx.listener({
+                let key = key.to_string();
+                move |view, _, _, cx| view.analysis_set_multi_pv(key.clone(), option, cx)
+            }));
+            line_segments.push(seg);
+        }
+        div()
+            .id(("analysis-settings", index))
+            .debug_selector(move || format!("analysis-settings-{index}"))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .px(px(28.))
+            .pb(px(12.))
+            .min_w_0()
+            .w_full()
+            .child(labeled_row(
+                t("Number of lines").to_string(),
+                segment_group(line_segments)
+                    .h(px(30.))
+                    .p(px(2.))
+                    .flex_none(),
+            ))
     }
 
     fn engine_settings_form(
@@ -1711,7 +2395,7 @@ impl Workspace {
                 })
                 .h(px(26.))
                 .px(px(8.))
-                .text_size(px(theme::FONT_XS));
+                .text_size(px(theme::scaled_font(theme::FONT_XS)));
             let seg = activate_with_key(seg, cx, {
                 let key = key.to_string();
                 let go = go.clone();
@@ -1790,7 +2474,7 @@ impl Workspace {
                             div()
                                 .debug_selector(move || format!("analysis-go-value-{index}"))
                                 .min_w(px(74.))
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::text())
                                 .child(display),
                         )
@@ -1811,7 +2495,7 @@ impl Workspace {
                 })
                 .h(px(26.))
                 .px(px(8.))
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .child(option.to_string());
             let seg = activate_with_key(seg, cx, {
                 let key = key.to_string();
@@ -1844,7 +2528,7 @@ impl Workspace {
                     })
                     .h(px(26.))
                     .px(px(7.))
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .child(option.to_string());
                 let seg = activate_with_key(seg, cx, {
                     let key = key.to_string();
@@ -1931,7 +2615,7 @@ impl Workspace {
                         div()
                             .debug_selector(move || format!("analysis-hash-value-{index}"))
                             .min_w(px(74.))
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::text())
                             .child(format_bytes((hash as u64) * 1024 * 1024, 2)),
                     )
@@ -2011,7 +2695,7 @@ impl Workspace {
                         .child(sync_box)
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::text())
                                 .child(t("Sync globally")),
                         ),
@@ -2086,9 +2770,17 @@ impl Workspace {
             return table.child(section_message(t("Game is over").to_string()));
         }
         if let Some(error) = run_error {
-            return table.child(section_message(format!("{}: {error}", t("Engine error"))));
+            let message = if key == CLOUD_ENGINE_KEY {
+                error
+            } else {
+                format!("{}: {error}", t("Engine error"))
+            };
+            return table.child(section_message(message));
         }
         if !has_lines {
+            if let Some(message) = run.and_then(|run| run.empty_message.clone()) {
+                return table.child(section_message(message));
+            }
             if settings.enabled {
                 for slot in 0..settings.multi_pv() {
                     table = table.child(
@@ -2167,7 +2859,7 @@ impl Workspace {
                     .px(px(3.))
                     .py(px(2.))
                     .rounded(px(theme::RADIUS_XS))
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::move_text())
                     .symbol_fallback()
                     .when(!effective_threat, |d| {
@@ -2347,7 +3039,7 @@ impl Workspace {
                         ))
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::text())
                                 .truncate()
                                 .child(engine_label(engine)),
@@ -2519,6 +3211,96 @@ done
         ScriptEngine { path, _dir: dir }
     }
 
+    struct MockCloudHttp {
+        requests: std::sync::Mutex<Vec<String>>,
+        status: u16,
+        body: Vec<u8>,
+    }
+
+    impl MockCloudHttp {
+        fn new(status: u16, body: &str) -> Arc<Self> {
+            Arc::new(Self {
+                requests: std::sync::Mutex::new(Vec::new()),
+                status,
+                body: body.as_bytes().to_vec(),
+            })
+        }
+
+        fn requests(&self) -> Vec<String> {
+            self.requests.lock().unwrap().clone()
+        }
+
+        fn cloud_requests(&self) -> Vec<String> {
+            self.requests()
+                .into_iter()
+                .filter(|url| url.contains("cloud-eval"))
+                .collect()
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl ec_accounts::HttpClient for MockCloudHttp {
+        async fn send(
+            &self,
+            request: ec_accounts::HttpRequest,
+            cancel: &CancelToken,
+        ) -> Result<ec_accounts::HttpResponse, ec_accounts::HttpError> {
+            if cancel.is_cancelled() {
+                return Err(ec_accounts::HttpError::Cancelled);
+            }
+            self.requests.lock().unwrap().push(request.url.clone());
+            Ok(ec_accounts::HttpResponse {
+                status: self.status,
+                status_text: if self.status == 200 {
+                    "OK"
+                } else {
+                    "Not Found"
+                }
+                .into(),
+                url: request.url,
+                headers: Default::default(),
+                body: self.body.clone(),
+            })
+        }
+
+        async fn stream(
+            &self,
+            _request: ec_accounts::HttpRequest,
+            _cancel: &CancelToken,
+        ) -> Result<ec_accounts::HttpStream, ec_accounts::HttpError> {
+            Err(ec_accounts::HttpError::Transport("unused".into()))
+        }
+    }
+
+    const CLOUD_BODY: &str = r#"{"fen":"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1","knodes":42,"depth":30,"pvs":[{"cp":35,"moves":"e2e4 e7e5"},{"mate":3,"moves":"d2d4 d7d5"}]}"#;
+
+    #[test]
+    fn cloud_evaluation_converts_lines_and_perspective() {
+        let evaluation: ec_accounts::CloudEvaluation = serde_json::from_str(CLOUD_BODY).unwrap();
+        let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        let lines = cloud_evaluation_lines(fen, &evaluation);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].multipv, 1);
+        assert_eq!(lines[0].score, AnalysisScore::Cp(35));
+        assert_eq!(lines[0].depth, 30);
+        assert_eq!(lines[0].nodes, 42_000);
+        assert_eq!(lines[0].pv_uci, vec!["e2e4", "e7e5"]);
+        assert_eq!(lines[0].pv_san, vec!["e4", "e5"]);
+        assert_eq!(lines[1].multipv, 2);
+        assert_eq!(lines[1].score, AnalysisScore::Mate(3));
+        assert_eq!(lines[1].pv_san, vec!["d4", "d5"]);
+
+        // Cloud scores are side-to-move relative; typed lines are white POV.
+        let black_fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+        let black_eval: ec_accounts::CloudEvaluation = serde_json::from_str(
+            r#"{"fen":"x","knodes":1,"depth":20,"pvs":[{"cp":40,"moves":"e7e5 c2c4"}]}"#,
+        )
+        .unwrap();
+        let black_lines = cloud_evaluation_lines(black_fen, &black_eval);
+        assert_eq!(black_lines[0].score, AnalysisScore::Cp(-40));
+        assert_eq!(black_lines[0].pv_san, vec!["e5", "c4"]);
+    }
+
     fn wait_until(
         cx: &mut gpui::TestAppContext,
         workspace: &gpui::Entity<Workspace>,
@@ -2673,6 +3455,7 @@ done
     #[gpui::test]
     fn multiple_engines_summary_strip_and_toggle_all(cx: &mut gpui::TestAppContext) {
         let script = scripted_engine();
+        let cloud_http = MockCloudHttp::new(200, CLOUD_BODY);
         let dir = tempfile::tempdir().unwrap();
         cx.update(crate::bind_keys);
         let profile = dir.path().to_path_buf();
@@ -2681,6 +3464,7 @@ done
             if view.active_is_new_tab(cx) {
                 view.convert_new_tab_to_analysis(None, cx);
             }
+            view.fide_http = cloud_http.clone();
             let settings = vec![
                 EngineSetting {
                     name: "MultiPV".into(),
@@ -2721,15 +3505,17 @@ done
         assert!(cx.debug_bounds("analysis-summary-strip").is_some());
         assert!(cx.debug_bounds("analysis-summary-0").is_some());
         assert!(cx.debug_bounds("analysis-summary-1").is_some());
+        assert!(cx.debug_bounds("analysis-summary-2").is_some());
         assert!(cx.debug_bounds("analysis-card-0").is_some());
         assert!(cx.debug_bounds("analysis-card-1").is_some());
+        assert!(cx.debug_bounds("analysis-card-2").is_some());
         workspace.read_with(cx, |view, _| {
             assert!(view.analysis_panel.runs.is_empty());
         });
         let toggle_all = cx.debug_bounds("analysis-toggle-all").unwrap().center();
         cx.simulate_click(toggle_all, Default::default());
         wait_until(cx, &workspace, |view, _| {
-            view.analysis_panel.runs.len() == 2
+            view.analysis_panel.runs.len() == 3
                 && view
                     .analysis_panel
                     .runs
@@ -2738,6 +3524,7 @@ done
         });
         assert!(cx.debug_bounds("analysis-summary-score-0").is_some());
         assert!(cx.debug_bounds("analysis-summary-score-1").is_some());
+        assert!(cx.debug_bounds("analysis-summary-score-2").is_some());
         // Toggle all again pauses both engines.
         let toggle_all = cx.debug_bounds("analysis-toggle-all").unwrap().center();
         cx.simulate_click(toggle_all, Default::default());
@@ -2913,5 +3700,267 @@ done
         );
         assert!(preview.fen.contains("4P3"));
         assert!(pv_preview_position(fen, &pv, 9).is_none());
+    }
+
+    #[gpui::test]
+    fn cloud_engine_loads_debounces_caches_and_changes_multipv(cx: &mut gpui::TestAppContext) {
+        let http = MockCloudHttp::new(200, CLOUD_BODY);
+        let dir = tempfile::tempdir().unwrap();
+        cx.update(crate::bind_keys);
+        let profile = dir.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile.clone());
+            if view.active_is_new_tab(cx) {
+                view.convert_new_tab_to_analysis(None, cx);
+            }
+            view.fide_http = http.clone();
+            view.page = Page::Board;
+            view.panel_tab = PanelTab::Analysis;
+            view.set_analysis_tab(crate::review::AnalysisTab::Engines, cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| view.refresh(false, cx));
+        cx.run_until_parked();
+        // Built-in card is present but never starts automatically.
+        assert!(cx.debug_bounds("analysis-card-0").is_some());
+        assert!(cx.debug_bounds("analysis-toggle-0").is_some());
+        assert!(http.cloud_requests().is_empty());
+        workspace.read_with(cx, |view, _| {
+            assert!(view.analysis_panel.runs.is_empty());
+        });
+
+        let toggle = cx.debug_bounds("analysis-toggle-0").unwrap().center();
+        cx.simulate_click(toggle, Default::default());
+        wait_until(cx, &workspace, |view, _| {
+            view.analysis_panel
+                .runs
+                .iter()
+                .find(|run| run.key == CLOUD_ENGINE_KEY)
+                .is_some_and(|run| run.lines.len() == 2)
+        });
+        let requests = http.cloud_requests();
+        assert_eq!(requests.len(), 1);
+        assert!(requests[0].contains("cloud-eval"));
+        assert!(requests[0].contains("multiPv=1"));
+        workspace.read_with(cx, |view, _| {
+            let run = view
+                .analysis_panel
+                .runs
+                .iter()
+                .find(|run| run.key == CLOUD_ENGINE_KEY)
+                .unwrap();
+            assert_eq!(run.lines[0].score, AnalysisScore::Cp(35));
+            assert_eq!(run.lines[0].depth, 30);
+            assert_eq!(run.lines[0].nodes, 42_000);
+            assert_eq!(run.lines[0].pv_san, vec!["e4", "e5"]);
+            assert_eq!(run.lines[1].score, AnalysisScore::Mate(3));
+        });
+        assert!(cx.debug_bounds("analysis-row-0-1").is_some());
+        assert!(cx.debug_bounds("analysis-row-0-2").is_some());
+
+        // MultiPV setting updates the request and cache key.
+        let settings_toggle = cx
+            .debug_bounds("analysis-settings-toggle-0")
+            .unwrap()
+            .center();
+        cx.simulate_click(settings_toggle, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("analysis-settings-0").is_some());
+        let lines_three = cx.debug_bounds("analysis-lines-0-3").unwrap().center();
+        cx.simulate_click(lines_three, Default::default());
+        wait_until(cx, &workspace, |_, _| http.cloud_requests().len() == 2);
+        assert!(http.cloud_requests()[1].contains("multiPv=3"));
+
+        // Moving away and back reuses the cached response (no new request).
+        let initial = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        let other = "8/8/8/8/8/8/4K2k/R7 w - - 0 1";
+        workspace.update(cx, |view, cx| {
+            view.documents[view.game].update(cx, |doc, _| {
+                doc.tree = Tree::from_fen(other).unwrap();
+            });
+            view.refresh(false, cx);
+        });
+        wait_until(cx, &workspace, |_, _| http.cloud_requests().len() == 3);
+        workspace.update(cx, |view, cx| {
+            view.documents[view.game].update(cx, |doc, _| {
+                doc.tree = Tree::from_fen(initial).unwrap();
+            });
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(http.cloud_requests().len(), 3);
+        workspace.read_with(cx, |view, _| {
+            let run = view
+                .analysis_panel
+                .runs
+                .iter()
+                .find(|run| run.key == CLOUD_ENGINE_KEY)
+                .unwrap();
+            assert_eq!(run.lines.len(), 2);
+        });
+
+        // Rapid position changes are debounced: only the final FEN is fetched.
+        let third = "8/8/8/8/8/8/4K2k/1R6 w - - 0 1";
+        workspace.update(cx, |view, cx| {
+            view.documents[view.game].update(cx, |doc, _| {
+                doc.tree = Tree::from_fen(other).unwrap();
+            });
+            view.refresh(false, cx);
+            view.documents[view.game].update(cx, |doc, _| {
+                doc.tree = Tree::from_fen(third).unwrap();
+            });
+            view.refresh(false, cx);
+        });
+        wait_until(cx, &workspace, |_, _| http.cloud_requests().len() == 4);
+        let requests = http.cloud_requests();
+        assert_eq!(requests.len(), 4);
+        assert!(requests[3].contains("multiPv=3"));
+        assert_ne!(
+            requests[3], requests[2],
+            "only the final debounced FEN should be requested"
+        );
+        // The mock's initial-position PV is illegal for the empty board.
+        wait_until(cx, &workspace, |view, _| {
+            view.analysis_panel
+                .runs
+                .iter()
+                .find(|run| run.key == CLOUD_ENGINE_KEY)
+                .is_some_and(|run| run.empty_message.is_some())
+        });
+        assert!(cx.debug_bounds("analysis-row-0-1").is_none());
+    }
+
+    #[gpui::test]
+    fn cloud_engine_respects_network_gate_and_not_found(cx: &mut gpui::TestAppContext) {
+        let http = MockCloudHttp::new(404, "");
+        let dir = tempfile::tempdir().unwrap();
+        cx.update(crate::bind_keys);
+        let profile = dir.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile.clone());
+            if view.active_is_new_tab(cx) {
+                view.convert_new_tab_to_analysis(None, cx);
+            }
+            view.fide_http = http.clone();
+            view.preferences.network_enabled = false;
+            view.page = Page::Board;
+            view.panel_tab = PanelTab::Analysis;
+            view.set_analysis_tab(crate::review::AnalysisTab::Engines, cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| view.refresh(false, cx));
+        cx.run_until_parked();
+        let toggle = cx.debug_bounds("analysis-toggle-0").unwrap().center();
+        cx.simulate_click(toggle, Default::default());
+        cx.run_until_parked();
+        assert!(http.requests().is_empty());
+        workspace.read_with(cx, |view, _| {
+            let run = view
+                .analysis_panel
+                .runs
+                .iter()
+                .find(|run| run.key == CLOUD_ENGINE_KEY)
+                .unwrap();
+            assert!(
+                run.error
+                    .as_deref()
+                    .unwrap()
+                    .contains("Network access is disabled")
+            );
+            assert!(run.lines.is_empty());
+        });
+
+        // Enabling network access retries and surfaces the 404 state.
+        workspace.update(cx, |view, cx| {
+            view.preferences.network_enabled = true;
+            view.refresh(false, cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.analysis_panel
+                .runs
+                .iter()
+                .find(|run| run.key == CLOUD_ENGINE_KEY)
+                .is_some_and(|run| run.empty_message.as_deref() == Some("Not in cloud database"))
+        });
+        assert_eq!(http.requests().len(), 1);
+        assert!(cx.debug_bounds("analysis-row-0-1").is_none());
+        workspace.read_with(cx, |view, _| {
+            let run = view
+                .analysis_panel
+                .runs
+                .iter()
+                .find(|run| run.key == CLOUD_ENGINE_KEY)
+                .unwrap();
+            assert!(run.error.is_none());
+            assert_eq!(run.status, EngineRunStatus::Finished);
+        });
+
+        // Disabling pauses and clears the run.
+        let toggle = cx.debug_bounds("analysis-toggle-0").unwrap().center();
+        cx.simulate_click(toggle, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert!(view.analysis_panel.runs.is_empty());
+        });
+    }
+
+    #[gpui::test]
+    fn detached_eval_pins_above_notation_and_persists(cx: &mut gpui::TestAppContext) {
+        let http = MockCloudHttp::new(200, CLOUD_BODY);
+        let dir = tempfile::tempdir().unwrap();
+        cx.update(crate::bind_keys);
+        let profile = dir.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile.clone());
+            if view.active_is_new_tab(cx) {
+                view.convert_new_tab_to_analysis(None, cx);
+            }
+            view.fide_http = http.clone();
+            view.page = Page::Board;
+            view.panel_tab = PanelTab::Analysis;
+            view.set_analysis_tab(crate::review::AnalysisTab::Engines, cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| view.refresh(false, cx));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("detached-eval").is_none());
+
+        let pin = cx.debug_bounds("analysis-pin-0").unwrap().center();
+        cx.simulate_click(pin, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(view.preferences.detached_engine, CLOUD_ENGINE_KEY);
+        });
+        assert!(cx.debug_bounds("detached-eval").is_some());
+        let bar = cx.debug_bounds("detached-eval").unwrap();
+        let notation = cx.debug_bounds("move-list").unwrap();
+        assert!(bar.origin.y < notation.origin.y);
+
+        // Enabling the pinned engine fills in the best line and score bubble.
+        let toggle = cx.debug_bounds("detached-eval-toggle").unwrap().center();
+        cx.simulate_click(toggle, Default::default());
+        wait_until(cx, &workspace, |view, _| {
+            view.analysis_panel
+                .runs
+                .iter()
+                .find(|run| run.key == CLOUD_ENGINE_KEY)
+                .is_some_and(|run| !run.lines.is_empty())
+        });
+        assert!(cx.debug_bounds("detached-eval-score").is_some());
+        assert!(cx.debug_bounds("detached-eval-line").is_some());
+
+        let unpin = cx.debug_bounds("detached-eval-unpin").unwrap().center();
+        cx.simulate_click(unpin, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert!(view.preferences.detached_engine.is_empty());
+        });
+        assert!(cx.debug_bounds("detached-eval").is_none());
     }
 }

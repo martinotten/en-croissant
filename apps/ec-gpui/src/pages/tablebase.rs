@@ -151,7 +151,7 @@ fn outcome_badge(
         .py(px(1.))
         .rounded(px(theme::RADIUS_XS))
         .bg(bg)
-        .text_size(px(theme::FONT_XS))
+        .text_size(px(theme::scaled_font(theme::FONT_XS)))
         .font_weight(theme::WEIGHT_SEMIBOLD)
         .text_color(fg)
         .child(label);
@@ -167,7 +167,7 @@ fn outcome_badge(
     {
         group = group.child(
             div()
-                .text_size(px(10.))
+                .text_size(px(theme::scaled_font(10.)))
                 .text_color(theme::dimmed())
                 .child(t("*due to the 50-move rule")),
         );
@@ -350,7 +350,7 @@ impl Workspace {
         };
         let mut header = div().flex().items_center().gap(px(8.)).flex_wrap().child(
             div()
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .font_weight(theme::WEIGHT_BOLD)
                 .text_color(theme::text_bright())
                 .child(t("Tablebase")),
@@ -373,7 +373,7 @@ impl Workspace {
                         .py(px(1.))
                         .rounded(px(theme::RADIUS_XS))
                         .bg(theme::primary_light())
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::primary_light_text())
                         .child(t("Loading...")),
                 );
@@ -382,7 +382,7 @@ impl Workspace {
                 header = header.child(
                     div()
                         .min_w_0()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::danger())
                         .child(format!("{}: {error}", t("Error"))),
                 );
@@ -415,7 +415,7 @@ impl Workspace {
                         }))
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .font_weight(theme::WEIGHT_SEMIBOLD)
                                 .text_color(theme::text())
                                 .child(mv.san.clone()),
