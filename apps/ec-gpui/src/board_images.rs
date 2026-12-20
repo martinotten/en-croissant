@@ -3,7 +3,7 @@
 //! The 27 images in `public/board/` come from Lichess Lila's
 //! `public/images/board` (see `assets/board/NOTICE-board-images`), which
 //! `COPYING.md` lists as AGPL-3.0-or-later by the lila authors and pirouetti.
-//! The 3D texture pack is not embedded.
+//! The removed 3D texture packs are not embedded or shipped.
 
 use std::collections::HashMap;
 
@@ -93,9 +93,8 @@ fn sized_svg(bytes: &[u8]) -> Vec<u8> {
     .into_bytes()
 }
 
-/// Background image asset for the selected preference. The 3D board images
-/// are not bundled because their redistribution licence is unclear, so 3D
-/// names fall back to the configured palette and 2D pieces.
+/// Background image asset for the selected preference. Only the licensed 2D
+/// board images are shipped; removed 3D names normalize to the default board.
 pub fn background_path(board_image: &str) -> Option<&'static str> {
     asset_path(board_image)
 }

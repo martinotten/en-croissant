@@ -587,7 +587,6 @@
     "Settings.Anarchy.ForcedEnCroissant.Desc": "Vous oblige à prendre en passant dès que c’est légal.",
     "Settings.Appearance": "Apparence",
     "Settings.Appearance.3DMode": "Mode 3D",
-    "Settings.Appearance.3DMode.Desc": "Utilise des pièces en 3D et une texture pour l'échiquier",
     "Settings.Appearance.AccentColor": "Couleur de surbrillance",
     "Settings.Appearance.AccentColor.Desc": "Couleur principale de surbrillance de l'application",
     "Settings.Appearance.BoardImage": "Image de l'échiquier",

@@ -576,7 +576,6 @@
     "Settings.Anarchy.ForcedEnCroissant.Desc": "如果 en passant 是合法着法，则强制您走这一步",
     "Settings.Appearance": "外观",
     "Settings.Appearance.3DMode": "3D 模式",
-    "Settings.Appearance.3DMode.Desc": "使用 3D 风格的棋子和棋盘纹理",
     "Settings.Appearance.AccentColor": "强调色",
     "Settings.Appearance.AccentColor.Desc": "应用的主色调",
     "Settings.Appearance.BoardImage": "棋盘背景图",

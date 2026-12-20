@@ -7,7 +7,6 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { Chessground, type ChessgroundRef, pieceAnimation } from "@/chessground/Chessground";
 import {
   boardImageAtom,
-  is3dAtom,
   moveMethodAtom,
   pieceAnimationAtom,
 } from "@/state/atoms/preferences/board";
@@ -29,7 +28,7 @@ vi.mock("@lichess-org/chessground", () => ({
   Chessground: vi.fn<(element: HTMLElement, config: Config) => typeof fakeApi>(() => fakeApi),
 }));
 
-// The board preferences are `atomWithStorage`, so one test can leak 3d mode into
+// The board preferences are `atomWithStorage`, so one test can leak values into
 // the next through localStorage.
 beforeEach(() => {
   localStorage.clear();
@@ -71,10 +70,9 @@ test("mounts the native board on the box element", () => {
   expect(config.animation).toEqual({ enabled: true, duration: 200 });
 });
 
-test("applies the configured move method, 3d mode and animation speed", () => {
+test("applies the configured move method and animation speed", () => {
   const store = createStore();
   store.set(moveMethodAtom, "select");
-  store.set(is3dAtom, true);
   store.set(pieceAnimationAtom, "none");
   render(
     <MantineProvider>
@@ -87,7 +85,6 @@ test("applies the configured move method, 3d mode and animation speed", () => {
   const config = vi.mocked(NativeChessground).mock.lastCall?.[1];
   expect(config?.draggable?.enabled).toBe(false);
   expect(config?.selectable?.enabled).toBe(true);
-  expect(config?.addPieceZIndex).toBe(true);
   expect(config?.animation).toEqual({ enabled: false, duration: 0 });
 });
 

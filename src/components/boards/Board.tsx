@@ -54,7 +54,6 @@ import {
   enableBoardScrollAtom,
   eraseDrawablesOnClickAtom,
   forcedEnPassantAtom,
-  is3dAtom,
   materialDisplayAtom,
   moveHighlightAtom,
   moveInputAtom,
@@ -731,7 +730,6 @@ function useBoardTree() {
 
 function useBoardPreferences() {
   return {
-    is3d: useAtomValue(is3dAtom),
     moveInput: useAtomValue(moveInputAtom),
     showDests: useAtomValue(showDestsAtom),
     moveHighlight: useAtomValue(moveHighlightAtom),
@@ -1084,7 +1082,7 @@ function Board({
             />
             <Box
               style={boardBoxStyle(colors, visualAnnotation)}
-              className={`${classes.chessboard} ${prefs.is3d ? "is3d" : ""}`}
+              className={classes.chessboard}
               ref={boardRef}
               onClick={handlers.click}
               onWheel={handlers.wheel}

@@ -24,8 +24,8 @@ keys are dropped and reported (key paths only, never values).
 | --- | --- |
 | `show-dests` | **Mapped** → `GpuiPreferencesPatch.show_dests` |
 | `move-highlight` | **Mapped** → `GpuiPreferencesPatch.move_highlight` |
-| `piece-set` | **Mapped** → `GpuiPreferencesPatch.piece_set` for `staunty` / `cburnett`; other valid Tauri piece sets are reported unsupported; unknown names are invalid |
-| `board-image` | **Mapped** → `GpuiPreferencesPatch.theme`: `gray.svg`→`gray`; `blue*`→`blue`; `wood*/maple*/leather/brown/olive`→`walnut`; `green*`→`sage`; other known Tauri boards (3D etc.) reported unsupported |
+| `piece-set` | **Mapped** → `GpuiPreferencesPatch.piece_set` for the 25 licensed 2D sets; removed 3D piece set names map to the default `staunty` and are reported unsupported (removed for licensing); other valid unlicensed Tauri 2D sets are reported unsupported; unknown names are invalid |
+| `board-image` | **Mapped** → `GpuiPreferencesPatch.board_image` and `.theme`: `gray.svg`→`gray`; `blue*`→`blue`; `wood*/maple*/leather/brown/olive`→`walnut`; `green*`→`sage`; removed 3D board names map to the default 2D `gray.svg` / `gray` and are reported unsupported (removed for licensing); unknown names are invalid |
 | `move-notation` | **Mapped** → `GpuiPreferencesPatch.notation` for `letters` / `symbols`; `lan` reported unsupported |
 | `coverage-min-games` | **Mapped** → `ImportPlan.practice.coverage_min_games` (existing `ec-practice` constant key) |
 | `practice-auto-difficulty` | **Mapped** → `ImportPlan.practice.auto_difficulty` via `ec_practice::PracticeAutoDifficulty` |
@@ -66,7 +66,7 @@ keys are dropped and reported (key paths only, never values).
 | `material-display` | **Not yet supported** |
 | `forced-ep` | **Not yet supported** |
 | `show-coordinates-v2` | **Not yet supported** |
-| `is-3d` | **Not yet supported** (GPUI renders 2D only) |
+| `is-3d` | **Mapped** (legacy) → `GpuiPreferencesPatch.is_3d`; ignored because GPUI renders 2D only |
 | `preview-board-on-hover` | **Not yet supported** |
 | `flip-board-after-move` | **Not yet supported** |
 | `table-view` | **Not yet supported** |

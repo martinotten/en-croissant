@@ -98,29 +98,6 @@ pub const BOARD_IMAGES_2D: &[&str] = &[
     "horsey.jpg",
     "gray.svg",
 ];
-pub const BOARD_IMAGES_3D: &[&str] = &[
-    "Black-White-Aluminium.png",
-    "Brushed-Aluminium.png",
-    "China-Blue.png",
-    "China-Green.png",
-    "China-Grey.png",
-    "China-Scarlet.png",
-    "China-Yellow.png",
-    "Classic-Blue.png",
-    "Glass.png",
-    "Gold-Silver.png",
-    "Green-Glass.png",
-    "Jade.png",
-    "Light-Wood.png",
-    "Marble.png",
-    "Power-Coated.png",
-    "Purple-Black.png",
-    "Rosewood.png",
-    "Wax.png",
-    "Wood-Glass.png",
-    "Woodi.png",
-];
-
 pub const MIN_LINES: u16 = 1;
 pub const MAX_LINES: u16 = 32;
 pub const MIN_DEPTH: u8 = 1;
@@ -930,9 +907,7 @@ impl GpuiPreferences {
                 self.font_size
             ));
         }
-        if !BOARD_IMAGES_2D.contains(&self.board_image.as_str())
-            && !BOARD_IMAGES_3D.contains(&self.board_image.as_str())
-        {
+        if !BOARD_IMAGES_2D.contains(&self.board_image.as_str()) {
             return Err(format!(
                 "board image `{}` is not supported",
                 self.board_image

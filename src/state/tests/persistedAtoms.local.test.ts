@@ -41,7 +41,6 @@ import {
     eraseDrawablesOnClickAtom,
     flipBoardAfterMoveAtom,
     forcedEnPassantAtom,
-    is3dAtom,
     materialDisplayAtom,
     moveHighlightAtom,
     moveInputAtom,
@@ -297,9 +296,8 @@ const persistedRows: PersistedRow[] = [
         atom: boardImageAtom,
         key: "board-image",
         defaultValue: "gray.svg",
-        setValue: "blue.svg",
+        setValue: "blue.png",
     },
-    { name: "is3dAtom", atom: is3dAtom, key: "is-3d", defaultValue: false, setValue: true },
     {
         name: "primaryColorAtom",
         atom: primaryColorAtom,
@@ -652,6 +650,57 @@ describe("reading values stored before first use", () => {
             expect(store.get(atoms[row.name] as typeof row.atom)).toEqual(row.setValue);
         },
     );
+});
+
+describe("removed 3D preferences", () => {
+    it.each([
+        "Basic",
+        "CubesAndPi",
+        "Experimental",
+        "Glass",
+        "Metal",
+        "ModernJade",
+        "ModernWood",
+        "RedVBlue",
+        "Staunton",
+        "Trimmed",
+        "Wood",
+    ])("maps stale 3D piece set %s to the default 2D set", (pieceSet) => {
+        localStorage.setItem("piece-set", JSON.stringify(pieceSet));
+        const store = createStore();
+        store.sub(pieceSetAtom, () => {});
+        expect(store.get(pieceSetAtom)).toBe("staunty");
+        expect(localStorage.getItem("piece-set")).toBe(JSON.stringify("staunty"));
+    });
+
+    it.each([
+        "Black-White-Aluminium.png",
+        "Brushed-Aluminium.png",
+        "China-Blue.png",
+        "China-Green.png",
+        "China-Grey.png",
+        "China-Scarlet.png",
+        "China-Yellow.png",
+        "Classic-Blue.png",
+        "Glass.png",
+        "Gold-Silver.png",
+        "Green-Glass.png",
+        "Jade.png",
+        "Light-Wood.png",
+        "Marble.png",
+        "Power-Coated.png",
+        "Purple-Black.png",
+        "Rosewood.png",
+        "Wax.png",
+        "Wood-Glass.png",
+        "Woodi.png",
+    ])("maps stale 3D board image %s to the default 2D board", (boardImage) => {
+        localStorage.setItem("board-image", JSON.stringify(boardImage));
+        const store = createStore();
+        store.sub(boardImageAtom, () => {});
+        expect(store.get(boardImageAtom)).toBe("gray.svg");
+        expect(localStorage.getItem("board-image")).toBe(JSON.stringify("gray.svg"));
+    });
 });
 
 describe("pre-rename player settings", () => {

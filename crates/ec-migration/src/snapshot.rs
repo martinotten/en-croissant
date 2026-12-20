@@ -30,8 +30,8 @@ use crate::plan::ImportPlan;
 use crate::preferences::{
     map_imported_locale, parse_deck_storage_key, path_from_str, DirectoryKey, GameInputColor,
     ImportedFileMetadata, ImportedFileType, ImportedGameOrigin, ImportedTab, PlayOpponentSettings,
-    RecentFile, RecentFileKind, ReportSettings, TabKind, DEFAULT_NOTATION, DEFAULT_PIECE_SET,
-    DEFAULT_THEME, MAX_DEPTH, MAX_LINES, MIN_DEPTH, MIN_LINES,
+    RecentFile, RecentFileKind, ReportSettings, TabKind, DEFAULT_BOARD_IMAGE, DEFAULT_NOTATION,
+    DEFAULT_PIECE_SET, DEFAULT_THEME, MAX_DEPTH, MAX_LINES, MIN_DEPTH, MIN_LINES,
 };
 use crate::report::{ImportReport, SkipReason, UnsupportedKind};
 use crate::tree::{plan_tree_session, StoredTree, TREE_SESSION_VERSION};
@@ -87,6 +87,11 @@ const TAURI_PIECE_SETS: &[&str] = &[
     "spatial",
     "staunty",
     "tatiana",
+];
+
+/// 3D piece set names removed from the app for licensing. Stale exports
+/// resolve to the default licensed 2D set instead of being carried forward.
+const REMOVED_3D_PIECE_SETS: &[&str] = &[
     "Basic",
     "CubesAndPi",
     "Experimental",
@@ -130,7 +135,9 @@ const TAURI_BOARD_IMAGES_2D: &[&str] = &[
     "gray.svg",
 ];
 
-const TAURI_BOARD_IMAGES_3D: &[&str] = &[
+/// 3D board image names removed from the app for licensing. Stale exports
+/// resolve to the default licensed 2D board instead of being carried forward.
+const REMOVED_3D_BOARD_IMAGES: &[&str] = &[
     "Black-White-Aluminium.png",
     "Brushed-Aluminium.png",
     "China-Blue.png",
@@ -306,6 +313,12 @@ fn plan_mapped_local_key(
                 plan.preferences.piece_set = Some(value.clone());
                 MappedOutcome::Imported(format!("preferences.piece_set = {value}"))
             }
+            Ok(value) if REMOVED_3D_PIECE_SETS.contains(&value.as_str()) => {
+                plan.preferences.piece_set = Some(DEFAULT_PIECE_SET.to_string());
+                unsupported(format!(
+                    "3D piece set `{value}` was removed for licensing; mapped to default 2D piece set `{DEFAULT_PIECE_SET}`"
+                ))
+            }
             Ok(value) if TAURI_PIECE_SETS.contains(&value.as_str()) => unsupported(format!(
                 "piece set `{value}` has non-free or unclear licence and is not bundled"
             )),
@@ -313,10 +326,15 @@ fn plan_mapped_local_key(
             Err(error) => invalid(error),
         },
         "board-image" => match parse_json_string(raw) {
+            Ok(value) if REMOVED_3D_BOARD_IMAGES.contains(&value.as_str()) => {
+                plan.preferences.board_image = Some(DEFAULT_BOARD_IMAGE.to_string());
+                plan.preferences.theme = Some("gray".to_string());
+                unsupported(format!(
+                    "3D board image `{value}` was removed for licensing; mapped to default 2D board `{DEFAULT_BOARD_IMAGE}`"
+                ))
+            }
             Ok(value) => {
-                let known = TAURI_BOARD_IMAGES_2D.contains(&value.as_str())
-                    || TAURI_BOARD_IMAGES_3D.contains(&value.as_str());
-                if !known {
+                if !TAURI_BOARD_IMAGES_2D.contains(&value.as_str()) {
                     return invalid(format!("unknown board image `{value}`"));
                 }
                 plan.preferences.board_image = Some(value.clone());

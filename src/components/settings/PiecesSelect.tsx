@@ -9,63 +9,9 @@ import {
   useCombobox,
 } from "@mantine/core";
 import { useAtom } from "jotai";
-import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { is3dAtom, pieceSetAtom } from "@/state/atoms/preferences/board";
+import { PIECE_SETS_2D, pieceSetAtom } from "@/state/atoms/preferences/board";
 import PieceComponent from "../common/Piece";
-
-type Item = {
-  label: string;
-  value: string;
-};
-
-const pieceSets2d: Item[] = [
-  { label: "Alpha", value: "alpha" },
-  { label: "Anarcandy", value: "anarcandy" },
-  { label: "California", value: "california" },
-  { label: "Cardinal", value: "cardinal" },
-  { label: "Cburnett", value: "cburnett" },
-  { label: "Chess7", value: "chess7" },
-  { label: "Chessnut", value: "chessnut" },
-  { label: "Companion", value: "companion" },
-  { label: "Disguised", value: "disguised" },
-  { label: "Dubrovny", value: "dubrovny" },
-  { label: "Fantasy", value: "fantasy" },
-  { label: "Fresca", value: "fresca" },
-  { label: "Gioco", value: "gioco" },
-  { label: "Governor", value: "governor" },
-  { label: "Horsey", value: "horsey" },
-  { label: "ICpieces", value: "icpieces" },
-  { label: "Kiwen Suwi", value: "kiwen-suwi" },
-  { label: "Kosal", value: "kosal" },
-  { label: "Leipzig", value: "leipzig" },
-  { label: "Letter", value: "letter" },
-  { label: "Libra", value: "libra" },
-  { label: "Maestro", value: "maestro" },
-  { label: "Merida", value: "merida" },
-  { label: "Pirouetti", value: "pirouetti" },
-  { label: "Pixel", value: "pixel" },
-  { label: "Reillycraig", value: "reillycraig" },
-  { label: "Riohacha", value: "riohacha" },
-  { label: "Shapes", value: "shapes" },
-  { label: "Spatial", value: "spatial" },
-  { label: "Staunty", value: "staunty" },
-  { label: "Tatiana", value: "tatiana" },
-];
-
-const pieceSets3d = [
-  { label: "Basic", value: "Basic" },
-  { label: "CubesAndPi", value: "CubesAndPi" },
-  { label: "Experimental", value: "Experimental" },
-  { label: "Glass", value: "Glass" },
-  { label: "Metal", value: "Metal" },
-  { label: "ModernJade", value: "ModernJade" },
-  { label: "ModernWood", value: "ModernWood" },
-  { label: "RedVBlue", value: "RedVBlue" },
-  { label: "Staunton", value: "Staunton" },
-  { label: "Trimmed", value: "Trimmed" },
-  { label: "Wood", value: "Wood" },
-];
 
 function DisplayPieces() {
   const pieces = ["rook", "knight", "bishop", "queen", "king", "pawn"] as const;
@@ -87,11 +33,8 @@ export default function PiecesSelect() {
   });
 
   const [pieceSet, setPieceSet] = useAtom(pieceSetAtom);
-  const [is3d] = useAtom(is3dAtom);
 
-  const pieceSets = is3d ? pieceSets3d : pieceSets2d;
-
-  const options = pieceSets.map((item) => (
+  const options = PIECE_SETS_2D.map((item) => (
     <Combobox.Option
       value={item.value}
       key={item.value}
@@ -103,14 +46,7 @@ export default function PiecesSelect() {
     </Combobox.Option>
   ));
 
-  const selected = pieceSets.find((p) => p.value === pieceSet);
-
-  // Reset to default when switching modes if current value doesn't exist
-  useEffect(() => {
-    if (!selected && pieceSet) {
-      setPieceSet(pieceSets[0].value);
-    }
-  }, [is3d, selected, pieceSet, pieceSets, setPieceSet]);
+  const selected = PIECE_SETS_2D.find((p) => p.value === pieceSet);
 
   return (
     <div>

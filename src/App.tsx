@@ -23,7 +23,7 @@ import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { DndProvider } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
 import { primaryColorAtom, telemetryEnabledAtom } from "@/state/atoms/preferences/app";
-import { is3dAtom, pieceSetAtom } from "@/state/atoms/preferences/board";
+import { pieceSetAtom } from "@/state/atoms/preferences/board";
 import { fontSizeAtom, spellCheckAtom } from "@/state/atoms/preferences/notation";
 import {
   storedDatabasesDirAtom,
@@ -234,7 +234,6 @@ export default function App() {
   const pieceSet = useAtomValue(pieceSetAtom);
   const fontSize = useAtomValue(fontSizeAtom);
   const spellCheck = useAtomValue(spellCheckAtom);
-  const is3d = useAtomValue(is3dAtom);
   const setDatabaseConversionState = useSetAtom(databaseConversionStateAtom);
 
   useAppStartup();
@@ -308,33 +307,9 @@ export default function App() {
     },
   });
 
-  const valid3dPieceSets = [
-    "Basic",
-    "CubesAndPi",
-    "Experimental",
-    "Glass",
-    "Metal",
-    "ModernJade",
-    "ModernWood",
-    "RedVBlue",
-    "Staunton",
-    "Trimmed",
-    "Wood",
-  ];
-
-  const getPieceSet = (pieceSet: string, is3d: boolean) => {
-    if (is3d && !valid3dPieceSets.includes(pieceSet)) {
-      return "Staunton";
-    }
-    return pieceSet;
-  };
-
   return (
     <DndProvider backend={HTML5Backend}>
-      <link
-        rel="stylesheet"
-        href={`/pieces${is3d ? "-3d" : ""}/${getPieceSet(pieceSet, is3d)}.css`}
-      />
+      <link rel="stylesheet" href={`/pieces/${pieceSet}.css`} />
 
       <MantineProvider
         cssVariablesResolver={v8CssVariablesResolver}

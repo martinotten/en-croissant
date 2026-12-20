@@ -98,7 +98,9 @@ pub(crate) const SUPPORTED_ACCENT_COLORS: &[&str] = &[
 ];
 pub(crate) const BOARD_IMAGES_2D: &[&str] = crate::board_images::BOARD_IMAGES;
 
-pub(crate) const BOARD_IMAGES_3D: &[&str] = &[
+/// Removed 3D board image names, accepted only long enough to normalize stale
+/// preferences to the default 2D board.
+const REMOVED_3D_BOARD_IMAGES: &[&str] = &[
     "Black-White-Aluminium.png",
     "Brushed-Aluminium.png",
     "China-Blue.png",
@@ -650,7 +652,14 @@ impl From<StoredPreferences> for Preferences {
             app_theme: stored.app_theme,
             accent_color: stored.accent_color,
             font_size: stored.font_size,
-            board_image: stored.board_image,
+            board_image: if BOARD_IMAGES_2D.contains(&stored.board_image.as_str()) {
+                stored.board_image
+            } else if REMOVED_3D_BOARD_IMAGES.contains(&stored.board_image.as_str()) {
+                DEFAULT_BOARD_IMAGE.to_string()
+            } else {
+                // Unknown names stay intact so validation still rejects them.
+                stored.board_image
+            },
             board_split_ratio: stored.board_split_ratio,
             is_3d: stored.is_3d,
             telemetry_enabled: stored.telemetry_enabled,
@@ -727,9 +736,7 @@ impl Preferences {
                 self.font_size
             ));
         }
-        if !BOARD_IMAGES_2D.contains(&self.board_image.as_str())
-            && !BOARD_IMAGES_3D.contains(&self.board_image.as_str())
-        {
+        if !BOARD_IMAGES_2D.contains(&self.board_image.as_str()) {
             return Err(format!(
                 "board image `{}` is not supported",
                 self.board_image
@@ -1689,6 +1696,20 @@ mod tests {
     }
 
     #[test]
+    fn normalizes_removed_3d_board_images_on_load() {
+        for image in REMOVED_3D_BOARD_IMAGES {
+            let dir = tempfile::tempdir().unwrap();
+            let path = raw_file(
+                dir.path(),
+                &format!(r#"{{"version": 1, "board_image": "{image}", "is_3d": true}}"#),
+            );
+            let loaded = load_file(&path).unwrap();
+            assert_eq!(loaded.board_image, DEFAULT_BOARD_IMAGE, "{image}");
+            loaded.validate().unwrap();
+        }
+    }
+
+    #[test]
     fn rejects_malformed_json() {
         let dir = tempfile::tempdir().unwrap();
         let path = raw_file(dir.path(), "{ not json");
@@ -1873,7 +1894,7 @@ mod tests {
         }
 
         preferences = Preferences::default();
-        for image in BOARD_IMAGES_2D.iter().chain(BOARD_IMAGES_3D) {
+        for image in BOARD_IMAGES_2D {
             preferences.board_image = (*image).to_string();
             preferences.validate().unwrap();
         }

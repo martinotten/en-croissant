@@ -6,7 +6,6 @@ import { useAtomValue } from "jotai";
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import {
   boardImageAtom,
-  is3dAtom,
   moveMethodAtom,
   pieceAnimationAtom,
 } from "@/state/atoms/preferences/board";
@@ -81,7 +80,6 @@ export function Chessground({ ref, ...props }: ChessgroundProps) {
   const boardRef = useRef<HTMLDivElement>(null);
 
   const moveMethod = useAtomValue(moveMethodAtom);
-  const is3d = useAtomValue(is3dAtom);
   const animationSpeed = useAtomValue(pieceAnimationAtom);
 
   useImperativeHandle(
@@ -132,7 +130,6 @@ export function Chessground({ ref, ...props }: ChessgroundProps) {
           ...props.selectable,
           enabled: moveMethod !== "drag",
         },
-        addPieceZIndex: is3d,
         animation: pieceAnimation(animationSpeed, props.animation),
       });
       setApi(chessgroundApi);
@@ -158,27 +155,19 @@ export function Chessground({ ref, ...props }: ChessgroundProps) {
         ...props.selectable,
         enabled: moveMethod !== "drag",
       },
-      addPieceZIndex: is3d,
       animation: pieceAnimation(animationSpeed, props.animation),
     });
-  }, [api, props, moveMethod, is3d, animationSpeed]);
+  }, [api, props, moveMethod, animationSpeed]);
 
   const boardImage = useAtomValue(boardImageAtom);
   const boardCoordColors = getBoardCoordinateColors(boardImage);
-  const boardImagePath = is3d ? `/board-3d/${boardImage}` : `/board/${boardImage}`;
-
-  // 3D mode uses padding-bottom to create 476:512 ratio
-  // 2D mode uses aspect-ratio: 1 to maintain square
-  const boardStyle = is3d
-    ? { width: "100%", paddingBottom: "91%", position: "relative" as const }
-    : { width: "100%", aspectRatio: 1 };
 
   return (
     <Box
-      className={is3d ? "is3d" : undefined}
       style={{
-        ...boardStyle,
-        "--board-image": `url('${boardImagePath}')`,
+        aspectRatio: 1,
+        width: "100%",
+        "--board-image": `url('/board/${boardImage}')`,
         "--board-coord-color-white": boardCoordColors.white,
         "--board-coord-color-black": boardCoordColors.black,
       }}

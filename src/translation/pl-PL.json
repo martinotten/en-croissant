@@ -588,7 +588,6 @@
     "Settings.Anarchy.ForcedEnCroissant.Desc": "Zmusi cię do zagrania en passant, jeśli jest to legalny ruch.",
     "Settings.Appearance": "Wygląd",
     "Settings.Appearance.3DMode": "Tryb 3D",
-    "Settings.Appearance.3DMode.Desc": "Użyj figur i tekstury szachownicy w stylu 3D",
     "Settings.Appearance.AccentColor": "Kolor akcentu",
     "Settings.Appearance.AccentColor.Desc": "Główny kolor aplikacji",
     "Settings.Appearance.BoardImage": "Obraz szachownicy",

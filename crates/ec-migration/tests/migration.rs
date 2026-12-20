@@ -6,9 +6,10 @@ use ec_migration::keys::{local_key_metadata, KeyDisposition};
 use ec_migration::tree::{classify_board_shape, ShapeIssue};
 use ec_migration::{
     plan_import_json, plan_import_value, plan_tauri_app_data_dir, ApplyFault, BoardShape,
-    DirectoryKey, FileProfileWriter, GameInputColor, ImportPlan, MigrationError, PlayEngine,
-    PlayGoMode, PlayOpponentSettings, PlayTimeControl, PlayTimeUnit, ProfileWriter, RecentFileKind,
-    ReportGoMode, ReportSettings, SkipReason, UnsupportedKind, LOCAL_STORAGE_ALLOWLIST,
+    DirectoryKey, FileProfileWriter, GameInputColor, GpuiPreferences, ImportPlan, MigrationError,
+    PlayEngine, PlayGoMode, PlayOpponentSettings, PlayTimeControl, PlayTimeUnit, ProfileWriter,
+    RecentFileKind, ReportGoMode, ReportSettings, SkipReason, UnsupportedKind,
+    LOCAL_STORAGE_ALLOWLIST,
 };
 use ec_practice::{deck_storage_key, PracticeAutoDifficulty, PracticeData};
 use serde_json::Value;
@@ -1780,6 +1781,103 @@ fn licensed_piece_sets_are_imported_and_unlicensed_ones_reported() {
                 .any(|item| item.key == "localStorage.piece-set"),
             "{piece_set} should be reported unsupported"
         );
+    }
+}
+
+#[test]
+fn removed_3d_board_and_piece_preferences_map_to_2d_defaults_with_a_reason() {
+    for board_image in [
+        "Black-White-Aluminium.png",
+        "Brushed-Aluminium.png",
+        "China-Blue.png",
+        "China-Green.png",
+        "China-Grey.png",
+        "China-Scarlet.png",
+        "China-Yellow.png",
+        "Classic-Blue.png",
+        "Glass.png",
+        "Gold-Silver.png",
+        "Green-Glass.png",
+        "Jade.png",
+        "Light-Wood.png",
+        "Marble.png",
+        "Power-Coated.png",
+        "Purple-Black.png",
+        "Rosewood.png",
+        "Wax.png",
+        "Wood-Glass.png",
+        "Woodi.png",
+    ] {
+        let mut snapshot = snapshot_value(MINIMAL);
+        set_local(&mut snapshot, "board-image", &format!("\"{board_image}\""));
+        let plan = plan_import_value(&snapshot).unwrap();
+        assert_eq!(
+            plan.preferences.board_image.as_deref(),
+            Some("gray.svg"),
+            "{board_image}"
+        );
+        assert_eq!(
+            plan.preferences.theme.as_deref(),
+            Some("gray"),
+            "{board_image}"
+        );
+        assert!(
+            plan.report.unsupported.iter().any(|item| {
+                item.key == "localStorage.board-image"
+                    && item.reason.contains("removed for licensing")
+                    && item.reason.contains("gray.svg")
+            }),
+            "{board_image} should report the 2D fallback reason"
+        );
+
+        let existing = GpuiPreferences {
+            board_image: "wood.jpg".into(),
+            theme: "walnut".into(),
+            ..Default::default()
+        };
+        let resolved = plan.resolve_preferences(&existing);
+        resolved.validate().unwrap();
+        assert_eq!(resolved.board_image, "gray.svg");
+        assert_eq!(resolved.theme, "gray");
+    }
+
+    for piece_set in [
+        "Basic",
+        "CubesAndPi",
+        "Experimental",
+        "Glass",
+        "Metal",
+        "ModernJade",
+        "ModernWood",
+        "RedVBlue",
+        "Staunton",
+        "Trimmed",
+        "Wood",
+    ] {
+        let mut snapshot = snapshot_value(MINIMAL);
+        set_local(&mut snapshot, "piece-set", &format!("\"{piece_set}\""));
+        let plan = plan_import_value(&snapshot).unwrap();
+        assert_eq!(
+            plan.preferences.piece_set.as_deref(),
+            Some("staunty"),
+            "{piece_set}"
+        );
+        assert!(
+            plan.report.unsupported.iter().any(|item| {
+                item.key == "localStorage.piece-set"
+                    && item.reason.contains("removed for licensing")
+                    && item.reason.contains("staunty")
+            }),
+            "{piece_set} should report the 2D fallback reason"
+        );
+
+        let existing = GpuiPreferences {
+            piece_set: "fantasy".into(),
+            ..Default::default()
+        };
+        let resolved = plan.resolve_preferences(&existing);
+        resolved.validate().unwrap();
+        assert_eq!(resolved.piece_set, "staunty");
     }
 }
 

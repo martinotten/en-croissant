@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App, { type Dirs } from "@/App";
 import { commands } from "@/bindings";
 import { telemetryEnabledAtom } from "@/state/atoms/preferences/app";
-import { is3dAtom, pieceSetAtom } from "@/state/atoms/preferences/board";
+import { pieceSetAtom } from "@/state/atoms/preferences/board";
 import { fontSizeAtom } from "@/state/atoms/preferences/notation";
 import {
   storedDatabasesDirAtom,
@@ -529,18 +529,13 @@ test("should update the document font size when the preference changes", async (
 });
 
 test.each([
-  { pieceSet: "staunty", is3d: false, href: "/pieces/staunty.css" },
-  { pieceSet: "Wood", is3d: true, href: "/pieces-3d/Wood.css" },
-  { pieceSet: "staunty", is3d: true, href: "/pieces-3d/Staunton.css" },
-])(
-  "should load $href for piece set $pieceSet in 3D mode $is3d",
-  async ({ pieceSet, is3d, href }) => {
-    store.set(pieceSetAtom, pieceSet);
-    store.set(is3dAtom, is3d);
-    const { container } = await mountApp();
-    expect(container.querySelector('link[rel="stylesheet"]')?.getAttribute("href")).toBe(href);
-  },
-);
+  { pieceSet: "staunty", href: "/pieces/staunty.css" },
+  { pieceSet: "cburnett", href: "/pieces/cburnett.css" },
+])("should load $href for piece set $pieceSet", async ({ pieceSet, href }) => {
+  store.set(pieceSetAtom, pieceSet);
+  const { container } = await mountApp();
+  expect(container.querySelector('link[rel="stylesheet"]')?.getAttribute("href")).toBe(href);
+});
 
 test.fails("should unlisten conversion progress when registration finishes after unmount", async () => {
   const gate = Promise.withResolvers<() => void>();

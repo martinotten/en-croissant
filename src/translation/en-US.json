@@ -577,7 +577,6 @@
     "Settings.Anarchy.ForcedEnCroissant.Desc": "Forces you to capture en passant whenever it is legal.",
     "Settings.Appearance": "Appearance",
     "Settings.Appearance.3DMode": "3D Mode",
-    "Settings.Appearance.3DMode.Desc": "Use 3D-styled pieces and board texture",
     "Settings.Appearance.AccentColor": "Accent Color",
     "Settings.Appearance.AccentColor.Desc": "Main color of the app",
     "Settings.Appearance.BoardImage": "Board Image",
