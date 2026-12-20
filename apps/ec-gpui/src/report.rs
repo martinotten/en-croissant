@@ -643,6 +643,11 @@ pub(crate) fn tooltip_position(
     (x.clamp(MARGIN, max_x), y.clamp(min_y, max_y))
 }
 
+/// Phase labels in the right third of the chart sit left of their line.
+fn phase_label_on_left(fraction: f32) -> bool {
+    fraction > 2.0 / 3.0
+}
+
 fn phase_label(key: &str) -> String {
     if key == MIDDLEGAME_LABEL_KEY {
         t("Middlegame").to_string()
@@ -911,13 +916,19 @@ pub(crate) fn panel(
             } else {
                 point.data_index as f32 / (move_count - 1) as f32
             };
+            let label = div()
+                .debug_selector(move || format!("report-phase-{:?}", marker.phase))
+                .absolute()
+                .top(px(4.));
+            // Labels go right of the line, or left of it near the right edge
+            // so they are never clipped by the chart bounds.
+            let label = if phase_label_on_left(fraction) {
+                label.right(gpui::relative(1.0 - fraction)).mr(px(4.))
+            } else {
+                label.left(gpui::relative(fraction)).ml(px(4.))
+            };
             chart_area = chart_area.child(
-                div()
-                    .debug_selector(move || format!("report-phase-{:?}", marker.phase))
-                    .absolute()
-                    .left(gpui::relative(fraction))
-                    .top(px(4.))
-                    .ml(px(4.))
+                label
                     .flex_none()
                     .whitespace_nowrap()
                     .text_size(px(12.))
@@ -1340,6 +1351,14 @@ mod tests {
         assert_eq!(segments[0][0], points[0]);
         assert_eq!(segments[2][3], points[3]);
         assert!(monotone_segments(&points[..1]).is_empty());
+    }
+
+    #[test]
+    fn phase_labels_near_the_right_edge_flip_left() {
+        assert!(!phase_label_on_left(0.0));
+        assert!(!phase_label_on_left(0.6));
+        assert!(phase_label_on_left(0.9));
+        assert!(phase_label_on_left(1.0));
     }
 
     #[test]
