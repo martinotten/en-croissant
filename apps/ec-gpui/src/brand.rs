@@ -33,8 +33,16 @@ pub const DEEP_LINK_SCHEMES: &[&str] = &[PREVIEW_DEEP_LINK_SCHEME, LEGACY_DEEP_L
 pub const DOCUMENTS_FOLDER_NAME: &str = "EnCroissant";
 /// Native window title.
 pub const WINDOW_TITLE: &str = DISPLAY_NAME;
-/// About-dialog fork attribution.
-pub const ABOUT_ATTRIBUTION: &str = "forked from En Croissant by Francisco Salgueiro";
+/// Upstream project name shown in the About attribution.
+pub const UPSTREAM_NAME: &str = "En Croissant";
+/// Upstream author shown in the About attribution.
+pub const UPSTREAM_AUTHOR: &str = "Francisco Salgueiro";
+/// Upstream repository linked from the About attribution.
+pub const UPSTREAM_REPO_URL: &str = "https://github.com/franciscoBSalgueiro/en-croissant";
+/// About-dialog fork attribution sentence template. `{name}` and `{author}`
+/// are filled from [`UPSTREAM_NAME`] and [`UPSTREAM_AUTHOR`] so the names
+/// stay owned by this inventory.
+pub const ABOUT_ATTRIBUTION: &str = "forked from {name} by {author}";
 /// License identifier shown with the About attribution.
 pub const LICENSE: &str = "GPL-3.0";
 /// GitHub `owner/name` publishing this project's GPUI releases.
@@ -44,6 +52,8 @@ pub const RELEASES_ENDPOINT: &str =
     "https://api.github.com/repos/martinotten/en-croissant/releases?per_page=30";
 /// GitHub releases web base URL for this project.
 pub const RELEASES_BASE_URL: &str = "https://github.com/martinotten/en-croissant/releases";
+/// Project repository homepage shown as the About dialog link.
+pub const PROJECT_REPO_URL: &str = "https://github.com/martinotten/en-croissant";
 /// Project website.
 pub const WEBSITE_URL: &str = ec_accounts::brand::CATALOG_BASE_URL;
 /// Documentation URL.
@@ -239,12 +249,19 @@ mod tests {
         assert_eq!(KEYRING_SERVICE, "org.encroissant.accounts");
         assert_eq!(DOCUMENTS_FOLDER_NAME, "EnCroissant");
         assert_eq!(WINDOW_TITLE, "En Croissant Preview");
+        assert_eq!(UPSTREAM_NAME, "En Croissant");
+        assert_eq!(UPSTREAM_AUTHOR, "Francisco Salgueiro");
         assert_eq!(
-            ABOUT_ATTRIBUTION,
-            "forked from En Croissant by Francisco Salgueiro"
+            UPSTREAM_REPO_URL,
+            "https://github.com/franciscoBSalgueiro/en-croissant"
         );
+        assert_eq!(ABOUT_ATTRIBUTION, "forked from {name} by {author}");
         assert_eq!(LICENSE, "GPL-3.0");
         assert_eq!(RELEASES_REPO, "martinotten/en-croissant");
+        assert_eq!(
+            PROJECT_REPO_URL,
+            format!("https://github.com/{RELEASES_REPO}")
+        );
         assert_eq!(CATALOG_HOST, "www.encroissant.org");
         assert_eq!(CATALOG_DB_HOST, "db.encroissant.org");
     }

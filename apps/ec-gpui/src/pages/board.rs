@@ -1521,6 +1521,7 @@ impl Workspace {
         let mut tabs = div()
             .id("top-panel-tabs")
             .flex()
+            .flex_wrap()
             .items_center()
             .flex_none()
             .min_w_0()
@@ -1546,7 +1547,6 @@ impl Workspace {
                     .justify_center()
                     .gap(px(5.))
                     .h(px(40.))
-                    .overflow_hidden()
                     .px(px(theme::SPACE_SM))
                     .cursor_pointer()
                     .text_color(if active {
@@ -1570,7 +1570,7 @@ impl Workspace {
                             theme::dimmed()
                         },
                     ))
-                    .child(div().min_w_0().truncate().child(t(label)))
+                    .child(div().whitespace_nowrap().child(t(label)))
                     .tooltip(tooltip_owned(t(label).to_string()))
                     .on_click(cx.listener(move |view, _, window, cx| {
                         view.focus.focus(window, cx);
