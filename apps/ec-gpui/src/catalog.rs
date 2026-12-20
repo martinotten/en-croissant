@@ -589,18 +589,7 @@ pub(crate) fn modal_shell(
 }
 
 fn card_shell(width: f32, max_height: f32) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .w(px(width))
-        .max_w_full()
-        .max_h(px(max_height))
-        .min_w_0()
-        .overflow_hidden()
-        .rounded(px(theme::RADIUS_MD))
-        .border_1()
-        .border_color(theme::border())
-        .bg(theme::surface())
+    crate::ui::dialog_card(width).max_h(px(max_height))
 }
 
 /// Ensures a directory exists, returning a translated error string on failure.

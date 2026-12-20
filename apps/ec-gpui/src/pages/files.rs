@@ -7,9 +7,7 @@ use crate::fonts::SymbolFallback;
 use crate::i18n::text as t;
 use crate::text_input::TextField;
 use crate::theme;
-use crate::ui::{
-    activate_with_key, button, card, danger_button, icon, icon_button, primary_button,
-};
+use crate::ui::{activate_with_key, button, danger_button, icon, icon_button, primary_button};
 use gpui::{Context, Div, Entity, PathPromptOptions, Role, Stateful, Window, div, prelude::*, px};
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -1615,12 +1613,7 @@ impl Workspace {
             );
         }
 
-        let mut footer = div()
-            .flex()
-            .items_center()
-            .justify_end()
-            .gap(px(8.))
-            .pt(px(4.));
+        let mut footer = crate::ui::dialog_buttons().pt(px(4.));
         let cancel = button("Cancel")
             .debug_selector(|| "files-dialog-cancel".into())
             .on_click(cx.listener(|view, _, window, cx| {
@@ -1650,7 +1643,7 @@ impl Workspace {
                 };
                 let submit = primary_button("files-dialog-submit", label, label)
                     .debug_selector(|| "files-dialog-submit".into())
-                    .h(px(32.))
+                    .h(px(theme::scaled_font(32.)))
                     .on_click(cx.listener(|view, _, window, cx| {
                         view.files_dialog_submit(window, cx);
                     }));
@@ -1672,8 +1665,7 @@ impl Workspace {
             .justify_center()
             .bg(theme::dim_black())
             .child(
-                card()
-                    .w(px(420.))
+                crate::ui::dialog_card(420.)
                     .max_h(px(520.))
                     .overflow_hidden()
                     .child(
@@ -1747,7 +1739,7 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .h(px(32.))
+                    .h(px(theme::scaled_font(32.)))
                     .rounded(px(theme::RADIUS_SM))
                     .border_1()
                     .border_color(if active {

@@ -2982,6 +2982,16 @@ impl Workspace {
             |view, _, cx| view.analysis_toggle_selection(cx),
         )
         .on_click(cx.listener(|view, _, _, cx| view.analysis_toggle_selection(cx)));
+        let action_buttons = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap(px(8.))
+            .flex_1()
+            .min_w_0()
+            .child(manage)
+            .child(choose);
         let mut actions = div()
             .flex()
             .items_center()
@@ -2989,8 +2999,7 @@ impl Workspace {
             .flex_none()
             .min_w_0()
             .w_full()
-            .child(div().flex_1().min_w_0().child(manage))
-            .child(choose)
+            .child(action_buttons)
             .child(selector);
         if selection_open {
             let mut list = div()

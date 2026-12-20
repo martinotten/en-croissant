@@ -7,7 +7,7 @@
 use crate::document::Document;
 use crate::i18n::text as t;
 use crate::theme;
-use crate::ui::{activate_with_key, button, card, danger_button, icon, icon_button, tooltip_owned};
+use crate::ui::{activate_with_key, button, danger_button, icon, icon_button, tooltip_owned};
 use crate::{PanelTab, Workspace};
 use ec_db::{CancelToken, GameQuery, PositionQueryJs, PositionStats};
 use ec_domain::Tree;
@@ -1092,8 +1092,7 @@ impl Workspace {
                     .justify_center()
                     .bg(theme::dim_black())
                     .child(
-                        card()
-                            .w(px(340.))
+                        crate::ui::dialog_card(340.)
                             .gap(px(theme::SPACE_SM))
                             .p(px(theme::SPACE_MD))
                             .child(
@@ -1113,11 +1112,7 @@ impl Workspace {
                                     ),
                             )
                             .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .justify_end()
-                                    .gap(px(8.))
+                                crate::ui::dialog_buttons()
                                     .child(
                                         button("Cancel")
                                             .debug_selector(|| {
@@ -2991,8 +2986,7 @@ impl Workspace {
             .justify_center()
             .bg(theme::dim_black())
             .child(
-                card()
-                    .w(px(420.))
+                crate::ui::dialog_card(420.)
                     .max_h(px(460.))
                     .gap(px(8.))
                     .p(px(theme::SPACE_MD))

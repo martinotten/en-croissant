@@ -2246,8 +2246,7 @@ fn modal_shell(
         .justify_center()
         .bg(theme::dim_black())
         .child(
-            card()
-                .w(px(width))
+            crate::ui::dialog_card(width)
                 .max_h(relative(0.94))
                 .overflow_hidden()
                 .child(
@@ -2583,8 +2582,8 @@ impl Workspace {
                 })),
         );
         card()
-            .w(px(430.))
-            .min_w(px(320.))
+            .w(px(theme::scaled_font(430.)))
+            .min_w(px(theme::scaled_font(320.)))
             .h_full()
             .min_h_0()
             .overflow_hidden()
@@ -3207,11 +3206,7 @@ impl Workspace {
             body = body.child(alert_box(self.accounts.add_error.clone(), theme::danger()));
         }
         body = body.child(
-            div()
-                .flex()
-                .items_center()
-                .justify_end()
-                .gap(px(8.))
+            crate::ui::dialog_buttons()
                 .pt(px(4.))
                 .child(
                     button("Cancel")
@@ -3619,10 +3614,7 @@ impl Workspace {
                 view.home_import_submit(cx);
             }));
         }
-        let footer = div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
+        let footer = crate::ui::dialog_buttons()
             .flex_none()
             .px(px(12.))
             .py(px(10.))

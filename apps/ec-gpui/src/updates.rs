@@ -17,7 +17,7 @@
 use crate::Workspace;
 use crate::i18n::text as t;
 use crate::theme;
-use crate::ui::{activate_with_key, button, card, icon_button, primary_button};
+use crate::ui::{activate_with_key, button, icon_button, primary_button};
 use ec_accounts::{CancelToken, HttpClient, HttpRequest, NetworkClient, NetworkPolicy};
 use gpui::{Context, MouseButton, Stateful, Window, div, prelude::*, px};
 use serde_json::Value;
@@ -413,7 +413,7 @@ impl Workspace {
             return None;
         }
         let mut body = div().flex().flex_col().gap(px(10.));
-        let mut actions = div().flex().items_center().justify_end().gap(px(8.));
+        let mut actions = crate::ui::dialog_buttons();
         if self.updates.checking {
             body = body.child(
                 div()
@@ -518,8 +518,7 @@ impl Workspace {
                     }),
                 )
                 .child(
-                    card()
-                        .w(px(420.))
+                    crate::ui::dialog_card(420.)
                         .overflow_hidden()
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(

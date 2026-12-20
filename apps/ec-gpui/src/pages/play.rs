@@ -3837,8 +3837,7 @@ impl Workspace {
                 .justify_center()
                 .bg(theme::dim_black())
                 .child(
-                    card()
-                        .w(px(360.))
+                    crate::ui::dialog_card(360.)
                         .gap(px(theme::SPACE_SM))
                         .p(px(theme::SPACE_LG))
                         .bg(theme::surface())
@@ -3862,11 +3861,8 @@ impl Workspace {
                                 .child(format!("{} · {}", reason_text(result), result_pgn(result))),
                         )
                         .child(
-                            div()
-                                .flex()
-                                .flex_wrap()
-                                .items_center()
-                                .gap(px(8.))
+                            crate::ui::dialog_buttons()
+                                .justify_start()
                                 .child(
                                     light_button("game-over-analyze", "Analyze", "Analyze")
                                         .debug_selector(|| "game-over-analyze".into())

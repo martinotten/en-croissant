@@ -7,7 +7,7 @@ use crate::ui::{activate_with_key, icon};
 use crate::{Workspace, shortcuts};
 use gpui::{
     AnyElement, App, Context, Div, KeyBinding, KeyBindingContextPredicate, KeyDownEvent, Menu,
-    MenuItem, OperatingSystem, Stateful, Window, div, prelude::*, px,
+    MenuItem, OperatingSystem, Stateful, Window, div, prelude::*, px, relative,
 };
 use std::rc::Rc;
 
@@ -586,7 +586,7 @@ impl Workspace {
                 .items_center()
                 .justify_center()
                 .flex_none()
-                .w(px(MENU_TRIGGER_WIDTH))
+                .w(px(theme::scaled_font(MENU_TRIGGER_WIDTH)))
                 .h(px(MENU_BAR_HEIGHT - 4.))
                 .rounded(px(theme::RADIUS_XS))
                 .cursor_pointer()
@@ -642,9 +642,12 @@ impl Workspace {
             .role(gpui::Role::Menu)
             .aria_label(t(group.label))
             .absolute()
-            .left(px(sidebar + 4. + group_index as f32 * MENU_TRIGGER_WIDTH))
+            .left(px(sidebar
+                + 4.
+                + group_index as f32 * theme::scaled_font(MENU_TRIGGER_WIDTH)))
             .top(px(2.))
-            .w(px(240.))
+            .w(px(theme::scaled_font(240.)))
+            .max_w(relative(0.9))
             .flex()
             .flex_col()
             .gap(px(2.))
@@ -677,7 +680,7 @@ impl Workspace {
                         .items_center()
                         .justify_between()
                         .gap(px(12.))
-                        .h(px(28.))
+                        .h(px(theme::scaled_font(28.)))
                         .px(px(8.))
                         .rounded(px(theme::RADIUS_XS))
                         .cursor_pointer()

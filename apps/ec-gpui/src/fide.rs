@@ -304,9 +304,7 @@ pub(crate) fn fide_dialog_overlay(
             }),
         )
         .child(
-            card()
-                .w(px(420.))
-                .max_w_full()
+            crate::ui::dialog_card(420.)
                 .overflow_hidden()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(

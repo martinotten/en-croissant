@@ -1245,7 +1245,7 @@ impl Workspace {
             .gap(px(theme::SPACE_XS))
             .child(
                 div()
-                    .w(px(360.))
+                    .w(px(theme::scaled_font(360.)))
                     .max_w_full()
                     .flex_none()
                     .child(self.migration.path.clone()),
@@ -2244,7 +2244,7 @@ impl Workspace {
             "Export migration data",
         )
         .debug_selector(|| "migration-export-button".into())
-        .h(px(32.))
+        .h(px(theme::scaled_font(32.)))
         .on_click(cx.listener(|view, _, _, cx| {
             view.migration_request_export(cx);
         }));

@@ -7881,8 +7881,7 @@ impl Workspace {
                     job.cancelling,
                 )
             });
-            let mut dialog_card = card()
-                .w(px(880.))
+            let mut dialog_card = crate::ui::dialog_card(880.)
                 .max_h(px(640.))
                 .overflow_hidden()
                 .child(
@@ -8296,11 +8295,7 @@ impl Workspace {
                             ));
                         }
                         content = content.child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_end()
-                                .gap(px(8.))
+                            crate::ui::dialog_buttons()
                                 .child(
                                     button("Cancel")
                                         .debug_selector(|| "db-add-cancel".into())
@@ -8345,10 +8340,8 @@ impl Workspace {
                             ));
                         }
                         content = content.child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(8.))
+                            crate::ui::dialog_buttons()
+                                .justify_start()
                                 .child(
                                     button("Choose database file…")
                                         .debug_selector(|| "db-open-file".into())
@@ -8389,8 +8382,7 @@ impl Workspace {
                 .justify_center()
                 .bg(theme::dim_black())
                 .child(
-                    card()
-                        .w(px(400.))
+                    crate::ui::dialog_card(400.)
                         .gap(px(theme::SPACE_SM))
                         .p(px(theme::SPACE_LG))
                         .child(
@@ -8413,11 +8405,7 @@ impl Workspace {
                                 .child(name),
                         )
                         .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_end()
-                                .gap(px(8.))
+                            crate::ui::dialog_buttons()
                                 .child(
                                     button("Cancel")
                                         .debug_selector(|| "db-cancel-delete".into())
@@ -9169,11 +9157,7 @@ impl Workspace {
                 ));
             }
             body = body.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_end()
-                    .gap(px(8.))
+                crate::ui::dialog_buttons()
                     .child(
                         button("Cancel")
                             .debug_selector(|| "db-collection-cancel".into())
@@ -9210,7 +9194,7 @@ impl Workspace {
                     .items_center()
                     .justify_center()
                     .bg(theme::dim_black())
-                    .child(card().w(px(460.)).child(body)),
+                    .child(crate::ui::dialog_card(460.).child(body)),
             );
         }
         if let Some((path, _id, title)) = &self.databases.delete_game_confirm {
@@ -9224,8 +9208,7 @@ impl Workspace {
                 .justify_center()
                 .bg(theme::dim_black())
                 .child(
-                    card()
-                        .w(px(420.))
+                    crate::ui::dialog_card(420.)
                         .gap(px(theme::SPACE_SM))
                         .p(px(theme::SPACE_LG))
                         .child(
@@ -9253,11 +9236,7 @@ impl Workspace {
                                 .child(path.display().to_string()),
                         )
                         .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_end()
-                                .gap(px(8.))
+                            crate::ui::dialog_buttons()
                                 .child(
                                     button("Cancel")
                                         .debug_selector(|| "db-cancel-delete-game".into())
@@ -10223,7 +10202,7 @@ impl Workspace {
                 )
                 .on_click(cx.listener(|view, _, _, cx| view.scoutfish_toggle_json(cx))),
             );
-        let mut right = div().flex().items_center().gap(px(6.));
+        let mut right = div().flex().flex_wrap().items_center().gap(px(6.));
         right = right
             .child(
                 mini_button(
@@ -10254,6 +10233,7 @@ impl Workspace {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .items_center()
                     .justify_between()
                     .gap(px(8.))
@@ -10305,9 +10285,7 @@ impl Workspace {
                     cx.listener(|view, _, _, cx| view.database_close_scoutfish_modal(cx)),
                 )
                 .child(
-                    card()
-                        .w(px(900.))
-                        .max_w_full()
+                    crate::ui::dialog_card(900.)
                         .max_h(px(760.))
                         .flex()
                         .flex_col()

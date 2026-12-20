@@ -3,7 +3,7 @@
 use crate::Workspace;
 use crate::i18n::text as t;
 use crate::theme;
-use crate::ui::{card, icon_button, primary_button};
+use crate::ui::{icon_button, primary_button};
 use gpui::{Context, Div, MouseButton, Stateful, Window, div, prelude::*, px};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -240,18 +240,18 @@ impl Workspace {
                     })),
             )
             .child(
-                div().flex().items_center().justify_end().pt(px(4.)).child(
-                    crate::ui::activate_with_key(
+                crate::ui::dialog_buttons()
+                    .pt(px(4.))
+                    .child(crate::ui::activate_with_key(
                         primary_button("about-close", "Close", "Close")
                             .debug_selector(|| "about-close".into())
-                            .h(px(32.))
+                            .h(px(theme::scaled_font(32.)))
                             .on_click(
                                 cx.listener(|view, _, window, cx| view.close_about(window, cx)),
                             ),
                         cx,
                         |view, window, cx| view.close_about(window, cx),
-                    ),
-                ),
+                    )),
             );
         div()
             .id("about-dialog")
@@ -267,8 +267,7 @@ impl Workspace {
                 cx.listener(|view, _, window, cx| view.close_about(window, cx)),
             )
             .child(
-                card()
-                    .w(px(380.))
+                crate::ui::dialog_card(380.)
                     .overflow_hidden()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(
