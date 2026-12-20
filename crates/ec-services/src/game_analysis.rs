@@ -597,6 +597,13 @@ impl From<&BestMoves> for TreeAnalysisMove {
         };
         Self {
             score,
+            wdl: value.score.wdl.map(|(w, d, l)| {
+                [
+                    w.clamp(0, 1000) as u16,
+                    d.clamp(0, 1000) as u16,
+                    l.clamp(0, 1000) as u16,
+                ]
+            }),
             uci_moves: value.uci_moves.clone(),
             san_moves: value.san_moves.clone(),
         }
@@ -1077,7 +1084,7 @@ mod tests {
                 depth: 1,
                 score: Score {
                     value: UciScoreValue::Mate(-3),
-                    wdl: None,
+                    wdl: Some((400, 350, 250)),
                     lower_bound: None,
                     upper_bound: None,
                 },
@@ -1092,6 +1099,7 @@ mod tests {
         let step = AnalysisStep::from(&analysis);
         assert_eq!(step.best.len(), 1);
         assert_eq!(step.best[0].score, ScoreValue::Mate(-3));
+        assert_eq!(step.best[0].wdl, Some([400, 350, 250]));
         assert_eq!(step.best[0].uci_moves, vec!["e2e4".to_string()]);
         assert_eq!(step.best[0].san_moves, vec!["e4".to_string()]);
         assert!(step.novelty);

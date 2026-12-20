@@ -749,11 +749,9 @@ impl Workspace {
             control: pieces_control.into_any_element(),
         });
 
-        let images: &[&str] = if self.preferences.is_3d {
-            crate::preferences::BOARD_IMAGES_3D
-        } else {
-            crate::preferences::BOARD_IMAGES_2D
-        };
+        // 3D assets are deliberately not bundled (unclear redistribution
+        // licence); always offer the licensed 2D boards.
+        let images: &[&str] = crate::preferences::BOARD_IMAGES_2D;
         let current_image = self.preferences.board_image.clone();
         let image_grid = div().grid().grid_cols(6).gap(px(8.)).w_full().min_w_0();
         let image_controls: Vec<_> = images
@@ -847,58 +845,16 @@ impl Workspace {
         entries.push(Entry {
             section: SettingsSection::Appearance,
             title: "3D Mode",
-            description: "Use 3D-styled pieces and board texture",
-            control: segment_group([
-                activate_with_key(
-                    segment("dimension-2d", "2D", !self.preferences.is_3d)
-                        .debug_selector(|| "settings-3d-false".into())
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.preferences.is_3d = false;
-                            if !crate::preferences::BOARD_IMAGES_2D
-                                .contains(&view.preferences.board_image.as_str())
-                            {
-                                view.preferences.board_image = "gray.svg".into();
-                            }
-                            view.persist(cx);
-                        })),
-                    cx,
-                    |view, _, cx| {
-                        view.preferences.is_3d = false;
-                        if !crate::preferences::BOARD_IMAGES_2D
-                            .contains(&view.preferences.board_image.as_str())
-                        {
-                            view.preferences.board_image = "gray.svg".into();
-                        }
-                        view.persist(cx);
-                    },
-                ),
-                activate_with_key(
-                    segment("dimension-3d", "3D", self.preferences.is_3d)
-                        .debug_selector(|| "settings-3d-true".into())
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.preferences.is_3d = true;
-                            if !crate::preferences::BOARD_IMAGES_3D
-                                .contains(&view.preferences.board_image.as_str())
-                            {
-                                view.preferences.board_image =
-                                    crate::preferences::BOARD_IMAGES_3D[0].into();
-                            }
-                            view.persist(cx);
-                        })),
-                    cx,
-                    |view, _, cx| {
-                        view.preferences.is_3d = true;
-                        if !crate::preferences::BOARD_IMAGES_3D
-                            .contains(&view.preferences.board_image.as_str())
-                        {
-                            view.preferences.board_image =
-                                crate::preferences::BOARD_IMAGES_3D[0].into();
-                        }
-                        view.persist(cx);
-                    },
-                ),
-            ])
-            .into_any_element(),
+            description: "3D boards and pieces are unavailable in this preview",
+            control: div()
+                .debug_selector(|| "settings-3d-unavailable".into())
+                .max_w(px(540.))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                .text_color(theme::dimmed())
+                .child(t(
+                    "3D mode is unavailable: the bundled 3D board and piece assets have an unclear redistribution licence.",
+                ))
+                .into_any_element(),
         });
 
         let current_accent = self.preferences.accent_color.clone();
@@ -1789,7 +1745,7 @@ mod tests {
             "settings-font-size-150",
             "settings-piece-cburnett",
             "settings-board-image-gray",
-            "settings-3d-true",
+            "settings-3d-unavailable",
             "settings-accent-violet",
             "settings-piece-preview-staunty",
             "settings-piece-fantasy",
@@ -1799,6 +1755,9 @@ mod tests {
                 "missing appearance control {id}"
             );
         }
+        // 3D toggles are hidden; a note explains the licensing gap.
+        assert!(cx.debug_bounds("settings-3d-false").is_none());
+        assert!(cx.debug_bounds("settings-3d-true").is_none());
         click(cx, "settings-app-theme-light");
         assert!(!theme::is_dark());
         assert_eq!(theme::background(), gpui::rgb(0xFFFFFF));
@@ -1875,6 +1834,28 @@ mod tests {
             assert_eq!(view.settings_section, SettingsSection::Import);
         });
         assert!(cx.debug_bounds("migration-panel").is_some());
+    }
+
+    #[gpui::test]
+    fn settings_hides_3d_controls_and_keeps_migrated_preference(cx: &mut TestAppContext) {
+        let (workspace, cx, _profile, _docs) = open_settings(cx);
+        workspace.update(cx, |view, cx| {
+            view.preferences.is_3d = true;
+            view.preferences.board_image = "Glass.png".into();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        click_section(cx, SettingsSection::Appearance);
+        assert!(cx.debug_bounds("settings-3d-unavailable").is_some());
+        assert!(cx.debug_bounds("settings-3d-false").is_none());
+        assert!(cx.debug_bounds("settings-3d-true").is_none());
+        // Licensed 2D board images are still offered instead of the 3D grid.
+        assert!(cx.debug_bounds("settings-board-image-gray").is_some());
+        assert!(cx.debug_bounds("settings-board-image-Glass").is_none());
+        workspace.read_with(cx, |view, _| {
+            assert!(view.preferences.is_3d);
+            assert_eq!(view.preferences.board_image, "Glass.png");
+        });
     }
 
     #[gpui::test]

@@ -746,10 +746,11 @@ impl Workspace {
             let tree = &doc.tree;
             let has_moves = !tree.nodes()[0].children.is_empty();
             let has_evals = tree.nodes().iter().any(|node| {
-                node.comments
-                    .iter()
-                    .chain(node.starting_comments.iter())
-                    .any(|comment| report::eval_from_comment(comment).is_some())
+                ec_domain::report::node_score(node).is_some()
+                    || node
+                        .starting_comments
+                        .iter()
+                        .any(|comment| report::eval_from_comment(comment).is_some())
             });
             (has_moves, has_evals)
         };
@@ -1309,17 +1310,17 @@ while IFS= read -r cmd; do
     go*)
       case "$POS" in
         *"moves e2e4 e7e5"*)
-          printf 'info depth 1 nodes 100 nps 1000 multipv 1 score cp 0 pv d2d4\n'
+          printf 'info depth 1 nodes 100 nps 1000 multipv 1 score cp 0 wdl 500 450 50 pv d2d4\n'
           printf 'info depth 1 nodes 200 nps 1000 multipv 2 score cp 5 pv d2d4 g8f6\n'
           printf 'bestmove d2d4\n'
           ;;
         *"moves e2e4"*)
-          printf 'info depth 1 nodes 100 nps 1000 multipv 1 score cp 500 pv e7e5\n'
+          printf 'info depth 1 nodes 100 nps 1000 multipv 1 score cp 500 wdl 900 80 20 pv e7e5\n'
           printf 'info depth 1 nodes 200 nps 1000 multipv 2 score cp 490 pv e7e5 d2d4\n'
           printf 'bestmove e7e5\n'
           ;;
         *)
-          printf 'info depth 1 nodes 100 nps 1000 multipv 1 score cp 20 pv e2e4\n'
+          printf 'info depth 1 nodes 100 nps 1000 multipv 1 score cp 20 wdl 400 350 250 pv e2e4\n'
           printf 'info depth 1 nodes 200 nps 1000 multipv 2 score cp 10 pv e2e4 d7d5\n'
           printf 'bestmove e2e4\n'
           ;;
@@ -1518,6 +1519,14 @@ done
             );
             assert!(nodes[1].nags.contains(&4));
             assert!(nodes[2].nags.contains(&4));
+            assert_eq!(nodes[0].score, Some(ec_domain::ScoreValue::Cp(20.0)));
+            assert_eq!(nodes[0].wdl, Some([400, 350, 250]));
+            // The script reports from Black's point of view after 1.e4, so
+            // the parser inverts the score and WDL to White's perspective.
+            assert_eq!(nodes[1].score, Some(ec_domain::ScoreValue::Cp(-500.0)));
+            assert_eq!(nodes[1].wdl, Some([20, 80, 900]));
+            assert_eq!(nodes[2].score, Some(ec_domain::ScoreValue::Cp(0.0)));
+            assert_eq!(nodes[2].wdl, Some([500, 450, 50]));
             assert!(doc.dirty());
             assert!(view.report_error.is_none());
             assert!(view.report_dialog.is_none());
@@ -1528,6 +1537,9 @@ done
         assert!(cx.debug_bounds("report-annotation-??-black").is_some());
         assert!(cx.debug_bounds("report-move-0").is_some());
         assert!(cx.debug_bounds("report-move-2").is_some());
+        click(cx, "report-mode-wdl");
+        assert!(cx.debug_bounds("report-wdl-alert").is_none());
+        assert!(cx.debug_bounds("report-chart-hit").is_some());
     }
 
     #[gpui::test]

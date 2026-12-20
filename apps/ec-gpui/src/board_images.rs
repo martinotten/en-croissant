@@ -93,8 +93,9 @@ fn sized_svg(bytes: &[u8]) -> Vec<u8> {
     .into_bytes()
 }
 
-/// Background image asset for the selected preference (3D images fall back
-/// to the configured palette until a licensed 3D texture pack is bundled).
+/// Background image asset for the selected preference. The 3D board images
+/// are not bundled because their redistribution licence is unclear, so 3D
+/// names fall back to the configured palette and 2D pieces.
 pub fn background_path(board_image: &str) -> Option<&'static str> {
     asset_path(board_image)
 }

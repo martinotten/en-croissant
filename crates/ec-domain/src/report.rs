@@ -13,11 +13,13 @@
 //!   The evaluation formulas themselves live in [`crate::analysis`] and are
 //!   reused here.
 //!
-//! Scores are recovered from the tree's `[%eval ...]` comment markup, matching
-//! the parser in `src/domain/pgn/parser.ts` and `node.score` in the React tree.
-//! Because `Tree` does not persist engine WDL triples, WDL mode is available
-//! only through [`eval_chart_series_with_wdl`]; otherwise it behaves like
-//! React's "Enable WDL" alert (`is_wdl_available() == false`).
+//! Scores are stored on [`Node::score`], parsed from the tree's `[%eval ...]`
+//! comment markup at PGN load time and written by report analysis, matching
+//! `src/domain/pgn/parser.ts` and `node.score` in the React tree. Engine WDL
+//! triples are stored on [`Node::wdl`] in memory when the engine reports them
+//! (`UCI_ShowWDL`); React's PGN export writes only the evaluation score, so
+//! WDL does not round-trip through PGN. When no point has a WDL triple, WDL
+//! mode behaves like React's "Enable WDL" alert (`is_wdl_available() == false`).
 
 use shakmaty::{Bitboard, Chess, Color, Position, Rank, Square};
 
@@ -344,17 +346,21 @@ fn parse_eval_token(token: &str) -> Option<ScoreValue> {
     value.is_finite().then_some(ScoreValue::Cp(value * 100.0))
 }
 
-/// The evaluation attached to a [`Node`], read from its `[%eval ...]` comment
-/// markup like `node.score` in React. Only `Node::comments` is consulted, as
-/// in `innerParsePgn` (`starting_comments` remain text only).
+/// The evaluation attached to a [`Node`], stored as React's `node.score.value`
+/// from `[%eval ...]` markup or report analysis. Falls back to parsing comment
+/// markup for nodes constructed before the stored field was populated.
 pub fn node_score(node: &Node) -> Option<ScoreValue> {
-    let mut found = None;
-    for comment in &node.comments {
-        if let Some(score) = parse_eval_comment(comment) {
-            found = Some(score);
-        }
-    }
-    found
+    node.score
+        .or_else(|| crate::score_from_comments(&node.comments))
+}
+
+/// The WDL triple attached to a [`Node`] in memory (tenths of a percent,
+/// matching React's `node.score.wdl` and [`EvalChartPoint::wdl`]). React's PGN
+/// parser and exporter do not carry WDL, so values are `None` after a PGN
+/// round-trip.
+pub fn node_wdl(node: &Node) -> Option<[f64; 3]> {
+    node.wdl
+        .map(|[white, draw, black]| [f64::from(white), f64::from(draw), f64::from(black)])
 }
 
 /// Annotation glyphs for a node's NAGs, sorted by canonical NAG like React's
@@ -662,14 +668,14 @@ pub fn gradient_offset(points: &[EvalChartPoint]) -> f64 {
 ///
 /// The root node is excluded and iteration stops at a node without children;
 /// each point carries its tree node id (`node_id`) and child-index path
-/// (`path`). `wdl` is empty here because `Tree` comments cannot carry WDL; use
-/// [`eval_chart_series_with_wdl`] to supply triples for WDL mode.
+/// (`path`). WDL points come from [`Node::wdl`] when available.
 pub fn eval_chart_series(tree: &Tree, mode: EvalChartMode) -> EvalChartSeries {
     eval_chart_series_with_wdl(tree, mode, &[])
 }
 
 /// Same as [`eval_chart_series`], overlaying optional WDL triples indexed by
-/// each point's [`EvalChartPoint::data_index`].
+/// each point's [`EvalChartPoint::data_index`] before falling back to the
+/// node's stored WDL.
 pub fn eval_chart_series_with_wdl(
     tree: &Tree,
     mode: EvalChartMode,
@@ -726,7 +732,7 @@ pub fn eval_chart_series_with_wdl(
             None
         };
         let win_chance = cp.map(get_win_chance);
-        let point_wdl = wdl.get(index).copied().flatten();
+        let point_wdl = wdl.get(index).copied().flatten().or_else(|| node_wdl(node));
         if let Ok(board) = position_from_fen(&node.fen) {
             boards.push(board);
         }
@@ -1429,6 +1435,57 @@ mod tests {
         let zeros = [Some([0.0, 0.0, 0.0]), None];
         let zero_series = eval_chart_series_with_wdl(&tree, EvalChartMode::Wdl, &zeros);
         assert!(!zero_series.is_wdl_available());
+    }
+
+    #[test]
+    fn wdl_mode_reads_node_wdl_stored_by_analysis() {
+        let mut tree = tree("1. e4 e5 *");
+        let analysis = vec![
+            crate::AnalysisStep {
+                best: vec![crate::AnalysisMove {
+                    score: ScoreValue::Cp(20.0),
+                    wdl: None,
+                    uci_moves: Vec::new(),
+                    san_moves: Vec::new(),
+                }],
+                novelty: false,
+                is_sacrifice: false,
+            },
+            crate::AnalysisStep {
+                best: vec![crate::AnalysisMove {
+                    score: ScoreValue::Cp(50.0),
+                    wdl: Some([650, 250, 100]),
+                    uci_moves: Vec::new(),
+                    san_moves: Vec::new(),
+                }],
+                novelty: false,
+                is_sacrifice: false,
+            },
+            crate::AnalysisStep {
+                best: vec![crate::AnalysisMove {
+                    score: ScoreValue::Cp(-20.0),
+                    wdl: None,
+                    uci_moves: Vec::new(),
+                    san_moves: Vec::new(),
+                }],
+                novelty: false,
+                is_sacrifice: false,
+            },
+        ];
+        tree.apply_analysis(&analysis, crate::ApplyOptions::default());
+        let series = eval_chart_series(&tree, EvalChartMode::Wdl);
+        assert!(series.is_wdl_available());
+        assert_eq!(series.wdl_values(), vec![Some([650.0, 250.0, 100.0]), None]);
+        assert_eq!(
+            series.plot_values(),
+            vec![Some(EvalChartPlotValue::Wdl([650.0, 250.0, 100.0])), None]
+        );
+        assert_eq!(series.points[0].wdl_percentages(), Some([65.0, 25.0, 10.0]));
+        assert_eq!(node_wdl(&tree.nodes()[1]), Some([650.0, 250.0, 100.0]));
+        assert_eq!(node_wdl(&tree.nodes()[2]), None);
+        // WDL is not part of PGN export.
+        let pgn = tree.to_pgn();
+        assert_eq!(Tree::parse(&pgn).unwrap().nodes()[1].wdl, None);
     }
 
     #[test]
