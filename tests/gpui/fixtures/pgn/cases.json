@@ -1,0 +1,2485 @@
+{
+  "schemaVersion": 1,
+  "generator": "scripts/gpui/export-pgn-fixtures.ts",
+  "comparisonContract": "docs/gpui/pgn-fixtures.md",
+  "exportOptions": {
+    "glyphs": true,
+    "comments": true,
+    "variations": true,
+    "extraMarkups": true
+  },
+  "fixtures": [
+    {
+      "id": "mainline-basic",
+      "description": "Ordinary main line with roster/rating/time-control/custom headers; edit adds a variation and annotations.",
+      "categories": [
+        "mainline",
+        "headers",
+        "metadata",
+        "edits"
+      ],
+      "input": {
+        "pgn": "[Event \"Baseline\"]\n[Site \"Test\"]\n[Date \"2024.01.02\"]\n[Round \"1\"]\n[White \"Alice\"]\n[Black \"Bob\"]\n[Result \"1-0\"]\n[WhiteElo \"1800\"]\n[BlackElo \"+1501\"]\n[TimeControl \"600+5\"]\n[Variant \"Standard\"]\n[CustomTag \"kept\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 1-0"
+      },
+      "expected": {
+        "position": [],
+        "headers": {
+          "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+          "result": "1-0",
+          "white": "Alice",
+          "black": "Bob",
+          "round": "1",
+          "date": "2024.01.02",
+          "time": null,
+          "site": "Test",
+          "event": "Baseline",
+          "white_elo": 1800,
+          "black_elo": 1501,
+          "start": [],
+          "orientation": "white",
+          "time_control": "600+5",
+          "variant": "Standard",
+          "other": {
+            "CustomTag": "kept"
+          }
+        },
+        "tree": {
+          "san": null,
+          "uci": null,
+          "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+          "halfMoves": 0,
+          "annotations": [],
+          "unknownNags": [],
+          "comment": "",
+          "startingComments": [],
+          "score": null,
+          "depth": null,
+          "clock": null,
+          "elapsedTime": null,
+          "shapes": [],
+          "children": [
+            {
+              "san": "e4",
+              "uci": "e2e4",
+              "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+              "halfMoves": 1,
+              "annotations": [],
+              "unknownNags": [],
+              "comment": "",
+              "startingComments": [],
+              "score": null,
+              "depth": null,
+              "clock": null,
+              "elapsedTime": null,
+              "shapes": [],
+              "children": [
+                {
+                  "san": "e5",
+                  "uci": "e7e5",
+                  "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                  "halfMoves": 2,
+                  "annotations": [],
+                  "unknownNags": [],
+                  "comment": "",
+                  "startingComments": [],
+                  "score": null,
+                  "depth": null,
+                  "clock": null,
+                  "elapsedTime": null,
+                  "shapes": [],
+                  "children": [
+                    {
+                      "san": "Nf3",
+                      "uci": "g1f3",
+                      "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+                      "halfMoves": 3,
+                      "annotations": [],
+                      "unknownNags": [],
+                      "comment": "",
+                      "startingComments": [],
+                      "score": null,
+                      "depth": null,
+                      "clock": null,
+                      "elapsedTime": null,
+                      "shapes": [],
+                      "children": [
+                        {
+                          "san": "Nc6",
+                          "uci": "b8c6",
+                          "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                          "halfMoves": 4,
+                          "annotations": [],
+                          "unknownNags": [],
+                          "comment": "",
+                          "startingComments": [],
+                          "score": null,
+                          "depth": null,
+                          "clock": null,
+                          "elapsedTime": null,
+                          "shapes": [],
+                          "children": [
+                            {
+                              "san": "Bb5",
+                              "uci": "f1b5",
+                              "fen": "r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3",
+                              "halfMoves": 5,
+                              "annotations": [],
+                              "unknownNags": [],
+                              "comment": "",
+                              "startingComments": [],
+                              "score": null,
+                              "depth": null,
+                              "clock": null,
+                              "elapsedTime": null,
+                              "shapes": [],
+                              "children": [
+                                {
+                                  "san": "a6",
+                                  "uci": "a7a6",
+                                  "fen": "r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4",
+                                  "halfMoves": 6,
+                                  "annotations": [],
+                                  "unknownNags": [],
+                                  "comment": "",
+                                  "startingComments": [],
+                                  "score": null,
+                                  "depth": null,
+                                  "clock": null,
+                                  "elapsedTime": null,
+                                  "shapes": [],
+                                  "children": []
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "exportedPgn": "[Event \"Baseline\"]\n[Site \"Test\"]\n[Date \"2024.01.02\"]\n[Round \"1\"]\n[White \"Alice\"]\n[Black \"Bob\"]\n[Result \"1-0\"]\n[CustomTag \"kept\"]\n[WhiteElo \"1800\"]\n[BlackElo \"1501\"]\n[Orientation \"white\"]\n[TimeControl \"600+5\"]\n[Variant \"Standard\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 1-0"
+      },
+      "edits": {
+        "description": "Add a Petrov variation (2... Nf6 3. Nc3), annotate/comment Nf6, add an arrow, and select Nc3.",
+        "operations": [
+          {
+            "op": "makeMove",
+            "path": [
+              0,
+              0,
+              0
+            ],
+            "san": "Nf6"
+          },
+          {
+            "op": "makeMove",
+            "path": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "san": "Nc3"
+          },
+          {
+            "op": "setAnnotation",
+            "path": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "annotation": "!!"
+          },
+          {
+            "op": "setComment",
+            "path": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "comment": "Berlin style"
+          },
+          {
+            "op": "replaceShapes",
+            "path": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "shapes": [
+              {
+                "orig": "f8",
+                "dest": "c5",
+                "brush": "red"
+              }
+            ]
+          },
+          {
+            "op": "goToMove",
+            "path": [
+              0,
+              0,
+              0,
+              1,
+              0
+            ]
+          }
+        ],
+        "expected": {
+          "position": [
+            0,
+            0,
+            0,
+            1,
+            0
+          ],
+          "headers": {
+            "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "result": "1-0",
+            "white": "Alice",
+            "black": "Bob",
+            "round": "1",
+            "date": "2024.01.02",
+            "time": null,
+            "site": "Test",
+            "event": "Baseline",
+            "white_elo": 1800,
+            "black_elo": 1501,
+            "start": [],
+            "orientation": "white",
+            "time_control": "600+5",
+            "variant": "Standard",
+            "other": {
+              "CustomTag": "kept"
+            }
+          },
+          "tree": {
+            "san": null,
+            "uci": null,
+            "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "halfMoves": 0,
+            "annotations": [],
+            "unknownNags": [],
+            "comment": "",
+            "startingComments": [],
+            "score": null,
+            "depth": null,
+            "clock": null,
+            "elapsedTime": null,
+            "shapes": [],
+            "children": [
+              {
+                "san": "e4",
+                "uci": "e2e4",
+                "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+                "halfMoves": 1,
+                "annotations": [],
+                "unknownNags": [],
+                "comment": "",
+                "startingComments": [],
+                "score": null,
+                "depth": null,
+                "clock": null,
+                "elapsedTime": null,
+                "shapes": [],
+                "children": [
+                  {
+                    "san": "e5",
+                    "uci": "e7e5",
+                    "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                    "halfMoves": 2,
+                    "annotations": [],
+                    "unknownNags": [],
+                    "comment": "",
+                    "startingComments": [],
+                    "score": null,
+                    "depth": null,
+                    "clock": null,
+                    "elapsedTime": null,
+                    "shapes": [],
+                    "children": [
+                      {
+                        "san": "Nf3",
+                        "uci": "g1f3",
+                        "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+                        "halfMoves": 3,
+                        "annotations": [],
+                        "unknownNags": [],
+                        "comment": "",
+                        "startingComments": [],
+                        "score": null,
+                        "depth": null,
+                        "clock": null,
+                        "elapsedTime": null,
+                        "shapes": [],
+                        "children": [
+                          {
+                            "san": "Nc6",
+                            "uci": "b8c6",
+                            "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                            "halfMoves": 4,
+                            "annotations": [],
+                            "unknownNags": [],
+                            "comment": "",
+                            "startingComments": [],
+                            "score": null,
+                            "depth": null,
+                            "clock": null,
+                            "elapsedTime": null,
+                            "shapes": [],
+                            "children": [
+                              {
+                                "san": "Bb5",
+                                "uci": "f1b5",
+                                "fen": "r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3",
+                                "halfMoves": 5,
+                                "annotations": [],
+                                "unknownNags": [],
+                                "comment": "",
+                                "startingComments": [],
+                                "score": null,
+                                "depth": null,
+                                "clock": null,
+                                "elapsedTime": null,
+                                "shapes": [],
+                                "children": [
+                                  {
+                                    "san": "a6",
+                                    "uci": "a7a6",
+                                    "fen": "r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4",
+                                    "halfMoves": 6,
+                                    "annotations": [],
+                                    "unknownNags": [],
+                                    "comment": "",
+                                    "startingComments": [],
+                                    "score": null,
+                                    "depth": null,
+                                    "clock": null,
+                                    "elapsedTime": null,
+                                    "shapes": [],
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "san": "Nf6",
+                            "uci": "g8f6",
+                            "fen": "rnbqkb1r/pppp1ppp/5n2/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                            "halfMoves": 4,
+                            "annotations": [
+                              "!!"
+                            ],
+                            "unknownNags": [],
+                            "comment": "Berlin style",
+                            "startingComments": [],
+                            "score": null,
+                            "depth": null,
+                            "clock": null,
+                            "elapsedTime": null,
+                            "shapes": [
+                              {
+                                "orig": "f8",
+                                "dest": "c5",
+                                "brush": "red"
+                              }
+                            ],
+                            "children": [
+                              {
+                                "san": "Nc3",
+                                "uci": "b1c3",
+                                "fen": "rnbqkb1r/pppp1ppp/5n2/4p3/4P3/2N2N2/PPPP1PPP/R1BQKB1R b KQkq - 3 3",
+                                "halfMoves": 5,
+                                "annotations": [],
+                                "unknownNags": [],
+                                "comment": "",
+                                "startingComments": [],
+                                "score": null,
+                                "depth": null,
+                                "clock": null,
+                                "elapsedTime": null,
+                                "shapes": [],
+                                "children": []
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "exportedPgn": "[Event \"Baseline\"]\n[Site \"Test\"]\n[Date \"2024.01.02\"]\n[Round \"1\"]\n[White \"Alice\"]\n[Black \"Bob\"]\n[Result \"1-0\"]\n[CustomTag \"kept\"]\n[WhiteElo \"1800\"]\n[BlackElo \"1501\"]\n[Orientation \"white\"]\n[TimeControl \"600+5\"]\n[Variant \"Standard\"]\n\n1. e4 e5 2. Nf3 Nc6  (2... Nf6 $3 {[%cal Rf8c5]Berlin style}  3. Nc3) 3. Bb5 a6 1-0"
+        }
+      }
+    },
+    {
+      "id": "nested-variations",
+      "description": "Nested variations, variation starting comments, and a main line that continues after closing a variation.",
+      "categories": [
+        "variations",
+        "nested",
+        "comments",
+        "starting-comments"
+      ],
+      "input": {
+        "pgn": "[Event \"Nested\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n\n1. e4 e5 ({theory} 1... c5 2. Nf3 ({alt} 2. d4 cxd4 3. Qxd4) 2... d6) 2. Nf3 Nc6 *"
+      },
+      "expected": {
+        "position": [],
+        "headers": {
+          "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+          "result": "*",
+          "white": "White",
+          "black": "Black",
+          "round": "?",
+          "date": "",
+          "time": null,
+          "site": "",
+          "event": "Nested",
+          "white_elo": null,
+          "black_elo": null,
+          "start": [],
+          "orientation": "white",
+          "time_control": null,
+          "variant": null,
+          "other": {}
+        },
+        "tree": {
+          "san": null,
+          "uci": null,
+          "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+          "halfMoves": 0,
+          "annotations": [],
+          "unknownNags": [],
+          "comment": "",
+          "startingComments": [],
+          "score": null,
+          "depth": null,
+          "clock": null,
+          "elapsedTime": null,
+          "shapes": [],
+          "children": [
+            {
+              "san": "e4",
+              "uci": "e2e4",
+              "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+              "halfMoves": 1,
+              "annotations": [],
+              "unknownNags": [],
+              "comment": "",
+              "startingComments": [],
+              "score": null,
+              "depth": null,
+              "clock": null,
+              "elapsedTime": null,
+              "shapes": [],
+              "children": [
+                {
+                  "san": "e5",
+                  "uci": "e7e5",
+                  "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                  "halfMoves": 2,
+                  "annotations": [],
+                  "unknownNags": [],
+                  "comment": "",
+                  "startingComments": [],
+                  "score": null,
+                  "depth": null,
+                  "clock": null,
+                  "elapsedTime": null,
+                  "shapes": [],
+                  "children": [
+                    {
+                      "san": "Nf3",
+                      "uci": "g1f3",
+                      "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+                      "halfMoves": 3,
+                      "annotations": [],
+                      "unknownNags": [],
+                      "comment": "",
+                      "startingComments": [],
+                      "score": null,
+                      "depth": null,
+                      "clock": null,
+                      "elapsedTime": null,
+                      "shapes": [],
+                      "children": [
+                        {
+                          "san": "Nc6",
+                          "uci": "b8c6",
+                          "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                          "halfMoves": 4,
+                          "annotations": [],
+                          "unknownNags": [],
+                          "comment": "",
+                          "startingComments": [],
+                          "score": null,
+                          "depth": null,
+                          "clock": null,
+                          "elapsedTime": null,
+                          "shapes": [],
+                          "children": []
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "san": "c5",
+                  "uci": "c7c5",
+                  "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                  "halfMoves": 2,
+                  "annotations": [],
+                  "unknownNags": [],
+                  "comment": "",
+                  "startingComments": [
+                    "theory"
+                  ],
+                  "score": null,
+                  "depth": null,
+                  "clock": null,
+                  "elapsedTime": null,
+                  "shapes": [],
+                  "children": [
+                    {
+                      "san": "Nf3",
+                      "uci": "g1f3",
+                      "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+                      "halfMoves": 3,
+                      "annotations": [],
+                      "unknownNags": [],
+                      "comment": "",
+                      "startingComments": [],
+                      "score": null,
+                      "depth": null,
+                      "clock": null,
+                      "elapsedTime": null,
+                      "shapes": [],
+                      "children": [
+                        {
+                          "san": "d6",
+                          "uci": "d7d6",
+                          "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                          "halfMoves": 4,
+                          "annotations": [],
+                          "unknownNags": [],
+                          "comment": "",
+                          "startingComments": [],
+                          "score": null,
+                          "depth": null,
+                          "clock": null,
+                          "elapsedTime": null,
+                          "shapes": [],
+                          "children": []
+                        }
+                      ]
+                    },
+                    {
+                      "san": "d4",
+                      "uci": "d2d4",
+                      "fen": "rnbqkbnr/pp1ppppp/8/2p5/3PP3/8/PPP2PPP/RNBQKBNR b KQkq - 0 2",
+                      "halfMoves": 3,
+                      "annotations": [],
+                      "unknownNags": [],
+                      "comment": "",
+                      "startingComments": [
+                        "alt"
+                      ],
+                      "score": null,
+                      "depth": null,
+                      "clock": null,
+                      "elapsedTime": null,
+                      "shapes": [],
+                      "children": [
+                        {
+                          "san": "cxd4",
+                          "uci": "c5d4",
+                          "fen": "rnbqkbnr/pp1ppppp/8/8/3pP3/8/PPP2PPP/RNBQKBNR w KQkq - 0 3",
+                          "halfMoves": 4,
+                          "annotations": [],
+                          "unknownNags": [],
+                          "comment": "",
+                          "startingComments": [],
+                          "score": null,
+                          "depth": null,
+                          "clock": null,
+                          "elapsedTime": null,
+                          "shapes": [],
+                          "children": [
+                            {
+                              "san": "Qxd4",
+                              "uci": "d1d4",
+                              "fen": "rnbqkbnr/pp1ppppp/8/8/3QP3/8/PPP2PPP/RNB1KBNR b KQkq - 0 3",
+                              "halfMoves": 5,
+                              "annotations": [],
+                              "unknownNags": [],
+                              "comment": "",
+                              "startingComments": [],
+                              "score": null,
+                              "depth": null,
+                              "clock": null,
+                              "elapsedTime": null,
+                              "shapes": [],
+                              "children": []
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "exportedPgn": "[Event \"Nested\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[Orientation \"white\"]\n\n1. e4 e5  ({theory} 1... c5  2. Nf3  ({alt} 2. d4  cxd4 3. Qxd4) d6) 2. Nf3 Nc6 *"
+      }
+    },
+    {
+      "id": "comments-nags-arrows",
+      "description": "Root and move comments, glyph NAGs, an unknown NAG, evaluations with depth, clocks/elapsed time, circles and colored arrows.",
+      "categories": [
+        "comments",
+        "nags",
+        "annotations",
+        "arrows",
+        "shapes",
+        "metadata",
+        "position"
+      ],
+      "input": {
+        "pgn": "[Event \"Annotated\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n\n{root note [%eval +0.12,10] [%clk 0:05:00]} 1. e4 $1 {strong move} e5 $2 $99 (1... c5 $3 $18 {Sicilian} 2. Nf3) 2. Nf3 {[%eval +0.35,18] [%clk 0:03:00] [%emt 0:00:05] [%csl Ra1,Gb2] [%cal Rh1h8,Gd2d4] [%cal Yc1g5] plan} *"
+      },
+      "expected": {
+        "position": [],
+        "headers": {
+          "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+          "result": "*",
+          "white": "White",
+          "black": "Black",
+          "round": "?",
+          "date": "",
+          "time": null,
+          "site": "",
+          "event": "Annotated",
+          "white_elo": null,
+          "black_elo": null,
+          "start": [],
+          "orientation": "white",
+          "time_control": null,
+          "variant": null,
+          "other": {}
+        },
+        "tree": {
+          "san": null,
+          "uci": null,
+          "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+          "halfMoves": 0,
+          "annotations": [],
+          "unknownNags": [],
+          "comment": "root note",
+          "startingComments": [],
+          "score": {
+            "value": {
+              "type": "cp",
+              "value": 12
+            },
+            "wdl": null
+          },
+          "depth": 10,
+          "clock": 300,
+          "elapsedTime": null,
+          "shapes": [],
+          "children": [
+            {
+              "san": "e4",
+              "uci": "e2e4",
+              "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+              "halfMoves": 1,
+              "annotations": [
+                "!"
+              ],
+              "unknownNags": [],
+              "comment": "strong move",
+              "startingComments": [],
+              "score": null,
+              "depth": null,
+              "clock": null,
+              "elapsedTime": null,
+              "shapes": [],
+              "children": [
+                {
+                  "san": "e5",
+                  "uci": "e7e5",
+                  "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                  "halfMoves": 2,
+                  "annotations": [
+                    "?"
+                  ],
+                  "unknownNags": [
+                    99
+                  ],
+                  "comment": "",
+                  "startingComments": [],
+                  "score": null,
+                  "depth": null,
+                  "clock": null,
+                  "elapsedTime": null,
+                  "shapes": [],
+                  "children": [
+                    {
+                      "san": "Nf3",
+                      "uci": "g1f3",
+                      "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+                      "halfMoves": 3,
+                      "annotations": [],
+                      "unknownNags": [],
+                      "comment": "plan",
+                      "startingComments": [],
+                      "score": {
+                        "value": {
+                          "type": "cp",
+                          "value": 35
+                        },
+                        "wdl": null
+                      },
+                      "depth": 18,
+                      "clock": 180,
+                      "elapsedTime": 5,
+                      "shapes": [
+                        {
+                          "orig": "a1",
+                          "dest": null,
+                          "brush": "red"
+                        },
+                        {
+                          "orig": "b2",
+                          "dest": null,
+                          "brush": "green"
+                        },
+                        {
+                          "orig": "h1",
+                          "dest": "h8",
+                          "brush": "red"
+                        },
+                        {
+                          "orig": "d2",
+                          "dest": "d4",
+                          "brush": "green"
+                        },
+                        {
+                          "orig": "c1",
+                          "dest": "g5",
+                          "brush": "yellow"
+                        }
+                      ],
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "san": "c5",
+                  "uci": "c7c5",
+                  "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                  "halfMoves": 2,
+                  "annotations": [
+                    "!!",
+                    "+-"
+                  ],
+                  "unknownNags": [],
+                  "comment": "Sicilian",
+                  "startingComments": [],
+                  "score": null,
+                  "depth": null,
+                  "clock": null,
+                  "elapsedTime": null,
+                  "shapes": [],
+                  "children": [
+                    {
+                      "san": "Nf3",
+                      "uci": "g1f3",
+                      "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+                      "halfMoves": 3,
+                      "annotations": [],
+                      "unknownNags": [],
+                      "comment": "",
+                      "startingComments": [],
+                      "score": null,
+                      "depth": null,
+                      "clock": null,
+                      "elapsedTime": null,
+                      "shapes": [],
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "exportedPgn": "[Event \"Annotated\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[Orientation \"white\"]\n\n{[%eval +0.12,10] [%clk 0:05:00] root note} 1. e4 $1 {strong move} e5 $2 $99  (1... c5 $3 $18 {Sicilian}  2. Nf3) 2. Nf3 {[%eval +0.35,18] [%emt 0:00:05] [%clk 0:03:00] [%csl Ra1,Gb2][%cal Rh1h8,Gd2d4,Yc1g5]plan} *"
+      },
+      "edits": {
+        "description": "Replace a basic annotation within its group, add an advantage annotation, edit a comment, clear shapes and update result.",
+        "operations": [
+          {
+            "op": "setAnnotation",
+            "path": [
+              0
+            ],
+            "annotation": "!"
+          },
+          {
+            "op": "setAnnotation",
+            "path": [
+              0
+            ],
+            "annotation": "!!"
+          },
+          {
+            "op": "setAnnotation",
+            "path": [
+              0
+            ],
+            "annotation": "+-"
+          },
+          {
+            "op": "setAnnotation",
+            "path": [
+              0,
+              0
+            ],
+            "annotation": "?"
+          },
+          {
+            "op": "setAnnotation",
+            "path": [
+              0,
+              0
+            ],
+            "annotation": "??"
+          },
+          {
+            "op": "setComment",
+            "path": [
+              0
+            ],
+            "comment": "edited comment"
+          },
+          {
+            "op": "clearShapes",
+            "path": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "op": "setResult",
+            "result": "1/2-1/2"
+          },
+          {
+            "op": "goToMove",
+            "path": [
+              0,
+              0
+            ]
+          }
+        ],
+        "expected": {
+          "position": [
+            0,
+            0
+          ],
+          "headers": {
+            "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "result": "1/2-1/2",
+            "white": "White",
+            "black": "Black",
+            "round": "?",
+            "date": "",
+            "time": null,
+            "site": "",
+            "event": "Annotated",
+            "white_elo": null,
+            "black_elo": null,
+            "start": [],
+            "orientation": "white",
+            "time_control": null,
+            "variant": null,
+            "other": {}
+          },
+          "tree": {
+            "san": null,
+            "uci": null,
+            "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "halfMoves": 0,
+            "annotations": [],
+            "unknownNags": [],
+            "comment": "root note",
+            "startingComments": [],
+            "score": {
+              "value": {
+                "type": "cp",
+                "value": 12
+              },
+              "wdl": null
+            },
+            "depth": 10,
+            "clock": 300,
+            "elapsedTime": null,
+            "shapes": [],
+            "children": [
+              {
+                "san": "e4",
+                "uci": "e2e4",
+                "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+                "halfMoves": 1,
+                "annotations": [
+                  "!!",
+                  "+-"
+                ],
+                "unknownNags": [],
+                "comment": "edited comment",
+                "startingComments": [],
+                "score": null,
+                "depth": null,
+                "clock": null,
+                "elapsedTime": null,
+                "shapes": [],
+                "children": [
+                  {
+                    "san": "e5",
+                    "uci": "e7e5",
+                    "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                    "halfMoves": 2,
+                    "annotations": [
+                      "??"
+                    ],
+                    "unknownNags": [
+                      99
+                    ],
+                    "comment": "",
+                    "startingComments": [],
+                    "score": null,
+                    "depth": null,
+                    "clock": null,
+                    "elapsedTime": null,
+                    "shapes": [],
+                    "children": [
+                      {
+                        "san": "Nf3",
+                        "uci": "g1f3",
+                        "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+                        "halfMoves": 3,
+                        "annotations": [],
+                        "unknownNags": [],
+                        "comment": "plan",
+                        "startingComments": [],
+                        "score": {
+                          "value": {
+                            "type": "cp",
+                            "value": 35
+                          },
+                          "wdl": null
+                        },
+                        "depth": 18,
+                        "clock": 180,
+                        "elapsedTime": 5,
+                        "shapes": [],
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "san": "c5",
+                    "uci": "c7c5",
+                    "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                    "halfMoves": 2,
+                    "annotations": [
+                      "!!",
+                      "+-"
+                    ],
+                    "unknownNags": [],
+                    "comment": "Sicilian",
+                    "startingComments": [],
+                    "score": null,
+                    "depth": null,
+                    "clock": null,
+                    "elapsedTime": null,
+                    "shapes": [],
+                    "children": [
+                      {
+                        "san": "Nf3",
+                        "uci": "g1f3",
+                        "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+                        "halfMoves": 3,
+                        "annotations": [],
+                        "unknownNags": [],
+                        "comment": "",
+                        "startingComments": [],
+                        "score": null,
+                        "depth": null,
+                        "clock": null,
+                        "elapsedTime": null,
+                        "shapes": [],
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "exportedPgn": "[Event \"Annotated\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"1/2-1/2\"]\n[Orientation \"white\"]\n\n{[%eval +0.12,10] [%clk 0:05:00] root note} 1. e4 $3 $18 {edited comment} e5 $4 $99  (1... c5 $3 $18 {Sicilian}  2. Nf3) 2. Nf3 {[%eval +0.35,18] [%emt 0:00:05] [%clk 0:03:00] plan} 1/2-1/2"
+        }
+      }
+    },
+    {
+      "id": "castling-and-custom-fen",
+      "description": "Custom starting FEN with kingside and queenside castling in main line and variation, preserving the FEN metadata.",
+      "categories": [
+        "custom-fen",
+        "castling",
+        "variations",
+        "metadata"
+      ],
+      "input": {
+        "pgn": "[Event \"Castling\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[FEN \"r3k2r/pppp1ppp/8/8/8/8/PPPP1PPP/R3K2R w KQkq - 0 1\"]\n\n1. O-O (1. O-O-O O-O-O) O-O *"
+      },
+      "expected": {
+        "position": [],
+        "headers": {
+          "fen": "r3k2r/pppp1ppp/8/8/8/8/PPPP1PPP/R3K2R w KQkq - 0 1",
+          "result": "*",
+          "white": "White",
+          "black": "Black",
+          "round": "?",
+          "date": "",
+          "time": null,
+          "site": "",
+          "event": "Castling",
+          "white_elo": null,
+          "black_elo": null,
+          "start": [],
+          "orientation": "white",
+          "time_control": null,
+          "variant": null,
+          "other": {}
+        },
+        "tree": {
+          "san": null,
+          "uci": null,
+          "fen": "r3k2r/pppp1ppp/8/8/8/8/PPPP1PPP/R3K2R w KQkq - 0 1",
+          "halfMoves": 0,
+          "annotations": [],
+          "unknownNags": [],
+          "comment": "",
+          "startingComments": [],
+          "score": null,
+          "depth": null,
+          "clock": null,
+          "elapsedTime": null,
+          "shapes": [],
+          "children": [
+            {
+              "san": "O-O",
+              "uci": "e1h1",
+              "fen": "r3k2r/pppp1ppp/8/8/8/8/PPPP1PPP/R4RK1 b kq - 1 1",
+              "halfMoves": 1,
+              "annotations": [],
+              "unknownNags": [],
+              "comment": "",
+              "startingComments": [],
+              "score": null,
+              "depth": null,
+              "clock": null,
+              "elapsedTime": null,
+              "shapes": [],
+              "children": [
+                {
+                  "san": "O-O",
+                  "uci": "e8h8",
+                  "fen": "r4rk1/pppp1ppp/8/8/8/8/PPPP1PPP/R4RK1 w - - 2 2",
+                  "halfMoves": 2,
+                  "annotations": [],
+                  "unknownNags": [],
+                  "comment": "",
+                  "startingComments": [],
+                  "score": null,
+                  "depth": null,
+                  "clock": null,
+                  "elapsedTime": null,
+                  "shapes": [],
+                  "children": []
+                }
+              ]
+            },
+            {
+              "san": "O-O-O",
+              "uci": "e1a1",
+              "fen": "r3k2r/pppp1ppp/8/8/8/8/PPPP1PPP/2KR3R b kq - 1 1",
+              "halfMoves": 1,
+              "annotations": [],
+              "unknownNags": [],
+              "comment": "",
+              "startingComments": [],
+              "score": null,
+              "depth": null,
+              "clock": null,
+              "elapsedTime": null,
+              "shapes": [],
+              "children": [
+                {
+                  "san": "O-O-O",
+                  "uci": "e8a8",
+                  "fen": "2kr3r/pppp1ppp/8/8/8/8/PPPP1PPP/2KR3R w - - 2 2",
+                  "halfMoves": 2,
+                  "annotations": [],
+                  "unknownNags": [],
+                  "comment": "",
+                  "startingComments": [],
+                  "score": null,
+                  "depth": null,
+                  "clock": null,
+                  "elapsedTime": null,
+                  "shapes": [],
+                  "children": []
+                }
+              ]
+            }
+          ]
+        },
+        "exportedPgn": "[Event \"Castling\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[Orientation \"white\"]\n[SetUp \"1\"]\n[FEN \"r3k2r/pppp1ppp/8/8/8/8/PPPP1PPP/R3K2R w KQkq - 0 1\"]\n\n1. O-O  (1. O-O-O  O-O-O) O-O *"
+      }
+    },
+    {
+      "id": "promotions",
+      "description": "Custom FEN with promotion choices (queen, rook, knight, bishop) for both sides, including a nested promotion variation.",
+      "categories": [
+        "custom-fen",
+        "promotions",
+        "variations",
+        "metadata"
+      ],
+      "input": {
+        "pgn": "[Event \"Promotions\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[FEN \"8/PP6/7k/8/8/8/6pp/4K3 w - - 0 1\"]\n\n1. a8=Q (1. a8=R g1=N 2. b8=N h1=B) g1=N 2. b8=Q h1=R *"
+      },
+      "expected": {
+        "position": [],
+        "headers": {
+          "fen": "8/PP6/7k/8/8/8/6pp/4K3 w - - 0 1",
+          "result": "*",
+          "white": "White",
+          "black": "Black",
+          "round": "?",
+          "date": "",
+          "time": null,
+          "site": "",
+          "event": "Promotions",
+          "white_elo": null,
+          "black_elo": null,
+          "start": [],
+          "orientation": "white",
+          "time_control": null,
+          "variant": null,
+          "other": {}
+        },
+        "tree": {
+          "san": null,
+          "uci": null,
+          "fen": "8/PP6/7k/8/8/8/6pp/4K3 w - - 0 1",
+          "halfMoves": 0,
+          "annotations": [],
+          "unknownNags": [],
+          "comment": "",
+          "startingComments": [],
+          "score": null,
+          "depth": null,
+          "clock": null,
+          "elapsedTime": null,
+          "shapes": [],
+          "children": [
+            {
+              "san": "a8=Q",
+              "uci": "a7a8q",
+              "fen": "Q7/1P6/7k/8/8/8/6pp/4K3 b - - 0 1",
+              "halfMoves": 1,
+              "annotations": [],
+              "unknownNags": [],
+              "comment": "",
+              "startingComments": [],
+              "score": null,
+              "depth": null,
+              "clock": null,
+              "elapsedTime": null,
+              "shapes": [],
+              "children": [
+                {
+                  "san": "g1=N",
+                  "uci": "g2g1n",
+                  "fen": "Q7/1P6/7k/8/8/8/7p/4K1n1 w - - 0 2",
+                  "halfMoves": 2,
+                  "annotations": [],
+                  "unknownNags": [],
+                  "comment": "",
+                  "startingComments": [],
+                  "score": null,
+                  "depth": null,
+                  "clock": null,
+                  "elapsedTime": null,
+                  "shapes": [],
+                  "children": [
+                    {
+                      "san": "b8=Q",
+                      "uci": "b7b8q",
+                      "fen": "QQ6/8/7k/8/8/8/7p/4K1n1 b - - 0 2",
+                      "halfMoves": 3,
+                      "annotations": [],
+                      "unknownNags": [],
+                      "comment": "",
+                      "startingComments": [],
+                      "score": null,
+                      "depth": null,
+                      "clock": null,
+                      "elapsedTime": null,
+                      "shapes": [],
+                      "children": [
+                        {
+                          "san": "h1=R",
+                          "uci": "h2h1r",
+                          "fen": "QQ6/8/7k/8/8/8/8/4K1nr w - - 0 3",
+                          "halfMoves": 4,
+                          "annotations": [],
+                          "unknownNags": [],
+                          "comment": "",
+                          "startingComments": [],
+                          "score": null,
+                          "depth": null,
+                          "clock": null,
+                          "elapsedTime": null,
+                          "shapes": [],
+                          "children": []
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "san": "a8=R",
+              "uci": "a7a8r",
+              "fen": "R7/1P6/7k/8/8/8/6pp/4K3 b - - 0 1",
+              "halfMoves": 1,
+              "annotations": [],
+              "unknownNags": [],
+              "comment": "",
+              "startingComments": [],
+              "score": null,
+              "depth": null,
+              "clock": null,
+              "elapsedTime": null,
+              "shapes": [],
+              "children": [
+                {
+                  "san": "g1=N",
+                  "uci": "g2g1n",
+                  "fen": "R7/1P6/7k/8/8/8/7p/4K1n1 w - - 0 2",
+                  "halfMoves": 2,
+                  "annotations": [],
+                  "unknownNags": [],
+                  "comment": "",
+                  "startingComments": [],
+                  "score": null,
+                  "depth": null,
+                  "clock": null,
+                  "elapsedTime": null,
+                  "shapes": [],
+                  "children": [
+                    {
+                      "san": "b8=N",
+                      "uci": "b7b8n",
+                      "fen": "RN6/8/7k/8/8/8/7p/4K1n1 b - - 0 2",
+                      "halfMoves": 3,
+                      "annotations": [],
+                      "unknownNags": [],
+                      "comment": "",
+                      "startingComments": [],
+                      "score": null,
+                      "depth": null,
+                      "clock": null,
+                      "elapsedTime": null,
+                      "shapes": [],
+                      "children": [
+                        {
+                          "san": "h1=B",
+                          "uci": "h2h1b",
+                          "fen": "RN6/8/7k/8/8/8/8/4K1nb w - - 0 3",
+                          "halfMoves": 4,
+                          "annotations": [],
+                          "unknownNags": [],
+                          "comment": "",
+                          "startingComments": [],
+                          "score": null,
+                          "depth": null,
+                          "clock": null,
+                          "elapsedTime": null,
+                          "shapes": [],
+                          "children": []
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "exportedPgn": "[Event \"Promotions\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[Orientation \"white\"]\n[SetUp \"1\"]\n[FEN \"8/PP6/7k/8/8/8/6pp/4K3 w - - 0 1\"]\n\n1. a8=Q  (1. a8=R  g1=N 2. b8=N h1=B) g1=N 2. b8=Q h1=R *"
+      }
+    },
+    {
+      "id": "edits-castling",
+      "description": "Create kingside and queenside castling moves through the edit layer from a custom FEN.",
+      "categories": [
+        "edits",
+        "castling",
+        "custom-fen"
+      ],
+      "input": {
+        "pgn": "[Event \"Edit Castling\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[FEN \"r3k2r/pppp1ppp/8/8/8/8/PPPP1PPP/R3K2R w KQkq - 0 1\"]\n\n*"
+      },
+      "expected": {
+        "position": [],
+        "headers": {
+          "fen": "r3k2r/pppp1ppp/8/8/8/8/PPPP1PPP/R3K2R w KQkq - 0 1",
+          "result": "*",
+          "white": "White",
+          "black": "Black",
+          "round": "?",
+          "date": "",
+          "time": null,
+          "site": "",
+          "event": "Edit Castling",
+          "white_elo": null,
+          "black_elo": null,
+          "start": [],
+          "orientation": "white",
+          "time_control": null,
+          "variant": null,
+          "other": {}
+        },
+        "tree": {
+          "san": null,
+          "uci": null,
+          "fen": "r3k2r/pppp1ppp/8/8/8/8/PPPP1PPP/R3K2R w KQkq - 0 1",
+          "halfMoves": 0,
+          "annotations": [],
+          "unknownNags": [],
+          "comment": "",
+          "startingComments": [],
+          "score": null,
+          "depth": null,
+          "clock": null,
+          "elapsedTime": null,
+          "shapes": [],
+          "children": []
+        },
+        "exportedPgn": "[Event \"Edit Castling\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[Orientation \"white\"]\n[SetUp \"1\"]\n[FEN \"r3k2r/pppp1ppp/8/8/8/8/PPPP1PPP/R3K2R w KQkq - 0 1\"]\n\n *"
+      },
+      "edits": {
+        "description": "Play O-O-O for both sides, then add Kb1 after the queenside castling position.",
+        "operations": [
+          {
+            "op": "makeMove",
+            "path": [],
+            "san": "O-O-O"
+          },
+          {
+            "op": "makeMove",
+            "path": [
+              0
+            ],
+            "san": "O-O-O"
+          },
+          {
+            "op": "makeMove",
+            "path": [
+              0,
+              0
+            ],
+            "san": "Kb1"
+          }
+        ],
+        "expected": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "headers": {
+            "fen": "r3k2r/pppp1ppp/8/8/8/8/PPPP1PPP/R3K2R w KQkq - 0 1",
+            "result": "*",
+            "white": "White",
+            "black": "Black",
+            "round": "?",
+            "date": "",
+            "time": null,
+            "site": "",
+            "event": "Edit Castling",
+            "white_elo": null,
+            "black_elo": null,
+            "start": [],
+            "orientation": "white",
+            "time_control": null,
+            "variant": null,
+            "other": {}
+          },
+          "tree": {
+            "san": null,
+            "uci": null,
+            "fen": "r3k2r/pppp1ppp/8/8/8/8/PPPP1PPP/R3K2R w KQkq - 0 1",
+            "halfMoves": 0,
+            "annotations": [],
+            "unknownNags": [],
+            "comment": "",
+            "startingComments": [],
+            "score": null,
+            "depth": null,
+            "clock": null,
+            "elapsedTime": null,
+            "shapes": [],
+            "children": [
+              {
+                "san": "O-O-O",
+                "uci": "e1a1",
+                "fen": "r3k2r/pppp1ppp/8/8/8/8/PPPP1PPP/2KR3R b kq - 1 1",
+                "halfMoves": 1,
+                "annotations": [],
+                "unknownNags": [],
+                "comment": "",
+                "startingComments": [],
+                "score": null,
+                "depth": null,
+                "clock": null,
+                "elapsedTime": null,
+                "shapes": [],
+                "children": [
+                  {
+                    "san": "O-O-O",
+                    "uci": "e8a8",
+                    "fen": "2kr3r/pppp1ppp/8/8/8/8/PPPP1PPP/2KR3R w - - 2 2",
+                    "halfMoves": 2,
+                    "annotations": [],
+                    "unknownNags": [],
+                    "comment": "",
+                    "startingComments": [],
+                    "score": null,
+                    "depth": null,
+                    "clock": null,
+                    "elapsedTime": null,
+                    "shapes": [],
+                    "children": [
+                      {
+                        "san": "Kb1",
+                        "uci": "c1b1",
+                        "fen": "2kr3r/pppp1ppp/8/8/8/8/PPPP1PPP/1K1R3R b - - 3 2",
+                        "halfMoves": 3,
+                        "annotations": [],
+                        "unknownNags": [],
+                        "comment": "",
+                        "startingComments": [],
+                        "score": null,
+                        "depth": null,
+                        "clock": null,
+                        "elapsedTime": null,
+                        "shapes": [],
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "exportedPgn": "[Event \"Edit Castling\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[Orientation \"white\"]\n[SetUp \"1\"]\n[FEN \"r3k2r/pppp1ppp/8/8/8/8/PPPP1PPP/R3K2R w KQkq - 0 1\"]\n\n1. O-O-O O-O-O 2. Kb1 *"
+        }
+      }
+    },
+    {
+      "id": "edits-promotions",
+      "description": "Create knight, queen and rook promotions through the edit layer from a custom FEN.",
+      "categories": [
+        "edits",
+        "promotions",
+        "custom-fen"
+      ],
+      "input": {
+        "pgn": "[Event \"Edit Promotions\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[FEN \"8/PP6/7k/8/8/8/6pp/4K3 w - - 0 1\"]\n\n*"
+      },
+      "expected": {
+        "position": [],
+        "headers": {
+          "fen": "8/PP6/7k/8/8/8/6pp/4K3 w - - 0 1",
+          "result": "*",
+          "white": "White",
+          "black": "Black",
+          "round": "?",
+          "date": "",
+          "time": null,
+          "site": "",
+          "event": "Edit Promotions",
+          "white_elo": null,
+          "black_elo": null,
+          "start": [],
+          "orientation": "white",
+          "time_control": null,
+          "variant": null,
+          "other": {}
+        },
+        "tree": {
+          "san": null,
+          "uci": null,
+          "fen": "8/PP6/7k/8/8/8/6pp/4K3 w - - 0 1",
+          "halfMoves": 0,
+          "annotations": [],
+          "unknownNags": [],
+          "comment": "",
+          "startingComments": [],
+          "score": null,
+          "depth": null,
+          "clock": null,
+          "elapsedTime": null,
+          "shapes": [],
+          "children": []
+        },
+        "exportedPgn": "[Event \"Edit Promotions\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[Orientation \"white\"]\n[SetUp \"1\"]\n[FEN \"8/PP6/7k/8/8/8/6pp/4K3 w - - 0 1\"]\n\n *"
+      },
+      "edits": {
+        "description": "Promote to knight, knight, queen and rook through SAN edit moves.",
+        "operations": [
+          {
+            "op": "makeMove",
+            "path": [],
+            "san": "a8=N"
+          },
+          {
+            "op": "makeMove",
+            "path": [
+              0
+            ],
+            "san": "g1=N"
+          },
+          {
+            "op": "makeMove",
+            "path": [
+              0,
+              0
+            ],
+            "san": "b8=Q"
+          },
+          {
+            "op": "makeMove",
+            "path": [
+              0,
+              0,
+              0
+            ],
+            "san": "h1=R"
+          }
+        ],
+        "expected": {
+          "position": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "headers": {
+            "fen": "8/PP6/7k/8/8/8/6pp/4K3 w - - 0 1",
+            "result": "*",
+            "white": "White",
+            "black": "Black",
+            "round": "?",
+            "date": "",
+            "time": null,
+            "site": "",
+            "event": "Edit Promotions",
+            "white_elo": null,
+            "black_elo": null,
+            "start": [],
+            "orientation": "white",
+            "time_control": null,
+            "variant": null,
+            "other": {}
+          },
+          "tree": {
+            "san": null,
+            "uci": null,
+            "fen": "8/PP6/7k/8/8/8/6pp/4K3 w - - 0 1",
+            "halfMoves": 0,
+            "annotations": [],
+            "unknownNags": [],
+            "comment": "",
+            "startingComments": [],
+            "score": null,
+            "depth": null,
+            "clock": null,
+            "elapsedTime": null,
+            "shapes": [],
+            "children": [
+              {
+                "san": "a8=N",
+                "uci": "a7a8n",
+                "fen": "N7/1P6/7k/8/8/8/6pp/4K3 b - - 0 1",
+                "halfMoves": 1,
+                "annotations": [],
+                "unknownNags": [],
+                "comment": "",
+                "startingComments": [],
+                "score": null,
+                "depth": null,
+                "clock": null,
+                "elapsedTime": null,
+                "shapes": [],
+                "children": [
+                  {
+                    "san": "g1=N",
+                    "uci": "g2g1n",
+                    "fen": "N7/1P6/7k/8/8/8/7p/4K1n1 w - - 0 2",
+                    "halfMoves": 2,
+                    "annotations": [],
+                    "unknownNags": [],
+                    "comment": "",
+                    "startingComments": [],
+                    "score": null,
+                    "depth": null,
+                    "clock": null,
+                    "elapsedTime": null,
+                    "shapes": [],
+                    "children": [
+                      {
+                        "san": "b8=Q",
+                        "uci": "b7b8q",
+                        "fen": "NQ6/8/7k/8/8/8/7p/4K1n1 b - - 0 2",
+                        "halfMoves": 3,
+                        "annotations": [],
+                        "unknownNags": [],
+                        "comment": "",
+                        "startingComments": [],
+                        "score": null,
+                        "depth": null,
+                        "clock": null,
+                        "elapsedTime": null,
+                        "shapes": [],
+                        "children": [
+                          {
+                            "san": "h1=R",
+                            "uci": "h2h1r",
+                            "fen": "NQ6/8/7k/8/8/8/8/4K1nr w - - 0 3",
+                            "halfMoves": 4,
+                            "annotations": [],
+                            "unknownNags": [],
+                            "comment": "",
+                            "startingComments": [],
+                            "score": null,
+                            "depth": null,
+                            "clock": null,
+                            "elapsedTime": null,
+                            "shapes": [],
+                            "children": []
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "exportedPgn": "[Event \"Edit Promotions\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[Orientation \"white\"]\n[SetUp \"1\"]\n[FEN \"8/PP6/7k/8/8/8/6pp/4K3 w - - 0 1\"]\n\n1. a8=N g1=N 2. b8=Q h1=R *"
+        }
+      }
+    },
+    {
+      "id": "custom-fen-black-to-move",
+      "description": "Custom starting FEN where black moves first on move 3; verifies halfMoves, positions and 3... move numbering.",
+      "categories": [
+        "custom-fen",
+        "metadata",
+        "move-numbering"
+      ],
+      "input": {
+        "pgn": "[Event \"Black To Move\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 3\"]\n\n3... Nc6 4. Bb5 a6 *"
+      },
+      "expected": {
+        "position": [],
+        "headers": {
+          "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 3",
+          "result": "*",
+          "white": "White",
+          "black": "Black",
+          "round": "?",
+          "date": "",
+          "time": null,
+          "site": "",
+          "event": "Black To Move",
+          "white_elo": null,
+          "black_elo": null,
+          "start": [],
+          "orientation": "white",
+          "time_control": null,
+          "variant": null,
+          "other": {}
+        },
+        "tree": {
+          "san": null,
+          "uci": null,
+          "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 3",
+          "halfMoves": 5,
+          "annotations": [],
+          "unknownNags": [],
+          "comment": "",
+          "startingComments": [],
+          "score": null,
+          "depth": null,
+          "clock": null,
+          "elapsedTime": null,
+          "shapes": [],
+          "children": [
+            {
+              "san": "Nc6",
+              "uci": "b8c6",
+              "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 4",
+              "halfMoves": 6,
+              "annotations": [],
+              "unknownNags": [],
+              "comment": "",
+              "startingComments": [],
+              "score": null,
+              "depth": null,
+              "clock": null,
+              "elapsedTime": null,
+              "shapes": [],
+              "children": [
+                {
+                  "san": "Bb5",
+                  "uci": "f1b5",
+                  "fen": "r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 4",
+                  "halfMoves": 7,
+                  "annotations": [],
+                  "unknownNags": [],
+                  "comment": "",
+                  "startingComments": [],
+                  "score": null,
+                  "depth": null,
+                  "clock": null,
+                  "elapsedTime": null,
+                  "shapes": [],
+                  "children": [
+                    {
+                      "san": "a6",
+                      "uci": "a7a6",
+                      "fen": "r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 5",
+                      "halfMoves": 8,
+                      "annotations": [],
+                      "unknownNags": [],
+                      "comment": "",
+                      "startingComments": [],
+                      "score": null,
+                      "depth": null,
+                      "clock": null,
+                      "elapsedTime": null,
+                      "shapes": [],
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "exportedPgn": "[Event \"Black To Move\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[Orientation \"white\"]\n[SetUp \"1\"]\n[FEN \"rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 3\"]\n\n3... Nc6 4. Bb5 a6 *"
+      }
+    },
+    {
+      "id": "malformed-metadata",
+      "description": "Malformed header values normalize to parser defaults (invalid result/orientation, out-of-range and non-numeric ratings).",
+      "categories": [
+        "malformed",
+        "headers",
+        "metadata"
+      ],
+      "input": {
+        "pgn": "[Event \"Bad Metadata\"]\n[Result \"draw\"]\n[Orientation \"sideways\"]\n[WhiteElo \"abc\"]\n[BlackElo \"32768\"]\n[Start \"null\"]\n\n1. e4 *"
+      },
+      "expected": {
+        "position": [],
+        "headers": {
+          "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+          "result": "*",
+          "white": "?",
+          "black": "?",
+          "round": "?",
+          "date": "",
+          "time": null,
+          "site": "",
+          "event": "Bad Metadata",
+          "white_elo": 0,
+          "black_elo": 0,
+          "start": [],
+          "orientation": "white",
+          "time_control": null,
+          "variant": null,
+          "other": {}
+        },
+        "tree": {
+          "san": null,
+          "uci": null,
+          "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+          "halfMoves": 0,
+          "annotations": [],
+          "unknownNags": [],
+          "comment": "",
+          "startingComments": [],
+          "score": null,
+          "depth": null,
+          "clock": null,
+          "elapsedTime": null,
+          "shapes": [],
+          "children": [
+            {
+              "san": "e4",
+              "uci": "e2e4",
+              "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+              "halfMoves": 1,
+              "annotations": [],
+              "unknownNags": [],
+              "comment": "",
+              "startingComments": [],
+              "score": null,
+              "depth": null,
+              "clock": null,
+              "elapsedTime": null,
+              "shapes": [],
+              "children": []
+            }
+          ]
+        },
+        "exportedPgn": "[Event \"Bad Metadata\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[WhiteElo \"-\"]\n[BlackElo \"-\"]\n[Orientation \"white\"]\n\n1. e4  *"
+      }
+    },
+    {
+      "id": "malformed-invalid-fen",
+      "description": "Unparseable FEN header is preserved in headers/root, but all moves are skipped because no position can be built.",
+      "categories": [
+        "malformed",
+        "custom-fen",
+        "metadata"
+      ],
+      "input": {
+        "pgn": "[Event \"Bad FEN\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[FEN \"not-a-fen\"]\n\n1. e4 *"
+      },
+      "expected": {
+        "position": [],
+        "headers": {
+          "fen": "not-a-fen",
+          "result": "*",
+          "white": "White",
+          "black": "Black",
+          "round": "?",
+          "date": "",
+          "time": null,
+          "site": "",
+          "event": "Bad FEN",
+          "white_elo": null,
+          "black_elo": null,
+          "start": [],
+          "orientation": "white",
+          "time_control": null,
+          "variant": null,
+          "other": {}
+        },
+        "tree": {
+          "san": null,
+          "uci": null,
+          "fen": "not-a-fen",
+          "halfMoves": 0,
+          "annotations": [],
+          "unknownNags": [],
+          "comment": "",
+          "startingComments": [],
+          "score": null,
+          "depth": null,
+          "clock": null,
+          "elapsedTime": null,
+          "shapes": [],
+          "children": []
+        },
+        "exportedPgn": "[Event \"Bad FEN\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[Orientation \"white\"]\n[SetUp \"1\"]\n[FEN \"not-a-fen\"]\n\n *"
+      }
+    },
+    {
+      "id": "malformed-illegal-moves",
+      "description": "Syntactically valid SAN tokens that are illegal in the position are skipped while later legal moves continue from the last valid node.",
+      "categories": [
+        "malformed",
+        "mainline"
+      ],
+      "input": {
+        "pgn": "[Event \"Illegal Moves\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n\n1. e4 e5 2. Ke3 Nc6 3. Nf3 *"
+      },
+      "expected": {
+        "position": [],
+        "headers": {
+          "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+          "result": "*",
+          "white": "White",
+          "black": "Black",
+          "round": "?",
+          "date": "",
+          "time": null,
+          "site": "",
+          "event": "Illegal Moves",
+          "white_elo": null,
+          "black_elo": null,
+          "start": [],
+          "orientation": "white",
+          "time_control": null,
+          "variant": null,
+          "other": {}
+        },
+        "tree": {
+          "san": null,
+          "uci": null,
+          "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+          "halfMoves": 0,
+          "annotations": [],
+          "unknownNags": [],
+          "comment": "",
+          "startingComments": [],
+          "score": null,
+          "depth": null,
+          "clock": null,
+          "elapsedTime": null,
+          "shapes": [],
+          "children": [
+            {
+              "san": "e4",
+              "uci": "e2e4",
+              "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+              "halfMoves": 1,
+              "annotations": [],
+              "unknownNags": [],
+              "comment": "",
+              "startingComments": [],
+              "score": null,
+              "depth": null,
+              "clock": null,
+              "elapsedTime": null,
+              "shapes": [],
+              "children": [
+                {
+                  "san": "e5",
+                  "uci": "e7e5",
+                  "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                  "halfMoves": 2,
+                  "annotations": [],
+                  "unknownNags": [],
+                  "comment": "",
+                  "startingComments": [],
+                  "score": null,
+                  "depth": null,
+                  "clock": null,
+                  "elapsedTime": null,
+                  "shapes": [],
+                  "children": [
+                    {
+                      "san": "Nf3",
+                      "uci": "g1f3",
+                      "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+                      "halfMoves": 3,
+                      "annotations": [],
+                      "unknownNags": [],
+                      "comment": "",
+                      "startingComments": [],
+                      "score": null,
+                      "depth": null,
+                      "clock": null,
+                      "elapsedTime": null,
+                      "shapes": [],
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "exportedPgn": "[Event \"Illegal Moves\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[Orientation \"white\"]\n\n1. e4 e5 2. Nf3 *"
+      }
+    },
+    {
+      "id": "malformed-empty-game",
+      "description": "Header-only PGN with no movetext or result token: empty tree, default result and empty position.",
+      "categories": [
+        "malformed",
+        "empty"
+      ],
+      "input": {
+        "pgn": "[Event \"No Moves\"]"
+      },
+      "expected": {
+        "position": [],
+        "headers": {
+          "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+          "result": "*",
+          "white": "?",
+          "black": "?",
+          "round": "?",
+          "date": "",
+          "time": null,
+          "site": "",
+          "event": "No Moves",
+          "white_elo": null,
+          "black_elo": null,
+          "start": [],
+          "orientation": "white",
+          "time_control": null,
+          "variant": null,
+          "other": {}
+        },
+        "tree": {
+          "san": null,
+          "uci": null,
+          "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+          "halfMoves": 0,
+          "annotations": [],
+          "unknownNags": [],
+          "comment": "",
+          "startingComments": [],
+          "score": null,
+          "depth": null,
+          "clock": null,
+          "elapsedTime": null,
+          "shapes": [],
+          "children": []
+        },
+        "exportedPgn": "[Event \"No Moves\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[Orientation \"white\"]\n\n *"
+      }
+    },
+    {
+      "id": "edits-delete-promote-fen",
+      "description": "Promote a variation, delete moves, edit comments/annotations, and extend the promoted line.",
+      "categories": [
+        "edits",
+        "variations",
+        "delete",
+        "promote",
+        "custom-fen"
+      ],
+      "input": {
+        "pgn": "[Event \"Edits\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n\n1. e4 (1. d4 d5) e5 *"
+      },
+      "expected": {
+        "position": [],
+        "headers": {
+          "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+          "result": "*",
+          "white": "White",
+          "black": "Black",
+          "round": "?",
+          "date": "",
+          "time": null,
+          "site": "",
+          "event": "Edits",
+          "white_elo": null,
+          "black_elo": null,
+          "start": [],
+          "orientation": "white",
+          "time_control": null,
+          "variant": null,
+          "other": {}
+        },
+        "tree": {
+          "san": null,
+          "uci": null,
+          "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+          "halfMoves": 0,
+          "annotations": [],
+          "unknownNags": [],
+          "comment": "",
+          "startingComments": [],
+          "score": null,
+          "depth": null,
+          "clock": null,
+          "elapsedTime": null,
+          "shapes": [],
+          "children": [
+            {
+              "san": "e4",
+              "uci": "e2e4",
+              "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+              "halfMoves": 1,
+              "annotations": [],
+              "unknownNags": [],
+              "comment": "",
+              "startingComments": [],
+              "score": null,
+              "depth": null,
+              "clock": null,
+              "elapsedTime": null,
+              "shapes": [],
+              "children": [
+                {
+                  "san": "e5",
+                  "uci": "e7e5",
+                  "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                  "halfMoves": 2,
+                  "annotations": [],
+                  "unknownNags": [],
+                  "comment": "",
+                  "startingComments": [],
+                  "score": null,
+                  "depth": null,
+                  "clock": null,
+                  "elapsedTime": null,
+                  "shapes": [],
+                  "children": []
+                }
+              ]
+            },
+            {
+              "san": "d4",
+              "uci": "d2d4",
+              "fen": "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1",
+              "halfMoves": 1,
+              "annotations": [],
+              "unknownNags": [],
+              "comment": "",
+              "startingComments": [],
+              "score": null,
+              "depth": null,
+              "clock": null,
+              "elapsedTime": null,
+              "shapes": [],
+              "children": [
+                {
+                  "san": "d5",
+                  "uci": "d7d5",
+                  "fen": "rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2",
+                  "halfMoves": 2,
+                  "annotations": [],
+                  "unknownNags": [],
+                  "comment": "",
+                  "startingComments": [],
+                  "score": null,
+                  "depth": null,
+                  "clock": null,
+                  "elapsedTime": null,
+                  "shapes": [],
+                  "children": []
+                }
+              ]
+            }
+          ]
+        },
+        "exportedPgn": "[Event \"Edits\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[Orientation \"white\"]\n\n1. e4  (1. d4  d5) e5 *"
+      },
+      "edits": {
+        "description": "Promote the d4 variation, delete the old main line, then delete and extend d4.",
+        "operations": [
+          {
+            "op": "promoteVariation",
+            "path": [
+              1
+            ]
+          },
+          {
+            "op": "deleteMove",
+            "path": [
+              1
+            ]
+          },
+          {
+            "op": "setAnnotation",
+            "path": [
+              0
+            ],
+            "annotation": "!"
+          },
+          {
+            "op": "setComment",
+            "path": [
+              0
+            ],
+            "comment": "queen's pawn"
+          },
+          {
+            "op": "goToMove",
+            "path": [
+              0,
+              0
+            ]
+          },
+          {
+            "op": "deleteMove",
+            "path": [
+              0,
+              0
+            ]
+          },
+          {
+            "op": "makeMove",
+            "path": [
+              0
+            ],
+            "san": "Nf6"
+          },
+          {
+            "op": "setAnnotation",
+            "path": [
+              0,
+              0
+            ],
+            "annotation": "!?"
+          }
+        ],
+        "expected": {
+          "position": [
+            0,
+            0
+          ],
+          "headers": {
+            "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "result": "*",
+            "white": "White",
+            "black": "Black",
+            "round": "?",
+            "date": "",
+            "time": null,
+            "site": "",
+            "event": "Edits",
+            "white_elo": null,
+            "black_elo": null,
+            "start": [],
+            "orientation": "white",
+            "time_control": null,
+            "variant": null,
+            "other": {}
+          },
+          "tree": {
+            "san": null,
+            "uci": null,
+            "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "halfMoves": 0,
+            "annotations": [],
+            "unknownNags": [],
+            "comment": "",
+            "startingComments": [],
+            "score": null,
+            "depth": null,
+            "clock": null,
+            "elapsedTime": null,
+            "shapes": [],
+            "children": [
+              {
+                "san": "d4",
+                "uci": "d2d4",
+                "fen": "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1",
+                "halfMoves": 1,
+                "annotations": [
+                  "!"
+                ],
+                "unknownNags": [],
+                "comment": "queen's pawn",
+                "startingComments": [],
+                "score": null,
+                "depth": null,
+                "clock": null,
+                "elapsedTime": null,
+                "shapes": [],
+                "children": [
+                  {
+                    "san": "Nf6",
+                    "uci": "g8f6",
+                    "fen": "rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 1 2",
+                    "halfMoves": 2,
+                    "annotations": [
+                      "!?"
+                    ],
+                    "unknownNags": [],
+                    "comment": "",
+                    "startingComments": [],
+                    "score": null,
+                    "depth": null,
+                    "clock": null,
+                    "elapsedTime": null,
+                    "shapes": [],
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          "exportedPgn": "[Event \"Edits\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[Orientation \"white\"]\n\n1. d4 $1 {queen's pawn} Nf6 $5 *"
+        }
+      }
+    },
+    {
+      "id": "edits-set-fen",
+      "description": "Reset the root to a custom FEN, add a move, and comment the root.",
+      "categories": [
+        "edits",
+        "custom-fen",
+        "comments"
+      ],
+      "input": {
+        "pgn": "[Event \"Set FEN\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n\n1. e4 *"
+      },
+      "expected": {
+        "position": [],
+        "headers": {
+          "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+          "result": "*",
+          "white": "White",
+          "black": "Black",
+          "round": "?",
+          "date": "",
+          "time": null,
+          "site": "",
+          "event": "Set FEN",
+          "white_elo": null,
+          "black_elo": null,
+          "start": [],
+          "orientation": "white",
+          "time_control": null,
+          "variant": null,
+          "other": {}
+        },
+        "tree": {
+          "san": null,
+          "uci": null,
+          "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+          "halfMoves": 0,
+          "annotations": [],
+          "unknownNags": [],
+          "comment": "",
+          "startingComments": [],
+          "score": null,
+          "depth": null,
+          "clock": null,
+          "elapsedTime": null,
+          "shapes": [],
+          "children": [
+            {
+              "san": "e4",
+              "uci": "e2e4",
+              "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+              "halfMoves": 1,
+              "annotations": [],
+              "unknownNags": [],
+              "comment": "",
+              "startingComments": [],
+              "score": null,
+              "depth": null,
+              "clock": null,
+              "elapsedTime": null,
+              "shapes": [],
+              "children": []
+            }
+          ]
+        },
+        "exportedPgn": "[Event \"Set FEN\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[Orientation \"white\"]\n\n1. e4  *"
+      },
+      "edits": {
+        "description": "Replace the root from a FEN and continue editing from that position.",
+        "operations": [
+          {
+            "op": "setFen",
+            "fen": "8/8/8/8/8/8/4K3/7k w - - 0 1"
+          },
+          {
+            "op": "makeMove",
+            "path": [],
+            "san": "Kf2"
+          },
+          {
+            "op": "setComment",
+            "path": [],
+            "comment": "new root"
+          }
+        ],
+        "expected": {
+          "position": [
+            0
+          ],
+          "headers": {
+            "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "result": "*",
+            "white": "White",
+            "black": "Black",
+            "round": "?",
+            "date": "",
+            "time": null,
+            "site": "",
+            "event": "Set FEN",
+            "white_elo": null,
+            "black_elo": null,
+            "start": [],
+            "orientation": "white",
+            "time_control": null,
+            "variant": null,
+            "other": {}
+          },
+          "tree": {
+            "san": null,
+            "uci": null,
+            "fen": "8/8/8/8/8/8/4K3/7k w - - 0 1",
+            "halfMoves": 0,
+            "annotations": [],
+            "unknownNags": [],
+            "comment": "new root",
+            "startingComments": [],
+            "score": null,
+            "depth": null,
+            "clock": null,
+            "elapsedTime": null,
+            "shapes": [],
+            "children": [
+              {
+                "san": "Kf2",
+                "uci": "e2f2",
+                "fen": "8/8/8/8/8/8/5K2/7k b - - 1 1",
+                "halfMoves": 1,
+                "annotations": [],
+                "unknownNags": [],
+                "comment": "",
+                "startingComments": [],
+                "score": null,
+                "depth": null,
+                "clock": null,
+                "elapsedTime": null,
+                "shapes": [],
+                "children": []
+              }
+            ]
+          },
+          "exportedPgn": "[Event \"Set FEN\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"White\"]\n[Black \"Black\"]\n[Result \"*\"]\n[Orientation \"white\"]\n[SetUp \"1\"]\n[FEN \"8/8/8/8/8/8/4K3/7k w - - 0 1\"]\n\n{new root} 1. Kf2  *"
+        }
+      }
+    }
+  ]
+}

@@ -3,6 +3,7 @@
   "ignorePatterns": [
     "public/**/*",
     "src-tauri/**/*",
+    "tests/gpui/fixtures/pgn/cases.json",
     ".github/**/*",
     ".claude/**",
     ".agent/**",
