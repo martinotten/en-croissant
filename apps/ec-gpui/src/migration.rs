@@ -9,7 +9,7 @@ use crate::Workspace;
 use crate::document::Document;
 use crate::i18n::text as t;
 use crate::pages::engines::EngineProfile;
-use crate::preferences::{self, Preferences};
+use crate::preferences::{self, Preferences, ReportSettings};
 use crate::sound;
 use crate::text_input::TextField;
 use crate::theme;
@@ -202,6 +202,7 @@ fn from_import_preferences(preferences: &GpuiPreferences) -> Preferences {
         show_tab_bar: true,
         sound_collection: preferences.sound_collection.clone(),
         sound_volume: preferences.sound_volume,
+        report: ReportSettings::default(),
     }
 }
 
@@ -356,6 +357,7 @@ impl GpuiProfileWriter {
         let mut merged_preferences = from_import_preferences(&imported);
         merged_preferences.show_sidebar = existing_preferences.show_sidebar;
         merged_preferences.show_tab_bar = existing_preferences.show_tab_bar;
+        merged_preferences.report = existing_preferences.report.clone();
         preferences::save_to_dir(&dir, &merged_preferences).map_err(MigrationError::Profile)?;
 
         // engines.json

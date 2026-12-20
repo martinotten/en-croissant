@@ -9,12 +9,13 @@ impl Workspace {
         }
         self.preferences.theme = self.theme.key().into();
         self.preferences.recent = self.recent.clone();
-        self.preferences.engines = self
-            .engines
-            .iter()
-            .map(|engine| engine.path.clone())
-            .collect();
-        self.preferences.depth = self.review_depth;
+        let mut engine_paths = Vec::new();
+        for engine in &self.engines {
+            if !engine_paths.contains(&engine.path) {
+                engine_paths.push(engine.path.clone());
+            }
+        }
+        self.preferences.engines = engine_paths;
         self.dirty_preferences = true;
         // Chain writes so they land in order; each runs off the UI thread.
         let previous = self.writes.take();

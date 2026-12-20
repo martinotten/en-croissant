@@ -1,35 +1,46 @@
 use std::time::{Duration, Instant};
 
+use ec_services::game_analysis::{
+    AnalysisOptions, AnalysisProgress, CancelToken, FnNoveltyLookup, GoMode, analyze_game,
+};
+use shakmaty::fen::Fen;
+
 #[test]
 #[ignore = "requires a trusted local EC_UCI_ENGINE"]
 fn evaluates_complete_line() {
     let path = std::env::var_os("EC_UCI_ENGINE").unwrap();
-    let mut tree = ec_domain::Tree::default();
-    let mut positions = vec![tree.fen()];
-    for san in ["e4", "e5", "Nf3", "Nc6"] {
-        tree.play(san).unwrap();
-        positions.push(tree.fen());
-    }
-    let mut report = ec_services::report::Report::launch(path.into(), positions.clone(), 6);
-    let start = Instant::now();
-    for expected in positions {
-        loop {
-            if let Some(update) = report.try_recv() {
-                let (fen, score) = update.unwrap();
-                assert_eq!(fen, expected);
-                assert!(score.is_finite());
-                break;
-            }
-            assert!(
-                start.elapsed() < Duration::from_secs(15),
-                "engine report timed out"
-            );
-            std::thread::sleep(Duration::from_millis(10));
-        }
-    }
-    if let Some(worker) = report.cancel() {
-        worker.join().unwrap();
-    }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let report = runtime
+        .block_on(async {
+            let lookup = FnNoveltyLookup(|_: &Fen| Ok::<bool, std::convert::Infallible>(true));
+            let progress = |_: AnalysisProgress| Ok::<(), std::convert::Infallible>(());
+            analyze_game(
+                path.into(),
+                GoMode::Depth(6),
+                AnalysisOptions {
+                    fen: ec_domain::INITIAL_FEN.to_string(),
+                    moves: ["e2e4", "e7e5", "g1f3", "b8c6"]
+                        .into_iter()
+                        .map(str::to_string)
+                        .collect(),
+                    annotate_novelties: false,
+                    reference_db: None,
+                    reversed: false,
+                },
+                Vec::new(),
+                CancelToken::new(),
+                progress,
+                Some(&lookup),
+            )
+            .await
+        })
+        .unwrap();
+    assert_eq!(report.len(), 5);
+    assert!(report[0].best.len() >= 2);
+    assert!(report[0].best[0].depth >= 1);
 }
 
 #[test]

@@ -26,7 +26,7 @@ The cross-app gate still needs an installed Tauri and GPUI round trip.
 The user confirmed the second phase 2 increment on macOS. The final increment
 adds rich comments (wrapping, `**bold**`/`*italic*` stored as plain PGN text),
 a persistent preview-only profile (recent files, engine library, colors,
-language, PV lines, report depth), editable shortcuts with conflict
+language, PV lines, report settings), editable shortcuts with conflict
 detection, English/German/French UI text, focus and screen-reader roles and
 labels on controls, and board-image import. Recognition uses the same ChessQ
 code as Tauri, now in `ec-services` behind the `vision` feature; results open

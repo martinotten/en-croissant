@@ -21,8 +21,6 @@ pub struct DatabaseOrigin {
 
 #[derive(Default)]
 pub struct Document {
-    pub scores: std::collections::HashMap<String, f32>,
-    pub score_source: Option<String>,
     pub tree: Tree,
     pub source: Option<Arc<Collection>>,
     pub index: usize,

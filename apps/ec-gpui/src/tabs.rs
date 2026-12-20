@@ -70,6 +70,7 @@ impl Workspace {
         if !self.remember_note(cx) {
             return;
         }
+        self.report_dialog = None;
         self.game = self.documents.len();
         let entity = cx.new(|_| doc);
         self.observe_document(&entity, cx);
@@ -82,6 +83,7 @@ impl Workspace {
             return;
         }
         self.load = None;
+        self.report_dialog = None;
         if self.comparison.as_ref() == Some(&self.documents[index]) {
             self.comparison = Some(self.documents[self.game].clone());
         }
@@ -285,6 +287,7 @@ impl Workspace {
             return;
         }
         self.load = None;
+        self.report_dialog = None;
         if self
             .tab_rename
             .as_ref()
@@ -299,6 +302,7 @@ impl Workspace {
             play.update(cx, |tab, _| tab.shutdown());
         }
         let removed = self.documents.remove(index);
+        self.cancel_report_for(&removed, cx);
         if self.comparison.as_ref() == Some(&removed) {
             self.comparison = None;
         }
@@ -431,6 +435,10 @@ impl Workspace {
                 };
                 match result {
                     Ok(tree) => {
+                        view.cancel_report_for(&entity, cx);
+                        if view.game == position {
+                            view.report_dialog = None;
+                        }
                         entity.update(cx, |doc, _| doc.replace_game(tree, target));
                         if view.game == position {
                             view.practice_ui = pages::practice::PracticeUi::default();
@@ -993,9 +1001,7 @@ impl Workspace {
 
     pub(crate) fn set_engine(&mut self, path: Option<PathBuf>, cx: &mut Context<Self>) {
         self.documents[self.game].update(cx, |doc, _| doc.engine = path);
-        if self.page != Page::Report {
-            self.page = Page::Board;
-        }
+        self.page = Page::Board;
         self.analyse(cx);
         cx.notify();
     }

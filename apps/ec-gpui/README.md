@@ -5,7 +5,8 @@ UTF-8 PGNs are supported. Ctrl/Cmd+S saves the active game **in place** when
 the tab has a PGN origin file; untitled tabs prompt Save As. Ctrl/Cmd+Shift+S
 is an explicit **Save As** that creates a new file and never overwrites an
 existing file or symlink. Recent files, engine paths, board colors, language,
-sound collection/volume, PV lines, report depth and shortcuts are saved in a
+sound collection/volume, PV lines, report settings (engine, go mode/value,
+reversed, novelty, variations) and shortcuts are saved in a
 separate preview profile (`ec-gpui-preview` in the OS config directory, or
 `EC_GPUI_PROFILE`). The live tab session is stored in `<profile>/tabs.json`
 and restored on startup. Settings → **Import from En Croissant (Tauri)** can
@@ -74,7 +75,8 @@ are embedded in the combined `AssetSource`.
 - `src/pages/`: one module per page (`board.rs`, `play.rs`, `puzzles.rs`,
   `accounts.rs`, `engines.rs`, `databases.rs`, `files.rs`, `home.rs`,
   `practice.rs`, `settings.rs`).
-  Setup and Report remain in `setup.rs` and `review.rs`/`report.rs`.
+  Setup remains in `setup.rs`; the Generate report dialog, background report
+  job and Analysis → Report panel live in `review.rs`/`report.rs`.
 - `src/pages/files.rs`: Files page UI, row selection/keyboard navigation,
   create/edit/duplicate/delete dialogs with confirmation and the selected
   file's game list/move preview.
@@ -204,7 +206,8 @@ development builds.
   piece when promoting. Use Flip or F. Keys 1-6 toggle annotations, A/B/D/I
   (and P for repertoire files) switch side-panel tabs, Z toggles the eval bar,
   Ctrl+B blurs the notation, Ctrl+L clears shapes, Ctrl+K copies the PGN, F12
-  opens Report, PageUp/PageDown switch games in a multi-game PGN, and
+  opens the Generate report dialog in Analysis → Report, PageUp/PageDown switch
+  games in a multi-game PGN, and
   Ctrl/Cmd+A toggles analysis engines. All bindings are configurable in
   Settings → Keybinds and are suppressed while a text field or comment editor
   is focused. Type a coordinate move such as `e2e4` or `a7a8q` and press Enter
@@ -220,12 +223,22 @@ development builds.
 - **Engine…** executes a program with your account's privileges. Select only
   a trusted local UCI executable. Settings lets you reuse an engine and select
   1–5 PV lines per tab. Only the active tab runs analysis.
-- Report (Ctrl/Cmd+Shift+R) plots main-line `[%eval]` comments. Select a trusted
-  engine, choose a depth and click Evaluate main line for a fresh report.
-  Scores are from White's perspective. The blunder count uses a simple loss of
-  at least 1.5 pawns between consecutive scores. Click a plot column to navigate.
-  Navigating or switching tabs cancels an unfinished report. Engine scores
-  stay in the tab and are excluded from PGN exports.
+- Report (F12 / Ctrl/Cmd+Shift+R or **Generate report** in Analysis → Report)
+  opens the React-style report dialog: engine select from the saved Engines
+  library (default: saved report engine, else the first engine; an empty state
+  links to Engines), Depth/Time/Nodes go mode and value (React defaults: Time
+  500), and reversed / annotate novelties / show variations checkboxes (all on
+  by default). Novelty annotation uses the reference database from Databases
+  and is disabled with an explanation when none is selected. Settings persist
+  in `preferences.json`. Generating runs `ec_services::game_analysis::analyze_game`
+  off the UI thread with the engine's saved UCI options, shows progress
+  (`n of m positions`) with Cancel, and allows one report per tab (closing the
+  tab cancels it). Success applies `Tree::apply_analysis` as one undoable edit
+  and marks the tab dirty for Ctrl/Cmd+S; errors show a translated message and
+  leave the tree unchanged. The report summary shows White/Black accuracy and
+  ACPL, basic annotation counts (click to jump to that annotation), and the
+  eval graph read from the new `[%eval ...]` comments; click a plot column to
+  navigate.
 - Play Chess opens a play tab from the Home card or the Play sidebar entry. Setup
   configures human/engine players, sides, time-control presets (`1+0` … `15+10`)
   or custom minutes/increment, a starting FEN, optional `.pgn`/`.epd`/`.bin`/
@@ -254,7 +267,7 @@ development builds.
   fixed) and button options invoke one-shot `setoption` commands. MultiPV is
   a 1–5 segmented control. Reset restores required defaults, Duplicate makes a
   copy, Edit JSON shows/copies the profile JSON and Remove asks for
-  confirmation. The analysis panel, Play setup and Report engine pickers use
+  confirmation. The analysis panel, Play setup and Generate report engine pickers use
   this same saved-engine list; picking an engine from the toolbar/Play chooser
   adds it to the library after the same handshake. Settings → Engine keeps
   PV-line defaults and links to the Engines page.
@@ -387,7 +400,11 @@ correct/incorrect grading with FSRS scheduling, persistence and reset, plus
 imported `practice/decks.json`/settings loading), resource candidate order per
 OS layout, launch CLI/file URL/deep-link parsing, single-instance forwarding
 in-process, sound cues (analysis forward/moves, Play both sides, puzzles,
-settings collection/volume preview), and migration fixtures applied into a
+settings collection/volume preview), Reports (dialog defaults and engine
+selection, no-engines empty state, background generation writing `[%eval]`
+comments and `??` NAGs with dirty tab and summary, cancel leaving the tree
+unchanged, translated engine failure without partial tree changes, persisted
+report settings and engine defaults), and migration fixtures applied into a
 temporary GPUI profile and reloaded into a workspace (preferences, sound,
 recent files, engines, tabs, puzzles/databases settings and practice decks).
 

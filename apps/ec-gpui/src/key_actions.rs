@@ -53,6 +53,7 @@ impl Workspace {
             || self.about_open
             || self.home_rep_open
             || self.tab_menu.is_some()
+            || self.report_dialog.is_some()
         {
             return ShortcutGate::Defer;
         }
@@ -654,7 +655,12 @@ mod tests {
         assert!(clipboard.contains("1. e4"), "{clipboard}");
         cx.simulate_keystrokes("f12");
         cx.run_until_parked();
-        workspace.update(cx, |view, _| assert!(view.page == Page::Report));
+        workspace.update(cx, |view, _| {
+            assert!(view.page == Page::Board);
+            assert!(view.panel_tab == PanelTab::Analysis);
+            assert!(view.analysis_tab == crate::review::AnalysisTab::Report);
+            assert!(view.report_dialog.is_some());
+        });
 
         // Delete move and toggle all engines on the board.
         cx.simulate_keystrokes("escape");

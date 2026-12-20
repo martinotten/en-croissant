@@ -2150,6 +2150,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "shakmaty",
  "tempfile",
  "tokio",
  "unicode-segmentation",
@@ -2196,8 +2197,10 @@ version = "0.1.0"
 dependencies = [
  "candle-core",
  "candle-nn",
+ "ec-domain",
  "image",
  "libc",
+ "serde",
  "shakmaty",
  "tokio",
  "vampirc-uci",
@@ -8184,6 +8187,7 @@ dependencies = [
  "chrono",
  "pest",
  "pest_derive",
+ "serde",
 ]
 
 [[package]]

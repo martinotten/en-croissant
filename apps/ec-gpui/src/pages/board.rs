@@ -5,7 +5,7 @@ use crate::i18n::text as t;
 use crate::report;
 use crate::shapes;
 use crate::theme::{self, PieceSet};
-use crate::ui::{button, icon, icon_button, panel};
+use crate::ui::{activate_with_key, button, icon, icon_button, panel};
 use crate::{
     Back, BoardSetup, Compare, CopyFen, DeleteMove, ExportImage, Flip, Forward, GoEnd, GoStart,
     New, Open, PanelTab, Promote, Redo, Save, SaveAs, ShowReport, Start, Stop, Undo, Workspace,
@@ -559,6 +559,78 @@ impl Workspace {
     }
 
     pub(crate) fn analysis_panel(&self, cx: &mut Context<Self>) -> Div {
+        let mut tabs = div()
+            .id("analysis-subtabs")
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .flex_none()
+            .min_w_0()
+            .border_b_1()
+            .border_color(theme::border());
+        for (tab, label, debug) in [
+            (
+                crate::review::AnalysisTab::Engines,
+                "Engines",
+                "analysis-tab-engines",
+            ),
+            (
+                crate::review::AnalysisTab::Report,
+                "Report",
+                "analysis-tab-report",
+            ),
+        ] {
+            let active = self.analysis_tab == tab;
+            let item = div()
+                .id(debug)
+                .debug_selector(move || debug.into())
+                .role(gpui::Role::Tab)
+                .aria_label(t(label))
+                .aria_selected(active)
+                .tab_index(0)
+                .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                .flex()
+                .items_center()
+                .justify_center()
+                .h(px(34.))
+                .px(px(theme::SPACE_SM))
+                .cursor_pointer()
+                .text_size(px(theme::FONT_SM))
+                .text_color(if active {
+                    theme::text_bright()
+                } else {
+                    theme::text()
+                })
+                .border_b_2()
+                .border_color(if active {
+                    theme::primary()
+                } else {
+                    theme::border().opacity(0.0)
+                })
+                .hover(|d| d.bg(theme::surface_hover()))
+                .child(t(label));
+            let item = activate_with_key(item, cx, move |view, _, cx| {
+                view.analysis_tab = tab;
+                cx.notify();
+            })
+            .on_click(cx.listener(move |view, _, window, cx| {
+                view.focus.focus(window, cx);
+                view.analysis_tab = tab;
+                cx.notify();
+            }));
+            tabs = tabs.child(item);
+        }
+        let panel = div()
+            .flex()
+            .flex_col()
+            .gap(px(theme::SPACE_SM))
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .child(tabs);
+        if self.analysis_tab == crate::review::AnalysisTab::Report {
+            return panel.child(self.report_panel(cx));
+        }
         let (has_engine, active_path, engine_name) = {
             let doc = self.documents[self.game].read(cx);
             let active_path = doc.engine.clone();
@@ -659,37 +731,41 @@ impl Workspace {
                     .child(name),
             );
         }
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(theme::SPACE_SM))
-            .flex_1()
-            .min_h_0()
-            .child(
-                div()
-                    .text_size(px(theme::FONT_SM))
-                    .text_color(theme::dimmed())
-                    .child(t("Engine")),
-            )
-            .child(chooser)
-            .child(controls)
-            .child(
-                div()
-                    .id("pv")
-                    .debug_selector(|| "pv".into())
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.))
-                    .flex_1()
-                    .min_h(px(60.))
-                    .overflow_y_scroll()
-                    .children(self.evaluation.lines().map(|line| {
-                        div()
-                            .text_size(px(theme::FONT_SM))
-                            .text_color(theme::text())
-                            .child(line.to_owned())
-                    })),
-            )
+        panel.child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(theme::SPACE_SM))
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_SM))
+                        .text_color(theme::dimmed())
+                        .child(t("Engine")),
+                )
+                .child(chooser)
+                .child(controls)
+                .child(
+                    div()
+                        .id("pv")
+                        .debug_selector(|| "pv".into())
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .flex_1()
+                        .min_h(px(60.))
+                        .min_w_0()
+                        .overflow_y_scroll()
+                        .children(self.evaluation.lines().map(|line| {
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .text_color(theme::text())
+                                .child(line.to_owned())
+                        })),
+                ),
+        )
     }
 
     pub(crate) fn annotate_panel(&self, cx: &mut Context<Self>) -> Div {
@@ -1032,6 +1108,7 @@ impl Workspace {
                     .flex_col()
                     .flex_1()
                     .min_h_0()
+                    .min_w_0()
                     .overflow_y_scroll()
                     .p(px(theme::SPACE_MD))
                     .child(body),

@@ -427,6 +427,151 @@ pub fn segment(id: impl Into<ElementId>, label: &'static str, selected: bool) ->
         .child(t(label))
 }
 
+/// Mantine-style checkbox with an accessible checked state.
+pub fn checkbox(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    checked: bool,
+) -> Stateful<Div> {
+    let label: SharedString = label.into();
+    div()
+        .id(id)
+        .role(gpui::Role::CheckBox)
+        .aria_label(crate::i18n::text_owned(&label))
+        .aria_toggled(if checked {
+            Toggled::True
+        } else {
+            Toggled::False
+        })
+        .tab_index(0)
+        .focus(|s| s.border_1().border_color(theme::focus_ring()))
+        .flex()
+        .items_center()
+        .justify_center()
+        .flex_none()
+        .size(px(18.))
+        .rounded(px(theme::RADIUS_XS))
+        .border_1()
+        .border_color(if checked {
+            theme::primary()
+        } else {
+            theme::border()
+        })
+        .bg(if checked {
+            theme::primary()
+        } else {
+            theme::surface_deep()
+        })
+        .cursor_pointer()
+        .when(!checked, |d| d.hover(|s| s.bg(theme::surface_hover())))
+        .when(checked, |d| {
+            d.child(
+                div()
+                    .text_size(px(12.))
+                    .font_weight(theme::WEIGHT_BOLD)
+                    .text_color(theme::text_bright())
+                    .child("✓"),
+            )
+        })
+}
+
+/// Dropdown trigger styled like Mantine `Select`.
+pub fn select_trigger(
+    id: impl Into<ElementId>,
+    aria_label: impl Into<SharedString>,
+    value: impl Into<SharedString>,
+    open: bool,
+) -> Stateful<Div> {
+    let aria: SharedString = aria_label.into();
+    let aria = crate::i18n::text_owned(&aria);
+    let value: SharedString = value.into();
+    div()
+        .id(id)
+        .role(gpui::Role::ComboBox)
+        .aria_label(aria)
+        .aria_expanded(open)
+        .tab_index(0)
+        .focus(|s| s.border_color(theme::focus_ring()))
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(8.))
+        .w_full()
+        .min_w_0()
+        .h(px(theme::CONTROL_HEIGHT))
+        .px(px(theme::SPACE_SM))
+        .rounded(px(theme::RADIUS_SM))
+        .border_1()
+        .border_color(if open {
+            theme::primary()
+        } else {
+            theme::border()
+        })
+        .bg(theme::surface())
+        .text_size(px(theme::FONT_SM))
+        .text_color(theme::text())
+        .cursor_pointer()
+        .hover(|s| s.border_color(theme::primary()))
+        .child(div().flex_1().min_w_0().truncate().child(value))
+        .child(icon("chevron-down", 16., theme::dimmed()))
+}
+
+/// One option in an open `Select` menu.
+pub fn select_option(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    selected: bool,
+) -> Stateful<Div> {
+    let label: SharedString = label.into();
+    div()
+        .id(id)
+        .role(gpui::Role::ListBoxOption)
+        .aria_label(label.clone())
+        .aria_selected(selected)
+        .tab_index(0)
+        .focus(|s| s.bg(theme::surface_hover()))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .w_full()
+        .min_w_0()
+        .h(px(34.))
+        .px(px(theme::SPACE_SM))
+        .rounded(px(theme::RADIUS_SM))
+        .cursor_pointer()
+        .text_size(px(theme::FONT_SM))
+        .text_color(if selected {
+            theme::primary_light_text()
+        } else {
+            theme::text()
+        })
+        .when(selected, |d| d.bg(theme::primary_light()))
+        .when(!selected, |d| d.hover(|s| s.bg(theme::surface_hover())))
+        .child(div().flex_1().min_w_0().truncate().child(label))
+}
+
+/// Thin Mantine-style progress bar; `fraction` is clamped to 0..=1.
+pub fn progress_bar(fraction: f32) -> Div {
+    let fraction = if fraction.is_finite() {
+        fraction.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    div()
+        .w_full()
+        .h(px(6.))
+        .rounded_full()
+        .bg(theme::switch_off())
+        .overflow_hidden()
+        .child(
+            div()
+                .h_full()
+                .w(gpui::relative(fraction))
+                .rounded_full()
+                .bg(theme::primary()),
+        )
+}
+
 /// Selectable chip used by settings option grids (sound collections etc.).
 pub fn option_chip(
     id: impl Into<ElementId>,

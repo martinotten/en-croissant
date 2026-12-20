@@ -62,7 +62,6 @@ enum Page {
     Home,
     Settings,
     Setup,
-    Report,
 }
 
 #[derive(PartialEq, Eq, Clone, Copy, Debug)]
@@ -180,8 +179,12 @@ struct Workspace {
     comparison: Option<Entity<Document>>,
     setup_board: setup::Setup,
     theme: theme::BoardTheme,
-    review: Option<review::Job>,
-    review_depth: u8,
+    report_dialog: Option<review::ReportDialog>,
+    report_jobs: Vec<review::ReportJob>,
+    report_error: Option<(Entity<Document>, String)>,
+    report_counter: u64,
+    report_runtime: Option<Arc<tokio::runtime::Runtime>>,
+    analysis_tab: review::AnalysisTab,
     move_input: String,
     focus: FocusHandle,
     documents: Vec<Entity<Document>>,
@@ -375,8 +378,12 @@ impl Workspace {
             comparison: None,
             setup_board: setup::Setup::new(&Tree::default().fen()),
             theme: theme::BoardTheme::from_key(&preferences.theme),
-            review: None,
-            review_depth: preferences.depth,
+            report_dialog: None,
+            report_jobs: Vec::new(),
+            report_error: None,
+            report_counter: 0,
+            report_runtime: None,
+            analysis_tab: review::AnalysisTab::Engines,
             move_input: String::new(),
             focus: cx.focus_handle(),
             documents: vec![cx.new(|_| initial)],
@@ -638,7 +645,7 @@ impl Workspace {
     }
 
     fn finish_analysis(&mut self) {
-        self.cancel_review();
+        self.cancel_reports();
         self.search = None;
         if let Some(analysis) = self.analysis.take() {
             analysis.shutdown();
@@ -649,7 +656,6 @@ impl Workspace {
     }
 
     fn analyse(&mut self, cx: &mut Context<Self>) {
-        self.cancel_review();
         self.search = None;
         self.retiring.retain(|worker| !worker.is_finished());
         if let Some(analysis) = self.analysis.take() {
@@ -939,6 +945,12 @@ impl Workspace {
     }
 
     fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
+        if self.report_dialog.is_some() {
+            self.close_report_dialog(cx);
+            self.focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
         if self.file_dialog.is_some() {
             self.file_dialog_cancel(window, cx);
             self.focus.focus(window, cx);
@@ -1057,7 +1069,7 @@ impl Workspace {
         let stroke = &event.keystroke;
         let mods = stroke.modifiers;
         let key = stroke.key.as_str();
-        if self.confirm.is_some() || self.about_open {
+        if self.confirm.is_some() || self.about_open || self.report_dialog.is_some() {
             return;
         }
         if self.page == Page::Files {
@@ -1539,7 +1551,15 @@ mod tests {
         workspace.update(cx, |view, _| assert!(view.page == Page::Setup));
         cx.simulate_keystrokes(shortcut!("shift-r"));
         cx.run_until_parked();
-        workspace.update(cx, |view, _| assert!(view.page == Page::Report));
+        workspace.update(cx, |view, _| {
+            assert!(view.page == Page::Board);
+            assert!(view.panel_tab == PanelTab::Analysis);
+            assert!(view.analysis_tab == review::AnalysisTab::Report);
+            assert!(view.report_dialog.is_some());
+        });
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert!(view.report_dialog.is_none()));
         let start = cx.debug_bounds("report-move-0").unwrap().center();
         cx.simulate_click(start, Default::default());
         cx.run_until_parked();

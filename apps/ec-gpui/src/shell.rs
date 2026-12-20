@@ -424,13 +424,14 @@ impl Workspace {
     pub(crate) fn status_line(&self, window: &Window) -> String {
         if !self.move_input.is_empty() && self.focus.is_focused(window) {
             t("Move: {input} · Enter to play · Esc to cancel").replace("{input}", &self.move_input)
-        } else if let Some(job) = &self.review {
-            job.progress()
+        } else if let Some(job) = self.active_report_job() {
+            t("{done} of {total} positions")
+                .replace("{done}", &job.done.to_string())
+                .replace("{total}", &job.total.to_string())
         } else if self.message.is_empty() {
             let split = self.comparison.is_some();
             t(match self.page {
                 Page::Setup => "Choose a piece and click a square · Apply opens a new tab · Esc cancels",
-                Page::Report => "Click a column to open a position · Esc returns to the board",
                 Page::Play => "Play: click or drag a piece, type a move (e2e4) and press Enter · Esc cancels",
                 Page::Puzzles => "Puzzles: click or drag a move · Get a Hint or View Solution · Esc clears the selection",
                 Page::Databases => "Databases: select a database, double-click or Enter opens it · Esc closes dialogs",
@@ -497,13 +498,6 @@ impl Render for Workspace {
                 self.piece_set(),
                 cx,
             ),
-            Page::Report => div()
-                .flex()
-                .flex_1()
-                .min_h_0()
-                .px(px(theme::SPACE_SM))
-                .pt(px(8.))
-                .child(self.review_page(cx)),
             Page::Board => self.board_page_canvas(width, cx),
             Page::Play => {
                 let play_width = ((f32::from(viewport.width) - sidebar_width) * 0.44)
@@ -694,5 +688,6 @@ impl Render for Workspace {
             } else {
                 None
             })
+            .children(self.report_dialog_overlay(cx))
     }
 }

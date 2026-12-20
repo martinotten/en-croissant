@@ -42,6 +42,9 @@ const DEFAULT_SHOW_SIDEBAR: bool = true;
 const DEFAULT_SHOW_TAB_BAR: bool = true;
 const DEFAULT_SOUND_COLLECTION: &str = ec_sound::DEFAULT_COLLECTION;
 const DEFAULT_SOUND_VOLUME: f32 = ec_sound::DEFAULT_VOLUME;
+const DEFAULT_REPORT_ENGINE: &str = "";
+const DEFAULT_REPORT_GO_VALUE: u32 = 500;
+const MAX_REPORT_ENGINE_BYTES: usize = 512;
 
 const SUPPORTED_THEMES: &[&str] = &["gray", "sage", "walnut", "blue", "light", "dark", "system"];
 const SUPPORTED_LANGUAGES: &[&str] = &["en", "de", "fr"];
@@ -65,6 +68,50 @@ const MAX_FILE_BYTES: usize = 4 * 1024 * 1024;
 const TEST_PERSISTENCE_DISABLED: &str =
     "preferences persistence is disabled under cfg(test); use isolated temporary directories";
 
+/// Go mode selected in the "Generate report" dialog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReportGoMode {
+    Depth,
+    Time,
+    Nodes,
+}
+
+impl ReportGoMode {
+    pub fn default_value(self) -> u32 {
+        match self {
+            Self::Depth => 20,
+            Self::Time => 500,
+            Self::Nodes => 1_000_000,
+        }
+    }
+}
+
+/// Persisted "Generate report" dialog settings (React `report-settings`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReportSettings {
+    pub novelty: bool,
+    pub reversed: bool,
+    pub variations: bool,
+    pub go_mode: ReportGoMode,
+    pub go_value: u32,
+    pub engine: String,
+}
+
+impl Default for ReportSettings {
+    fn default() -> Self {
+        Self {
+            novelty: true,
+            reversed: true,
+            variations: true,
+            go_mode: ReportGoMode::Time,
+            go_value: DEFAULT_REPORT_GO_VALUE,
+            engine: DEFAULT_REPORT_ENGINE.to_string(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Preferences {
     pub engines: Vec<PathBuf>,
@@ -82,6 +129,7 @@ pub struct Preferences {
     pub show_tab_bar: bool,
     pub sound_collection: String,
     pub sound_volume: f32,
+    pub report: ReportSettings,
 }
 
 impl Default for Preferences {
@@ -102,6 +150,7 @@ impl Default for Preferences {
             show_tab_bar: DEFAULT_SHOW_TAB_BAR,
             sound_collection: DEFAULT_SOUND_COLLECTION.to_string(),
             sound_volume: DEFAULT_SOUND_VOLUME,
+            report: ReportSettings::default(),
         }
     }
 }
@@ -124,6 +173,7 @@ struct StoredPreferencesRef<'a> {
     show_tab_bar: bool,
     sound_collection: &'a str,
     sound_volume: f32,
+    report: &'a ReportSettings,
 }
 
 fn default_theme() -> String {
@@ -208,6 +258,8 @@ struct StoredPreferences {
     sound_collection: String,
     #[serde(default = "default_sound_volume")]
     sound_volume: f32,
+    #[serde(default)]
+    report: ReportSettings,
 }
 
 impl From<StoredPreferences> for Preferences {
@@ -228,6 +280,7 @@ impl From<StoredPreferences> for Preferences {
             show_tab_bar: stored.show_tab_bar,
             sound_collection: stored.sound_collection,
             sound_volume: stored.sound_volume,
+            report: stored.report,
         }
     }
 }
@@ -307,6 +360,18 @@ impl Preferences {
                 "sound volume must be between 0 and 1, got {}",
                 self.sound_volume
             ));
+        }
+        if self.report.go_value == 0 {
+            return Err("report go value must be at least 1".to_string());
+        }
+        if self.report.engine.len() > MAX_REPORT_ENGINE_BYTES
+            || self
+                .report
+                .engine
+                .chars()
+                .any(|character| character == '\0' || character.is_control())
+        {
+            return Err("report engine id is invalid".to_string());
         }
 
         if self.shortcuts.len() > MAX_SHORTCUTS {
@@ -459,6 +524,7 @@ fn serialize_preferences(preferences: &Preferences) -> Result<Vec<u8>, String> {
         show_tab_bar: preferences.show_tab_bar,
         sound_collection: &preferences.sound_collection,
         sound_volume: preferences.sound_volume,
+        report: &preferences.report,
     };
     let mut bytes = serde_json::to_vec_pretty(&stored)
         .map_err(|err| format!("failed to serialize preferences: {err}"))?;
@@ -753,6 +819,14 @@ mod tests {
             show_tab_bar: false,
             sound_collection: "piano".to_string(),
             sound_volume: 0.35,
+            report: ReportSettings {
+                novelty: false,
+                reversed: false,
+                variations: false,
+                go_mode: ReportGoMode::Depth,
+                go_value: 12,
+                engine: "engine-1".to_string(),
+            },
         }
     }
 
@@ -781,6 +855,12 @@ mod tests {
         assert!(preferences.show_tab_bar);
         assert_eq!(preferences.sound_collection, "standard");
         assert_eq!(preferences.sound_volume, 0.8);
+        assert!(preferences.report.novelty);
+        assert!(preferences.report.reversed);
+        assert!(preferences.report.variations);
+        assert_eq!(preferences.report.go_mode, ReportGoMode::Time);
+        assert_eq!(preferences.report.go_value, 500);
+        assert_eq!(preferences.report.engine, "");
     }
 
     #[test]
@@ -819,6 +899,9 @@ mod tests {
         assert_eq!(value["show_tab_bar"], false);
         assert_eq!(value["sound_collection"], "piano");
         assert_eq!(value["sound_volume"], 0.35);
+        assert_eq!(value["report"]["go_mode"], "depth");
+        assert_eq!(value["report"]["go_value"], 12);
+        assert_eq!(value["report"]["engine"], "engine-1");
         assert_eq!(load_file(&path).unwrap(), preferences);
 
         let entries: Vec<_> = fs::read_dir(dir.path())
