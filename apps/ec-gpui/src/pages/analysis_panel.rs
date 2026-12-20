@@ -1599,8 +1599,9 @@ fn score_bubble(
     size_md: bool,
     debug: String,
 ) -> Stateful<Div> {
-    let width = if size_md { 64.0 } else { 56.0 };
-    let height = if size_md { 30.0 } else { 26.0 };
+    let scale = theme::font_size_pct() as f32 / 100.0;
+    let width = if size_md { 64.0 * scale } else { 56.0 * scale };
+    let height = if size_md { 30.0 * scale } else { 26.0 * scale };
     let font = if size_md {
         theme::FONT_MD
     } else {
@@ -2069,14 +2070,7 @@ impl Workspace {
                 );
             }
         }
-        let mut header = div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .min_w_0()
-            .w_full()
-            .child(header_left);
-        if !game_over && let Some(best) = best {
+        let stats = if !game_over && let Some(best) = best {
             let mut stats = div().flex().items_center().gap(px(12.)).flex_none();
             for (label, value) in [
                 (t("Eval"), report::format_score(best.score.to_domain(), 1)),
@@ -2104,8 +2098,10 @@ impl Workspace {
                         ),
                 );
             }
-            header = header.child(stats);
-        }
+            Some(stats)
+        } else {
+            None
+        };
         let doc_threat = self.documents[self.game].read(cx).threat;
         let threat_button = activate_with_key(
             div()
@@ -2219,16 +2215,48 @@ impl Workspace {
             let key = key.clone();
             move |view, _, _, cx| view.analysis_toggle_detached(key.clone(), cx)
         }));
-        header = header.child(
-            div()
+        let actions = div()
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .flex_none()
+            .child(threat_button)
+            .child(pin_button)
+            .child(settings_button);
+        let header = if theme::font_size_pct() > 100 {
+            let mut column = div()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .min_w_0()
+                .w_full()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .min_w_0()
+                        .w_full()
+                        .child(header_left)
+                        .child(actions),
+                );
+            if let Some(stats) = stats {
+                column = column.child(div().flex().justify_end().w_full().child(stats));
+            }
+            column
+        } else {
+            let mut row = div()
                 .flex()
                 .items_center()
-                .gap(px(2.))
-                .flex_none()
-                .child(threat_button)
-                .child(pin_button)
-                .child(settings_button),
-        );
+                .gap(px(8.))
+                .min_w_0()
+                .w_full()
+                .child(header_left);
+            if let Some(stats) = stats {
+                row = row.child(stats);
+            }
+            row.child(actions)
+        };
 
         let mut card = div()
             .id(("analysis-card", index))

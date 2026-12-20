@@ -1569,7 +1569,9 @@ impl Workspace {
                 material_row(&fen, bottom_color, mode, piece_set),
             )
         };
-        let bar_space = if eval_open { 33. } else { 0. };
+        let scale = theme::font_size_pct() as f32 / 100.0;
+        let bar_width = 25.0 * scale;
+        let bar_space = if eval_open { 33.0 * scale } else { 0. };
         let board_size = (width - bar_space).max(140.);
         let eval_bar: AnyElement = if eval_open {
             let progress = report::win_chance_percent(eval_score).clamp(0.0, 100.0);
@@ -1587,12 +1589,14 @@ impl Workspace {
                 .py(px(3.))
                 .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(rgb(theme::DARK_8))
+                .whitespace_nowrap()
                 .child(label.clone());
             let black_label = div()
                 .debug_selector(|| "eval-bar-number".into())
                 .py(px(3.))
                 .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::eval_white())
+                .whitespace_nowrap()
                 .child(label.clone());
             let white_section = div()
                 .w_full()
@@ -1619,7 +1623,7 @@ impl Workspace {
             let mut bar = div()
                 .id("eval-bar")
                 .debug_selector(|| "eval-bar".into())
-                .w(px(25.))
+                .w(px(bar_width))
                 .h(px(board_size))
                 .flex_none()
                 .flex()
