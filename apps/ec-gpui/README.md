@@ -472,16 +472,45 @@ jobs stream progress from ec-db's bounded channel sink into the UI with a
 `CancelToken`; after cancellation the partial database is refreshed, reopened
 and usable.
 
-The analysis board's fourth **Database** panel tab searches the selected
-reference database at the current position. It resolves
-`aixchess.duckdb_extension` next to the executable / resource directory (with
-the macOS `Contents/Resources` and Linux linuxdeploy `libexec` fallbacks, plus
-`EC_AIX_EXTENSION` for development) and probes that DuckDB can load it at
-startup. The extension path is passed to `ec-db`'s `DbConfig`; when it is
-missing or built for another platform, normal database browsing works and the
-panel shows a clear message instead of crashing. Position searches cancel on
-new search, tab switch or close, ignore stale generations via `search_position`,
-and show next-move stats and paged matching games.
+The analysis board's **Database** panel tab follows React's
+`src/components/panels/database/`: a source selector (Local / Lichess All /
+Lichess Masters, tab-scoped like React) and a reference-database picker when
+Local is selected, with Stats / Games / Options sub-tabs and a `N matches`
+header. Local opens the selected reference database at the current position
+(`search_position` / `get_games`, 20 games per page, sort `averageElo`
+descending) and shows next-move stats, white/draw/black stacked result bars,
+the total row and matching games. It resolves `aixchess.duckdb_extension` next
+to the executable / resource directory (with the macOS `Contents/Resources`
+and Linux linuxdeploy `libexec` fallbacks, plus `EC_AIX_EXTENSION` for
+development) and probes that DuckDB can load it at startup. The extension path
+is passed to `ec-db`'s `DbConfig`; when it is missing or built for another
+platform, normal database browsing works and the panel shows a clear message
+instead of crashing. Unknown/ARM64 hosts that cannot load the extension still
+get clear local error states and can use Lichess/Masters.
+
+Lichess All and Lichess Masters use `ec_accounts::ExplorerClient` (off the UI
+thread, 50 ms FEN debounce, cancellation and generation checks so stale
+responses are dropped, in-memory TTL/LRU cache). Requests follow React's
+options: speeds/ratings/player/color/since/until for Lichess (`/lichess`, or
+`/player` when a player is set) and since/until for Masters (`/masters`).
+Lichess options persist in `<profile>/database-panel.json` with React's
+defaults; they are sent only when a Lichess account token is available in the
+credential store (`Authorization: Bearer …`), otherwise React's "Lichess
+Explorer now requires authentication" warning is shown and no request is
+made. Games fetch each exported PGN with `AccountsService::get_lichess_game`
+and normalize it like React's `convertToNormalized`; failed exports are
+dropped. Rate-limit (with Retry-After hint), 401, network and invalid-response
+errors show React-style red alerts, empty results show "No games found", and a
+missing reference database shows React's NoDatabaseWarning with a link to
+Databases. Settings → Data → **Network access** disables all explorer requests
+(and shows the network-disabled error) while cache hits remain subject to the
+same guard at the panel level. Opening an explorer game adds an analysis tab
+titled `White - Black`; clicking Stats rows plays the move on the board, and
+switching Stats/Games does not refetch. Games have 20-per-page client paging
+for explorer sources. Debug builds honor `EC_GPUI_EXPLORER_MOCK=<dir>` (a
+file-backed test HTTP client plus mock token, like the catalog mock) for
+offline visual captures. Tests use a mock `HttpClient` and never touch the
+network (`pages::databases::tests::database_panel_*`).
 
 The fixture test checks ordered SAN and FEN, raw annotations and shapes,
 and six edit scenarios including selection and variation changes. Invalid starting positions and

@@ -615,23 +615,29 @@ pub(crate) mod test_support {
         status: u16,
         body: Vec<u8>,
         chunks: Option<(Vec<Vec<u8>>, std::time::Duration)>,
+        headers: HttpHeaders,
     }
 
     impl MockReply {
-        pub(crate) fn json(value: serde_json::Value) -> Self {
+        fn plain(status: u16, body: Vec<u8>) -> Self {
             Self {
-                status: 200,
-                body: serde_json::to_vec(&value).unwrap(),
+                status,
+                body,
                 chunks: None,
+                headers: HttpHeaders::new(),
             }
         }
 
+        pub(crate) fn json(value: serde_json::Value) -> Self {
+            Self::plain(200, serde_json::to_vec(&value).unwrap())
+        }
+
+        pub(crate) fn text(body: impl Into<String>) -> Self {
+            Self::plain(200, body.into().into_bytes())
+        }
+
         pub(crate) fn bytes(body: impl Into<Vec<u8>>) -> Self {
-            Self {
-                status: 200,
-                body: body.into(),
-                chunks: None,
-            }
+            Self::plain(200, body.into())
         }
 
         pub(crate) fn chunks_delayed(chunks: Vec<Vec<u8>>, delay: std::time::Duration) -> Self {
@@ -639,15 +645,17 @@ pub(crate) mod test_support {
                 status: 200,
                 body: Vec::new(),
                 chunks: Some((chunks, delay)),
+                headers: HttpHeaders::new(),
             }
         }
 
         pub(crate) fn status(status: u16) -> Self {
-            Self {
-                status,
-                body: Vec::new(),
-                chunks: None,
-            }
+            Self::plain(status, Vec::new())
+        }
+
+        pub(crate) fn with_header(mut self, name: &str, value: &str) -> Self {
+            self.headers = self.headers.with(name, value);
+            self
         }
     }
 
@@ -690,11 +698,15 @@ pub(crate) mod test_support {
                 .unwrap()
                 .pop_front()
                 .expect("TestHttp has no queued reply");
+            let mut headers = reply.headers;
+            if headers.get("Content-Type").is_none() {
+                headers = headers.with("Content-Type", "application/json");
+            }
             Ok(HttpResponse {
                 status: reply.status,
                 status_text: if reply.status == 200 { "OK" } else { "Error" }.into(),
                 url: request.url,
-                headers: HttpHeaders::new().with("Content-Type", "application/json"),
+                headers,
                 body: reply.body,
             })
         }
@@ -737,7 +749,7 @@ pub(crate) mod test_support {
                 status: reply.status,
                 status_text: if reply.status == 200 { "OK" } else { "Error" }.into(),
                 url: request.url,
-                headers: HttpHeaders::new(),
+                headers: reply.headers,
                 content_length,
                 body,
             })

@@ -203,6 +203,7 @@ fn from_import_preferences(preferences: &GpuiPreferences) -> Preferences {
         sound_collection: preferences.sound_collection.clone(),
         sound_volume: preferences.sound_volume,
         report: ReportSettings::default(),
+        network_enabled: true,
     }
 }
 
@@ -358,6 +359,7 @@ impl GpuiProfileWriter {
         merged_preferences.show_sidebar = existing_preferences.show_sidebar;
         merged_preferences.show_tab_bar = existing_preferences.show_tab_bar;
         merged_preferences.report = existing_preferences.report.clone();
+        merged_preferences.network_enabled = existing_preferences.network_enabled;
         preferences::save_to_dir(&dir, &merged_preferences).map_err(MigrationError::Profile)?;
 
         // engines.json

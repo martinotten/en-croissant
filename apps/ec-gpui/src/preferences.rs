@@ -130,6 +130,7 @@ pub struct Preferences {
     pub sound_collection: String,
     pub sound_volume: f32,
     pub report: ReportSettings,
+    pub network_enabled: bool,
 }
 
 impl Default for Preferences {
@@ -151,6 +152,7 @@ impl Default for Preferences {
             sound_collection: DEFAULT_SOUND_COLLECTION.to_string(),
             sound_volume: DEFAULT_SOUND_VOLUME,
             report: ReportSettings::default(),
+            network_enabled: true,
         }
     }
 }
@@ -174,6 +176,7 @@ struct StoredPreferencesRef<'a> {
     sound_collection: &'a str,
     sound_volume: f32,
     report: &'a ReportSettings,
+    network_enabled: bool,
 }
 
 fn default_theme() -> String {
@@ -260,6 +263,12 @@ struct StoredPreferences {
     sound_volume: f32,
     #[serde(default)]
     report: ReportSettings,
+    #[serde(default = "default_true")]
+    network_enabled: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl From<StoredPreferences> for Preferences {
@@ -281,6 +290,7 @@ impl From<StoredPreferences> for Preferences {
             sound_collection: stored.sound_collection,
             sound_volume: stored.sound_volume,
             report: stored.report,
+            network_enabled: stored.network_enabled,
         }
     }
 }
@@ -525,6 +535,7 @@ fn serialize_preferences(preferences: &Preferences) -> Result<Vec<u8>, String> {
         sound_collection: &preferences.sound_collection,
         sound_volume: preferences.sound_volume,
         report: &preferences.report,
+        network_enabled: preferences.network_enabled,
     };
     let mut bytes = serde_json::to_vec_pretty(&stored)
         .map_err(|err| format!("failed to serialize preferences: {err}"))?;
@@ -827,6 +838,7 @@ mod tests {
                 go_value: 12,
                 engine: "engine-1".to_string(),
             },
+            network_enabled: false,
         }
     }
 

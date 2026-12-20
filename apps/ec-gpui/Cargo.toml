@@ -7,6 +7,7 @@ publish = false
 [dependencies]
 async-trait = "0.1"
 base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
 ec-accounts = { path = "../../crates/ec-accounts" }
 ec-db = { path = "../../crates/ec-db" }
 ec-domain = { path = "../../crates/ec-domain" }

@@ -1,4 +1,5 @@
 use crate::collection::Collection;
+use crate::pages::databases::{DbPanelSource, DbPanelTab, LocalPanelOptions};
 use crate::pages::play::PlayTab;
 use crate::review::AnalysisTab;
 use ec_domain::{PgnOptions, Tree, TreeError};
@@ -53,6 +54,11 @@ pub struct Document {
     pub collapsed_variations: HashSet<String>,
     /// Selected Analysis sub-tab (React tab-scoped `currentAnalysisTabAtom`).
     pub analysis_tab: AnalysisTab,
+    /// Database panel source, sub-tab and local filters (React tab-scoped
+    /// `currentDbTypeAtom` / `currentDbTabAtom` / `currentLocalOptionsAtom`).
+    pub database_source: DbPanelSource,
+    pub database_tab: DbPanelTab,
+    pub database_local: LocalPanelOptions,
     /// Whether the active analysis engine runs for this tab.
     pub analysis_enabled: bool,
     /// Info panel PGN export checkbox state (React tab-scoped `currentPgnOptionsAtom`).
@@ -105,6 +111,9 @@ impl Document {
             notation_table: false,
             collapsed_variations: HashSet::new(),
             analysis_tab: AnalysisTab::Engines,
+            database_source: DbPanelSource::Local,
+            database_tab: DbPanelTab::Stats,
+            database_local: LocalPanelOptions::default(),
             analysis_enabled: true,
             ..Default::default()
         }
@@ -197,6 +206,9 @@ impl Document {
         copy.notation_table = self.notation_table;
         copy.collapsed_variations = self.collapsed_variations.clone();
         copy.analysis_tab = self.analysis_tab;
+        copy.database_source = self.database_source;
+        copy.database_tab = self.database_tab;
+        copy.database_local = self.database_local.clone();
         copy.analysis_enabled = self.analysis_enabled;
         copy.practice_path = self.practice_path.clone();
         copy.revision = 1;

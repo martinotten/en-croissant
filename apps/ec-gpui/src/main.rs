@@ -508,6 +508,13 @@ impl Workspace {
             _window_state_sub: None,
             window_save: None,
         };
+        view.set_database_network_enabled(view.preferences.network_enabled, cx);
+        for field in view.panel_option_fields() {
+            cx.observe(&field, |view, _, cx| {
+                view.database_panel_option_fields_changed(cx);
+            })
+            .detach();
+        }
         cx.observe(&view.files.search, |view, _, cx| {
             if view.page == Page::Files {
                 cx.notify();
@@ -1041,7 +1048,7 @@ impl Workspace {
         self.refresh(false, cx);
     }
 
-    fn play(&mut self, uci: &str, cx: &mut Context<Self>) {
+    pub(crate) fn play(&mut self, uci: &str, cx: &mut Context<Self>) {
         if self.documents[self.game].read(cx).is_play() {
             return;
         }

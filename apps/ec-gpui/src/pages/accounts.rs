@@ -220,7 +220,10 @@ impl AccountsState {
             .as_ref()
             .map(|dir| dir.join("databases"))
             .unwrap_or_default();
-        let http: Arc<dyn HttpClient> = Arc::new(ReqwestHttpClient::new());
+        let http: Arc<dyn HttpClient> = match crate::pages::databases::explorer_mock_http() {
+            Some(http) => http,
+            None => Arc::new(ReqwestHttpClient::new()),
+        };
         let credentials: Arc<dyn CredentialStore> = Arc::new(KeyringCredentialStore::new());
         Self::construct(
             http,

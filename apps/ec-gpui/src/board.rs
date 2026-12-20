@@ -100,6 +100,10 @@ const ICONS: &[(&str, &[u8])] = asset_files!(
     "file-export.svg",
     "filter.svg",
     "terminal-2.svg",
+    "flame.svg",
+    "hourglass-high.svg",
+    "clock-hour-4.svg",
+    "send.svg",
 );
 
 /// Combined asset source: Staunty and Cburnett piece sets plus Tabler outline

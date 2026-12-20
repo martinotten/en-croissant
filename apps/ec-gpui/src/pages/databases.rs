@@ -11,9 +11,19 @@ use crate::document::DatabaseOrigin;
 use crate::i18n::text as t;
 use crate::text_input::TextField;
 use crate::theme;
-use crate::ui::{button, card, icon, icon_button, light_button};
+use crate::ui::{
+    button, card, icon, icon_button, light_button, option_chip, segment, segment_group,
+    select_option, select_trigger,
+};
 use crate::{Document, Page, PanelTab, Workspace};
-use ec_accounts::{CancelToken as CatalogCancelToken, DatabaseCatalogEntry, database_target_path};
+use chrono::{Datelike, NaiveDate};
+use ec_accounts::{
+    AccessToken, AccountsError, CancelToken as AccountsCancelToken,
+    CancelToken as CatalogCancelToken, DatabaseCatalogEntry, ExplorerClient, ExplorerEndpoint,
+    ExplorerError, HttpClient, LichessExplorerOptions, LichessGameSpeed, LichessRating,
+    MastersExplorerOptions, NetworkPolicy, PlayerColor, PositionGame, PositionMove,
+    ReqwestHttpClient, database_target_path,
+};
 use ec_db::{
     CancelToken, DatabaseInfo, DbError, DbProgressEvent, DbProgressSink, DbService, Event,
     GameOutcome, GameQuery, GameSort, NormalizedGame, Outcome, Player, PlayerGameInfo, PlayerQuery,
@@ -33,10 +43,163 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const STATE_FILE: &str = "databases.json";
+const PANEL_OPTIONS_FILE: &str = "database-panel.json";
+const PANEL_OPTIONS_VERSION: u32 = 1;
+const PANEL_DEBOUNCE_MS: u64 = 50;
+const PANEL_PAGE_SIZE: i32 = 20;
+const MIN_EXPLORER_YEAR: i32 = 1952;
+const CLIENT_VERSION: Option<&str> = Some(env!("CARGO_PKG_VERSION"));
 const DEFAULT_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const GAME_ROW_HEIGHT: f32 = 46.;
 const PLAYER_ROW_HEIGHT: f32 = 36.;
 const TOURNAMENT_ROW_HEIGHT: f32 = 36.;
+
+/// Database source selected in the analysis-board Database panel (React
+/// `currentDbTypeAtom`, tab-scoped, default Local).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum DbPanelSource {
+    #[default]
+    Local,
+    LichessAll,
+    LichessMasters,
+}
+
+impl DbPanelSource {
+    fn is_explorer(self) -> bool {
+        !matches!(self, Self::Local)
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Local => "Local",
+            Self::LichessAll => "Lichess All",
+            Self::LichessMasters => "Lichess Masters",
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::LichessAll => "lichess",
+            Self::LichessMasters => "masters",
+        }
+    }
+}
+
+/// Database panel sub-tab (React `currentDbTabAtom`, tab-scoped, default
+/// Stats).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum DbPanelTab {
+    #[default]
+    Stats,
+    Games,
+    Options,
+}
+
+impl DbPanelTab {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Stats => "Stats",
+            Self::Games => "Games",
+            Self::Options => "Options",
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Stats => "stats",
+            Self::Games => "games",
+            Self::Options => "options",
+        }
+    }
+}
+
+/// React `currentLocalOptionsAtom` shape (tab-scoped filters). Text fields
+/// keep the raw input; [`build_local_panel_query`] validates dates/ELO ranges.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LocalPanelOptions {
+    pub player1: String,
+    pub player2: String,
+    pub elo1_min: String,
+    pub elo1_max: String,
+    pub elo2_min: String,
+    pub elo2_max: String,
+    pub tournament: String,
+    pub start_date: String,
+    pub end_date: String,
+    pub sides: Sides,
+    pub outcome: Option<String>,
+}
+
+impl Default for LocalPanelOptions {
+    fn default() -> Self {
+        Self {
+            player1: String::new(),
+            player2: String::new(),
+            elo1_min: String::new(),
+            elo1_max: String::new(),
+            elo2_min: String::new(),
+            elo2_max: String::new(),
+            tournament: String::new(),
+            start_date: String::new(),
+            end_date: String::new(),
+            sides: Sides::WhiteBlack,
+            outcome: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct StoredPanelOptions {
+    #[serde(default)]
+    version: u32,
+    #[serde(default = "LichessExplorerOptions::react_defaults")]
+    lichess: LichessExplorerOptions,
+    #[serde(default)]
+    masters: MastersExplorerOptions,
+}
+
+impl Default for StoredPanelOptions {
+    fn default() -> Self {
+        Self {
+            version: PANEL_OPTIONS_VERSION,
+            lichess: LichessExplorerOptions::react_defaults(),
+            masters: MastersExplorerOptions::react_defaults(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct ExplorerKey {
+    source: DbPanelSource,
+    fen: String,
+    lichess: Option<LichessExplorerOptions>,
+    masters: Option<MastersExplorerOptions>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct OpeningRow {
+    move_: String,
+    total: f64,
+    white: f64,
+    draw: f64,
+    black: f64,
+}
+
+#[derive(Clone, Debug)]
+enum PanelExplorerError {
+    Explorer(ExplorerError),
+    Cancelled,
+}
+
+impl PanelExplorerError {
+    fn text(&self) -> String {
+        match self {
+            Self::Explorer(error) => panel_explorer_error_text(error),
+            Self::Cancelled => t("Operation cancelled").to_string(),
+        }
+    }
+}
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub(crate) struct DatabaseProfileState {
@@ -311,6 +474,46 @@ fn spawn_db_future_in<T, Fut>(
     .detach();
 }
 
+/// Runs an async explorer/HTTP future on a Tokio runtime off the UI thread
+/// and delivers the result on the GPUI foreground executor.
+fn spawn_panel_runtime_call<T, Fut>(
+    cx: &mut Context<Workspace>,
+    runtime: &tokio::runtime::Runtime,
+    future: Fut,
+    handler: impl FnOnce(&mut Workspace, T, &mut Context<Workspace>) + 'static,
+) where
+    T: Send + 'static,
+    Fut: Future<Output = T> + Send + 'static,
+{
+    let slot = Arc::new(Mutex::new(None::<T>));
+    let task_slot = Arc::clone(&slot);
+    runtime.spawn(async move {
+        let value = future.await;
+        if let Ok(mut slot) = task_slot.lock() {
+            *slot = Some(value);
+        }
+    });
+    let executor = cx.background_executor().clone();
+    cx.spawn(async move |this, cx| {
+        loop {
+            let value = slot.lock().ok().and_then(|mut slot| slot.take());
+            if let Some(value) = value {
+                this.update(cx, |view, cx| {
+                    handler(view, value, cx);
+                    cx.notify();
+                })
+                .ok();
+                return;
+            }
+            executor.timer(Duration::from_millis(10)).await;
+            if this.update(cx, |_, _| ()).is_err() {
+                return;
+            }
+        }
+    })
+    .detach();
+}
+
 /// Runs an `ec-db` future on the owned runtime and forwards its progress
 /// events from `ec_db::channel_sink` into GPUI state.
 fn spawn_progress_task<T, Fut>(
@@ -515,12 +718,6 @@ enum DbTab {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum DbPanelTab {
-    Stats,
-    Games,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
 enum TournamentTab {
     Games,
     Leaderboard,
@@ -682,11 +879,15 @@ enum CollectionDialogKind {
 struct DatabasePanelState {
     fen: String,
     reference: Option<PathBuf>,
+    source: DbPanelSource,
     tab: DbPanelTab,
+    local: LocalPanelOptions,
     generation: u64,
     games_generation: u64,
+    debounce_generation: u64,
     cancel: Option<CancelToken>,
     stats: Vec<PositionStats>,
+    stats_games_len: usize,
     loading_stats: bool,
     stats_error: Option<String>,
     stats_done: Option<(PathBuf, String)>,
@@ -698,6 +899,15 @@ struct DatabasePanelState {
     games_done: Option<(PathBuf, String, i32)>,
     selected_game: Option<usize>,
     selected_game_id: Option<i32>,
+    explorer_generation: u64,
+    explorer_cancel: Option<AccountsCancelToken>,
+    explorer_attempt_key: Option<ExplorerKey>,
+    explorer_done_key: Option<ExplorerKey>,
+    explorer_openings: Vec<OpeningRow>,
+    explorer_games: Vec<NormalizedGame>,
+    explorer_games_page: i32,
+    explorer_loading: bool,
+    explorer_error: Option<String>,
 }
 
 impl Default for DatabasePanelState {
@@ -705,11 +915,15 @@ impl Default for DatabasePanelState {
         Self {
             fen: String::new(),
             reference: None,
+            source: DbPanelSource::Local,
             tab: DbPanelTab::Stats,
+            local: LocalPanelOptions::default(),
             generation: 0,
             games_generation: 0,
+            debounce_generation: 0,
             cancel: None,
             stats: Vec::new(),
+            stats_games_len: 0,
             loading_stats: false,
             stats_error: None,
             stats_done: None,
@@ -721,7 +935,54 @@ impl Default for DatabasePanelState {
             games_done: None,
             selected_game: None,
             selected_game_id: None,
+            explorer_generation: 0,
+            explorer_cancel: None,
+            explorer_attempt_key: None,
+            explorer_done_key: None,
+            explorer_openings: Vec::new(),
+            explorer_games: Vec::new(),
+            explorer_games_page: 1,
+            explorer_loading: false,
+            explorer_error: None,
         }
+    }
+}
+
+struct PanelOptionFields {
+    local_player1: Entity<TextField>,
+    local_player2: Entity<TextField>,
+    local_elo1_min: Entity<TextField>,
+    local_elo1_max: Entity<TextField>,
+    local_elo2_min: Entity<TextField>,
+    local_elo2_max: Entity<TextField>,
+    local_event: Entity<TextField>,
+    local_from: Entity<TextField>,
+    local_to: Entity<TextField>,
+    lichess_since: Entity<TextField>,
+    lichess_until: Entity<TextField>,
+    lichess_player: Entity<TextField>,
+    masters_since: Entity<TextField>,
+    masters_until: Entity<TextField>,
+}
+
+impl PanelOptionFields {
+    fn all(&self) -> Vec<Entity<TextField>> {
+        vec![
+            self.local_player1.clone(),
+            self.local_player2.clone(),
+            self.local_elo1_min.clone(),
+            self.local_elo1_max.clone(),
+            self.local_elo2_min.clone(),
+            self.local_elo2_max.clone(),
+            self.local_event.clone(),
+            self.local_from.clone(),
+            self.local_to.clone(),
+            self.lichess_since.clone(),
+            self.lichess_until.clone(),
+            self.lichess_player.clone(),
+            self.masters_since.clone(),
+            self.masters_until.clone(),
+        ]
     }
 }
 
@@ -770,6 +1031,13 @@ pub(crate) struct Databases {
     view: Option<DatabaseViewState>,
     collection_dialog: Option<CollectionDialog>,
     panel: DatabasePanelState,
+    panel_options: StoredPanelOptions,
+    panel_fields: PanelOptionFields,
+    panel_reference_open: bool,
+    explorer_http: Arc<dyn HttpClient>,
+    explorer_policy: NetworkPolicy,
+    explorer_network_enabled: bool,
+    explorer: ExplorerClient,
     game_scroll: UniformListScrollHandle,
     player_scroll: UniformListScrollHandle,
     tournament_scroll: UniformListScrollHandle,
@@ -823,6 +1091,41 @@ impl Databases {
         let tournaments_search = cx.new(|cx| {
             TextField::new(cx, t("Search")).with_identity("db-tournaments-search", "Search events")
         });
+        let mut make_value =
+            |debug: &'static str, aria: &'static str, placeholder: &'static str| {
+                text_field(cx, debug, aria, placeholder, "")
+            };
+        let panel_fields = PanelOptionFields {
+            local_player1: make_value("db-panel-local-player1", "Player 1", "Player 1"),
+            local_player2: make_value("db-panel-local-player2", "Player 2", "Player 2"),
+            local_elo1_min: make_value("db-panel-local-elo1-min", "Min ELO", "Min ELO"),
+            local_elo1_max: make_value("db-panel-local-elo1-max", "Max ELO", "Max ELO"),
+            local_elo2_min: make_value("db-panel-local-elo2-min", "Min ELO", "Min ELO"),
+            local_elo2_max: make_value("db-panel-local-elo2-max", "Max ELO", "Max ELO"),
+            local_event: make_value(
+                "db-panel-local-event",
+                "Tournament / Event",
+                "Tournament / Event",
+            ),
+            local_from: make_value("db-panel-local-from", "From", "YYYY-MM-DD"),
+            local_to: make_value("db-panel-local-to", "To", "YYYY-MM-DD"),
+            lichess_since: make_value("db-panel-lichess-since", "Since", "YYYY-MM"),
+            lichess_until: make_value("db-panel-lichess-until", "Until", "YYYY-MM"),
+            lichess_player: make_value("db-panel-lichess-player", "Player", "Player's username"),
+            masters_since: make_value("db-panel-masters-since", "Since", "YYYY"),
+            masters_until: make_value("db-panel-masters-until", "Until", "YYYY"),
+        };
+        let (explorer_http, explorer_policy): (Arc<dyn HttpClient>, NetworkPolicy) =
+            match explorer_mock_http() {
+                Some(http) => (http, NetworkPolicy::none()),
+                None => (Arc::new(ReqwestHttpClient::new()), NetworkPolicy::default()),
+            };
+        let explorer_network_enabled = true;
+        let explorer = build_explorer_client(
+            explorer_http.clone(),
+            explorer_policy.clone(),
+            explorer_network_enabled,
+        );
         Self {
             service: Arc::new(DatabaseService::new()),
             profile_dir: None,
@@ -880,6 +1183,13 @@ impl Databases {
             view: None,
             collection_dialog: None,
             panel: DatabasePanelState::default(),
+            panel_options: StoredPanelOptions::default(),
+            panel_fields,
+            panel_reference_open: false,
+            explorer_http,
+            explorer_policy,
+            explorer_network_enabled,
+            explorer,
             game_scroll: UniformListScrollHandle::new(),
             player_scroll: UniformListScrollHandle::new(),
             tournament_scroll: UniformListScrollHandle::new(),
@@ -912,6 +1222,414 @@ fn format_bytes(bytes: u64) -> String {
         unit += 1;
     }
     format!("{:.2} {}", value, UNITS[unit])
+}
+
+fn build_explorer_client(
+    http: Arc<dyn HttpClient>,
+    policy: NetworkPolicy,
+    network_enabled: bool,
+) -> ExplorerClient {
+    ExplorerClient::new(http, policy)
+        .with_user_agent_version(CLIENT_VERSION)
+        .with_network_enabled(network_enabled)
+}
+
+#[cfg(debug_assertions)]
+fn explorer_mock_dir() -> Option<PathBuf> {
+    std::env::var_os("EC_GPUI_EXPLORER_MOCK")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
+#[cfg(not(debug_assertions))]
+fn explorer_mock_dir() -> Option<PathBuf> {
+    None
+}
+
+#[cfg(debug_assertions)]
+pub(crate) fn explorer_mock_http() -> Option<Arc<dyn HttpClient>> {
+    explorer_mock_dir().map(|dir| Arc::new(MockExplorerHttp { dir }) as Arc<dyn HttpClient>)
+}
+
+#[cfg(not(debug_assertions))]
+pub(crate) fn explorer_mock_http() -> Option<Arc<dyn HttpClient>> {
+    None
+}
+
+/// Debug-only file-backed explorer HTTP client used by the visual smoke
+/// script (`EC_GPUI_EXPLORER_MOCK=<dir>`): `explorer.json` / `lichess.json` /
+/// `masters.json` answer explorer requests and `<id>.pgn` or `game.pgn`
+/// answers Lichess game export requests. Tests use their own mock HTTP.
+#[cfg(debug_assertions)]
+struct MockExplorerHttp {
+    dir: PathBuf,
+}
+
+#[cfg(debug_assertions)]
+impl MockExplorerHttp {
+    fn reply(&self, request: &str) -> (u16, &'static str, Vec<u8>) {
+        let candidate = if request.contains("/game/export/") {
+            let id = request
+                .split("/game/export/")
+                .nth(1)
+                .unwrap_or("")
+                .chars()
+                .take(8)
+                .collect::<String>();
+            let specific = self.dir.join(format!("{id}.pgn"));
+            if specific.is_file() {
+                std::fs::read(specific).ok().map(|body| (200, "OK", body))
+            } else {
+                None
+            }
+            .or_else(|| {
+                std::fs::read(self.dir.join("game.pgn"))
+                    .ok()
+                    .map(|body| (200, "OK", body))
+            })
+        } else {
+            let primary = if request.contains("/masters") {
+                "masters.json"
+            } else {
+                "lichess.json"
+            };
+            std::fs::read(self.dir.join(primary))
+                .ok()
+                .or_else(|| std::fs::read(self.dir.join("explorer.json")).ok())
+                .map(|body| (200, "OK", body))
+        };
+        candidate.unwrap_or_else(|| (404, "Not Found", Vec::new()))
+    }
+}
+
+#[cfg(debug_assertions)]
+#[async_trait::async_trait]
+impl HttpClient for MockExplorerHttp {
+    async fn send(
+        &self,
+        request: ec_accounts::HttpRequest,
+        cancel: &CatalogCancelToken,
+    ) -> Result<ec_accounts::HttpResponse, ec_accounts::HttpError> {
+        if cancel.is_cancelled() {
+            return Err(ec_accounts::HttpError::Cancelled);
+        }
+        let (status, status_text, body) = self.reply(&request.url);
+        Ok(ec_accounts::HttpResponse {
+            status,
+            status_text: status_text.into(),
+            url: request.url,
+            headers: ec_accounts::HttpHeaders::new().with("Content-Type", "application/json"),
+            body,
+        })
+    }
+
+    async fn stream(
+        &self,
+        _request: ec_accounts::HttpRequest,
+        _cancel: &CatalogCancelToken,
+    ) -> Result<ec_accounts::HttpStream, ec_accounts::HttpError> {
+        Err(ec_accounts::HttpError::Transport(
+            "stream is not used by the explorer mock".into(),
+        ))
+    }
+}
+
+fn format_grouped_i64(value: i64) -> String {
+    let negative = value < 0;
+    let digits = value.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, ch) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    if negative { format!("-{out}") } else { out }
+}
+
+/// JavaScript `Intl.NumberFormat()`-style count formatting used by React's
+/// `formatNumber` (grouped integer part; up to 3 fraction digits).
+fn format_count(value: f64) -> String {
+    if !value.is_finite() {
+        return "0".to_string();
+    }
+    let value = if value == 0.0 { 0.0 } else { value };
+    let rounded = value.round();
+    if (value - rounded).abs() < 1e-9 {
+        return format_grouped_i64(rounded as i64);
+    }
+    let negative = value < 0.0;
+    let abs = value.abs();
+    let whole = abs.trunc() as i64;
+    let fraction = format!("{:.3}", abs - abs.trunc());
+    let fraction = fraction
+        .trim_start_matches('0')
+        .trim_end_matches('0')
+        .trim_end_matches('.');
+    let sign = if negative { "-" } else { "" };
+    format!("{sign}{}{}", format_grouped_i64(whole), fraction)
+}
+
+fn opening_rows_from_positions(stats: &[PositionStats]) -> Vec<OpeningRow> {
+    stats
+        .iter()
+        .map(|stat| OpeningRow {
+            move_: stat.move_.clone(),
+            total: stat.total.max(0) as f64,
+            white: stat.white.max(0) as f64,
+            draw: stat.draw.max(0) as f64,
+            black: stat.black.max(0) as f64,
+        })
+        .collect()
+}
+
+fn opening_rows_from_explorer(moves: &[PositionMove]) -> Vec<OpeningRow> {
+    moves
+        .iter()
+        .map(|mv| OpeningRow {
+            move_: mv.san.clone(),
+            total: mv.white + mv.black + mv.draws,
+            white: mv.white,
+            draw: mv.draws,
+            black: mv.black,
+        })
+        .collect()
+}
+
+fn openings_totals(rows: &[OpeningRow]) -> (f64, f64, f64, f64) {
+    let mut total = 0.0;
+    let mut white = 0.0;
+    let mut draw = 0.0;
+    let mut black = 0.0;
+    for row in rows {
+        total += row.total;
+        white += row.white;
+        draw += row.draw;
+        black += row.black;
+    }
+    (total, white, draw, black)
+}
+
+/// Percentage of games for a move (`total / grandTotal * 100`, 0 when the
+/// position has no games). Mirrors React's `OpeningsTable`.
+fn opening_percentage(total: f64, grand_total: f64) -> f64 {
+    if grand_total > 0.0 {
+        total / grand_total * 100.0
+    } else {
+        0.0
+    }
+}
+
+fn format_opening_percentage(percent: f64) -> String {
+    format!("{percent:.0}%")
+}
+
+/// White/draw/black percentages of a stacked results bar; `None` when there
+/// are no games (React renders a dimmed em dash).
+fn result_percentages(white: f64, draw: f64, black: f64) -> Option<(f64, f64, f64)> {
+    let total = white + draw + black;
+    if total <= 0.0 || !total.is_finite() {
+        return None;
+    }
+    Some((
+        white / total * 100.0,
+        draw / total * 100.0,
+        black / total * 100.0,
+    ))
+}
+
+fn result_bar_fractions(white: f64, draw: f64, black: f64) -> (f32, f32, f32) {
+    let Some((w, d, b)) = result_percentages(white, draw, black) else {
+        return (0.0, 0.0, 0.0);
+    };
+    ((w / 100.0) as f32, (d / 100.0) as f32, (b / 100.0) as f32)
+}
+
+fn format_result_label(percent: f64) -> String {
+    format!("{percent:.1}%")
+}
+
+fn tag_value(tree: &Tree, name: &str) -> Option<String> {
+    tree.tags()
+        .iter()
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+fn mainline_ply_count(tree: &Tree) -> i32 {
+    let nodes = tree.nodes();
+    let mut current = 0usize;
+    let mut count = 0i32;
+    while let Some(&child) = nodes[current].children.first() {
+        count += 1;
+        current = child;
+    }
+    count
+}
+
+/// React's `convertToNormalized`: parse the exported PGN and expose the same
+/// `NormalizedGame` shape used by the local database Games table.
+fn normalized_from_pgn(pgn: &str, position: &PositionGame, id: i32) -> Option<NormalizedGame> {
+    let tree = Tree::parse(pgn).ok()?;
+    let white = tag_value(&tree, "White").unwrap_or_else(|| position.white.name.clone());
+    let black = tag_value(&tree, "Black").unwrap_or_else(|| position.black.name.clone());
+    let white_elo = tag_value(&tree, "WhiteElo").and_then(|value| value.parse::<i32>().ok());
+    let black_elo = tag_value(&tree, "BlackElo").and_then(|value| value.parse::<i32>().ok());
+    let result = tag_value(&tree, "Result")
+        .or_else(|| Some(tree.result().to_string()))
+        .and_then(|value| value.parse::<Outcome>().ok())
+        .unwrap_or(Outcome::Unknown);
+    Some(NormalizedGame {
+        id,
+        fen: tag_value(&tree, "FEN").unwrap_or_else(|| DEFAULT_FEN.to_string()),
+        event: tag_value(&tree, "Event").unwrap_or_default(),
+        site: tag_value(&tree, "Site").unwrap_or_default(),
+        date: tag_value(&tree, "Date"),
+        time: tag_value(&tree, "Time"),
+        round: tag_value(&tree, "Round"),
+        white,
+        white_elo,
+        black,
+        black_elo,
+        result,
+        ply_count: Some(mainline_ply_count(&tree)),
+        moves: pgn.to_string(),
+        time_control: tag_value(&tree, "TimeControl"),
+        other: None,
+    })
+}
+
+fn panel_explorer_error_text(error: &ExplorerError) -> String {
+    match error {
+        ExplorerError::RateLimited { .. } => {
+            let mut text = error.to_string();
+            if let Some(hint) = error.retry_hint()
+                && !text.contains(&hint)
+            {
+                text.push_str(&format!(" ({hint})"));
+            }
+            text
+        }
+        ExplorerError::NetworkDisabled { .. } => {
+            format!("{} {}", error, t("Network access is disabled in Settings."))
+        }
+        _ => error.to_string(),
+    }
+}
+
+fn parse_elo_bound(value: &str, default: i32, label: &str) -> Result<i32, String> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(default);
+    }
+    value
+        .parse::<i32>()
+        .map_err(|_| format!("{}: {label}", t("Invalid ELO range")))
+}
+
+/// Builds the local `search_position` / `query_games` GameQuery from the
+/// panel filters and the board position (React `fetchOpening` local branch).
+fn build_local_panel_query(
+    options: &LocalPanelOptions,
+    fen: &str,
+    page: Option<i32>,
+) -> Result<GameQuery, String> {
+    let player1 = options.player1.trim().to_string();
+    let player2 = options.player2.trim().to_string();
+    let tournament = options.tournament.trim().to_string();
+    let range1 = {
+        let min = parse_elo_bound(&options.elo1_min, 0, t("Min ELO"))?;
+        let max = parse_elo_bound(&options.elo1_max, 3000, t("Max ELO"))?;
+        if min < 0 || max < 0 || min > max {
+            return Err(t("Invalid ELO range").to_string());
+        }
+        (min != 0 || max != 3000).then_some((min, max))
+    };
+    let range2 = {
+        let min = parse_elo_bound(&options.elo2_min, 0, t("Min ELO"))?;
+        let max = parse_elo_bound(&options.elo2_max, 3000, t("Max ELO"))?;
+        if min < 0 || max < 0 || min > max {
+            return Err(t("Invalid ELO range").to_string());
+        }
+        (min != 0 || max != 3000).then_some((min, max))
+    };
+    let start_date = normalize_date(&options.start_date)?;
+    let end_date = normalize_date(&options.end_date)?;
+    if let (Some(start), Some(end)) = (&start_date, &end_date)
+        && start > end
+    {
+        return Err(t("The start date must be before the end date.").to_string());
+    }
+    let fen = fen.trim();
+    let query_options = page.map(|page| QueryOptions {
+        skip_count: false,
+        page: Some(page.max(1)),
+        page_size: Some(PANEL_PAGE_SIZE),
+        sort: GameSort::AverageElo,
+        direction: SortDirection::Desc,
+    });
+    Ok(GameQuery {
+        options: query_options,
+        player1: (!player1.is_empty()).then_some(player1),
+        player2: (!player2.is_empty()).then_some(player2),
+        tournament: (!tournament.is_empty()).then_some(tournament),
+        start_date,
+        end_date,
+        range1,
+        range2,
+        sides: Some(options.sides.clone()),
+        outcome: options.outcome.clone(),
+        position: (!fen.is_empty()).then(|| PositionQueryJs {
+            fen: fen.to_string(),
+            type_: "exact".into(),
+        }),
+        wanted_result: None,
+    })
+}
+
+fn parse_month_input(value: &str) -> Option<NaiveDate> {
+    let value = value.trim();
+    if value.is_empty() {
+        return None;
+    }
+    let normalized = value.replace('/', "-");
+    let parts: Vec<&str> = normalized.split('-').collect();
+    if parts.len() < 2 || parts.len() > 3 {
+        return None;
+    }
+    let year: i32 = parts[0].parse().ok()?;
+    let month: u32 = parts[1].parse().ok()?;
+    let day: u32 = if parts.len() == 3 {
+        parts[2].parse().ok()?
+    } else {
+        1
+    };
+    if year < MIN_EXPLORER_YEAR {
+        return None;
+    }
+    NaiveDate::from_ymd_opt(year, month, day)
+}
+
+fn parse_year_input(value: &str) -> Option<NaiveDate> {
+    let value = value.trim();
+    if value.len() != 4 {
+        return None;
+    }
+    let year: i32 = value.parse().ok()?;
+    if year < MIN_EXPLORER_YEAR {
+        return None;
+    }
+    NaiveDate::from_ymd_opt(year, 1, 1)
+}
+
+fn format_month_value(date: Option<NaiveDate>) -> String {
+    date.map(|date| format!("{:04}-{:02}", date.year(), date.month()))
+        .unwrap_or_default()
+}
+
+fn format_year_value(date: Option<NaiveDate>) -> String {
+    date.map(|date| date.year().to_string()).unwrap_or_default()
 }
 
 fn outcome_text(outcome: &Outcome) -> &'static str {
@@ -1261,6 +1979,18 @@ impl Workspace {
         });
     }
 
+    #[cfg(test)]
+    pub(crate) fn configure_database_panel_http(
+        &mut self,
+        http: Arc<dyn HttpClient>,
+        policy: NetworkPolicy,
+    ) {
+        self.databases.explorer_http = http.clone();
+        self.databases.explorer_policy = policy.clone();
+        self.databases.explorer =
+            build_explorer_client(http, policy, self.databases.explorer_network_enabled);
+    }
+
     fn database_dir(&self) -> Option<PathBuf> {
         self.databases
             .profile_dir
@@ -1326,6 +2056,12 @@ impl Workspace {
             }
         }
         self.databases.reference = self.databases.state.reference.clone();
+        self.load_database_panel_options_from_dir(&dir, cx);
+        self.databases.explorer = build_explorer_client(
+            self.databases.explorer_http.clone(),
+            self.databases.explorer_policy.clone(),
+            self.databases.explorer_network_enabled,
+        );
         self.refresh_database_list(cx);
         cx.notify();
     }
@@ -4013,15 +4749,25 @@ impl Workspace {
     }
 
     pub(crate) fn databases_cancel_panel(&mut self) {
+        let was_loading_explorer = self.databases.panel.explorer_loading;
         if let Some(token) = self.databases.panel.cancel.take() {
+            token.cancel();
+        }
+        if let Some(token) = self.databases.panel.explorer_cancel.take() {
             token.cancel();
         }
         self.databases.panel.generation += 1;
         self.databases.panel.games_generation += 1;
+        self.databases.panel.explorer_generation += 1;
         self.databases.panel.loading_stats = false;
         self.databases.panel.loading_games = false;
+        self.databases.panel.explorer_loading = false;
         self.databases.panel.stats_done = None;
         self.databases.panel.games_done = None;
+        if was_loading_explorer {
+            self.databases.panel.explorer_attempt_key = None;
+            self.databases.panel.explorer_done_key = None;
+        }
     }
 
     pub(crate) fn shutdown_databases(&mut self) {
@@ -4031,18 +4777,445 @@ impl Workspace {
         }
     }
 
+    fn reset_local_panel_results(&mut self) {
+        if let Some(token) = self.databases.panel.cancel.take() {
+            token.cancel();
+        }
+        let panel = &mut self.databases.panel;
+        panel.generation += 1;
+        panel.games_generation += 1;
+        panel.stats.clear();
+        panel.stats_games_len = 0;
+        panel.games.clear();
+        panel.games_count = None;
+        panel.games_page = 1;
+        panel.loading_stats = false;
+        panel.loading_games = false;
+        panel.stats_error = None;
+        panel.games_error = None;
+        panel.stats_done = None;
+        panel.games_done = None;
+        panel.selected_game = None;
+        panel.selected_game_id = None;
+    }
+
+    fn reset_explorer_panel_results(&mut self) {
+        if let Some(token) = self.databases.panel.explorer_cancel.take() {
+            token.cancel();
+        }
+        let panel = &mut self.databases.panel;
+        panel.explorer_generation += 1;
+        panel.explorer_attempt_key = None;
+        panel.explorer_done_key = None;
+        panel.explorer_openings.clear();
+        panel.explorer_games.clear();
+        panel.explorer_games_page = 1;
+        panel.explorer_loading = false;
+        panel.explorer_error = None;
+        panel.selected_game = None;
+        panel.selected_game_id = None;
+    }
+
+    fn load_panel_local_fields(&mut self, cx: &mut Context<Self>) {
+        let local = self.databases.panel.local.clone();
+        let pairs = [
+            (
+                self.databases.panel_fields.local_player1.clone(),
+                local.player1,
+            ),
+            (
+                self.databases.panel_fields.local_player2.clone(),
+                local.player2,
+            ),
+            (
+                self.databases.panel_fields.local_elo1_min.clone(),
+                local.elo1_min,
+            ),
+            (
+                self.databases.panel_fields.local_elo1_max.clone(),
+                local.elo1_max,
+            ),
+            (
+                self.databases.panel_fields.local_elo2_min.clone(),
+                local.elo2_min,
+            ),
+            (
+                self.databases.panel_fields.local_elo2_max.clone(),
+                local.elo2_max,
+            ),
+            (
+                self.databases.panel_fields.local_event.clone(),
+                local.tournament,
+            ),
+            (
+                self.databases.panel_fields.local_from.clone(),
+                local.start_date,
+            ),
+            (self.databases.panel_fields.local_to.clone(), local.end_date),
+        ];
+        for (field, value) in pairs {
+            if field.read(cx).text() != value {
+                field.update(cx, |field, cx| field.set_text(value, cx));
+            }
+        }
+    }
+
+    fn load_panel_option_fields(&mut self, cx: &mut Context<Self>) {
+        self.load_panel_local_fields(cx);
+        let lichess = self.databases.panel_options.lichess.clone();
+        let masters = self.databases.panel_options.masters.clone();
+        let pairs = [
+            (
+                self.databases.panel_fields.lichess_since.clone(),
+                format_month_value(lichess.since),
+            ),
+            (
+                self.databases.panel_fields.lichess_until.clone(),
+                format_month_value(lichess.until),
+            ),
+            (
+                self.databases.panel_fields.lichess_player.clone(),
+                lichess.player.unwrap_or_default(),
+            ),
+            (
+                self.databases.panel_fields.masters_since.clone(),
+                format_year_value(masters.since),
+            ),
+            (
+                self.databases.panel_fields.masters_until.clone(),
+                format_year_value(masters.until),
+            ),
+        ];
+        for (field, value) in pairs {
+            if field.read(cx).text() != value {
+                field.update(cx, |field, cx| field.set_text(value, cx));
+            }
+        }
+    }
+
+    pub(crate) fn panel_option_fields(&self) -> Vec<Entity<TextField>> {
+        self.databases.panel_fields.all()
+    }
+
+    fn load_database_panel_options_from_dir(&mut self, dir: &Path, cx: &mut Context<Self>) {
+        let path = dir.join(PANEL_OPTIONS_FILE);
+        match std::fs::read(&path) {
+            Ok(bytes) => match serde_json::from_slice::<StoredPanelOptions>(&bytes) {
+                Ok(mut stored)
+                    if stored.version == 0 || stored.version == PANEL_OPTIONS_VERSION =>
+                {
+                    stored.version = PANEL_OPTIONS_VERSION;
+                    if stored.lichess.color.is_none() {
+                        stored.lichess.color = Some(PlayerColor::White);
+                    }
+                    let valid =
+                        stored.lichess.validate().is_ok() && stored.masters.validate().is_ok();
+                    if valid {
+                        self.databases.panel_options = stored;
+                    } else {
+                        self.databases.error = format!(
+                            "{}: invalid explorer options",
+                            t("Database settings invalid")
+                        );
+                        self.databases.panel_options = StoredPanelOptions::default();
+                    }
+                }
+                Ok(_) => {
+                    self.databases.error =
+                        format!("{}: unsupported version", t("Database settings invalid"));
+                    self.databases.panel_options = StoredPanelOptions::default();
+                }
+                Err(error) => {
+                    self.databases.error = format!("{}: {error}", t("Database settings invalid"));
+                    self.databases.panel_options = StoredPanelOptions::default();
+                }
+            },
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                self.databases.panel_options = StoredPanelOptions::default();
+            }
+            Err(error) => {
+                self.databases.error = format!("{}: {error}", t("Database storage error"));
+                self.databases.panel_options = StoredPanelOptions::default();
+            }
+        }
+        self.load_panel_option_fields(cx);
+    }
+
+    pub(crate) fn persist_database_panel_options(&mut self) {
+        let Some(dir) = self.databases.profile_dir.clone() else {
+            return;
+        };
+        let mut stored = self.databases.panel_options.clone();
+        stored.version = PANEL_OPTIONS_VERSION;
+        let result = (|| -> Result<(), String> {
+            std::fs::create_dir_all(&dir)
+                .map_err(|error| format!("failed to create profile directory: {error}"))?;
+            let mut bytes = serde_json::to_vec_pretty(&stored)
+                .map_err(|error| format!("failed to serialize explorer options: {error}"))?;
+            bytes.push(b'\n');
+            let path = dir.join(PANEL_OPTIONS_FILE);
+            let mut temporary = tempfile::Builder::new()
+                .prefix(".ec-gpui-database-panel-")
+                .suffix(".tmp")
+                .tempfile_in(&dir)
+                .map_err(|error| format!("failed to create temporary file: {error}"))?;
+            std::io::Write::write_all(temporary.as_file_mut(), &bytes)
+                .map_err(|error| format!("failed to write explorer options: {error}"))?;
+            temporary
+                .as_file()
+                .sync_all()
+                .map_err(|error| format!("failed to flush explorer options: {error}"))?;
+            temporary
+                .persist(&path)
+                .map_err(|error| format!("failed to replace explorer options: {}", error.error))?;
+            Ok(())
+        })();
+        if let Err(error) = result {
+            self.databases.error = format!("{}: {error}", t("Database storage error"));
+        }
+    }
+
+    pub(crate) fn database_panel_option_fields_changed(&mut self, cx: &mut Context<Self>) {
+        let (new_local, lichess_since, lichess_until, lichess_player, masters_since, masters_until) = {
+            let read = |field: &Entity<TextField>| field.read(cx).text().trim().to_string();
+            let fields = &self.databases.panel_fields;
+            let local = LocalPanelOptions {
+                player1: read(&fields.local_player1),
+                player2: read(&fields.local_player2),
+                elo1_min: read(&fields.local_elo1_min),
+                elo1_max: read(&fields.local_elo1_max),
+                elo2_min: read(&fields.local_elo2_min),
+                elo2_max: read(&fields.local_elo2_max),
+                tournament: read(&fields.local_event),
+                start_date: read(&fields.local_from),
+                end_date: read(&fields.local_to),
+                sides: self.databases.panel.local.sides.clone(),
+                outcome: self.databases.panel.local.outcome.clone(),
+            };
+            (
+                local,
+                read(&fields.lichess_since),
+                read(&fields.lichess_until),
+                read(&fields.lichess_player),
+                read(&fields.masters_since),
+                read(&fields.masters_until),
+            )
+        };
+        let mut local_changed = false;
+        if new_local != self.databases.panel.local {
+            local_changed = true;
+            self.databases.panel.local = new_local.clone();
+            let game = self.game;
+            if let Some(doc) = self.documents.get(game) {
+                doc.update(cx, |doc, _| doc.database_local = new_local);
+            }
+        }
+        let mut lichess_changed = false;
+        let mut options = self.databases.panel_options.lichess.clone();
+        match parse_month_input(&lichess_since) {
+            Some(date) if options.since != Some(date) => {
+                options.since = Some(date);
+                lichess_changed = true;
+            }
+            None if lichess_since.is_empty() && options.since.is_some() => {
+                options.since = None;
+                lichess_changed = true;
+            }
+            _ => {}
+        }
+        match parse_month_input(&lichess_until) {
+            Some(date) if options.until != Some(date) => {
+                options.until = Some(date);
+                lichess_changed = true;
+            }
+            None if lichess_until.is_empty() && options.until.is_some() => {
+                options.until = None;
+                lichess_changed = true;
+            }
+            _ => {}
+        }
+        let player = (!lichess_player.is_empty()).then_some(lichess_player);
+        if options.player != player {
+            options.player = player;
+            lichess_changed = true;
+        }
+        if lichess_changed {
+            self.databases.panel_options.lichess = options;
+        }
+        let mut masters_changed = false;
+        let mut masters = self.databases.panel_options.masters.clone();
+        match parse_year_input(&masters_since) {
+            Some(date) if masters.since != Some(date) => {
+                masters.since = Some(date);
+                masters_changed = true;
+            }
+            None if masters_since.is_empty() && masters.since.is_some() => {
+                masters.since = None;
+                masters_changed = true;
+            }
+            _ => {}
+        }
+        match parse_year_input(&masters_until) {
+            Some(date) if masters.until != Some(date) => {
+                masters.until = Some(date);
+                masters_changed = true;
+            }
+            None if masters_until.is_empty() && masters.until.is_some() => {
+                masters.until = None;
+                masters_changed = true;
+            }
+            _ => {}
+        }
+        if masters_changed {
+            self.databases.panel_options.masters = masters;
+        }
+        if local_changed {
+            self.reset_local_panel_results();
+            self.sync_database_panel(cx);
+            cx.notify();
+        }
+        if lichess_changed || masters_changed {
+            self.persist_database_panel_options();
+            self.reset_explorer_panel_results();
+            self.sync_database_panel(cx);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn set_database_network_enabled(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        if self.databases.explorer_network_enabled == enabled {
+            return;
+        }
+        self.databases.explorer_network_enabled = enabled;
+        self.databases.explorer = build_explorer_client(
+            self.databases.explorer_http.clone(),
+            self.databases.explorer_policy.clone(),
+            enabled,
+        );
+        self.reset_explorer_panel_results();
+        if !enabled && self.databases.panel.source.is_explorer() {
+            let endpoint = self.panel_explorer_endpoint();
+            self.databases.panel.explorer_error =
+                Some(panel_explorer_error_text(&ExplorerError::NetworkDisabled {
+                    endpoint,
+                }));
+            let key = self.current_explorer_key();
+            self.databases.panel.explorer_attempt_key = key.clone();
+            self.databases.panel.explorer_done_key = key;
+        }
+        self.sync_database_panel(cx);
+        cx.notify();
+    }
+
+    fn panel_explorer_endpoint(&self) -> ExplorerEndpoint {
+        match self.databases.panel.source {
+            DbPanelSource::LichessMasters => ExplorerEndpoint::Masters,
+            _ => {
+                let has_player = self
+                    .databases
+                    .panel_options
+                    .lichess
+                    .player
+                    .as_deref()
+                    .is_some_and(|player| !player.is_empty());
+                if has_player {
+                    ExplorerEndpoint::Player
+                } else {
+                    ExplorerEndpoint::Lichess
+                }
+            }
+        }
+    }
+
+    fn panel_explorer_token(&self) -> Option<AccessToken> {
+        if explorer_mock_dir().is_some() {
+            return Some(AccessToken::new("mock-token"));
+        }
+        for session in &self.accounts.sessions {
+            let Some(lichess) = &session.lichess else {
+                continue;
+            };
+            if let Ok(Some(token)) = self.accounts.service.lichess_token(&lichess.username)
+                && !token.is_empty()
+            {
+                return Some(token);
+            }
+        }
+        None
+    }
+
+    fn current_explorer_key(&self) -> Option<ExplorerKey> {
+        let panel = &self.databases.panel;
+        let fen = panel.fen.clone();
+        if fen.trim().is_empty() {
+            return None;
+        }
+        match panel.source {
+            DbPanelSource::Local => None,
+            DbPanelSource::LichessAll => Some(ExplorerKey {
+                source: panel.source,
+                fen,
+                lichess: Some(self.databases.panel_options.lichess.clone()),
+                masters: None,
+            }),
+            DbPanelSource::LichessMasters => Some(ExplorerKey {
+                source: panel.source,
+                fen,
+                lichess: None,
+                masters: Some(self.databases.panel_options.masters.clone()),
+            }),
+        }
+    }
+
     pub(crate) fn sync_database_panel(&mut self, cx: &mut Context<Self>) {
         let active = self.page == Page::Board
             && self.panel_tab == PanelTab::Database
-            && !self.documents[self.game].read(cx).is_play();
+            && self
+                .documents
+                .get(self.game)
+                .is_some_and(|doc| !doc.read(cx).is_play());
         if !active {
             if self.databases.panel.cancel.is_some()
+                || self.databases.panel.explorer_cancel.is_some()
                 || self.databases.panel.loading_stats
                 || self.databases.panel.loading_games
+                || self.databases.panel.explorer_loading
             {
                 self.databases_cancel_panel();
             }
             return;
+        }
+        let (doc_source, doc_tab, doc_local) = {
+            let doc = self.documents[self.game].read(cx);
+            (
+                doc.database_source,
+                doc.database_tab,
+                doc.database_local.clone(),
+            )
+        };
+        let mut local_changed = false;
+        let mut source_changed = false;
+        {
+            let panel = &mut self.databases.panel;
+            if panel.source != doc_source {
+                panel.source = doc_source;
+                source_changed = true;
+            }
+            if panel.tab != doc_tab {
+                panel.tab = doc_tab;
+            }
+            if panel.local != doc_local {
+                panel.local = doc_local;
+                local_changed = true;
+            }
+        }
+        if local_changed {
+            self.load_panel_local_fields(cx);
+            self.reset_local_panel_results();
+        }
+        if source_changed {
+            self.reset_local_panel_results();
+            self.reset_explorer_panel_results();
         }
         let fen = self.tree(cx).fen();
         let reference = self.databases.reference.clone().filter(|path| {
@@ -4051,36 +5224,71 @@ impl Workspace {
                 .iter()
                 .any(|entry| entry.path == *path && entry.ready().is_some())
         });
-        let changed = self.databases.panel.fen != fen
-            || self.databases.panel.reference != reference
-            || self.databases.panel.stats_done.is_none()
-                && self.databases.service.extension.is_some()
-                && reference.is_some();
-        if changed {
-            if let Some(token) = self.databases.panel.cancel.take() {
-                token.cancel();
+        let fen_changed = self.databases.panel.fen != fen;
+        let reference_changed = self.databases.panel.reference != reference;
+        if fen_changed {
+            self.reset_local_panel_results();
+            self.reset_explorer_panel_results();
+            {
+                let panel = &mut self.databases.panel;
+                panel.fen = fen.clone();
+                panel.reference = reference;
+                panel.debounce_generation += 1;
             }
-            let panel = &mut self.databases.panel;
-            panel.generation += 1;
-            panel.games_generation += 1;
-            panel.fen = fen.clone();
-            panel.reference = reference.clone();
-            panel.stats.clear();
-            panel.games.clear();
-            panel.games_count = None;
-            panel.games_page = 1;
-            panel.stats_error = None;
-            panel.games_error = None;
-            panel.loading_stats = false;
-            panel.loading_games = false;
-            panel.stats_done = None;
-            panel.games_done = None;
-            panel.selected_game = None;
-            panel.selected_game_id = None;
+            let generation = self.databases.panel.debounce_generation;
+            let executor = cx.background_executor().clone();
+            cx.spawn(async move |this, cx| {
+                executor
+                    .timer(Duration::from_millis(PANEL_DEBOUNCE_MS))
+                    .await;
+                this.update(cx, |view, cx| {
+                    let active = view.page == Page::Board
+                        && view.panel_tab == PanelTab::Database
+                        && view.databases.panel.debounce_generation == generation
+                        && !view.documents[view.game].read(cx).is_play();
+                    if active {
+                        view.start_database_panel_requests(cx);
+                        cx.notify();
+                    }
+                })
+                .ok();
+            })
+            .detach();
+            return;
         }
-        let Some(path) = reference else {
+        if reference_changed {
+            self.reset_local_panel_results();
+            self.databases.panel.reference = reference;
+        }
+        self.start_database_panel_requests(cx);
+    }
+
+    fn start_database_panel_requests(&mut self, cx: &mut Context<Self>) {
+        if self.page != Page::Board || self.panel_tab != PanelTab::Database {
+            return;
+        }
+        if self.databases.panel.source.is_explorer() {
+            if self.databases.panel.tab == DbPanelTab::Options {
+                return;
+            }
+            let Some(_) = self.panel_explorer_token() else {
+                return;
+            };
+            let Some(key) = self.current_explorer_key() else {
+                return;
+            };
+            if self.databases.panel.explorer_attempt_key.as_ref() != Some(&key) {
+                self.start_explorer_panel_request(key, cx);
+            }
+            return;
+        }
+        let Some(path) = self.databases.panel.reference.clone() else {
             return;
         };
+        let fen = self.databases.panel.fen.clone();
+        if fen.trim().is_empty() {
+            return;
+        }
         if self.databases.service.extension.is_none() {
             let message = format!(
                 "{} {}",
@@ -4093,23 +5301,28 @@ impl Workspace {
                     .clone()
                     .unwrap_or_default()
             );
+            let page = self.databases.panel.games_page;
             let panel = &mut self.databases.panel;
-            if panel.stats_done.is_none() {
-                panel.stats_error = Some(message.clone());
-                panel.games_error = Some(message);
-                panel.stats_done = Some((path.clone(), fen.clone()));
-                panel.games_done = Some((path, fen, panel.games_page));
-            }
+            panel.stats_error = Some(message.clone());
+            panel.games_error = Some(message);
+            panel.loading_stats = false;
+            panel.loading_games = false;
+            panel.stats_done = Some((path.clone(), fen.clone()));
+            panel.games_done = Some((path, fen, page));
             return;
         }
-        let stats_done =
-            self.databases.panel.stats_done.as_ref() == Some(&(path.clone(), fen.clone()));
-        if !stats_done && !self.databases.panel.loading_stats {
-            self.start_panel_stats(cx);
+        let tab = self.databases.panel.tab;
+        if tab == DbPanelTab::Stats {
+            let stats_done =
+                self.databases.panel.stats_done.as_ref() == Some(&(path.clone(), fen.clone()));
+            if !stats_done && !self.databases.panel.loading_stats {
+                self.start_panel_stats(cx);
+            }
         }
-        if self.databases.panel.tab == DbPanelTab::Games {
+        if tab == DbPanelTab::Games {
+            let page = self.databases.panel.games_page;
             let games_done = self.databases.panel.games_done.as_ref()
-                == Some(&(path.clone(), fen.clone(), self.databases.panel.games_page));
+                == Some(&(path.clone(), fen.clone(), page));
             if !games_done && !self.databases.panel.loading_games {
                 self.start_panel_games(cx);
             }
@@ -4124,22 +5337,30 @@ impl Workspace {
         if fen.trim().is_empty() {
             return;
         }
-        let generation = self.databases.panel.generation;
+        let query = match build_local_panel_query(&self.databases.panel.local, &fen, None) {
+            Ok(query) => query,
+            Err(error) => {
+                let panel = &mut self.databases.panel;
+                panel.loading_stats = false;
+                panel.stats_error = Some(error);
+                panel.stats_done = Some((path, fen));
+                return;
+            }
+        };
         if let Some(token) = self.databases.panel.cancel.take() {
             token.cancel();
         }
+        let generation = {
+            let panel = &mut self.databases.panel;
+            panel.generation += 1;
+            panel.loading_stats = true;
+            panel.stats_error = None;
+            panel.stats.clear();
+            panel.stats_games_len = 0;
+            panel.generation
+        };
         let token = CancelToken::new();
         self.databases.panel.cancel = Some(token.clone());
-        self.databases.panel.loading_stats = true;
-        self.databases.panel.stats_error = None;
-        let query = GameQuery {
-            position: Some(PositionQueryJs {
-                fen: fen.clone(),
-                type_: "exact".into(),
-            }),
-            sides: Some(Sides::WhiteBlack),
-            ..Default::default()
-        };
         let service = Arc::clone(&self.databases.service);
         let db = service.db.clone();
         let path_task = path.clone();
@@ -4155,9 +5376,10 @@ impl Workspace {
                 panel.loading_stats = false;
                 panel.cancel = None;
                 match result {
-                    Ok((mut stats, _)) => {
+                    Ok((mut stats, games)) => {
                         stats.sort_by_key(|stat| std::cmp::Reverse(stat.total));
                         panel.stats = stats;
+                        panel.stats_games_len = games.len();
                         panel.stats_error = None;
                     }
                     Err(DbError::Cancelled) => {}
@@ -4180,6 +5402,20 @@ impl Workspace {
             return;
         }
         let page = self.databases.panel.games_page;
+        let query = match build_local_panel_query(&self.databases.panel.local, &fen, Some(page)) {
+            Ok(query) => query,
+            Err(error) => {
+                let panel = &mut self.databases.panel;
+                panel.games_generation += 1;
+                panel.loading_games = false;
+                panel.games_error = Some(error);
+                panel.games_done = Some((path, fen, page));
+                return;
+            }
+        };
+        if let Some(token) = self.databases.panel.cancel.take() {
+            token.cancel();
+        }
         let generation = {
             let panel = &mut self.databases.panel;
             panel.games_generation += 1;
@@ -4188,21 +5424,8 @@ impl Workspace {
             panel.games_done = None;
             panel.games_generation
         };
-        let query = GameQuery {
-            options: Some(QueryOptions {
-                skip_count: false,
-                page: Some(page),
-                page_size: Some(20),
-                sort: GameSort::AverageElo,
-                direction: SortDirection::Desc,
-            }),
-            position: Some(PositionQueryJs {
-                fen: fen.clone(),
-                type_: "exact".into(),
-            }),
-            sides: Some(Sides::WhiteBlack),
-            ..Default::default()
-        };
+        let token = CancelToken::new();
+        self.databases.panel.cancel = Some(token.clone());
         let service = Arc::clone(&self.databases.service);
         let db = service.db.clone();
         let path_task = path.clone();
@@ -4216,6 +5439,7 @@ impl Workspace {
                     return;
                 }
                 panel.loading_games = false;
+                panel.cancel = None;
                 match result {
                     Ok(response) => {
                         panel.games = response.data;
@@ -4234,14 +5458,279 @@ impl Workspace {
         cx.notify();
     }
 
-    fn database_panel_tab(&mut self, tab: DbPanelTab, cx: &mut Context<Self>) {
-        self.databases.panel.tab = tab;
+    fn start_explorer_panel_request(&mut self, key: ExplorerKey, cx: &mut Context<Self>) {
+        let Some(token) = self.panel_explorer_token() else {
+            return;
+        };
+        if let Some(cancel) = self.databases.panel.explorer_cancel.take() {
+            cancel.cancel();
+        }
+        let generation = {
+            let panel = &mut self.databases.panel;
+            panel.explorer_generation += 1;
+            panel.explorer_loading = true;
+            panel.explorer_error = None;
+            panel.explorer_attempt_key = Some(key.clone());
+            panel.explorer_done_key = None;
+            panel.explorer_openings.clear();
+            panel.explorer_games.clear();
+            panel.explorer_games_page = 1;
+            panel.selected_game = None;
+            panel.selected_game_id = None;
+            panel.explorer_generation
+        };
+        let cancel = AccountsCancelToken::new();
+        self.databases.panel.explorer_cancel = Some(cancel.clone());
+        let explorer = self.databases.explorer.clone();
+        let service = self.accounts.service.clone();
+        let network_enabled = self.databases.explorer_network_enabled;
+        let fen = key.fen.clone();
+        let source = key.source;
+        let lichess = key.lichess.clone();
+        let masters = key.masters.clone();
+        let future = async move {
+            if !network_enabled {
+                let endpoint = match source {
+                    DbPanelSource::LichessMasters => ExplorerEndpoint::Masters,
+                    _ => {
+                        if lichess
+                            .as_ref()
+                            .and_then(|options| options.player.as_deref())
+                            .is_some_and(|player| !player.is_empty())
+                        {
+                            ExplorerEndpoint::Player
+                        } else {
+                            ExplorerEndpoint::Lichess
+                        }
+                    }
+                };
+                return Err::<(Vec<OpeningRow>, Vec<NormalizedGame>), PanelExplorerError>(
+                    PanelExplorerError::Explorer(ExplorerError::NetworkDisabled { endpoint }),
+                );
+            }
+            if cancel.is_cancelled() {
+                return Err(PanelExplorerError::Cancelled);
+            }
+            let data = match source {
+                DbPanelSource::LichessAll => {
+                    let options = lichess.unwrap_or_default();
+                    explorer
+                        .get_lichess_games(&fen, &options, Some(&token), &cancel)
+                        .await
+                }
+                DbPanelSource::LichessMasters => {
+                    let options = masters.unwrap_or_default();
+                    explorer
+                        .get_master_games(&fen, &options, Some(&token), &cancel)
+                        .await
+                }
+                DbPanelSource::Local => return Ok((Vec::new(), Vec::new())),
+            };
+            let data = match data {
+                Ok(data) => data,
+                Err(ExplorerError::Cancelled) => return Err(PanelExplorerError::Cancelled),
+                Err(error) => return Err(PanelExplorerError::Explorer(error)),
+            };
+            let openings = opening_rows_from_explorer(&data.moves);
+            let source_games = data.top_games.or(data.recent_games).unwrap_or_default();
+            let mut games = Vec::new();
+            for (index, game) in source_games.iter().enumerate() {
+                if cancel.is_cancelled() {
+                    return Err(PanelExplorerError::Cancelled);
+                }
+                match service.get_lichess_game(&game.id, &cancel).await {
+                    Ok(pgn) => {
+                        if let Some(normalized) = normalized_from_pgn(&pgn, game, index as i32) {
+                            games.push(normalized);
+                        }
+                    }
+                    Err(AccountsError::Cancelled) => return Err(PanelExplorerError::Cancelled),
+                    Err(_) => {}
+                }
+            }
+            Ok((openings, games))
+        };
+        spawn_panel_runtime_call(
+            cx,
+            &self.accounts.runtime,
+            future,
+            move |view, result, cx| {
+                view.apply_explorer_panel_result(generation, key, result, cx);
+            },
+        );
+        cx.notify();
+    }
+
+    fn apply_explorer_panel_result(
+        &mut self,
+        generation: u64,
+        key: ExplorerKey,
+        result: Result<(Vec<OpeningRow>, Vec<NormalizedGame>), PanelExplorerError>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let panel = &mut self.databases.panel;
+        if panel.explorer_generation != generation {
+            return false;
+        }
+        panel.explorer_loading = false;
+        panel.explorer_cancel = None;
+        match result {
+            Ok((openings, games)) => {
+                panel.explorer_openings = openings;
+                panel.explorer_games = games;
+                panel.explorer_games_page = 1;
+                panel.explorer_error = None;
+                panel.selected_game = None;
+                panel.selected_game_id = None;
+            }
+            Err(PanelExplorerError::Cancelled) => {
+                panel.explorer_attempt_key = None;
+                panel.explorer_done_key = None;
+                cx.notify();
+                return true;
+            }
+            Err(error) => {
+                panel.explorer_error = Some(error.text());
+            }
+        }
+        panel.explorer_done_key = Some(key);
+        cx.notify();
+        true
+    }
+
+    pub(crate) fn database_panel_tab(&mut self, tab: DbPanelTab, cx: &mut Context<Self>) {
+        {
+            let panel = &mut self.databases.panel;
+            if panel.tab == tab {
+                return;
+            }
+            panel.tab = tab;
+        }
+        let game = self.game;
+        if let Some(doc) = self.documents.get(game) {
+            doc.update(cx, |doc, _| doc.database_tab = tab);
+        }
+        self.sync_database_panel(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn database_panel_set_source(
+        &mut self,
+        source: DbPanelSource,
+        cx: &mut Context<Self>,
+    ) {
+        if self.databases.panel.source == source {
+            return;
+        }
+        self.databases.panel.source = source;
+        self.databases.panel_reference_open = false;
+        let game = self.game;
+        if let Some(doc) = self.documents.get(game) {
+            doc.update(cx, |doc, _| doc.database_source = source);
+        }
+        self.reset_local_panel_results();
+        self.reset_explorer_panel_results();
+        self.sync_database_panel(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn database_panel_set_local_options(
+        &mut self,
+        update: impl FnOnce(&mut LocalPanelOptions),
+        cx: &mut Context<Self>,
+    ) {
+        let mut local = self.databases.panel.local.clone();
+        update(&mut local);
+        if local == self.databases.panel.local {
+            return;
+        }
+        self.databases.panel.local = local.clone();
+        let game = self.game;
+        if let Some(doc) = self.documents.get(game) {
+            doc.update(cx, |doc, _| doc.database_local = local);
+        }
+        self.load_panel_local_fields(cx);
+        self.reset_local_panel_results();
+        self.sync_database_panel(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn database_panel_set_outcome(
+        &mut self,
+        outcome: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.database_panel_set_local_options(|local| local.outcome = outcome, cx);
+    }
+
+    pub(crate) fn database_panel_toggle_speed(
+        &mut self,
+        speed: LichessGameSpeed,
+        cx: &mut Context<Self>,
+    ) {
+        let mut options = self.databases.panel_options.lichess.clone();
+        let mut speeds = options.speeds.clone().unwrap_or_default();
+        if let Some(index) = speeds.iter().position(|item| *item == speed) {
+            if speeds.len() > 1 {
+                speeds.remove(index);
+            }
+        } else {
+            speeds.push(speed);
+        }
+        options.speeds = Some(speeds);
+        self.databases.panel_options.lichess = options;
+        self.persist_database_panel_options();
+        self.reset_explorer_panel_results();
+        self.sync_database_panel(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn database_panel_toggle_rating(
+        &mut self,
+        rating: LichessRating,
+        cx: &mut Context<Self>,
+    ) {
+        let mut options = self.databases.panel_options.lichess.clone();
+        let mut ratings = options.ratings.clone().unwrap_or_default();
+        if let Some(index) = ratings.iter().position(|item| *item == rating) {
+            if ratings.len() > 1 {
+                ratings.remove(index);
+            }
+        } else {
+            ratings.push(rating);
+        }
+        options.ratings = Some(ratings);
+        self.databases.panel_options.lichess = options;
+        self.persist_database_panel_options();
+        self.reset_explorer_panel_results();
+        self.sync_database_panel(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn database_panel_set_color(&mut self, color: PlayerColor, cx: &mut Context<Self>) {
+        let mut options = self.databases.panel_options.lichess.clone();
+        if options.color == Some(color) {
+            return;
+        }
+        options.color = Some(color);
+        self.databases.panel_options.lichess = options;
+        self.persist_database_panel_options();
+        self.reset_explorer_panel_results();
         self.sync_database_panel(cx);
         cx.notify();
     }
 
     pub(crate) fn database_panel_page(&mut self, page: i32, cx: &mut Context<Self>) {
         let page = page.max(1);
+        if self.databases.panel.source.is_explorer() {
+            if self.databases.panel.explorer_games_page == page {
+                return;
+            }
+            self.databases.panel.explorer_games_page = page;
+            self.databases.panel.selected_game = None;
+            cx.notify();
+            return;
+        }
         if self.databases.panel.games_page == page {
             return;
         }
@@ -4254,7 +5743,14 @@ impl Workspace {
     }
 
     pub(crate) fn database_panel_select_game(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(game) = self.databases.panel.games.get(index).cloned() {
+        if self.databases.panel.source.is_explorer() {
+            let page = self.databases.panel.explorer_games_page.max(1) as usize;
+            let absolute = (page - 1) * PANEL_PAGE_SIZE as usize + index;
+            if let Some(game) = self.databases.panel.explorer_games.get(absolute).cloned() {
+                self.databases.panel.selected_game = Some(index);
+                self.databases.panel.selected_game_id = Some(game.id);
+            }
+        } else if let Some(game) = self.databases.panel.games.get(index).cloned() {
             self.databases.panel.selected_game = Some(index);
             self.databases.panel.selected_game_id = Some(game.id);
         }
@@ -4262,6 +5758,10 @@ impl Workspace {
     }
 
     pub(crate) fn database_panel_open_game(&mut self, index: usize, cx: &mut Context<Self>) {
+        if self.databases.panel.source.is_explorer() {
+            self.database_panel_open_explorer_game(index, cx);
+            return;
+        }
         let Some(game) = self.databases.panel.games.get(index).cloned() else {
             return;
         };
@@ -4279,6 +5779,39 @@ impl Workspace {
         };
         let title = entry.title();
         self.open_database_game(&path, &game, entry.managed, &title, cx);
+    }
+
+    pub(crate) fn database_panel_open_explorer_game(
+        &mut self,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) {
+        let page = self.databases.panel.explorer_games_page.max(1) as usize;
+        let absolute = (page - 1) * PANEL_PAGE_SIZE as usize + index;
+        let Some(game) = self.databases.panel.explorer_games.get(absolute).cloned() else {
+            return;
+        };
+        let tree = match Tree::parse(&game.moves) {
+            Ok(tree) => tree,
+            Err(error) => {
+                self.databases.error = format!("{}: {error}", t("Could not load game"));
+                cx.notify();
+                return;
+            }
+        };
+        let white = if game.white.trim().is_empty() {
+            "?"
+        } else {
+            game.white.trim()
+        };
+        let black = if game.black.trim().is_empty() {
+            "?"
+        } else {
+            game.black.trim()
+        };
+        let mut doc = Document::new(tree, None, 0, None);
+        doc.custom_title = Some(format!("{white} - {black}"));
+        self.add_tab(doc, cx);
     }
 
     fn database_filtered_entries(&self, cx: &App) -> Vec<DatabaseEntry> {
@@ -4607,6 +6140,156 @@ fn badge(text: String, color: gpui::Rgba) -> Div {
         .font_weight(theme::WEIGHT_MEDIUM)
         .text_color(color)
         .child(text)
+}
+
+fn panel_field_label(label: &str) -> Div {
+    div()
+        .whitespace_nowrap()
+        .truncate()
+        .text_size(px(theme::FONT_XS))
+        .text_color(theme::dimmed())
+        .child(label.to_string())
+}
+
+fn panel_labeled_field(label: String, field: Entity<TextField>, width: Option<f32>) -> Div {
+    let mut column = div().flex().flex_col().gap(px(3.)).min_w_0();
+    if let Some(width) = width {
+        column = column.w(px(width)).flex_none();
+    } else {
+        column = column.flex_1().min_w(px(120.));
+    }
+    column.child(panel_field_label(&label)).child(field)
+}
+
+fn panel_toggle_chip(
+    id: impl Into<gpui::ElementId>,
+    label: String,
+    selected: bool,
+    icon_name: Option<&'static str>,
+    min_width: f32,
+) -> Stateful<Div> {
+    let mut chip = div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .aria_selected(selected)
+        .tab_index(0)
+        .focus(|s| s.border_1().border_color(theme::focus_ring()))
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(4.))
+        .h(px(30.))
+        .min_w(px(min_width))
+        .px(px(6.))
+        .rounded(px(theme::RADIUS_XS))
+        .border_1()
+        .border_color(if selected {
+            theme::primary()
+        } else {
+            theme::border()
+        })
+        .bg(if selected {
+            theme::primary()
+        } else {
+            theme::surface()
+        })
+        .text_size(px(theme::FONT_SM))
+        .text_color(if selected {
+            theme::text_bright()
+        } else {
+            theme::text()
+        })
+        .cursor_pointer()
+        .when(!selected, |d| {
+            d.hover(|style| style.bg(theme::surface_hover()))
+        });
+    if let Some(icon_name) = icon_name {
+        chip = chip.child(icon(
+            icon_name,
+            16.,
+            if selected {
+                theme::text_bright()
+            } else {
+                theme::dimmed()
+            },
+        ));
+    }
+    chip.child(label)
+}
+
+fn panel_results_bar(white: f64, draw: f64, black: f64) -> Div {
+    let Some((white_pct, draw_pct, black_pct)) = result_percentages(white, draw, black) else {
+        return div()
+            .text_size(px(theme::FONT_SM))
+            .text_color(theme::dimmed())
+            .child("—");
+    };
+    let (white_fraction, draw_fraction, black_fraction) = result_bar_fractions(white, draw, black);
+    let mut bar = div()
+        .flex()
+        .items_center()
+        .h(px(16.))
+        .w_full()
+        .rounded(px(theme::RADIUS_SM))
+        .overflow_hidden()
+        .bg(theme::surface_hover());
+    let section =
+        |fraction: f32, percent: f64, background: gpui::Rgba, label_color: gpui::Rgba| -> Div {
+            let mut section = div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .h_full()
+                .min_w(px(0.))
+                .overflow_hidden()
+                .bg(background);
+            if fraction > 0.0 {
+                section = section.w(relative(fraction));
+            }
+            if percent > 10.0 {
+                section = section.child(
+                    div()
+                        .text_size(px(10.))
+                        .font_weight(theme::WEIGHT_MEDIUM)
+                        .text_color(label_color)
+                        .child(format_result_label(percent)),
+                );
+            }
+            section
+        };
+    if white_fraction > 0.0 {
+        bar = bar.child(section(
+            white_fraction,
+            white_pct,
+            gpui::rgb(theme::WHITE),
+            gpui::rgb(theme::DARK_9),
+        ));
+    }
+    if draw_fraction > 0.0 {
+        bar = bar.child(section(
+            draw_fraction,
+            draw_pct,
+            theme::chart_draw(),
+            theme::text_bright(),
+        ));
+    }
+    if black_fraction > 0.0 {
+        bar = bar.child(section(
+            black_fraction,
+            black_pct,
+            gpui::rgb(0x000000),
+            theme::text_bright(),
+        ));
+    }
+    bar
+}
+
+fn panel_empty_state() -> Div {
+    div()
+        .text_size(px(theme::FONT_SM))
+        .text_color(theme::dimmed())
+        .child(t("No games found"))
 }
 
 fn alert_box(message: String, color: gpui::Rgba, icon_name: Option<&'static str>) -> Div {
@@ -7875,9 +9558,887 @@ fn format_points(points: f64) -> String {
 }
 
 impl Workspace {
+    fn panel_header_match_count(&self) -> f64 {
+        let panel = &self.databases.panel;
+        match panel.source {
+            DbPanelSource::Local => match panel.tab {
+                DbPanelTab::Games => panel
+                    .games_count
+                    .map(|count| count.max(0) as f64)
+                    .unwrap_or(panel.games.len() as f64),
+                _ => {
+                    let stats_total = panel
+                        .stats
+                        .iter()
+                        .map(|stat| stat.total.max(0) as f64)
+                        .sum::<f64>();
+                    stats_total.max(panel.stats_games_len as f64)
+                }
+            },
+            _ => {
+                let openings_total = openings_totals(&panel.explorer_openings).0;
+                openings_total.max(panel.explorer_games.len() as f64)
+            }
+        }
+    }
+
+    fn panel_no_database_warning(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        div()
+            .id("db-panel-no-database")
+            .debug_selector(|| "db-panel-no-database".into())
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(
+                div()
+                    .text_size(px(theme::FONT_SM))
+                    .text_color(theme::text())
+                    .child(t("No reference database selected.")),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(4.))
+                    .text_size(px(theme::FONT_SM))
+                    .text_color(theme::text())
+                    .child(t("Please"))
+                    .child(
+                        div()
+                            .id("db-panel-add")
+                            .debug_selector(|| "db-panel-add".into())
+                            .role(Role::Button)
+                            .aria_label(t("add a database"))
+                            .tab_index(0)
+                            .cursor_pointer()
+                            .text_color(theme::primary_light_text())
+                            .hover(|s| s.text_color(theme::text_bright()))
+                            .child(t("add a database"))
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                view.navigate_sidebar(Page::Databases, cx);
+                            })),
+                    )
+                    .child(t("first and mark it as the reference.")),
+            )
+    }
+
+    fn panel_auth_warning(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let color = theme::warning();
+        div()
+            .id("db-panel-auth-warning")
+            .debug_selector(|| "db-panel-auth-warning".into())
+            .flex()
+            .items_start()
+            .gap(px(8.))
+            .p(px(8.))
+            .rounded(px(theme::RADIUS_SM))
+            .border_1()
+            .border_color(color.opacity(0.5))
+            .bg(color.opacity(0.1))
+            .text_size(px(theme::FONT_XS))
+            .text_color(color)
+            .child(icon("alert-triangle", 16., color))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(t(
+                        "Lichess Explorer now requires authentication. Add a Lichess account with OAuth in the",
+                    ))
+                    .child(
+                        div()
+                            .id("db-panel-auth-link")
+                            .debug_selector(|| "db-panel-auth-link".into())
+                            .role(Role::Link)
+                            .tab_index(0)
+                            .cursor_pointer()
+                            .text_color(theme::primary_light_text())
+                            .hover(|s| s.text_color(theme::text_bright()))
+                            .child(t("Users"))
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                view.navigate_sidebar(Page::Accounts, cx);
+                            })),
+                    )
+                    .child(t("page to continue.")),
+            )
+    }
+
+    fn panel_stats_table(&self, rows: &[OpeningRow], cx: &mut Context<Self>) -> Stateful<Div> {
+        let (grand_total, white_total, draw_total, black_total) = openings_totals(rows);
+        let total_row = OpeningRow {
+            move_: "Total".into(),
+            total: grand_total,
+            white: white_total,
+            draw: draw_total,
+            black: black_total,
+        };
+        let mut table = div()
+            .id("db-panel-stats")
+            .debug_selector(|| "db-panel-stats".into())
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .rounded(px(theme::RADIUS_SM))
+            .border_1()
+            .border_color(theme::border())
+            .bg(theme::surface())
+            .overflow_hidden();
+        let header_width = 92.;
+        let total_width = 132.;
+        table = table.child(
+            div()
+                .flex()
+                .items_center()
+                .h(px(32.))
+                .px(px(6.))
+                .gap(px(6.))
+                .flex_none()
+                .border_b_1()
+                .border_color(theme::border())
+                .bg(theme::background())
+                .text_size(px(theme::FONT_XS))
+                .font_weight(theme::WEIGHT_MEDIUM)
+                .text_color(theme::dimmed())
+                .child(div().w(px(header_width)).flex_none().child(t("Move")))
+                .child(div().w(px(total_width)).flex_none().child(t("Games")))
+                .child(div().flex_1().min_w_0().child(t("Results"))),
+        );
+        let mut list = div()
+            .id("db-panel-stats-rows")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll();
+        let move_text = |row: &OpeningRow| -> String {
+            if row.move_ == "*" {
+                t("Game end").to_string()
+            } else if row.move_ == "Total" {
+                t("Total").to_string()
+            } else if self.notation_symbols() {
+                crate::pages::board::add_piece_symbol(&row.move_)
+            } else {
+                row.move_.clone()
+            }
+        };
+        for (index, row) in rows.iter().enumerate() {
+            let percentage = opening_percentage(row.total, grand_total);
+            let is_game_end = row.move_ == "*";
+            let playable = !is_game_end;
+            let mv = row.move_.clone();
+            let shown = move_text(row);
+            let mut row_view = div()
+                .id(("db-panel-opening", index))
+                .debug_selector(move || format!("db-panel-opening-{index}"))
+                .role(Role::Row)
+                .aria_label(format!("{} {}", shown, format_count(row.total)))
+                .tab_index(0)
+                .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                .flex()
+                .items_center()
+                .h(px(34.))
+                .px(px(6.))
+                .gap(px(6.))
+                .border_b_1()
+                .border_color(theme::border_subtle())
+                .text_size(px(theme::FONT_SM))
+                .text_color(theme::text())
+                .when(playable, |d| {
+                    d.cursor_pointer().hover(|s| s.bg(theme::surface_hover()))
+                });
+            let mut move_cell = div()
+                .w(px(header_width))
+                .flex_none()
+                .min_w_0()
+                .truncate()
+                .child(shown);
+            if is_game_end {
+                move_cell = move_cell.italic();
+            }
+            row_view = row_view
+                .child(move_cell)
+                .child(
+                    div()
+                        .w(px(total_width))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_XS))
+                                .text_color(theme::dimmed())
+                                .child(format_opening_percentage(percentage)),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .text_right()
+                                .child(format_count(row.total)),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(panel_results_bar(row.white, row.draw, row.black)),
+                );
+            if playable {
+                row_view = row_view.on_click(cx.listener(move |view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    view.play(&mv, cx);
+                }));
+            }
+            list = list.child(row_view);
+        }
+        table = table.child(list);
+        let total_shown = move_text(&total_row);
+        table = table.child(
+            div()
+                .id("db-panel-stats-total")
+                .debug_selector(|| "db-panel-stats-total".into())
+                .flex()
+                .items_center()
+                .h(px(36.))
+                .px(px(6.))
+                .gap(px(6.))
+                .flex_none()
+                .border_t_1()
+                .border_color(theme::border())
+                .bg(theme::surface())
+                .text_size(px(theme::FONT_SM))
+                .font_weight(theme::WEIGHT_BOLD)
+                .text_color(theme::text_bright())
+                .child(div().w(px(header_width)).flex_none().child(total_shown))
+                .child(
+                    div()
+                        .w(px(total_width))
+                        .flex_none()
+                        .flex()
+                        .justify_end()
+                        .child(format_count(total_row.total)),
+                )
+                .child(div().flex_1().min_w_0().child(panel_results_bar(
+                    total_row.white,
+                    total_row.draw,
+                    total_row.black,
+                ))),
+        );
+        table
+    }
+
+    fn panel_games_table(
+        &self,
+        games: &[NormalizedGame],
+        page: i32,
+        total_records: usize,
+        loading: bool,
+        explorer: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let pages = ((total_records as i32 + PANEL_PAGE_SIZE - 1) / PANEL_PAGE_SIZE).max(1);
+        let page_clamped = page.clamp(1, pages);
+        let mut table = div()
+            .id("db-panel-games")
+            .debug_selector(|| "db-panel-games".into())
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .rounded(px(theme::RADIUS_SM))
+            .border_1()
+            .border_color(theme::border())
+            .bg(theme::surface())
+            .overflow_hidden();
+        let header = |label: String, width: Option<f32>, flex: bool| -> Div {
+            let mut cell = div()
+                .h_full()
+                .flex()
+                .items_center()
+                .text_size(px(theme::FONT_XS))
+                .font_weight(theme::WEIGHT_MEDIUM)
+                .text_color(theme::dimmed())
+                .child(label);
+            if let Some(width) = width {
+                cell = cell.w(px(width)).flex_none();
+            }
+            if flex {
+                cell = cell.flex_1().min_w_0();
+            }
+            cell
+        };
+        table = table.child(
+            div()
+                .flex()
+                .items_center()
+                .h(px(32.))
+                .px(px(6.))
+                .gap(px(4.))
+                .flex_none()
+                .border_b_1()
+                .border_color(theme::border())
+                .bg(theme::background())
+                .child(header(t("White").to_string(), None, true))
+                .child(header(t("Black").to_string(), None, true))
+                .child(header(t("Date").to_string(), Some(70.), false))
+                .child(header(t("Result").to_string(), Some(44.), false))
+                .child(header(t("Plies").to_string(), Some(38.), false)),
+        );
+        if games.is_empty() {
+            table = table.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .flex_1()
+                    .min_h(px(80.))
+                    .child(if loading {
+                        div()
+                            .text_size(px(theme::FONT_SM))
+                            .text_color(theme::dimmed())
+                            .child(t("Searching…"))
+                    } else {
+                        panel_empty_state()
+                    }),
+            );
+        } else {
+            let mut list = div()
+                .id("db-panel-games-rows")
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll();
+            for (index, game) in games.iter().enumerate() {
+                let white = if game.white.trim().is_empty() {
+                    "?"
+                } else {
+                    game.white.trim()
+                };
+                let black = if game.black.trim().is_empty() {
+                    "?"
+                } else {
+                    game.black.trim()
+                };
+                let white_elo = game
+                    .white_elo
+                    .map(|elo| {
+                        if elo == 0 {
+                            t("Unrated").to_string()
+                        } else {
+                            elo.to_string()
+                        }
+                    })
+                    .unwrap_or_default();
+                let black_elo = game
+                    .black_elo
+                    .map(|elo| {
+                        if elo == 0 {
+                            t("Unrated").to_string()
+                        } else {
+                            elo.to_string()
+                        }
+                    })
+                    .unwrap_or_default();
+                let selected = self.databases.panel.selected_game == Some(index);
+                let row = div()
+                    .id(("db-panel-game", index))
+                    .debug_selector(move || format!("db-panel-game-{index}"))
+                    .role(Role::Row)
+                    .aria_label(format!("{white} vs {black}"))
+                    .aria_selected(selected)
+                    .tab_index(0)
+                    .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                    .flex()
+                    .items_center()
+                    .w_full()
+                    .h(px(46.))
+                    .px(px(6.))
+                    .gap(px(4.))
+                    .border_b_1()
+                    .border_color(theme::border_subtle())
+                    .cursor_pointer()
+                    .when(selected, |d| d.bg(theme::primary_light()))
+                    .when(!selected, |d| d.hover(|s| s.bg(theme::surface_hover())))
+                    .on_click(cx.listener(move |view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        view.database_panel_select_game(index, cx);
+                        view.database_panel_open_game(index, cx);
+                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .justify_center()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(1.))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(theme::FONT_SM))
+                                    .font_weight(theme::WEIGHT_MEDIUM)
+                                    .text_color(theme::text_bright())
+                                    .child(white.to_string()),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(theme::FONT_XS))
+                                    .text_color(theme::dimmed())
+                                    .child(white_elo),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .justify_center()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(1.))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(theme::FONT_SM))
+                                    .font_weight(theme::WEIGHT_MEDIUM)
+                                    .text_color(theme::text_bright())
+                                    .child(black.to_string()),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(theme::FONT_XS))
+                                    .text_color(theme::dimmed())
+                                    .child(black_elo),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .w(px(70.))
+                            .flex_none()
+                            .truncate()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(game.date.clone().unwrap_or_default()),
+                    )
+                    .child(
+                        div()
+                            .w(px(44.))
+                            .flex_none()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::text())
+                            .child(outcome_text(&game.result).to_string()),
+                    )
+                    .child(
+                        div()
+                            .w(px(38.))
+                            .flex_none()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(
+                                game.ply_count
+                                    .map(|plies| plies.to_string())
+                                    .unwrap_or_else(|| "—".into()),
+                            ),
+                    );
+                list = list.child(row);
+            }
+            table = table.child(list);
+        }
+        let prev = icon_button("db-panel-prev", "chevron-left", "Previous page", false, 24.)
+            .debug_selector(|| "db-panel-prev".into())
+            .when(page_clamped <= 1, |d| d.opacity(0.35))
+            .on_click(cx.listener(move |view, _, _, cx| {
+                if page_clamped > 1 {
+                    view.database_panel_page(page_clamped - 1, cx);
+                }
+            }));
+        let next = icon_button("db-panel-next", "chevron-right", "Next page", false, 24.)
+            .debug_selector(|| "db-panel-next".into())
+            .when(page_clamped >= pages, |d| d.opacity(0.35))
+            .on_click(cx.listener(move |view, _, _, cx| {
+                if page_clamped < pages {
+                    view.database_panel_page(page_clamped + 1, cx);
+                }
+            }));
+        let _ = explorer;
+        table = table.child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(6.))
+                .flex_none()
+                .px(px(6.))
+                .py(px(4.))
+                .border_t_1()
+                .border_color(theme::border())
+                .text_size(px(theme::FONT_XS))
+                .text_color(theme::dimmed())
+                .child(format!("{} / {}", page_clamped, pages))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .child(prev)
+                        .child(next),
+                ),
+        );
+        table
+    }
+
+    fn panel_local_options(&self, cx: &mut Context<Self>) -> Div {
+        let fields = &self.databases.panel_fields;
+        let local = &self.databases.panel.local;
+        let text_field = |label: &'static str, field: Entity<TextField>| {
+            panel_labeled_field(t(label).to_string(), field, None)
+        };
+        let elo_group =
+            |label: &'static str, min: Entity<TextField>, max: Entity<TextField>| -> Div {
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(3.))
+                    .flex_1()
+                    .min_w(px(200.))
+                    .child(panel_field_label(t(label)))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(div().flex_1().min_w_0().child(min))
+                            .child(div().flex_1().min_w_0().child(max)),
+                    )
+            };
+        let sides_chip =
+            |id: &'static str, label: &'static str, sides: Sides, cx: &mut Context<Self>| {
+                option_chip(id, t(label), local.sides == sides)
+                    .debug_selector(move || id.into())
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        view.database_panel_set_local_options(
+                            |options| options.sides = sides.clone(),
+                            cx,
+                        );
+                    }))
+            };
+        let result_chip = |id: &'static str,
+                           label: &'static str,
+                           value: Option<&'static str>,
+                           cx: &mut Context<Self>| {
+            let selected = local.outcome.as_deref() == value;
+            option_chip(id, t(label), selected)
+                .debug_selector(move || id.into())
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.database_panel_set_outcome(value.map(str::to_string), cx);
+                }))
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .w_full()
+            .min_w_0()
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .content_start()
+                    .items_end()
+                    .gap(px(8.))
+                    .child(text_field("Player 1", fields.local_player1.clone()))
+                    .child(text_field("Player 2", fields.local_player2.clone())),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .content_start()
+                    .items_end()
+                    .gap(px(8.))
+                    .child(elo_group(
+                        "Player 1 ELO",
+                        fields.local_elo1_min.clone(),
+                        fields.local_elo1_max.clone(),
+                    ))
+                    .child(elo_group(
+                        "Player 2 ELO",
+                        fields.local_elo2_min.clone(),
+                        fields.local_elo2_max.clone(),
+                    )),
+            )
+            .child(text_field("Tournament / Event", fields.local_event.clone()))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .content_start()
+                    .items_end()
+                    .gap(px(8.))
+                    .child(text_field("From", fields.local_from.clone()))
+                    .child(text_field("To", fields.local_to.clone())),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .child(panel_field_label(t("Sides")))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .content_start()
+                            .items_center()
+                            .gap(px(4.))
+                            .child(sides_chip(
+                                "db-panel-local-sides-white",
+                                "White",
+                                Sides::WhiteBlack,
+                                cx,
+                            ))
+                            .child(sides_chip(
+                                "db-panel-local-sides-black",
+                                "Black",
+                                Sides::BlackWhite,
+                                cx,
+                            ))
+                            .child(sides_chip(
+                                "db-panel-local-sides-any",
+                                "Any",
+                                Sides::Any,
+                                cx,
+                            )),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .child(panel_field_label(t("Result")))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .content_start()
+                            .items_center()
+                            .gap(px(4.))
+                            .child(result_chip("db-panel-local-result-any", "Any", None, cx))
+                            .child(result_chip(
+                                "db-panel-local-result-white",
+                                "White wins",
+                                Some("1-0"),
+                                cx,
+                            ))
+                            .child(result_chip(
+                                "db-panel-local-result-black",
+                                "Black wins",
+                                Some("0-1"),
+                                cx,
+                            ))
+                            .child(result_chip(
+                                "db-panel-local-result-draw",
+                                "Draw",
+                                Some("1/2-1/2"),
+                                cx,
+                            )),
+                    ),
+            )
+    }
+
+    fn panel_lichess_options(&self, cx: &mut Context<Self>) -> Div {
+        let options = &self.databases.panel_options.lichess;
+        let fields = &self.databases.panel_fields;
+        let mut speeds_row = div()
+            .flex()
+            .flex_wrap()
+            .content_start()
+            .items_center()
+            .gap(px(4.));
+        for (index, speed) in LichessGameSpeed::ALL.into_iter().enumerate() {
+            let selected = options
+                .speeds
+                .as_ref()
+                .is_some_and(|speeds| speeds.contains(&speed));
+            let (label, icon_name) = match speed {
+                LichessGameSpeed::UltraBullet => (t("UltraBullet"), Some("chevrons-right")),
+                LichessGameSpeed::Bullet => (t("Bullet"), Some("chevron-right")),
+                LichessGameSpeed::Blitz => (t("Blitz"), Some("flame")),
+                LichessGameSpeed::Rapid => (t("Rapid"), Some("hourglass-high")),
+                LichessGameSpeed::Classical => (t("Classical"), Some("clock-hour-4")),
+                LichessGameSpeed::Correspondence => (t("Correspondence"), Some("send")),
+            };
+            let key = speed.as_str();
+            speeds_row = speeds_row.child(
+                panel_toggle_chip(
+                    ("db-panel-speed", index),
+                    label.to_string(),
+                    selected,
+                    icon_name,
+                    78.,
+                )
+                .debug_selector(move || format!("db-panel-speed-{key}"))
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.database_panel_toggle_speed(speed, cx);
+                })),
+            );
+        }
+        let mut ratings_row = div()
+            .flex()
+            .flex_wrap()
+            .content_start()
+            .items_center()
+            .gap(px(4.));
+        for rating in LichessRating::ALL {
+            let selected = options
+                .ratings
+                .as_ref()
+                .is_some_and(|ratings| ratings.contains(&rating));
+            let value = rating.as_u32();
+            let label = if value == 0 {
+                "400".to_string()
+            } else {
+                value.to_string()
+            };
+            let key = value;
+            ratings_row = ratings_row.child(
+                panel_toggle_chip(
+                    ("db-panel-rating", value as usize),
+                    label,
+                    selected,
+                    None,
+                    46.,
+                )
+                .debug_selector(move || format!("db-panel-rating-{key}"))
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.database_panel_toggle_rating(rating, cx);
+                })),
+            );
+        }
+        let color = options.color.unwrap_or(PlayerColor::White);
+        let color_control = segment_group([
+            segment("db-panel-color-white", "White", color == PlayerColor::White)
+                .debug_selector(|| "db-panel-color-white".into())
+                .on_click(cx.listener(|view, _, _, cx| {
+                    view.database_panel_set_color(PlayerColor::White, cx);
+                })),
+            segment("db-panel-color-black", "Black", color == PlayerColor::Black)
+                .debug_selector(|| "db-panel-color-black".into())
+                .on_click(cx.listener(|view, _, _, cx| {
+                    view.database_panel_set_color(PlayerColor::Black, cx);
+                })),
+        ]);
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(14.))
+            .w_full()
+            .min_w_0()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(panel_field_label(t("Time control")))
+                    .child(speeds_row),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(panel_field_label(t("Average rating")))
+                    .child(ratings_row),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .content_start()
+                    .items_end()
+                    .gap(px(8.))
+                    .child(panel_labeled_field(
+                        t("Since").to_string(),
+                        fields.lichess_since.clone(),
+                        None,
+                    ))
+                    .child(panel_labeled_field(
+                        t("Until").to_string(),
+                        fields.lichess_until.clone(),
+                        None,
+                    )),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .content_start()
+                    .items_end()
+                    .gap(px(8.))
+                    .child(panel_labeled_field(
+                        t("Player").to_string(),
+                        fields.lichess_player.clone(),
+                        None,
+                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(3.))
+                            .w(px(170.))
+                            .flex_none()
+                            .child(panel_field_label(t("Color")))
+                            .child(color_control),
+                    ),
+            )
+    }
+
+    fn panel_masters_options(&self) -> Div {
+        let fields = &self.databases.panel_fields;
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(14.))
+            .w_full()
+            .min_w_0()
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .content_start()
+                    .items_end()
+                    .gap(px(8.))
+                    .child(panel_labeled_field(
+                        t("Since").to_string(),
+                        fields.masters_since.clone(),
+                        None,
+                    ))
+                    .child(panel_labeled_field(
+                        t("Until").to_string(),
+                        fields.masters_until.clone(),
+                        None,
+                    )),
+            )
+    }
+
     pub(crate) fn database_panel(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let panel = &self.databases.panel;
-        let can_search = self.databases.service.extension.is_some();
+        let source = panel.source;
+        let tab = panel.tab;
         let ready: Vec<DatabaseEntry> = self
             .databases
             .entries
@@ -7885,6 +10446,16 @@ impl Workspace {
             .filter(|entry| entry.ready().is_some())
             .cloned()
             .collect();
+        let token_missing = source.is_explorer() && self.panel_explorer_token().is_none();
+        let missing_reference = source == DbPanelSource::Local && panel.reference.is_none();
+        let loading = match source {
+            DbPanelSource::Local => match tab {
+                DbPanelTab::Stats => panel.loading_stats,
+                DbPanelTab::Games => panel.loading_games,
+                DbPanelTab::Options => false,
+            },
+            _ => panel.explorer_loading && tab != DbPanelTab::Options,
+        };
         let mut root = div()
             .id("db-panel")
             .debug_selector(|| "db-panel".into())
@@ -7892,388 +10463,278 @@ impl Workspace {
             .flex_col()
             .gap(px(8.))
             .flex_1()
-            .min_h_0();
-        let mut reference_row = div()
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .flex_wrap()
-            .content_start()
-            .child(
-                div()
-                    .text_size(px(theme::FONT_XS))
-                    .font_weight(theme::WEIGHT_MEDIUM)
-                    .text_color(theme::dimmed())
-                    .child(t("Local")),
-            );
-        for (index, entry) in ready.iter().enumerate() {
-            let active = self.databases.reference.as_ref() == Some(&entry.path);
-            let path = entry.path.clone();
-            let title = entry.title();
-            reference_row = reference_row.child(
-                chip_button("db-panel-reference", title, active)
-                    .debug_selector(move || format!("db-panel-ref-{index}"))
-                    .on_click(cx.listener(move |view, _, window, cx| {
-                        view.focus.focus(window, cx);
-                        view.database_set_reference(Some(path.clone()), cx);
+            .min_h_0()
+            .min_w_0()
+            .w_full();
+
+        let mut source_segments = Vec::new();
+        for (index, option) in [
+            DbPanelSource::Local,
+            DbPanelSource::LichessAll,
+            DbPanelSource::LichessMasters,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let active = source == option;
+            let key = option.key();
+            source_segments.push(
+                segment(("db-panel-source", index), option.label(), active)
+                    .debug_selector(move || format!("db-panel-source-{key}"))
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        view.database_panel_set_source(option, cx);
                     })),
             );
         }
-        root = root.child(reference_row);
-        if self.databases.reference.is_none() || panel.reference.is_none() {
-            let mut warning = div()
+        let mut left = div()
+            .flex()
+            .items_center()
+            .flex_wrap()
+            .content_start()
+            .gap(px(8.))
+            .min_w_0()
+            .child(segment_group(source_segments));
+        if source == DbPanelSource::Local {
+            let selected_title = panel
+                .reference
+                .as_ref()
+                .and_then(|path| ready.iter().find(|entry| entry.path == *path))
+                .map(DatabaseEntry::title)
+                .unwrap_or_else(|| t("add a database").to_string());
+            let open = self.databases.panel_reference_open;
+            let trigger = select_trigger(
+                "db-panel-reference-select",
+                t("Reference database"),
+                selected_title,
+                open,
+            )
+            .debug_selector(|| "db-panel-reference-select".into())
+            .w(px(190.))
+            .on_click(cx.listener(|view, _, _, cx| {
+                view.databases.panel_reference_open = !view.databases.panel_reference_open;
+                cx.notify();
+            }));
+            left = left.child(div().w(px(190.)).flex_none().child(trigger));
+        }
+        let mut header = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .flex_wrap()
+            .content_start()
+            .gap(px(8.))
+            .w_full()
+            .min_w_0()
+            .child(left);
+        if tab != DbPanelTab::Options {
+            let matches = self.panel_header_match_count();
+            header = header.child(
+                div()
+                    .whitespace_nowrap()
+                    .text_size(px(theme::FONT_SM))
+                    .text_color(theme::text())
+                    .child(format!("{} {}", format_count(matches), t("matches"))),
+            );
+        }
+        root = root.child(header);
+        if source == DbPanelSource::Local && self.databases.panel_reference_open {
+            let mut list = div()
+                .id("db-panel-reference-list")
+                .debug_selector(|| "db-panel-reference-list".into())
                 .flex()
                 .flex_col()
-                .gap(px(6.))
-                .child(
+                .gap(px(2.))
+                .p(px(4.))
+                .rounded(px(theme::RADIUS_SM))
+                .border_1()
+                .border_color(theme::border())
+                .bg(theme::overlay());
+            if ready.is_empty() {
+                list = list.child(
                     div()
-                        .text_size(px(theme::FONT_SM))
-                        .text_color(theme::text())
-                        .child(t("No reference database selected.")),
-                )
-                .child(
-                    div()
+                        .px(px(6.))
+                        .py(px(4.))
                         .text_size(px(theme::FONT_XS))
                         .text_color(theme::dimmed())
-                        .child(t("Add a database and mark it as the reference.")),
+                        .child(t("No games found")),
                 );
-            if ready.is_empty() {
-                warning = warning.child(
-                    button("Add a database")
-                        .debug_selector(|| "db-panel-add".into())
-                        .on_click(cx.listener(|view, _, window, cx| {
-                            view.focus.focus(window, cx);
-                            view.navigate_sidebar(Page::Databases, cx);
+            }
+            for (index, entry) in ready.iter().enumerate() {
+                let active = panel.reference.as_ref() == Some(&entry.path);
+                let path = entry.path.clone();
+                list = list.child(
+                    select_option(("db-panel-ref-option", index), entry.title(), active)
+                        .debug_selector(move || format!("db-panel-ref-{index}"))
+                        .on_click(cx.listener(move |view, _, _, cx| {
+                            cx.stop_propagation();
+                            view.databases.panel_reference_open = false;
+                            view.database_set_reference(Some(path.clone()), cx);
                         })),
                 );
             }
-            return root.child(warning);
+            root = root.child(list);
         }
-        let mut tabs = div().flex().items_center().gap(px(4.));
-        tabs = tabs
-            .child(
-                chip_button(
-                    "db-panel-tab-stats",
-                    t("Stats").to_string(),
-                    panel.tab == DbPanelTab::Stats,
-                )
-                .debug_selector(|| "db-panel-tab-stats".into())
-                .on_click(cx.listener(|view, _, window, cx| {
-                    view.focus.focus(window, cx);
-                    view.database_panel_tab(DbPanelTab::Stats, cx);
-                })),
-            )
-            .child(
-                chip_button(
-                    "db-panel-tab-games",
-                    t("Games").to_string(),
-                    panel.tab == DbPanelTab::Games,
-                )
-                .debug_selector(|| "db-panel-tab-games".into())
-                .on_click(cx.listener(|view, _, window, cx| {
-                    view.focus.focus(window, cx);
-                    view.database_panel_tab(DbPanelTab::Games, cx);
-                })),
-            );
-        let matches = if panel.tab == DbPanelTab::Stats {
-            panel
-                .stats
-                .iter()
-                .map(|stat| stat.total.max(0))
-                .sum::<i32>()
-        } else {
-            panel.games_count.unwrap_or(panel.games.len() as i32)
-        };
-        tabs = tabs.child(
-            div().flex_1().min_w_0().flex().justify_end().child(
-                div()
-                    .text_size(px(theme::FONT_XS))
-                    .text_color(theme::dimmed())
-                    .child(format!("{} {}", format_number(matches), t("matches"))),
-            ),
+        root = root.child(
+            div()
+                .id("db-panel-loader")
+                .debug_selector(|| "db-panel-loader".into())
+                .h(px(4.))
+                .w_full()
+                .flex_none()
+                .rounded_full()
+                .overflow_hidden()
+                .bg(if loading {
+                    theme::surface_hover()
+                } else {
+                    theme::surface_hover().opacity(0.0)
+                })
+                .when(loading, |d| {
+                    d.child(
+                        div()
+                            .h_full()
+                            .w(relative(0.4))
+                            .rounded_full()
+                            .bg(theme::primary()),
+                    )
+                }),
         );
-        root = root.child(tabs);
-        if !can_search {
-            let message = format!(
-                "{} {}",
-                t(
-                    "Position search needs the AIX extension, which is not available on this platform."
-                ),
-                self.databases
-                    .service
-                    .extension_error
-                    .clone()
-                    .unwrap_or_default()
+        let mut tabs_row = div().flex().items_center().gap(px(4.)).flex_none();
+        for option in [DbPanelTab::Stats, DbPanelTab::Games, DbPanelTab::Options] {
+            let active = tab == option;
+            let key = option.key();
+            tabs_row = tabs_row.child(
+                chip_button(
+                    match option {
+                        DbPanelTab::Stats => "db-panel-tab-stats",
+                        DbPanelTab::Games => "db-panel-tab-games",
+                        DbPanelTab::Options => "db-panel-tab-options",
+                    },
+                    t(option.label()).to_string(),
+                    active,
+                )
+                .debug_selector(move || format!("db-panel-tab-{key}"))
+                .on_click(cx.listener(move |view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    view.database_panel_tab(option, cx);
+                })),
             );
-            return root.child(alert_box(message, theme::warning(), Some("alert-triangle")));
         }
-        let error = if panel.tab == DbPanelTab::Stats {
-            panel.stats_error.clone()
+        root = root.child(tabs_row);
+
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .gap(px(8.))
+            .w_full();
+        if missing_reference {
+            body = body.child(self.panel_no_database_warning(cx));
+        } else if token_missing {
+            body = body.child(self.panel_auth_warning(cx));
         } else {
-            panel.games_error.clone()
-        };
-        if let Some(error) = error {
-            root = root.child(alert_box(error, theme::danger(), Some("alert-triangle")));
-        }
-        match panel.tab {
-            DbPanelTab::Stats => {
-                if panel.loading_stats {
-                    root = root.child(
-                        div()
-                            .text_size(px(theme::FONT_XS))
-                            .text_color(theme::dimmed())
-                            .child(t("Searching…")),
-                    );
-                }
-                if panel.stats.is_empty() {
-                    if !panel.loading_stats && panel.stats_error.is_none() {
-                        root = root.child(
-                            div()
-                                .text_size(px(theme::FONT_SM))
-                                .text_color(theme::dimmed())
-                                .child(t("No games found")),
-                        );
-                    }
-                    return root;
-                }
-                let total: i32 = panel.stats.iter().map(|stat| stat.total.max(0)).sum();
-                let mut table = div()
-                    .id("db-panel-stats")
-                    .debug_selector(|| "db-panel-stats".into())
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll();
-                table = table.child(
-                    div()
+            match tab {
+                DbPanelTab::Options => {
+                    let mut options = div()
+                        .id("db-panel-options")
+                        .debug_selector(|| "db-panel-options".into())
                         .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .px(px(6.))
-                        .py(px(4.))
-                        .border_b_1()
-                        .border_color(theme::border())
-                        .text_size(px(theme::FONT_XS))
-                        .font_weight(theme::WEIGHT_MEDIUM)
-                        .text_color(theme::dimmed())
-                        .child(div().w(px(64.)).flex_none().child(t("Move")))
-                        .child(div().w(px(74.)).flex_none().child(t("Games")))
-                        .child(div().flex_1().min_w_0().child(t("Results"))),
-                );
-                for stat in &panel.stats {
-                    let total_for_move = stat.white + stat.draw + stat.black;
-                    let percent = if total > 0 {
-                        stat.total as f32 / total as f32 * 100.
-                    } else {
-                        0.
+                        .flex_col()
+                        .flex_1()
+                        .min_h_0()
+                        .min_w_0()
+                        .overflow_y_scroll()
+                        .pr(px(4.));
+                    options = match source {
+                        DbPanelSource::Local => options.child(self.panel_local_options(cx)),
+                        DbPanelSource::LichessAll => options.child(self.panel_lichess_options(cx)),
+                        DbPanelSource::LichessMasters => {
+                            options.child(self.panel_masters_options())
+                        }
                     };
-                    let white_fraction = if total_for_move > 0 {
-                        stat.white as f32 / total_for_move as f32
+                    body = body.child(options);
+                }
+                DbPanelTab::Stats => {
+                    let error = if source == DbPanelSource::Local {
+                        panel.stats_error.clone()
                     } else {
-                        0.
+                        panel.explorer_error.clone()
                     };
-                    let draw_fraction = if total_for_move > 0 {
-                        stat.draw as f32 / total_for_move as f32
+                    if let Some(error) = error {
+                        body =
+                            body.child(alert_box(error, theme::danger(), Some("alert-triangle")));
                     } else {
-                        0.
-                    };
-                    let black_fraction = if total_for_move > 0 {
-                        stat.black as f32 / total_for_move as f32
-                    } else {
-                        0.
-                    };
-                    let result_bar = div()
-                        .flex()
-                        .items_center()
-                        .h(px(12.))
-                        .w_full()
-                        .rounded(px(theme::RADIUS_SM))
-                        .overflow_hidden()
-                        .bg(theme::surface_hover())
-                        .when(white_fraction > 0., |d| {
-                            d.child(
+                        let rows = if source == DbPanelSource::Local {
+                            opening_rows_from_positions(&panel.stats)
+                        } else {
+                            panel.explorer_openings.clone()
+                        };
+                        if loading {
+                            body = body.child(
                                 div()
-                                    .h_full()
-                                    .w(relative(white_fraction))
-                                    .bg(gpui::rgb(theme::DARK_0)),
-                            )
-                        })
-                        .when(draw_fraction > 0., |d| {
-                            d.child(
-                                div()
-                                    .h_full()
-                                    .w(relative(draw_fraction))
-                                    .bg(gpui::rgb(theme::DARK_2)),
-                            )
-                        })
-                        .when(black_fraction > 0., |d| {
-                            d.child(
-                                div()
-                                    .h_full()
-                                    .w(relative(black_fraction))
-                                    .bg(gpui::rgb(theme::DARK_4)),
-                            )
-                        });
-                    let move_text = if stat.move_ == "*" {
-                        t("Game end").to_string()
-                    } else {
-                        stat.move_.clone()
-                    };
-                    table = table.child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .px(px(6.))
-                            .py(px(3.))
-                            .rounded(px(theme::RADIUS_XS))
-                            .hover(|s| s.bg(theme::surface_hover()))
-                            .text_size(px(theme::FONT_SM))
-                            .child(
-                                div()
-                                    .w(px(64.))
-                                    .flex_none()
-                                    .font_weight(theme::WEIGHT_MEDIUM)
-                                    .text_color(theme::text_bright())
-                                    .child(move_text),
-                            )
-                            .child(
-                                div()
-                                    .w(px(74.))
-                                    .flex_none()
                                     .text_size(px(theme::FONT_XS))
-                                    .text_color(theme::text())
-                                    .child(format!(
-                                        "{} ({:.0}%)",
-                                        format_number(stat.total),
-                                        percent
-                                    )),
-                            )
-                            .child(div().flex_1().min_w_0().child(result_bar)),
-                    );
-                }
-                let white_total: i32 = panel.stats.iter().map(|s| s.white).sum();
-                let draw_total: i32 = panel.stats.iter().map(|s| s.draw).sum();
-                let black_total: i32 = panel.stats.iter().map(|s| s.black).sum();
-                table = table.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .px(px(6.))
-                        .py(px(5.))
-                        .border_t_1()
-                        .border_color(theme::border())
-                        .text_size(px(theme::FONT_XS))
-                        .font_weight(theme::WEIGHT_BOLD)
-                        .child(div().w(px(64.)).flex_none().child(t("Total")))
-                        .child(div().w(px(74.)).flex_none().child(format_number(total)))
-                        .child(div().flex_1().min_w_0().child(format!(
-                            "{} {} · {} {} · {} {}",
-                            t("White"),
-                            format_number(white_total),
-                            t("Draw"),
-                            format_number(draw_total),
-                            t("Black"),
-                            format_number(black_total)
-                        ))),
-                );
-                root.child(table)
-            }
-            DbPanelTab::Games => {
-                if panel.loading_games {
-                    root = root.child(
-                        div()
-                            .text_size(px(theme::FONT_XS))
-                            .text_color(theme::dimmed())
-                            .child(t("Searching…")),
-                    );
-                }
-                if panel.games.is_empty() {
-                    if !panel.loading_games && panel.games_error.is_none() {
-                        root = root.child(
-                            div()
-                                .text_size(px(theme::FONT_SM))
-                                .text_color(theme::dimmed())
-                                .child(t("No games found")),
-                        );
+                                    .text_color(theme::dimmed())
+                                    .child(t("Searching…")),
+                            );
+                        }
+                        if rows.is_empty() {
+                            if !loading {
+                                body = body.child(panel_empty_state());
+                            }
+                        } else {
+                            body = body.child(self.panel_stats_table(&rows, cx));
+                        }
                     }
-                    return root;
                 }
-                let mut list = div()
-                    .id("db-panel-games")
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll();
-                for (index, game) in panel.games.iter().enumerate() {
-                    list = list.child(self.database_panel_game_row(
-                        index,
-                        game,
-                        panel.selected_game == Some(index),
-                        cx,
-                    ));
+                DbPanelTab::Games => {
+                    let error = if source == DbPanelSource::Local {
+                        panel.games_error.clone()
+                    } else {
+                        panel.explorer_error.clone()
+                    };
+                    if let Some(error) = error {
+                        body =
+                            body.child(alert_box(error, theme::danger(), Some("alert-triangle")));
+                    } else if source == DbPanelSource::Local {
+                        let games = &panel.games;
+                        let total = panel
+                            .games_count
+                            .map(|count| count.max(0) as usize)
+                            .unwrap_or(games.len());
+                        body = body.child(self.panel_games_table(
+                            games,
+                            panel.games_page,
+                            total,
+                            panel.loading_games,
+                            false,
+                            cx,
+                        ));
+                    } else {
+                        let all = &panel.explorer_games;
+                        let total = all.len();
+                        let pages = ((total as i32 + PANEL_PAGE_SIZE - 1) / PANEL_PAGE_SIZE).max(1);
+                        let page = panel.explorer_games_page.clamp(1, pages);
+                        let start = ((page - 1) * PANEL_PAGE_SIZE) as usize;
+                        let end = (start + PANEL_PAGE_SIZE as usize).min(total);
+                        let visible = if start < total {
+                            &all[start..end]
+                        } else {
+                            &[][..]
+                        };
+                        body = body.child(self.panel_games_table(
+                            visible,
+                            page,
+                            total,
+                            panel.explorer_loading,
+                            true,
+                            cx,
+                        ));
+                    }
                 }
-                let page = panel.games_page.max(1);
-                let page_size = 20;
-                let total = panel.games_count.unwrap_or(panel.games.len() as i32).max(0);
-                let pages = ((total + page_size - 1) / page_size).max(1);
-                root = root.child(list).child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap(px(6.))
-                        .text_size(px(theme::FONT_XS))
-                        .text_color(theme::dimmed())
-                        .child(format!("{} / {}", page, pages))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(4.))
-                                .child(
-                                    icon_button(
-                                        "db-panel-prev",
-                                        "chevron-left",
-                                        "Previous page",
-                                        false,
-                                        24.,
-                                    )
-                                    .when(page <= 1, |d| d.opacity(0.35))
-                                    .on_click(cx.listener(
-                                        move |view, _, _, cx| {
-                                            if page > 1 {
-                                                view.database_panel_page(page - 1, cx);
-                                            }
-                                        },
-                                    )),
-                                )
-                                .child(
-                                    icon_button(
-                                        "db-panel-next",
-                                        "chevron-right",
-                                        "Next page",
-                                        false,
-                                        24.,
-                                    )
-                                    .when(page >= pages, |d| d.opacity(0.35))
-                                    .on_click(cx.listener(
-                                        move |view, _, _, cx| {
-                                            if page < pages {
-                                                view.database_panel_page(page + 1, cx);
-                                            }
-                                        },
-                                    )),
-                                ),
-                        ),
-                );
-                root
             }
         }
+        root.child(body)
     }
 
     fn header_cell(
@@ -8756,100 +11217,6 @@ impl Workspace {
                     .text_size(px(theme::FONT_XS))
                     .text_color(theme::text())
                     .child(result_display(&game.result)),
-            )
-    }
-
-    fn database_panel_game_row(
-        &self,
-        index: usize,
-        game: &NormalizedGame,
-        selected: bool,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let white = if game.white.trim().is_empty() {
-            "?"
-        } else {
-            game.white.trim()
-        };
-        let black = if game.black.trim().is_empty() {
-            "?"
-        } else {
-            game.black.trim()
-        };
-        div()
-            .id(("db-panel-game", index))
-            .debug_selector(move || format!("db-panel-game-{index}"))
-            .role(Role::Row)
-            .aria_label(format!("{white} vs {black}"))
-            .aria_selected(selected)
-            .tab_index(0)
-            .focus(|s| s.border_1().border_color(theme::focus_ring()))
-            .flex()
-            .items_center()
-            .w_full()
-            .gap(px(4.))
-            .h(px(34.))
-            .px(px(6.))
-            .border_b_1()
-            .border_color(theme::border_subtle())
-            .cursor_pointer()
-            .when(selected, |d| d.bg(theme::primary_light()))
-            .when(!selected, |d| d.hover(|s| s.bg(theme::surface_hover())))
-            .on_click(
-                cx.listener(move |view, event: &gpui::ClickEvent, window, cx| {
-                    view.focus.focus(window, cx);
-                    if event.click_count() >= 2 {
-                        view.database_panel_open_game(index, cx);
-                    } else {
-                        view.database_panel_select_game(index, cx);
-                    }
-                }),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(theme::FONT_XS))
-                    .text_color(theme::text_bright())
-                    .child(format!("{white} – {black}")),
-            )
-            .child(
-                div()
-                    .w(px(38.))
-                    .flex_none()
-                    .text_size(px(theme::FONT_XS))
-                    .text_color(theme::text())
-                    .child(result_display(&game.result)),
-            )
-            .child(
-                div()
-                    .w(px(72.))
-                    .flex_none()
-                    .truncate()
-                    .text_size(px(10.))
-                    .text_color(theme::dimmed())
-                    .child(game.date.clone().unwrap_or_default()),
-            )
-            .child(
-                div()
-                    .id(("db-panel-open", index))
-                    .role(Role::Button)
-                    .aria_label(t("Analyze game"))
-                    .tab_index(0)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(24.))
-                    .rounded(px(theme::RADIUS_SM))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(theme::surface_hover()))
-                    .child(icon("zoom-check", 14., theme::text()))
-                    .on_click(cx.listener(move |view, _, window, cx| {
-                        cx.stop_propagation();
-                        view.focus.focus(window, cx);
-                        view.database_panel_open_game(index, cx);
-                    })),
             )
     }
 
@@ -10099,6 +12466,613 @@ mod tests {
             assert!(view.panel_tab == PanelTab::Database);
         });
         assert!(cx.debug_bounds("db-panel").is_some());
+    }
+
+    fn setup_explorer_backend(
+        workspace: &Entity<Workspace>,
+        cx: &mut VisualTestContext,
+        profile: &Path,
+        http: Arc<TestHttp>,
+        token: Option<&str>,
+    ) {
+        workspace.update(cx, |view, cx| {
+            let credentials: Arc<dyn ec_accounts::CredentialStore> =
+                Arc::new(ec_accounts::InMemoryCredentialStore::new());
+            let db = view.databases.service.db.clone();
+            view.set_accounts_test_backend(
+                http.clone(),
+                credentials.clone(),
+                db,
+                profile.to_path_buf(),
+                cx,
+            );
+            if let Some(token) = token {
+                credentials
+                    .set_token(
+                        ec_accounts::AccountProvider::Lichess,
+                        "alice",
+                        &ec_accounts::AccessToken::new(token),
+                    )
+                    .unwrap();
+                view.accounts.sessions.push(ec_accounts::Session {
+                    lichess: Some(ec_accounts::LichessSession {
+                        username: "alice".into(),
+                        account: ec_accounts::LichessAccount {
+                            id: "alice".into(),
+                            username: "alice".into(),
+                            ..Default::default()
+                        },
+                        access_token: None,
+                    }),
+                    chess_com: None,
+                    player: Some("Alice".into()),
+                    updated_at: 0,
+                });
+            }
+            view.configure_database_panel_http(http.clone(), NetworkPolicy::none());
+        });
+    }
+
+    fn explorer_payload() -> serde_json::Value {
+        serde_json::json!({
+            "white": 100,
+            "draws": 50,
+            "black": 50,
+            "moves": [
+                {"uci": "e7e5", "san": "e5", "averageRating": 2500,
+                 "white": 60, "draws": 30, "black": 10}
+            ],
+            "topGames": [
+                {
+                    "uci": "e7e5", "id": "abcd1234efgh", "winner": "white",
+                    "speed": "blitz", "mode": "rated", "year": 2024, "month": "2024-03",
+                    "white": {"name": "Alice", "rating": 2800},
+                    "black": {"name": "Bob", "rating": 2500}
+                },
+                {
+                    "uci": "e7e5", "id": "wxyz5678ijkl", "winner": null,
+                    "speed": "rapid", "mode": "rated", "year": 2023, "month": "2023-11",
+                    "white": {"name": "Carol", "rating": 2400},
+                    "black": {"name": "Dave", "rating": 2450}
+                }
+            ]
+        })
+    }
+
+    fn explorer_pgn_white() -> &'static str {
+        "[Event \"Rated Blitz game\"]\n[Site \"https://lichess.org/abcd1234\"]\n[Date \"2024.03.15\"]\n[White \"Alice\"]\n[Black \"Bob\"]\n[Result \"1-0\"]\n[WhiteElo \"2800\"]\n[BlackElo \"2500\"]\n[TimeControl \"180+2\"]\n\n1. e4 e5 2. Nf3 Nc6 1-0\n"
+    }
+
+    fn explorer_pgn_draw() -> &'static str {
+        "[Event \"Rated Rapid game\"]\n[Site \"https://lichess.org/wxyz5678\"]\n[Date \"2023.11.02\"]\n[White \"Carol\"]\n[Black \"Dave\"]\n[Result \"1/2-1/2\"]\n[WhiteElo \"2400\"]\n[BlackElo \"2450\"]\n[TimeControl \"600+0\"]\n\n1. d4 d5 1/2-1/2\n"
+    }
+
+    fn set_database_panel_tree(
+        workspace: &Entity<Workspace>,
+        cx: &mut VisualTestContext,
+        pgn: &str,
+    ) {
+        workspace.update(cx, |view, cx| {
+            if view.active_is_new_tab(cx) {
+                view.convert_new_tab_to_analysis(None, cx);
+            }
+            let doc = view.documents[view.game].clone();
+            let tree = Tree::parse(pgn).unwrap();
+            doc.update(cx, |doc, _| doc.tree = tree);
+            view.page = Page::Board;
+            view.panel_tab = PanelTab::Database;
+            view.refresh(false, cx);
+        });
+    }
+
+    #[gpui::test]
+    fn database_panel_options_persist_and_reload(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        assert_eq!(
+            workspace.read_with(cx, |view, _| view.databases.panel_options.clone()),
+            StoredPanelOptions::default()
+        );
+        workspace.update(cx, |view, cx| {
+            view.database_panel_toggle_speed(LichessGameSpeed::UltraBullet, cx);
+            view.database_panel_toggle_speed(LichessGameSpeed::Bullet, cx);
+            view.database_panel_toggle_rating(LichessRating::R0, cx);
+            view.database_panel_set_color(PlayerColor::Black, cx);
+            let fields = &view.databases.panel_fields;
+            fields
+                .lichess_since
+                .update(cx, |field, cx| field.set_text("2024-03".into(), cx));
+            fields
+                .lichess_until
+                .update(cx, |field, cx| field.set_text("2024-06".into(), cx));
+            fields
+                .lichess_player
+                .update(cx, |field, cx| field.set_text("alice".into(), cx));
+            fields
+                .masters_since
+                .update(cx, |field, cx| field.set_text("2020".into(), cx));
+            fields
+                .masters_until
+                .update(cx, |field, cx| field.set_text("2023".into(), cx));
+            view.database_panel_option_fields_changed(cx);
+        });
+        let saved = workspace.read_with(cx, |view, _| view.databases.panel_options.clone());
+        assert!(saved.lichess.speeds.as_ref().is_some_and(|speeds| {
+            speeds.contains(&LichessGameSpeed::UltraBullet)
+                && !speeds.contains(&LichessGameSpeed::Bullet)
+        }));
+        assert!(
+            saved
+                .lichess
+                .ratings
+                .as_ref()
+                .is_some_and(|ratings| ratings.contains(&LichessRating::R0))
+        );
+        assert_eq!(saved.lichess.color, Some(PlayerColor::Black));
+        assert_eq!(saved.lichess.since, NaiveDate::from_ymd_opt(2024, 3, 1));
+        assert_eq!(saved.lichess.until, NaiveDate::from_ymd_opt(2024, 6, 1));
+        assert_eq!(saved.lichess.player.as_deref(), Some("alice"));
+        assert_eq!(saved.masters.since, NaiveDate::from_ymd_opt(2020, 1, 1));
+        assert_eq!(saved.masters.until, NaiveDate::from_ymd_opt(2023, 1, 1));
+        let text = std::fs::read_to_string(profile.path().join(PANEL_OPTIONS_FILE)).unwrap();
+        let stored: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(stored["version"], PANEL_OPTIONS_VERSION);
+        assert_eq!(stored["lichess"]["color"], "black");
+        assert_eq!(stored["lichess"]["since"], "2024-03-01");
+        assert_eq!(stored["lichess"]["player"], "alice");
+        assert_eq!(stored["masters"]["since"], "2020-01-01");
+
+        // Reloading the profile store restores both persisted option objects and fields.
+        workspace.update(cx, |view, cx| {
+            view.databases.panel_options = StoredPanelOptions::default();
+            view.load_database_state_from_dir(profile.path().to_path_buf(), cx);
+        });
+        workspace.read_with(cx, |view, cx| {
+            assert_eq!(view.databases.panel_options, saved);
+            assert_eq!(
+                view.databases.panel_fields.lichess_since.read(cx).text(),
+                "2024-03"
+            );
+            assert_eq!(
+                view.databases.panel_fields.lichess_until.read(cx).text(),
+                "2024-06"
+            );
+            assert_eq!(
+                view.databases.panel_fields.lichess_player.read(cx).text(),
+                "alice"
+            );
+            assert_eq!(
+                view.databases.panel_fields.masters_since.read(cx).text(),
+                "2020"
+            );
+            assert_eq!(
+                view.databases.panel_fields.masters_until.read(cx).text(),
+                "2023"
+            );
+        });
+    }
+
+    #[gpui::test]
+    fn database_panel_explorer_request_from_position_and_open_game(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        let http = TestHttp::new(vec![
+            MockReply::json(explorer_payload()),
+            MockReply::text(explorer_pgn_white()),
+            MockReply::text(explorer_pgn_draw()),
+            MockReply::json(
+                serde_json::json!({"white":0,"draws":0,"black":0,"moves":[],"topGames":[]}),
+            ),
+        ]);
+        setup_explorer_backend(
+            &workspace,
+            cx,
+            profile.path(),
+            http.clone(),
+            Some("secret-token"),
+        );
+        set_database_panel_tree(&workspace, cx, "1. e4 *");
+        workspace.update(cx, |view, cx| {
+            let doc = view.documents[view.game].clone();
+            let mut tree = doc.read(cx).tree.clone();
+            let child = tree.nodes()[0].children[0];
+            tree.select(child);
+            doc.update(cx, |doc, _| doc.tree = tree);
+            view.refresh(false, cx);
+            view.database_panel_toggle_speed(LichessGameSpeed::UltraBullet, cx);
+            view.database_panel_toggle_rating(LichessRating::R0, cx);
+            view.database_panel_set_color(PlayerColor::Black, cx);
+            let fields = &view.databases.panel_fields;
+            fields
+                .lichess_since
+                .update(cx, |field, cx| field.set_text("2024-03".into(), cx));
+            fields
+                .lichess_player
+                .update(cx, |field, cx| field.set_text("alice".into(), cx));
+            view.database_panel_option_fields_changed(cx);
+            view.database_panel_set_source(DbPanelSource::LichessAll, cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.panel.explorer_done_key.is_some()
+                && !view.databases.panel.explorer_loading
+        });
+        let requests = http.requests();
+        assert_eq!(requests.len(), 3, "explorer + two exported PGNs");
+        let url = &requests[0].url;
+        assert!(
+            url.starts_with("https://explorer.lichess.org/player?"),
+            "{url}"
+        );
+        assert!(
+            url.contains(
+                "fen=rnbqkbnr%2Fpppppppp%2F8%2F8%2F4P3%2F8%2FPPPP1PPP%2FRNBQKBNR+b+KQkq+-+0+1"
+            ),
+            "{url}"
+        );
+        assert!(url.contains("player=alice"), "{url}");
+        assert!(url.contains("color=black"), "{url}");
+        assert!(url.contains("since=2024-03"), "{url}");
+        assert!(
+            url.contains(
+                "speeds=bullet%2Cblitz%2Crapid%2Cclassical%2Ccorrespondence%2CultraBullet"
+            ),
+            "{url}"
+        );
+        assert!(
+            url.contains("ratings=1000%2C1200%2C1400%2C1600%2C1800%2C2000%2C2200%2C2500%2C0"),
+            "{url}"
+        );
+        assert_eq!(
+            requests[0].headers.get("Authorization"),
+            Some("Bearer secret-token")
+        );
+        assert_eq!(requests[1].url, "https://lichess.org/game/export/abcd1234");
+        assert_eq!(requests[2].url, "https://lichess.org/game/export/wxyz5678");
+        let (openings, games) = workspace.read_with(cx, |view, _| {
+            (
+                view.databases.panel.explorer_openings.clone(),
+                view.databases.panel.explorer_games.clone(),
+            )
+        });
+        assert_eq!(openings.len(), 1);
+        assert_eq!(openings[0].move_, "e5");
+        assert_eq!(openings[0].total, 100.0);
+        assert_eq!(games.len(), 2);
+        assert_eq!(games[0].white, "Alice");
+        assert_eq!(games[0].black, "Bob");
+        assert_eq!(games[0].white_elo, Some(2800));
+        assert_eq!(games[0].black_elo, Some(2500));
+        assert_eq!(games[0].result, Outcome::WhiteWin);
+        assert_eq!(games[0].ply_count, Some(4));
+        assert_eq!(games[0].date.as_deref(), Some("2024.03.15"));
+        assert_eq!(games[0].id, 0);
+        assert_eq!(games[1].result, Outcome::Draw);
+
+        // Switching to Games reuses the fetched explorer response.
+        workspace.update(cx, |view, cx| {
+            view.database_panel_tab(DbPanelTab::Games, cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(
+            http.request_count(),
+            3,
+            "no refetch for switching between Stats and Games"
+        );
+        workspace.update(cx, |view, cx| {
+            view.database_panel_open_game(0, cx);
+        });
+        workspace.read_with(cx, |view, cx| {
+            assert_eq!(view.documents.len(), 2);
+            let doc = view.documents.last().unwrap().read(cx);
+            assert_eq!(doc.custom_title.as_deref(), Some("Alice - Bob"));
+            assert!(doc.tree.to_pgn().contains("1. e4 e5 2. Nf3 Nc6"));
+        });
+    }
+
+    #[gpui::test]
+    fn database_panel_opening_click_plays_move(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        let mut payload = explorer_payload();
+        payload["topGames"] = serde_json::json!([]);
+        let http = TestHttp::new(vec![
+            MockReply::json(payload.clone()),
+            MockReply::json(payload),
+        ]);
+        setup_explorer_backend(&workspace, cx, profile.path(), http.clone(), Some("token"));
+        set_database_panel_tree(&workspace, cx, "1. e4 *");
+        workspace.update(cx, |view, cx| {
+            let doc = view.documents[view.game].clone();
+            let mut tree = doc.read(cx).tree.clone();
+            select_mainline_end(&mut tree);
+            doc.update(cx, |doc, _| doc.tree = tree);
+            view.refresh(false, cx);
+            view.database_panel_set_source(DbPanelSource::LichessAll, cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.panel.explorer_done_key.is_some()
+                && !view.databases.panel.explorer_loading
+        });
+        cx.run_until_parked();
+        let row = cx.debug_bounds("db-panel-opening-0").expect("opening row");
+        cx.simulate_click(row.center(), Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, cx| {
+            let tree = &view.documents[view.game].read(cx).tree;
+            assert_eq!(tree.nodes()[tree.current()].san, "e5");
+        });
+    }
+
+    #[gpui::test]
+    fn database_panel_explorer_missing_token_network_disabled_and_rate_limit(
+        cx: &mut TestAppContext,
+    ) {
+        // Missing Lichess token: warning state, never fetch.
+        let profile = tempfile::tempdir().unwrap();
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        let http = TestHttp::new(vec![]);
+        setup_explorer_backend(&workspace, cx, profile.path(), http.clone(), None);
+        set_database_panel_tree(&workspace, cx, "1. e4 *");
+        workspace.update(cx, |view, cx| {
+            view.database_panel_set_source(DbPanelSource::LichessAll, cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(http.request_count(), 0);
+        workspace.read_with(cx, |view, _| {
+            assert!(view.panel_explorer_token().is_none());
+            assert!(view.databases.panel.explorer_error.is_none());
+            assert!(!view.databases.panel.explorer_loading);
+        });
+        assert!(cx.debug_bounds("db-panel-auth-warning").is_some());
+
+        // Network disabled by preference: no request, network-disabled error.
+        let profile = tempfile::tempdir().unwrap();
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        let http = TestHttp::new(vec![]);
+        setup_explorer_backend(&workspace, cx, profile.path(), http.clone(), Some("token"));
+        workspace.update(cx, |view, cx| view.set_database_network_enabled(false, cx));
+        set_database_panel_tree(&workspace, cx, "1. e4 *");
+        workspace.update(cx, |view, cx| {
+            view.database_panel_set_source(DbPanelSource::LichessAll, cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.panel.explorer_done_key.is_some()
+                && !view.databases.panel.explorer_loading
+        });
+        assert_eq!(http.request_count(), 0);
+        let error = workspace.read_with(cx, |view, _| {
+            view.databases
+                .panel
+                .explorer_error
+                .clone()
+                .unwrap_or_default()
+        });
+        assert!(error.contains("network disabled by policy"), "{error}");
+
+        // Rate limit response: mapped error includes the retry hint.
+        let profile = tempfile::tempdir().unwrap();
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        let http = TestHttp::new(vec![
+            MockReply::status(429).with_header("Retry-After", "12"),
+        ]);
+        setup_explorer_backend(&workspace, cx, profile.path(), http.clone(), Some("token"));
+        set_database_panel_tree(&workspace, cx, "1. e4 *");
+        workspace.update(cx, |view, cx| {
+            view.database_panel_set_source(DbPanelSource::LichessAll, cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.panel.explorer_done_key.is_some()
+                && !view.databases.panel.explorer_loading
+        });
+        assert_eq!(http.request_count(), 1);
+        let error = workspace.read_with(cx, |view, _| {
+            view.databases
+                .panel
+                .explorer_error
+                .clone()
+                .unwrap_or_default()
+        });
+        assert!(error.contains("rate limited"), "{error}");
+        assert!(error.contains("retry after 12s"), "{error}");
+    }
+
+    #[gpui::test]
+    fn database_panel_rapid_position_changes_debounce_and_drop_stale(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        let mut payload = explorer_payload();
+        payload["topGames"] = serde_json::json!([]);
+        let http = TestHttp::new(vec![MockReply::json(payload)]);
+        setup_explorer_backend(&workspace, cx, profile.path(), http.clone(), Some("token"));
+        workspace.update(cx, |view, cx| {
+            if view.active_is_new_tab(cx) {
+                view.convert_new_tab_to_analysis(None, cx);
+            }
+            view.page = Page::Board;
+            view.panel_tab = PanelTab::Database;
+            let doc = view.documents[view.game].clone();
+            let mut e4 = Tree::parse("1. e4 *").unwrap();
+            select_mainline_end(&mut e4);
+            doc.update(cx, |doc, _| {
+                doc.database_source = DbPanelSource::LichessAll;
+                doc.tree = e4;
+            });
+            view.refresh(false, cx);
+            // Move again before the 50 ms debounce fires: the stale request
+            // must be dropped and only the final position requested.
+            let doc = view.documents[view.game].clone();
+            let mut d4 = Tree::parse("1. d4 *").unwrap();
+            select_mainline_end(&mut d4);
+            doc.update(cx, |doc, _| {
+                doc.tree = d4;
+            });
+            view.refresh(false, cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.panel.explorer_done_key.is_some()
+                && !view.databases.panel.explorer_loading
+        });
+        let requests = http.requests();
+        assert_eq!(requests.len(), 1);
+        assert!(
+            requests[0].url.contains(
+                "fen=rnbqkbnr%2Fpppppppp%2F8%2F8%2F3P4%2F8%2FPPP1PPPP%2FRNBQKBNR+b+KQkq+-+0+1"
+            ),
+            "{}",
+            requests[0].url
+        );
+        assert_eq!(
+            workspace.read_with(cx, |view, _| view.databases.panel.explorer_openings[0]
+                .move_
+                .clone()),
+            "e5"
+        );
+
+        // An already stale generation is ignored by the result handler.
+        workspace.update(cx, |view, cx| {
+            let before = view.databases.panel.explorer_openings.clone();
+            let key = view.current_explorer_key().unwrap();
+            let stale_generation = view.databases.panel.explorer_generation.saturating_sub(1);
+            let applied = view.apply_explorer_panel_result(
+                stale_generation,
+                key,
+                Ok((
+                    vec![OpeningRow {
+                        move_: "Nf3".into(),
+                        total: 9.0,
+                        white: 3.0,
+                        draw: 3.0,
+                        black: 3.0,
+                    }],
+                    Vec::new(),
+                )),
+                cx,
+            );
+            assert!(!applied);
+            assert_eq!(view.databases.panel.explorer_openings, before);
+        });
+    }
+
+    #[test]
+    fn database_panel_table_formatting_and_error_mapping() {
+        assert_eq!(format_count(0.0), "0");
+        assert_eq!(format_count(1234567.0), "1,234,567");
+        assert_eq!(format_count(1234.5), "1,234.5");
+        assert_eq!(format_count(150.0), "150");
+
+        assert_eq!(opening_percentage(25.0, 100.0), 25.0);
+        assert_eq!(opening_percentage(10.0, 0.0), 0.0);
+        assert_eq!(format_opening_percentage(33.333), "33%");
+        assert_eq!(format_opening_percentage(100.0), "100%");
+        assert_eq!(format_result_label(12.345), "12.3%");
+        assert!(format_result_label(10.06).starts_with("10.1"));
+
+        let (white, draw, black) = result_percentages(50.0, 25.0, 25.0).unwrap();
+        assert!((white - 50.0).abs() < 1e-9);
+        assert!((draw - 25.0).abs() < 1e-9);
+        assert!((black - 25.0).abs() < 1e-9);
+        let (w, d, b) = result_bar_fractions(50.0, 25.0, 25.0);
+        assert!((w - 0.5).abs() < 1e-6);
+        assert!((d - 0.25).abs() < 1e-6);
+        assert!((b - 0.25).abs() < 1e-6);
+        assert!((w + d + b - 1.0).abs() < 1e-6);
+        assert!(result_percentages(0.0, 0.0, 0.0).is_none());
+        assert_eq!(result_bar_fractions(0.0, 0.0, 0.0), (0.0, 0.0, 0.0));
+
+        let rate_limited = ExplorerError::RateLimited {
+            endpoint: ExplorerEndpoint::Lichess,
+            status: 429,
+            status_text: "Too Many Requests".into(),
+            retry_after: Some(Duration::from_secs(7)),
+        };
+        let text = panel_explorer_error_text(&rate_limited);
+        assert!(text.contains("rate limited"), "{text}");
+        assert!(text.contains("retry after 7s"), "{text}");
+        let no_retry = ExplorerError::RateLimited {
+            endpoint: ExplorerEndpoint::Player,
+            status: 429,
+            status_text: String::new(),
+            retry_after: None,
+        };
+        assert!(panel_explorer_error_text(&no_retry).contains("retry later"));
+        let disabled = ExplorerError::NetworkDisabled {
+            endpoint: ExplorerEndpoint::Masters,
+        };
+        let text = panel_explorer_error_text(&disabled);
+        assert!(text.contains("network disabled by policy"), "{text}");
+        assert!(text.contains("Network access is disabled"), "{text}");
+        let unauthorized = ExplorerError::Unauthorized {
+            endpoint: ExplorerEndpoint::Lichess,
+            status: 401,
+            status_text: "Unauthorized".into(),
+        };
+        assert!(panel_explorer_error_text(&unauthorized).contains("authentication required"));
+    }
+
+    #[test]
+    fn database_panel_local_query_building_uses_board_position_and_filters() {
+        let fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+        let options = LocalPanelOptions {
+            player1: "Carlsen".into(),
+            player2: "Caruana".into(),
+            elo1_min: "2800".into(),
+            elo1_max: "2900".into(),
+            elo2_min: String::new(),
+            elo2_max: String::new(),
+            tournament: "Alpha".into(),
+            start_date: "2026-01-01".into(),
+            end_date: "2026-01-31".into(),
+            sides: Sides::Any,
+            outcome: Some("1-0".into()),
+        };
+        let stats = build_local_panel_query(&options, fen, None).unwrap();
+        assert!(stats.options.is_none());
+        assert_eq!(stats.player1.as_deref(), Some("Carlsen"));
+        assert_eq!(stats.player2.as_deref(), Some("Caruana"));
+        assert_eq!(stats.range1, Some((2800, 2900)));
+        assert_eq!(stats.range2, None);
+        assert_eq!(stats.tournament.as_deref(), Some("Alpha"));
+        assert_eq!(stats.start_date.as_deref(), Some("2026.01.01"));
+        assert_eq!(stats.end_date.as_deref(), Some("2026.01.31"));
+        assert_eq!(stats.sides, Some(Sides::Any));
+        assert_eq!(stats.outcome.as_deref(), Some("1-0"));
+        let position = stats.position.as_ref().unwrap();
+        assert_eq!(position.fen, fen);
+        assert_eq!(position.type_, "exact");
+
+        let games = build_local_panel_query(&options, fen, Some(2)).unwrap();
+        let page = games.options.as_ref().unwrap();
+        assert!(!page.skip_count);
+        assert_eq!(page.page, Some(2));
+        assert_eq!(page.page_size, Some(20));
+        assert_eq!(page.sort, GameSort::AverageElo);
+        assert_eq!(page.direction, SortDirection::Desc);
+        assert_eq!(
+            build_local_panel_query(&options, fen, Some(1))
+                .unwrap()
+                .position
+                .unwrap()
+                .fen,
+            fen
+        );
+
+        let invalid_date = LocalPanelOptions {
+            start_date: "01/2026".into(),
+            ..options.clone()
+        };
+        assert!(build_local_panel_query(&invalid_date, fen, None).is_err());
+        let invalid_elo = LocalPanelOptions {
+            elo1_min: "3000".into(),
+            elo1_max: "2000".into(),
+            ..options.clone()
+        };
+        assert!(build_local_panel_query(&invalid_elo, fen, None).is_err());
+        let ordered = LocalPanelOptions {
+            start_date: "2026-02-01".into(),
+            end_date: "2026-01-01".into(),
+            ..options
+        };
+        assert!(build_local_panel_query(&ordered, fen, None).is_err());
     }
 
     #[gpui::test]

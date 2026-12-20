@@ -261,6 +261,21 @@ impl Workspace {
                 }))
                 .into_any_element(),
         });
+        let network_enabled = self.preferences.network_enabled;
+        entries.push(Entry {
+            section: SettingsSection::Data,
+            title: "Network access",
+            description: "Allow online requests to Lichess and other services",
+            control: switch("switch-network-access", "Network access", network_enabled)
+                .debug_selector(|| "settings-switch-network-access".into())
+                .on_click(cx.listener(|view, _, _, cx| {
+                    view.preferences.network_enabled = !view.preferences.network_enabled;
+                    let enabled = view.preferences.network_enabled;
+                    view.set_database_network_enabled(enabled, cx);
+                    view.persist(cx);
+                }))
+                .into_any_element(),
+        });
         entries.push(Entry {
             section: SettingsSection::Data,
             title: "Clear saved data",
