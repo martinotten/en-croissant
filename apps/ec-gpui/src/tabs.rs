@@ -953,7 +953,7 @@ impl Workspace {
         let (title, body, changed) = match &state.kind {
             FileDialogKind::ChangedOnDisk { path, .. } => (
                 "The file changed on disk",
-                t("{path} was modified outside En Croissant. Overwrite it with your changes?")
+                t(crate::brand::EXTERNAL_CHANGE_MESSAGE)
                     .replace("{path}", &path.display().to_string()),
                 true,
             ),

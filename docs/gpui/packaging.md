@@ -18,6 +18,61 @@ The preview intentionally uses a separate identity from Tauri:
 Nothing in the preview touches Tauri's profile, URL scheme, updater key or
 update feed.
 
+## Rebrand
+
+The GPUI app's product identity lives in one Rust inventory:
+
+- `apps/ec-gpui/src/brand.rs` exposes the shared network identity from
+  `crates/ec-accounts/src/brand.rs` and holds the app-facing strings
+  (`DISPLAY_NAME`, `SHORT_NAME`, `BUNDLE_ID`, `PROFILE_DIR_NAME`,
+  `DEEP_LINK_SCHEMES`, `DOCUMENTS_FOLDER_NAME`, `WINDOW_TITLE`,
+  `ABOUT_ATTRIBUTION`, `LICENSE`, `RELEASES_REPO`, catalog hosts and the
+  localization keys that embed the current product name).
+- `crates/ec-accounts/src/brand.rs` holds the UI-free network/service values
+  shared with other shells: User-Agent token and repository URL, Lichess OAuth
+  client id, keyring service name, and catalog hosts/endpoints.
+- `apps/ec-gpui/Packager.toml` still has to mirror `DISPLAY_NAME`/`BUNDLE_ID`
+  and the primary deep-link scheme in `product-name`, `identifier`,
+  `[[deep-link-protocols]]`, and the deb package name. Change those alongside
+  the Rust inventory; `brand.rs` does not generate the TOML.
+- Keep the `encroissant-migration` snapshot format identifiers, the
+  "Import from En Croissant (Tauri)" wording, and the read-only Tauri import
+  path unchanged when rebranding. React/`src-tauri` code and existing
+  translation catalogs are separate work.
+
+The unit test `no_product_literals_outside_brand_inventory` in
+`apps/ec-gpui/src/brand.rs` rejects product-name literals elsewhere in the GPUI
+source except the migration/i18n files, the unchanged Tauri-import wording,
+and tests.
+
+### Safe to change in code
+
+These values are presentation or network metadata with no persisted local
+format that needs migration:
+
+- display name, short name, window title, About attribution and license label;
+- releases repository (`RELEASES_REPO` and the derived endpoint/base URL);
+- User-Agent product token/repository URL and catalog/website URLs (update the
+  server endpoints and OAuth client registration in the same change);
+- bundle/application identifier and package metadata (update
+  `Packager.toml`, installers, update feed and workflow asset names together;
+  a bundle-id change does **not** by itself move any user data below, and a
+  new bundle id cannot upgrade an installed bundle in place).
+
+### Values that need a one-time migration
+
+Changing any of these values makes existing users look like fresh installs
+unless the new version migrates old data. Each migration must read the old
+location **once**, copy/move into the new location safely, and then use only
+the new location (never fall back forever to the old name).
+
+| Value | Current value | One-time migration requirements |
+| --- | --- | --- |
+| Profile directory | `ec-gpui-preview` in the OS config dir (`PROFILE_DIR_NAME`) | On first launch with the new name, if the new profile directory is missing/empty and the old directory exists, copy or move the known profile stores (`preferences.json`, `window.json`, `engines.json`, `tabs.json`, `puzzles.json`, `databases.json`, `directories.json`, `accounts.json`, `practice/`) with interrupted-write safety. Verify the copy before removing/archiving the old directory; leave the old directory untouched on any error so startup can retry. Never read the Tauri profile automatically. |
+| Keyring service | `org.encroissant.accounts` (`KEYRING_SERVICE`) | On first credential-store use, if the new service has no token for an account, look up the old service once, write the token into the new service, and verify it. Delete the old entry only after the new write succeeds; if the keyring is locked or fails, keep the old entry and retry or ask the user to sign in again. Never log or write tokens to plain files. |
+| Default documents folder | `Documents/EnCroissant` (fallback `$HOME/EnCroissant`, `DOCUMENTS_FOLDER_NAME`) | If `directories.json` has no custom `document-dir`, the new default folder is absent and the old folder exists, move/copy its contents to the new default folder once without overwriting conflicts; keep the old folder as backup until the copy is verified. Custom document directories stay untouched. |
+| Deep-link schemes | `encroissant-preview://` (primary) and legacy `encroissant://` (`DEEP_LINK_SCHEMES`) | Register the new scheme and keep the old scheme(s) registered and parsed for at least one release so existing links still resolve. Handle old and new schemes with identical `import` parsing/forwarding, then remove the old registration only after that release. Update `Packager.toml`, desktop entries and workflows together. |
+
 ## Local build
 
 Prerequisites: stable Rust, Node 24 for the AIX extension download, and the
@@ -250,7 +305,8 @@ accepts that legacy path.
 ## Preview profile and identifier switch-over
 
 The GPUI profile is **not** derived from the bundle identifier:
-`apps/ec-gpui/src/preferences.rs` hardcodes `APP_DIR = "ec-gpui-preview"`:
+`apps/ec-gpui/src/preferences.rs` uses `brand::PROFILE_DIR_NAME` (currently
+`ec-gpui-preview`):
 
 - Windows: `%APPDATA%\ec-gpui-preview` (fallback `%LOCALAPPDATA%`)
 - macOS: `~/Library/Application Support/ec-gpui-preview`
@@ -261,8 +317,9 @@ The GPUI profile is **not** derived from the bundle identifier:
 Tauri's app data directory is separate (its `org.encroissant.app` identifier).
 Changing the GPUI bundle identifier alone will not move `ec-gpui-preview` and
 will not read or write Tauri's profile. OAuth tokens in both shells use the
-keyring service `org.encroissant.accounts` (`crates/ec-accounts`), which is
-also independent of the bundle identifier.
+keyring service `brand::KEYRING_SERVICE` (currently `org.encroissant.accounts`,
+defined in `crates/ec-accounts/src/brand.rs`), which is also independent of the
+bundle identifier.
 
 ### Decision
 

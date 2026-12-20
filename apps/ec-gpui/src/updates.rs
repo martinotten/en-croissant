@@ -37,24 +37,13 @@ pub(crate) enum UpdateChannel {
 
 /// Channel used by this build. Flip to `Stable` only at the default switch.
 pub(crate) const CHANNEL: UpdateChannel = UpdateChannel::Preview;
-/// `owner/name` of the GitHub repository that publishes this app's releases.
-macro_rules! releases_repo {
-    () => {
-        "martinotten/en-croissant"
-    };
-}
 /// GitHub releases API listing (newest first), shared by both channels.
-pub(crate) const RELEASES_ENDPOINT: &str = concat!(
-    "https://api.github.com/repos/",
-    releases_repo!(),
-    "/releases?per_page=30"
-);
+pub(crate) const RELEASES_ENDPOINT: &str = crate::brand::RELEASES_ENDPOINT;
 /// Tag prefix of preview releases (`gpui-release.yml` runs on `gpui-v*`).
 pub(crate) const PREVIEW_TAG_PREFIX: &str = "gpui-v";
 /// Tag prefix of stable releases.
 pub(crate) const STABLE_TAG_PREFIX: &str = "v";
-pub(crate) const RELEASES_BASE_URL: &str =
-    concat!("https://github.com/", releases_repo!(), "/releases");
+pub(crate) const RELEASES_BASE_URL: &str = crate::brand::RELEASES_BASE_URL;
 /// Version of this build (`apps/ec-gpui/Cargo.toml`; CI checks that
 /// `Packager.toml` matches it).
 pub(crate) const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -673,10 +662,10 @@ mod tests {
                 .headers
                 .get("User-Agent")
                 .unwrap()
-                .contains("EnCroissant/0.16.1")
+                .contains(&format!("{}/0.16.1", crate::brand::USER_AGENT_TOKEN))
         );
         assert_eq!(requests[1].url, RELEASES_ENDPOINT);
-        assert!(RELEASES_ENDPOINT.contains(releases_repo!()));
+        assert!(RELEASES_ENDPOINT.contains(crate::brand::RELEASES_REPO));
         assert!(!RELEASES_ENDPOINT.contains("franciscoBSalgueiro"));
     }
 

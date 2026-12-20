@@ -15,6 +15,7 @@
 //! and never serialized into sessions.
 
 pub mod accounts;
+pub mod brand;
 pub mod cancel;
 pub mod catalog;
 pub mod credentials;

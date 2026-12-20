@@ -1,6 +1,7 @@
 //! Settings page: search, React-style section list, setting rows and controls.
 
 use crate::board::piece_path;
+use crate::brand;
 use crate::files;
 use crate::i18n::text as t;
 use crate::theme::{self, Accent, BoardTheme, PieceSet};
@@ -1193,7 +1194,7 @@ impl Workspace {
             cx,
             SettingsSection::Privacy,
             "Anonymous Telemetry",
-            "Help improve En Croissant by sending anonymous usage data",
+            brand::TELEMETRY_DESCRIPTION,
             "telemetry",
             self.preferences.telemetry_enabled,
             |view| view.preferences.telemetry_enabled = !view.preferences.telemetry_enabled,
@@ -1284,7 +1285,7 @@ impl Workspace {
         });
         entries.push(Entry {
             section: SettingsSection::Data,
-            title: "About En Croissant",
+            title: brand::MENU_ABOUT_LABEL,
             description: "Version and operating system information",
             control: activate_with_key(
                 button("About")
@@ -1487,7 +1488,10 @@ impl Workspace {
                     .contains(&query);
             let import_match = "import".contains(&query)
                 || "migration".contains(&query)
-                || "encroissant".contains(&query)
+                || brand::SHORT_NAME
+                    .to_ascii_lowercase()
+                    .replace(' ', "")
+                    .contains(&query)
                 || "tauri".contains(&query)
                 || t("Import from En Croissant (Tauri)")
                     .to_lowercase()

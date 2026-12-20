@@ -10,6 +10,7 @@ macro_rules! shortcut {
 
 mod board;
 mod board_images;
+mod brand;
 mod catalog;
 mod collection;
 mod comment;
@@ -1778,6 +1779,10 @@ fn main() {
             WindowOptions {
                 window_bounds: Some(bounds),
                 window_min_size: Some(size(px(680.), px(540.))),
+                titlebar: Some(gpui::TitlebarOptions {
+                    title: Some(brand::WINDOW_TITLE.into()),
+                    ..Default::default()
+                }),
                 ..Default::default()
             },
             move |window, cx| {

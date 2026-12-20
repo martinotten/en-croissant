@@ -25,7 +25,7 @@ use crate::error::{AccountsError, HttpError};
 use crate::http::{HttpClient, HttpRequest};
 use crate::secret::AccessToken;
 
-pub const LICHESS_CLIENT_ID: &str = "org.encroissant.app";
+pub const LICHESS_CLIENT_ID: &str = crate::brand::LICHESS_OAUTH_CLIENT_ID;
 pub const LICHESS_AUTH_URL: &str = "https://lichess.org/oauth";
 pub const LICHESS_TOKEN_URL: &str = "https://lichess.org/api/token";
 pub const LICHESS_SCOPE: &str = "preference:read";

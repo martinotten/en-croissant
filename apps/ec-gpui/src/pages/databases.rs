@@ -7517,7 +7517,7 @@ impl Workspace {
                 body = body
                     .child(
                         alert_box(
-                            t("This database uses an older En Croissant format. Convert it to use it in this version. A new database will be created and the original file will be kept.")
+                            t(crate::brand::LEGACY_DATABASE_FORMAT_MESSAGE)
                                 .to_string(),
                             theme::warning(),
                             Some("alert-triangle"),

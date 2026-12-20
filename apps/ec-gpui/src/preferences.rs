@@ -28,7 +28,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
-const APP_DIR: &str = "ec-gpui-preview";
+const APP_DIR: &str = crate::brand::PROFILE_DIR_NAME;
 const FILE_NAME: &str = "preferences.json";
 const PROFILE_ENV: &str = "EC_GPUI_PROFILE";
 const SCHEMA_VERSION: u32 = 1;

@@ -155,14 +155,15 @@ pub(crate) fn candidates(
         // Legacy Tauri deb/AppImage locations. The AppImage compatibility copy
         // lives under `/usr/libexec/en-croissant` because linuxdeploy rewrites
         // ELF files in `usr/lib`.
-        for legacy in [
-            "../lib/en-croissant",
-            "../lib64/en-croissant",
-            "../share/en-croissant",
-            "../libexec/en-croissant",
-            "../../libexec/en-croissant",
+        let legacy = crate::brand::LEGACY_SLUG;
+        for relative in [
+            format!("../lib/{legacy}"),
+            format!("../lib64/{legacy}"),
+            format!("../share/{legacy}"),
+            format!("../libexec/{legacy}"),
+            format!("../../libexec/{legacy}"),
         ] {
-            push(kind.resource_path(&exe_dir.join(legacy)));
+            push(kind.resource_path(&exe_dir.join(relative)));
         }
     }
 
