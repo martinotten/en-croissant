@@ -657,7 +657,7 @@ impl Workspace {
         state.fide_generation += 1;
         let generation = state.fide_generation;
         state.fide_match = None;
-        if name.trim().is_empty() {
+        if name.trim().is_empty() || !self.preferences.network_enabled {
             return;
         }
         let http = self.fide_http.clone();
@@ -665,7 +665,8 @@ impl Workspace {
         let query = name.clone();
         let request_query = query.clone();
         let task = cx.background_spawn(async move {
-            crate::fide::blocking_fide_lookup(http, agent, request_query, CancelToken::new())
+            ec_accounts::get_fide_player(http.as_ref(), &agent, &request_query, &CancelToken::new())
+                .await
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;

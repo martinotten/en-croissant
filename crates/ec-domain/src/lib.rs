@@ -17,12 +17,14 @@ use shakmaty::uci::UciMove;
 use shakmaty::{CastlingMode, Chess, EnPassantMode, Move, Position};
 
 mod analysis;
+pub mod eval_arrows;
 pub mod report;
 
 pub use analysis::{
     annotation_nag, get_accuracy, get_annotation, get_cp_loss, get_win_chance, normalize_score,
     AnalysisMove, AnalysisStep, ApplyOptions, MoveAnalysisLike, ScoreValue,
 };
+pub use eval_arrows::{build_eval_arrows, EvalArrow, EvalArrowBrush, EvalLine};
 pub use report::{
     annotation_for_nag, annotation_info, annotations_from_nags, backrank_sparse,
     basic_annotation_index, eval_chart_series, eval_chart_series_with_wdl, get_game_phases,
@@ -30,7 +32,8 @@ pub use report::{
     majors_and_minors, mean, mixedness, mixedness_region_score, node_score, parse_eval_comment,
     AnnotationGroup, AnnotationInfo, AnnotationRow, EvalChartMode, EvalChartPlotValue,
     EvalChartPoint, EvalChartSeries, GamePhase, GamePhases, GameStats, PhaseMarker, TerminalKind,
-    ANNOTATION_INFO, BASIC_ANNOTATIONS, ENDGAME_LABEL_KEY, INITIAL_SCORE, MIDDLEGAME_LABEL_KEY,
+    ADVANTAGE_ANNOTATIONS, ANNOTATION_INFO, BASIC_ANNOTATIONS, ENDGAME_LABEL_KEY,
+    EXTRA_ANNOTATIONS, INITIAL_SCORE, MIDDLEGAME_LABEL_KEY,
 };
 
 /// Standard initial position FEN.

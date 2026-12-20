@@ -10206,7 +10206,7 @@ impl Workspace {
             .gap(px(6.))
             .flex_wrap()
             .content_start()
-            .child(labeled_field("Position FEN", fields.position.clone(), 430.))
+            .child(labeled_field("Position FEN", fields.position.clone(), 490.))
             .child(
                 chip_button(
                     "db-position-editor-toggle",

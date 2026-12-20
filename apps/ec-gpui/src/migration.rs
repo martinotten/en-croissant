@@ -183,6 +183,30 @@ fn to_import_preferences(preferences: &Preferences) -> GpuiPreferences {
         sound_collection: preferences.sound_collection.clone(),
         sound_volume: preferences.sound_volume,
         report: to_import_report(&preferences.report),
+        show_coordinates: preferences.show_coordinates.clone(),
+        show_arrows: preferences.show_arrows,
+        show_variation_arrows: preferences.show_variation_arrows,
+        show_consecutive_arrows: preferences.show_consecutive_arrows,
+        snap_arrows: preferences.snap_arrows,
+        move_method: preferences.move_method.clone(),
+        piece_animation: preferences.piece_animation.clone(),
+        auto_promote: preferences.auto_promote,
+        auto_save: preferences.auto_save,
+        preview_board_on_hover: preferences.preview_board_on_hover,
+        flip_board_after_move: preferences.flip_board_after_move,
+        board_scroll: preferences.board_scroll,
+        material_display: preferences.material_display.clone(),
+        default_panel_tab: preferences.default_panel_tab.clone(),
+        erase_drawables_on_click: preferences.erase_drawables_on_click,
+        spell_check: preferences.spell_check,
+        move_input: preferences.move_input,
+        forced_en_passant: preferences.forced_en_passant,
+        app_theme: preferences.app_theme.clone(),
+        accent_color: preferences.accent_color.clone(),
+        font_size: preferences.font_size,
+        board_image: preferences.board_image.clone(),
+        is_3d: preferences.is_3d,
+        telemetry_enabled: preferences.telemetry_enabled,
     }
 }
 
@@ -235,6 +259,30 @@ fn from_import_preferences(preferences: &GpuiPreferences) -> Preferences {
         sound_volume: preferences.sound_volume,
         report: from_import_report(&preferences.report),
         network_enabled: true,
+        show_coordinates: preferences.show_coordinates.clone(),
+        show_arrows: preferences.show_arrows,
+        show_variation_arrows: preferences.show_variation_arrows,
+        show_consecutive_arrows: preferences.show_consecutive_arrows,
+        snap_arrows: preferences.snap_arrows,
+        move_method: preferences.move_method.clone(),
+        piece_animation: preferences.piece_animation.clone(),
+        auto_promote: preferences.auto_promote,
+        auto_save: preferences.auto_save,
+        preview_board_on_hover: preferences.preview_board_on_hover,
+        flip_board_after_move: preferences.flip_board_after_move,
+        board_scroll: preferences.board_scroll,
+        material_display: preferences.material_display.clone(),
+        default_panel_tab: preferences.default_panel_tab.clone(),
+        erase_drawables_on_click: preferences.erase_drawables_on_click,
+        spell_check: preferences.spell_check,
+        move_input: preferences.move_input,
+        forced_en_passant: preferences.forced_en_passant,
+        app_theme: preferences.app_theme.clone(),
+        accent_color: preferences.accent_color.clone(),
+        font_size: preferences.font_size,
+        board_image: preferences.board_image.clone(),
+        is_3d: preferences.is_3d,
+        telemetry_enabled: preferences.telemetry_enabled,
     }
 }
 
@@ -851,6 +899,11 @@ impl Workspace {
         let loaded = preferences::load_from_dir(dir)?;
         self.preferences = loaded;
         crate::i18n::activate(&self.preferences.locale);
+        theme::apply_appearance(
+            &self.preferences.app_theme,
+            &self.preferences.accent_color,
+            self.preferences.font_size,
+        );
         self.theme = theme::BoardTheme::from_key(&self.preferences.theme);
         self.recent = self.preferences.recent.clone();
         sound::apply_preferences(&self.sound, &self.preferences);
@@ -888,6 +941,13 @@ impl Workspace {
         self.settings_section = settings_section;
         self.migration.applied = Some(plan.report.clone());
         self.migration.error = None;
+        self.toast_success(t("Import applied"), cx);
+        if !plan.report.skipped.is_empty() {
+            self.toast_warning(
+                format!("{} {}", plan.report.skipped.len(), t("items skipped")),
+                cx,
+            );
+        }
         cx.notify();
         Ok(())
     }
@@ -1585,6 +1645,22 @@ mod tests {
         assert_eq!(prefs.notation, "letters");
         assert_eq!(prefs.sound_collection, "standard");
         assert_eq!(prefs.sound_volume, 0.5);
+        assert_eq!(prefs.show_coordinates, "edge");
+        assert_eq!(prefs.move_method, "drag");
+        assert_eq!(prefs.piece_animation, "fast");
+        assert_eq!(prefs.material_display, "all");
+        assert_eq!(prefs.default_panel_tab, "analysis");
+        assert_eq!(prefs.board_image, "wood.jpg");
+        assert_eq!(prefs.app_theme, "dark");
+        assert_eq!(prefs.accent_color, "violet");
+        assert_eq!(prefs.font_size, 110);
+        assert!(!prefs.auto_promote);
+        assert!(prefs.auto_save);
+        assert!(prefs.forced_en_passant);
+        assert!(prefs.spell_check);
+        assert!(prefs.move_input);
+        assert!(prefs.erase_drawables_on_click);
+        assert!(!prefs.telemetry_enabled);
         assert_eq!(
             prefs.shortcuts.get("new").map(String::as_str),
             Some("secondary-t")

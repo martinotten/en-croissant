@@ -747,6 +747,7 @@ fn spawn_runtime_call<T, Fut>(
 }
 
 impl Workspace {
+    #[allow(dead_code)]
     pub(crate) fn engine_name_for_path(&self, path: &Path) -> Option<String> {
         self.engines
             .iter()
@@ -801,7 +802,7 @@ impl Workspace {
         cx.notify();
     }
 
-    fn persist_engines(&mut self) {
+    pub(crate) fn persist_engines(&mut self) {
         let Some(dir) = self.engines_page.profile_dir.clone() else {
             return;
         };

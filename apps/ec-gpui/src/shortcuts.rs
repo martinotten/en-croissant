@@ -509,6 +509,17 @@ pub fn init(cx: &mut App, prefs: &Preferences) {
     cx.bind_keys(bindings);
 }
 
+/// Replaces the global key bindings in the live application so shortcut
+/// edits apply immediately (no restart). Keeps the text-input, comment and
+/// menu scoped bindings intact by re-registering every scope.
+pub fn refresh(cx: &mut App, prefs: &Preferences) {
+    cx.clear_key_bindings();
+    init(cx, prefs);
+    crate::menus::init(cx);
+    crate::comment::init(cx);
+    crate::text_input::init(cx);
+}
+
 /// Returns the primary configured shortcut for an action id formatted for
 /// display in the in-app menu (for example `Ctrl+Shift+B`).
 pub(crate) fn display_binding(
@@ -712,7 +723,7 @@ pub fn panel(view: &Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful<gp
             div()
                 .text_xs()
                 .text_color(theme::dimmed())
-                .child(crate::i18n::text("Click Change, then press a key combination. Esc cancels capture. Shortcut changes apply after restarting.")),
+                .child(crate::i18n::text("Click Change, then press a key combination. Esc cancels capture. Shortcut changes apply immediately.")),
         )
         .when_some(notice, |panel, notice| {
             let color = match notice {
@@ -930,10 +941,10 @@ fn set_override(
         .any(|binding| binding == normalized);
     if is_default {
         prefs.shortcuts.remove(action_id);
-        Ok("Default shortcut kept. Restart to apply changes.".into())
+        Ok("Default shortcut kept.".into())
     } else {
         prefs.shortcuts.insert(action_id.to_string(), normalized);
-        Ok("Shortcut saved. Restart to apply changes.".into())
+        Ok("Shortcut saved.".into())
     }
 }
 
@@ -1021,14 +1032,19 @@ fn save_capture(view: &mut Workspace, action_id: &str, binding: &str, cx: &mut C
             {
                 let ui = cx.default_global::<ShortcutUi>();
                 ui.recording = None;
-                ui.notice = Some(Notice::Info(message));
+                ui.notice = Some(Notice::Info(message.clone()));
             }
+            refresh(cx, &view.preferences);
             view.persist(cx);
+            view.toast_success(message, cx);
             cx.notify();
         }
         Err(error) => {
-            let ui = cx.default_global::<ShortcutUi>();
-            ui.notice = Some(Notice::Error(error));
+            {
+                let ui = cx.default_global::<ShortcutUi>();
+                ui.notice = Some(Notice::Error(error.clone()));
+            }
+            view.toast_error(error, cx);
             cx.notify();
         }
     }
@@ -1043,16 +1059,16 @@ fn reset_action(view: &mut Workspace, action_id: &str, cx: &mut Context<Workspac
     if ui.recording.as_deref() == Some(action_id) {
         ui.recording = None;
     }
-    ui.notice = Some(Notice::Info(
-        if changed {
-            "Shortcut reset to default. Restart to apply changes."
-        } else {
-            "Shortcut is already the default."
-        }
-        .into(),
-    ));
+    let message = if changed {
+        "Shortcut reset to default."
+    } else {
+        "Shortcut is already the default."
+    };
+    ui.notice = Some(Notice::Info(message.into()));
     if changed {
+        refresh(cx, &view.preferences);
         view.persist(cx);
+        view.toast_info(message, cx);
     }
     cx.notify();
 }
@@ -1062,16 +1078,16 @@ fn reset_all(view: &mut Workspace, cx: &mut Context<Workspace>) {
     view.preferences.shortcuts.clear();
     let ui = cx.default_global::<ShortcutUi>();
     ui.recording = None;
-    ui.notice = Some(Notice::Info(
-        if changed {
-            "All shortcuts reset to defaults. Restart to apply changes."
-        } else {
-            "Shortcuts are already at their defaults."
-        }
-        .into(),
-    ));
+    let message = if changed {
+        "All shortcuts reset to defaults."
+    } else {
+        "Shortcuts are already at their defaults."
+    };
+    ui.notice = Some(Notice::Info(message.into()));
     if changed {
+        refresh(cx, &view.preferences);
         view.persist(cx);
+        view.toast_info(message, cx);
     }
     cx.notify();
 }
@@ -1374,5 +1390,53 @@ mod tests {
             assert!(!view.documents[view.game].read(cx).notation_blurred);
             assert!(view.tree(cx).nodes()[0].nags.is_empty());
         });
+    }
+
+    #[gpui::test]
+    fn refresh_applies_shortcut_changes_without_restart(cx: &mut gpui::TestAppContext) {
+        let mut prefs = Preferences::default();
+        cx.update(|cx| init(cx, &prefs));
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        // Default toggle-sidebar is Ctrl/Cmd+Shift+B; Ctrl+Alt+B is unbound.
+        cx.simulate_keystrokes("ctrl-alt-b");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert!(view.preferences.show_sidebar));
+
+        prefs
+            .shortcuts
+            .insert("toggle-sidebar".into(), "ctrl-alt-b".into());
+        let prefs_for_refresh = prefs.clone();
+        workspace.update(cx, |_, cx| refresh(cx, &prefs_for_refresh));
+        cx.simulate_keystrokes("ctrl-alt-b");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert!(!view.preferences.show_sidebar));
+        // The old default no longer toggles after the refresh.
+        cx.simulate_keystrokes("ctrl-shift-b");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert!(!view.preferences.show_sidebar));
+        // Scoped text-input bindings still work after clear+reinit.
+        let text_ok = workspace.update(cx, |_, cx| {
+            cx.key_bindings().borrow().bindings().any(|binding| {
+                binding
+                    .predicate()
+                    .is_some_and(|predicate| predicate.to_string() == "TextInput")
+            })
+        });
+        assert!(text_ok);
+        // Reset back to defaults also applies immediately.
+        prefs.shortcuts.clear();
+        let prefs_for_refresh = prefs.clone();
+        workspace.update(cx, |_, cx| refresh(cx, &prefs_for_refresh));
+        cx.simulate_keystrokes("ctrl-alt-b");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert!(!view.preferences.show_sidebar));
+        cx.simulate_keystrokes("ctrl-shift-b");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert!(view.preferences.show_sidebar));
     }
 }

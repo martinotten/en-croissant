@@ -46,10 +46,100 @@ const DEFAULT_REPORT_ENGINE: &str = "";
 const DEFAULT_REPORT_GO_VALUE: u32 = 500;
 const MAX_REPORT_ENGINE_BYTES: usize = 512;
 
-const SUPPORTED_THEMES: &[&str] = &["gray", "sage", "walnut", "blue", "light", "dark", "system"];
-const SUPPORTED_LANGUAGES: &[&str] = &["en", "de", "fr"];
-const SUPPORTED_PIECE_SETS: &[&str] = &["staunty", "cburnett"];
-const SUPPORTED_NOTATION: &[&str] = &["symbols", "letters"];
+const DEFAULT_APP_THEME: &str = "dark";
+const DEFAULT_ACCENT_COLOR: &str = "blue";
+const DEFAULT_FONT_SIZE: u32 = 100;
+const DEFAULT_BOARD_IMAGE: &str = "gray.svg";
+const DEFAULT_SHOW_COORDINATES: &str = "no";
+const DEFAULT_SHOW_ARROWS: bool = true;
+const DEFAULT_SHOW_VARIATION_ARROWS: bool = false;
+const DEFAULT_SHOW_CONSECUTIVE_ARROWS: bool = false;
+const DEFAULT_SNAP_ARROWS: bool = true;
+const DEFAULT_MOVE_METHOD: &str = "both";
+const DEFAULT_PIECE_ANIMATION: &str = "normal";
+const DEFAULT_AUTO_PROMOTE: bool = true;
+const DEFAULT_AUTO_SAVE: bool = true;
+const DEFAULT_PREVIEW_BOARD_ON_HOVER: bool = true;
+const DEFAULT_FLIP_BOARD_AFTER_MOVE: bool = true;
+const DEFAULT_BOARD_SCROLL: bool = true;
+const DEFAULT_MATERIAL_DISPLAY: &str = "diff";
+const DEFAULT_DEFAULT_PANEL_TAB: &str = "info";
+const DEFAULT_ERASE_DRAWABLES_ON_CLICK: bool = false;
+const DEFAULT_SPELL_CHECK: bool = false;
+const DEFAULT_MOVE_INPUT: bool = false;
+const DEFAULT_FORCED_EN_PASSANT: bool = false;
+const DEFAULT_IS_3D: bool = false;
+const DEFAULT_TELEMETRY_ENABLED: bool = true;
+
+pub(crate) const SUPPORTED_THEMES: &[&str] =
+    &["gray", "sage", "walnut", "blue", "light", "dark", "system"];
+pub(crate) const SUPPORTED_LANGUAGES: &[&str] = ec_i18n::SUPPORTED_LANGUAGE_BASES;
+pub(crate) const SUPPORTED_PIECE_SETS: &[&str] = &["staunty", "cburnett"];
+pub(crate) const SUPPORTED_NOTATION: &[&str] = &["symbols", "letters", "lan"];
+pub(crate) const SUPPORTED_COORDINATES: &[&str] = &["no", "edge", "all"];
+pub(crate) const SUPPORTED_MOVE_METHODS: &[&str] = &["drag", "select", "both"];
+pub(crate) const SUPPORTED_PIECE_ANIMATIONS: &[&str] = &["none", "fast", "normal", "slow"];
+pub(crate) const SUPPORTED_MATERIAL_DISPLAY: &[&str] = &["diff", "all", "none"];
+pub(crate) const SUPPORTED_PANEL_TABS: &[&str] = &["analysis", "database", "annotate", "info"];
+pub(crate) const SUPPORTED_APP_THEMES: &[&str] = &["light", "dark", "auto"];
+pub(crate) const SUPPORTED_ACCENT_COLORS: &[&str] = &[
+    "dark", "gray", "red", "pink", "grape", "violet", "indigo", "blue", "cyan", "teal", "green",
+    "lime", "yellow", "orange",
+];
+pub(crate) const BOARD_IMAGES_2D: &[&str] = &[
+    "blue.png",
+    "blue2.jpg",
+    "blue3.jpg",
+    "blue4.svg",
+    "blue-marble.jpg",
+    "canvas2.jpg",
+    "wood.jpg",
+    "wood2.jpg",
+    "wood3.jpg",
+    "wood4.jpg",
+    "maple.jpg",
+    "maple2.jpg",
+    "leather.jpg",
+    "green.png",
+    "brown.png",
+    "pink-pyramid.png",
+    "marble.jpg",
+    "green-plastic.png",
+    "grey.jpg",
+    "metal.jpg",
+    "olive.jpg",
+    "newspaper.svg",
+    "purple.png",
+    "purple-diag.png",
+    "ic.png",
+    "horsey.jpg",
+    "gray.svg",
+];
+pub(crate) const BOARD_IMAGES_3D: &[&str] = &[
+    "Black-White-Aluminium.png",
+    "Brushed-Aluminium.png",
+    "China-Blue.png",
+    "China-Green.png",
+    "China-Grey.png",
+    "China-Scarlet.png",
+    "China-Yellow.png",
+    "Classic-Blue.png",
+    "Glass.png",
+    "Gold-Silver.png",
+    "Green-Glass.png",
+    "Jade.png",
+    "Light-Wood.png",
+    "Marble.png",
+    "Power-Coated.png",
+    "Purple-Black.png",
+    "Rosewood.png",
+    "Wax.png",
+    "Wood-Glass.png",
+    "Woodi.png",
+];
+
+pub(crate) const MIN_FONT_SIZE: u32 = 50;
+pub(crate) const MAX_FONT_SIZE: u32 = 200;
 
 const MIN_LINES: u16 = 1;
 const MAX_LINES: u16 = 32;
@@ -131,6 +221,30 @@ pub struct Preferences {
     pub sound_volume: f32,
     pub report: ReportSettings,
     pub network_enabled: bool,
+    pub show_coordinates: String,
+    pub show_arrows: bool,
+    pub show_variation_arrows: bool,
+    pub show_consecutive_arrows: bool,
+    pub snap_arrows: bool,
+    pub move_method: String,
+    pub piece_animation: String,
+    pub auto_promote: bool,
+    pub auto_save: bool,
+    pub preview_board_on_hover: bool,
+    pub flip_board_after_move: bool,
+    pub board_scroll: bool,
+    pub material_display: String,
+    pub default_panel_tab: String,
+    pub erase_drawables_on_click: bool,
+    pub spell_check: bool,
+    pub move_input: bool,
+    pub forced_en_passant: bool,
+    pub app_theme: String,
+    pub accent_color: String,
+    pub font_size: u32,
+    pub board_image: String,
+    pub is_3d: bool,
+    pub telemetry_enabled: bool,
 }
 
 impl Default for Preferences {
@@ -153,6 +267,30 @@ impl Default for Preferences {
             sound_volume: DEFAULT_SOUND_VOLUME,
             report: ReportSettings::default(),
             network_enabled: true,
+            show_coordinates: DEFAULT_SHOW_COORDINATES.to_string(),
+            show_arrows: DEFAULT_SHOW_ARROWS,
+            show_variation_arrows: DEFAULT_SHOW_VARIATION_ARROWS,
+            show_consecutive_arrows: DEFAULT_SHOW_CONSECUTIVE_ARROWS,
+            snap_arrows: DEFAULT_SNAP_ARROWS,
+            move_method: DEFAULT_MOVE_METHOD.to_string(),
+            piece_animation: DEFAULT_PIECE_ANIMATION.to_string(),
+            auto_promote: DEFAULT_AUTO_PROMOTE,
+            auto_save: DEFAULT_AUTO_SAVE,
+            preview_board_on_hover: DEFAULT_PREVIEW_BOARD_ON_HOVER,
+            flip_board_after_move: DEFAULT_FLIP_BOARD_AFTER_MOVE,
+            board_scroll: DEFAULT_BOARD_SCROLL,
+            material_display: DEFAULT_MATERIAL_DISPLAY.to_string(),
+            default_panel_tab: DEFAULT_DEFAULT_PANEL_TAB.to_string(),
+            erase_drawables_on_click: DEFAULT_ERASE_DRAWABLES_ON_CLICK,
+            spell_check: DEFAULT_SPELL_CHECK,
+            move_input: DEFAULT_MOVE_INPUT,
+            forced_en_passant: DEFAULT_FORCED_EN_PASSANT,
+            app_theme: DEFAULT_APP_THEME.to_string(),
+            accent_color: DEFAULT_ACCENT_COLOR.to_string(),
+            font_size: DEFAULT_FONT_SIZE,
+            board_image: DEFAULT_BOARD_IMAGE.to_string(),
+            is_3d: DEFAULT_IS_3D,
+            telemetry_enabled: DEFAULT_TELEMETRY_ENABLED,
         }
     }
 }
@@ -177,6 +315,30 @@ struct StoredPreferencesRef<'a> {
     sound_volume: f32,
     report: &'a ReportSettings,
     network_enabled: bool,
+    show_coordinates: &'a str,
+    show_arrows: bool,
+    show_variation_arrows: bool,
+    show_consecutive_arrows: bool,
+    snap_arrows: bool,
+    move_method: &'a str,
+    piece_animation: &'a str,
+    auto_promote: bool,
+    auto_save: bool,
+    preview_board_on_hover: bool,
+    flip_board_after_move: bool,
+    board_scroll: bool,
+    material_display: &'a str,
+    default_panel_tab: &'a str,
+    erase_drawables_on_click: bool,
+    spell_check: bool,
+    move_input: bool,
+    forced_en_passant: bool,
+    app_theme: &'a str,
+    accent_color: &'a str,
+    font_size: u32,
+    board_image: &'a str,
+    is_3d: bool,
+    telemetry_enabled: bool,
 }
 
 fn default_theme() -> String {
@@ -227,6 +389,79 @@ fn default_sound_volume() -> f32 {
     DEFAULT_SOUND_VOLUME
 }
 
+fn default_show_coordinates() -> String {
+    DEFAULT_SHOW_COORDINATES.to_string()
+}
+fn default_show_arrows() -> bool {
+    DEFAULT_SHOW_ARROWS
+}
+fn default_show_variation_arrows() -> bool {
+    DEFAULT_SHOW_VARIATION_ARROWS
+}
+fn default_show_consecutive_arrows() -> bool {
+    DEFAULT_SHOW_CONSECUTIVE_ARROWS
+}
+fn default_snap_arrows() -> bool {
+    DEFAULT_SNAP_ARROWS
+}
+fn default_move_method() -> String {
+    DEFAULT_MOVE_METHOD.to_string()
+}
+fn default_piece_animation() -> String {
+    DEFAULT_PIECE_ANIMATION.to_string()
+}
+fn default_auto_promote() -> bool {
+    DEFAULT_AUTO_PROMOTE
+}
+fn default_auto_save() -> bool {
+    DEFAULT_AUTO_SAVE
+}
+fn default_preview_board_on_hover() -> bool {
+    DEFAULT_PREVIEW_BOARD_ON_HOVER
+}
+fn default_flip_board_after_move() -> bool {
+    DEFAULT_FLIP_BOARD_AFTER_MOVE
+}
+fn default_board_scroll() -> bool {
+    DEFAULT_BOARD_SCROLL
+}
+fn default_material_display() -> String {
+    DEFAULT_MATERIAL_DISPLAY.to_string()
+}
+fn default_default_panel_tab() -> String {
+    DEFAULT_DEFAULT_PANEL_TAB.to_string()
+}
+fn default_erase_drawables_on_click() -> bool {
+    DEFAULT_ERASE_DRAWABLES_ON_CLICK
+}
+fn default_spell_check() -> bool {
+    DEFAULT_SPELL_CHECK
+}
+fn default_move_input() -> bool {
+    DEFAULT_MOVE_INPUT
+}
+fn default_forced_en_passant() -> bool {
+    DEFAULT_FORCED_EN_PASSANT
+}
+fn default_app_theme() -> String {
+    DEFAULT_APP_THEME.to_string()
+}
+fn default_accent_color() -> String {
+    DEFAULT_ACCENT_COLOR.to_string()
+}
+fn default_font_size() -> u32 {
+    DEFAULT_FONT_SIZE
+}
+fn default_board_image() -> String {
+    DEFAULT_BOARD_IMAGE.to_string()
+}
+fn default_is_3d() -> bool {
+    DEFAULT_IS_3D
+}
+fn default_telemetry_enabled() -> bool {
+    DEFAULT_TELEMETRY_ENABLED
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StoredPreferences {
@@ -265,6 +500,54 @@ struct StoredPreferences {
     report: ReportSettings,
     #[serde(default = "default_true")]
     network_enabled: bool,
+    #[serde(default = "default_show_coordinates")]
+    show_coordinates: String,
+    #[serde(default = "default_show_arrows")]
+    show_arrows: bool,
+    #[serde(default = "default_show_variation_arrows")]
+    show_variation_arrows: bool,
+    #[serde(default = "default_show_consecutive_arrows")]
+    show_consecutive_arrows: bool,
+    #[serde(default = "default_snap_arrows")]
+    snap_arrows: bool,
+    #[serde(default = "default_move_method")]
+    move_method: String,
+    #[serde(default = "default_piece_animation")]
+    piece_animation: String,
+    #[serde(default = "default_auto_promote")]
+    auto_promote: bool,
+    #[serde(default = "default_auto_save")]
+    auto_save: bool,
+    #[serde(default = "default_preview_board_on_hover")]
+    preview_board_on_hover: bool,
+    #[serde(default = "default_flip_board_after_move")]
+    flip_board_after_move: bool,
+    #[serde(default = "default_board_scroll")]
+    board_scroll: bool,
+    #[serde(default = "default_material_display")]
+    material_display: String,
+    #[serde(default = "default_default_panel_tab")]
+    default_panel_tab: String,
+    #[serde(default = "default_erase_drawables_on_click")]
+    erase_drawables_on_click: bool,
+    #[serde(default = "default_spell_check")]
+    spell_check: bool,
+    #[serde(default = "default_move_input")]
+    move_input: bool,
+    #[serde(default = "default_forced_en_passant")]
+    forced_en_passant: bool,
+    #[serde(default = "default_app_theme")]
+    app_theme: String,
+    #[serde(default = "default_accent_color")]
+    accent_color: String,
+    #[serde(default = "default_font_size")]
+    font_size: u32,
+    #[serde(default = "default_board_image")]
+    board_image: String,
+    #[serde(default = "default_is_3d")]
+    is_3d: bool,
+    #[serde(default = "default_telemetry_enabled")]
+    telemetry_enabled: bool,
 }
 
 fn default_true() -> bool {
@@ -291,6 +574,30 @@ impl From<StoredPreferences> for Preferences {
             sound_volume: stored.sound_volume,
             report: stored.report,
             network_enabled: stored.network_enabled,
+            show_coordinates: stored.show_coordinates,
+            show_arrows: stored.show_arrows,
+            show_variation_arrows: stored.show_variation_arrows,
+            show_consecutive_arrows: stored.show_consecutive_arrows,
+            snap_arrows: stored.snap_arrows,
+            move_method: stored.move_method,
+            piece_animation: stored.piece_animation,
+            auto_promote: stored.auto_promote,
+            auto_save: stored.auto_save,
+            preview_board_on_hover: stored.preview_board_on_hover,
+            flip_board_after_move: stored.flip_board_after_move,
+            board_scroll: stored.board_scroll,
+            material_display: stored.material_display,
+            default_panel_tab: stored.default_panel_tab,
+            erase_drawables_on_click: stored.erase_drawables_on_click,
+            spell_check: stored.spell_check,
+            move_input: stored.move_input,
+            forced_en_passant: stored.forced_en_passant,
+            app_theme: stored.app_theme,
+            accent_color: stored.accent_color,
+            font_size: stored.font_size,
+            board_image: stored.board_image,
+            is_3d: stored.is_3d,
+            telemetry_enabled: stored.telemetry_enabled,
         }
     }
 }
@@ -339,6 +646,39 @@ impl Preferences {
             ));
         }
 
+        validate_choice(&self.show_coordinates, SUPPORTED_COORDINATES, "coordinates")?;
+        validate_choice(&self.move_method, SUPPORTED_MOVE_METHODS, "move method")?;
+        validate_choice(
+            &self.piece_animation,
+            SUPPORTED_PIECE_ANIMATIONS,
+            "piece animation",
+        )?;
+        validate_choice(
+            &self.material_display,
+            SUPPORTED_MATERIAL_DISPLAY,
+            "material display",
+        )?;
+        validate_choice(
+            &self.default_panel_tab,
+            SUPPORTED_PANEL_TABS,
+            "default panel tab",
+        )?;
+        validate_choice(&self.app_theme, SUPPORTED_APP_THEMES, "app theme")?;
+        validate_choice(&self.accent_color, SUPPORTED_ACCENT_COLORS, "accent color")?;
+        if !(MIN_FONT_SIZE..=MAX_FONT_SIZE).contains(&self.font_size) {
+            return Err(format!(
+                "font size must be between {MIN_FONT_SIZE} and {MAX_FONT_SIZE}, got {}",
+                self.font_size
+            ));
+        }
+        if !BOARD_IMAGES_2D.contains(&self.board_image.as_str())
+            && !BOARD_IMAGES_3D.contains(&self.board_image.as_str())
+        {
+            return Err(format!(
+                "board image `{}` is not supported",
+                self.board_image
+            ));
+        }
         if self.lines < MIN_LINES || self.lines > MAX_LINES {
             return Err(format!(
                 "lines must be between {MIN_LINES} and {MAX_LINES}, got {}",
@@ -403,6 +743,17 @@ impl Preferences {
         }
 
         Ok(())
+    }
+}
+
+fn validate_choice(value: &str, choices: &[&str], label: &str) -> Result<(), String> {
+    if choices.contains(&value) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{label} `{value}` is not supported (expected one of: {})",
+            choices.join(", ")
+        ))
     }
 }
 
@@ -536,6 +887,30 @@ fn serialize_preferences(preferences: &Preferences) -> Result<Vec<u8>, String> {
         sound_volume: preferences.sound_volume,
         report: &preferences.report,
         network_enabled: preferences.network_enabled,
+        show_coordinates: &preferences.show_coordinates,
+        show_arrows: preferences.show_arrows,
+        show_variation_arrows: preferences.show_variation_arrows,
+        show_consecutive_arrows: preferences.show_consecutive_arrows,
+        snap_arrows: preferences.snap_arrows,
+        move_method: &preferences.move_method,
+        piece_animation: &preferences.piece_animation,
+        auto_promote: preferences.auto_promote,
+        auto_save: preferences.auto_save,
+        preview_board_on_hover: preferences.preview_board_on_hover,
+        flip_board_after_move: preferences.flip_board_after_move,
+        board_scroll: preferences.board_scroll,
+        material_display: &preferences.material_display,
+        default_panel_tab: &preferences.default_panel_tab,
+        erase_drawables_on_click: preferences.erase_drawables_on_click,
+        spell_check: preferences.spell_check,
+        move_input: preferences.move_input,
+        forced_en_passant: preferences.forced_en_passant,
+        app_theme: &preferences.app_theme,
+        accent_color: &preferences.accent_color,
+        font_size: preferences.font_size,
+        board_image: &preferences.board_image,
+        is_3d: preferences.is_3d,
+        telemetry_enabled: preferences.telemetry_enabled,
     };
     let mut bytes = serde_json::to_vec_pretty(&stored)
         .map_err(|err| format!("failed to serialize preferences: {err}"))?;
@@ -839,6 +1214,30 @@ mod tests {
                 engine: "engine-1".to_string(),
             },
             network_enabled: false,
+            show_coordinates: "edge".to_string(),
+            show_arrows: false,
+            show_variation_arrows: true,
+            show_consecutive_arrows: true,
+            snap_arrows: false,
+            move_method: "drag".to_string(),
+            piece_animation: "fast".to_string(),
+            auto_promote: false,
+            auto_save: false,
+            preview_board_on_hover: false,
+            flip_board_after_move: false,
+            board_scroll: false,
+            material_display: "all".to_string(),
+            default_panel_tab: "analysis".to_string(),
+            erase_drawables_on_click: true,
+            spell_check: true,
+            move_input: true,
+            forced_en_passant: true,
+            app_theme: "light".to_string(),
+            accent_color: "violet".to_string(),
+            font_size: 120,
+            board_image: "wood.jpg".to_string(),
+            is_3d: true,
+            telemetry_enabled: false,
         }
     }
 
@@ -873,6 +1272,30 @@ mod tests {
         assert_eq!(preferences.report.go_mode, ReportGoMode::Time);
         assert_eq!(preferences.report.go_value, 500);
         assert_eq!(preferences.report.engine, "");
+        assert_eq!(preferences.show_coordinates, "no");
+        assert!(preferences.show_arrows);
+        assert!(!preferences.show_variation_arrows);
+        assert!(!preferences.show_consecutive_arrows);
+        assert!(preferences.snap_arrows);
+        assert_eq!(preferences.move_method, "both");
+        assert_eq!(preferences.piece_animation, "normal");
+        assert!(preferences.auto_promote);
+        assert!(preferences.auto_save);
+        assert!(preferences.preview_board_on_hover);
+        assert!(preferences.flip_board_after_move);
+        assert!(preferences.board_scroll);
+        assert_eq!(preferences.material_display, "diff");
+        assert_eq!(preferences.default_panel_tab, "info");
+        assert!(!preferences.erase_drawables_on_click);
+        assert!(!preferences.spell_check);
+        assert!(!preferences.move_input);
+        assert!(!preferences.forced_en_passant);
+        assert_eq!(preferences.app_theme, "dark");
+        assert_eq!(preferences.accent_color, "blue");
+        assert_eq!(preferences.font_size, 100);
+        assert_eq!(preferences.board_image, "gray.svg");
+        assert!(!preferences.is_3d);
+        assert!(preferences.telemetry_enabled);
     }
 
     #[test]
@@ -914,6 +1337,30 @@ mod tests {
         assert_eq!(value["report"]["go_mode"], "depth");
         assert_eq!(value["report"]["go_value"], 12);
         assert_eq!(value["report"]["engine"], "engine-1");
+        assert_eq!(value["show_coordinates"], "edge");
+        assert_eq!(value["show_arrows"], false);
+        assert_eq!(value["show_variation_arrows"], true);
+        assert_eq!(value["show_consecutive_arrows"], true);
+        assert_eq!(value["snap_arrows"], false);
+        assert_eq!(value["move_method"], "drag");
+        assert_eq!(value["piece_animation"], "fast");
+        assert_eq!(value["auto_promote"], false);
+        assert_eq!(value["auto_save"], false);
+        assert_eq!(value["preview_board_on_hover"], false);
+        assert_eq!(value["flip_board_after_move"], false);
+        assert_eq!(value["board_scroll"], false);
+        assert_eq!(value["material_display"], "all");
+        assert_eq!(value["default_panel_tab"], "analysis");
+        assert_eq!(value["erase_drawables_on_click"], true);
+        assert_eq!(value["spell_check"], true);
+        assert_eq!(value["move_input"], true);
+        assert_eq!(value["forced_en_passant"], true);
+        assert_eq!(value["app_theme"], "light");
+        assert_eq!(value["accent_color"], "violet");
+        assert_eq!(value["font_size"], 120);
+        assert_eq!(value["board_image"], "wood.jpg");
+        assert_eq!(value["is_3d"], true);
+        assert_eq!(value["telemetry_enabled"], false);
         assert_eq!(load_file(&path).unwrap(), preferences);
 
         let entries: Vec<_> = fs::read_dir(dir.path())
@@ -974,6 +1421,17 @@ mod tests {
         assert_eq!(loaded.locale, "en");
         assert_eq!(loaded.lines, 1);
         assert_eq!(loaded.depth, 10);
+        // Old preferences files keep loading with new fields defaulted.
+        assert_eq!(loaded.show_coordinates, "no");
+        assert!(loaded.show_arrows);
+        assert_eq!(loaded.move_method, "both");
+        assert_eq!(loaded.default_panel_tab, "info");
+        assert_eq!(loaded.app_theme, "dark");
+        assert_eq!(loaded.accent_color, "blue");
+        assert_eq!(loaded.font_size, 100);
+        assert_eq!(loaded.board_image, "gray.svg");
+        assert!(!loaded.is_3d);
+        assert!(loaded.telemetry_enabled);
     }
 
     #[test]
@@ -1023,7 +1481,7 @@ mod tests {
         let cases = [
             r#"{"version":1,"theme":"neon"}"#,
             r#"{"version":1,"piece_set":"fancy"}"#,
-            r#"{"version":1,"notation":"lan"}"#,
+            r#"{"version":1,"notation":"algebraic"}"#,
             r#"{"version":1,"locale":"xx"}"#,
             r#"{"version":1,"locale":"english"}"#,
             r#"{"version":1,"locale":"en-"}"#,
@@ -1042,6 +1500,16 @@ mod tests {
             r#"{"version":1,"sound_volume":-0.1}"#,
             r#"{"version":1,"sound_volume":1.5}"#,
             r#"{"version":1,"engines":[42]}"#,
+            r#"{"version":1,"show_coordinates":"inside"}"#,
+            r#"{"version":1,"move_method":"teleport"}"#,
+            r#"{"version":1,"piece_animation":"warp"}"#,
+            r#"{"version":1,"material_display":"some"}"#,
+            r#"{"version":1,"default_panel_tab":"nope"}"#,
+            r#"{"version":1,"app_theme":"neon"}"#,
+            r#"{"version":1,"accent_color":"purple"}"#,
+            r#"{"version":1,"font_size":49}"#,
+            r#"{"version":1,"font_size":201}"#,
+            r#"{"version":1,"board_image":"unknown.png"}"#,
         ];
         for json in cases {
             let dir = tempfile::tempdir().unwrap();
@@ -1072,15 +1540,20 @@ mod tests {
             preferences.notation = (*notation).to_string();
             preferences.validate().unwrap();
         }
-        preferences.notation = "lan".to_string();
+        preferences.notation = "algebraic".to_string();
         assert!(preferences.validate().is_err());
+        preferences.notation = "lan".to_string();
+        preferences.validate().unwrap();
 
         preferences = Preferences::default();
-        for locale in ["en", "en-US", "de_AT", "FR-ca"] {
+        for locale in [
+            "en", "en-US", "en-GB", "de_AT", "FR-ca", "es-ES", "it-IT", "pt-PT", "pl-PL", "ru-RU",
+            "uk-UA", "be-BY", "nb-NO", "tr-TR", "ko-KR", "zh-CN", "zh-TW",
+        ] {
             preferences.locale = locale.to_string();
             preferences.validate().unwrap();
         }
-        for locale in ["", "es", "english", "en-", "en-", "en--US", "en-US-"] {
+        for locale in ["", "ja", "english", "en-", "en--US", "en-US-"] {
             preferences.locale = locale.to_string();
             assert!(preferences.validate().is_err(), "should reject {locale}");
         }
@@ -1115,6 +1588,59 @@ mod tests {
             preferences.validate().unwrap();
         }
         preferences.depth = MAX_DEPTH + 1;
+        assert!(preferences.validate().is_err());
+
+        preferences = Preferences::default();
+        for app_theme in SUPPORTED_APP_THEMES {
+            preferences.app_theme = (*app_theme).to_string();
+            preferences.validate().unwrap();
+        }
+        preferences.app_theme = "neon".into();
+        assert!(preferences.validate().is_err());
+
+        preferences = Preferences::default();
+        for accent in SUPPORTED_ACCENT_COLORS {
+            preferences.accent_color = (*accent).to_string();
+            preferences.validate().unwrap();
+        }
+        preferences.accent_color = "purple".into();
+        assert!(preferences.validate().is_err());
+
+        preferences = Preferences::default();
+        for size in [MIN_FONT_SIZE, 125, MAX_FONT_SIZE] {
+            preferences.font_size = size;
+            preferences.validate().unwrap();
+        }
+        for size in [MIN_FONT_SIZE - 1, MAX_FONT_SIZE + 1] {
+            preferences.font_size = size;
+            assert!(preferences.validate().is_err());
+        }
+
+        preferences = Preferences::default();
+        for image in BOARD_IMAGES_2D.iter().chain(BOARD_IMAGES_3D) {
+            preferences.board_image = (*image).to_string();
+            preferences.validate().unwrap();
+        }
+        preferences.board_image = "unknown.png".into();
+        assert!(preferences.validate().is_err());
+
+        preferences = Preferences::default();
+        for (field, choices) in [
+            ("coordinates", SUPPORTED_COORDINATES),
+            ("move method", SUPPORTED_MOVE_METHODS),
+            ("piece animation", SUPPORTED_PIECE_ANIMATIONS),
+            ("material display", SUPPORTED_MATERIAL_DISPLAY),
+            ("panel tab", SUPPORTED_PANEL_TABS),
+        ] {
+            assert!(!choices.is_empty(), "{field}");
+        }
+        preferences.show_coordinates = "edge".into();
+        preferences.move_method = "drag".into();
+        preferences.piece_animation = "slow".into();
+        preferences.material_display = "none".into();
+        preferences.default_panel_tab = "database".into();
+        preferences.validate().unwrap();
+        preferences.show_coordinates = "inside".into();
         assert!(preferences.validate().is_err());
     }
 

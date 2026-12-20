@@ -11,6 +11,7 @@ use crate::{Document, PanelTab, Workspace};
 use ec_domain::Tree;
 use gpui::{Context, Div, Stateful, div, prelude::*, px};
 use std::path::Path;
+use std::time::SystemTime;
 
 pub(crate) fn recent_display_name(path: &Path) -> String {
     let name = path
@@ -22,6 +23,70 @@ pub(crate) fn recent_display_name(path: &Path) -> String {
     } else {
         name
     }
+}
+
+pub(crate) fn recent_file_type(path: &Path) -> FileType {
+    std::fs::read(path.with_extension("info"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<files::FileInfoMetadata>(&bytes).ok())
+        .map(|metadata| metadata.kind)
+        .unwrap_or(FileType::Game)
+}
+
+pub(crate) fn recent_icon(kind: FileType) -> &'static str {
+    match kind {
+        FileType::Repertoire => "book",
+        FileType::Tournament => "trophy",
+        FileType::Puzzle => "puzzle",
+        FileType::Game => "chess",
+        FileType::Other => "file-text",
+    }
+}
+
+/// Pending (due + unseen) repertoire cards for a recent file's deck.
+pub(crate) fn recent_due_count(profile_dir: Option<&Path>, path: &Path) -> Option<usize> {
+    let profile_dir = profile_dir?;
+    let decks = crate::migration::read_practice_decks(profile_dir).ok()?;
+    let now = crate::pages::practice::now_ms();
+    let mut pending = 0usize;
+    for (key, deck) in decks {
+        if let Some((file, game)) = ec_migration::parse_deck_storage_key(&key)
+            && game == 0
+            && Path::new(&file) == path
+            && !deck.positions.is_empty()
+        {
+            let stats = ec_practice::get_stats(&deck.positions, now);
+            pending = pending.saturating_add(stats.due + stats.unseen);
+        }
+    }
+    (pending > 0).then_some(pending)
+}
+
+pub(crate) fn relative_age(seconds: u64) -> String {
+    if seconds < 45 {
+        t("just now").to_string()
+    } else if seconds < 3600 {
+        t("{minutes}m ago").replace("{minutes}", &(seconds / 60).max(1).to_string())
+    } else if seconds < 86_400 {
+        t("{hours}h ago").replace("{hours}", &(seconds / 3600).max(1).to_string())
+    } else if seconds < 30 * 86_400 {
+        t("{days}d ago").replace("{days}", &(seconds / 86_400).max(1).to_string())
+    } else if seconds < 365 * 86_400 {
+        t("{months}mo ago").replace("{months}", &(seconds / (30 * 86_400)).max(1).to_string())
+    } else {
+        t("{years}y ago").replace("{years}", &(seconds / (365 * 86_400)).max(1).to_string())
+    }
+}
+
+pub(crate) fn recent_age(path: &Path) -> String {
+    let modified = std::fs::metadata(path)
+        .and_then(|metadata| metadata.modified())
+        .unwrap_or(SystemTime::UNIX_EPOCH);
+    let seconds = SystemTime::now()
+        .duration_since(modified)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0);
+    relative_age(seconds)
 }
 
 fn repertoire_pgn(name: &str, black: bool) -> String {
@@ -285,37 +350,82 @@ impl Workspace {
         for (i, path) in self.recent.iter().cloned().enumerate() {
             let label = recent_display_name(&path);
             let tooltip_path = path.display().to_string();
-            recent_card = recent_card.child(
-                div()
-                    .id(("home-recent", i))
-                    .debug_selector(move || format!("home-recent-{i}"))
-                    .role(gpui::Role::Button)
-                    .aria_label(label.clone())
-                    .tab_index(0)
-                    .focus(|s| s.border_1().border_color(theme::focus_ring()))
-                    .flex()
-                    .items_center()
-                    .gap(px(theme::SPACE_XS))
-                    .py(px(6.))
-                    .px(px(theme::SPACE_SM))
-                    .rounded(px(theme::RADIUS_SM))
-                    .min_w_0()
-                    .cursor_pointer()
-                    .hover(|d| d.bg(theme::surface_hover()))
-                    .tooltip(crate::ui::tooltip_owned(tooltip_path))
-                    .child(icon("chess", 20., theme::dimmed()))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(theme::FONT_SM))
-                            .child(label),
-                    )
-                    .on_click(cx.listener(move |view, _, _, cx| {
-                        view.load_game(Some(path.clone()), 0, cx);
-                    })),
-            );
+            let kind = recent_file_type(&path);
+            let age = recent_age(&path);
+            let due = (kind == FileType::Repertoire)
+                .then(|| recent_due_count(self.profile_dir.as_deref(), &path))
+                .flatten();
+            let mut row = div()
+                .id(("home-recent", i))
+                .debug_selector(move || format!("home-recent-{i}"))
+                .role(gpui::Role::Button)
+                .aria_label(label.clone())
+                .tab_index(0)
+                .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                .flex()
+                .items_center()
+                .gap(px(theme::SPACE_XS))
+                .py(px(6.))
+                .px(px(theme::SPACE_SM))
+                .rounded(px(theme::RADIUS_SM))
+                .min_w_0()
+                .cursor_pointer()
+                .hover(|d| d.bg(theme::surface_hover()))
+                .tooltip(crate::ui::tooltip_owned(tooltip_path))
+                .child(
+                    div()
+                        .debug_selector(move || format!("home-recent-icon-{i}"))
+                        .flex_none()
+                        .flex()
+                        .child(icon(recent_icon(kind), 20., theme::dimmed())),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(theme::FONT_SM))
+                        .font_weight(theme::WEIGHT_MEDIUM)
+                        .child(label),
+                );
+            if let Some(due) = due {
+                row = row.child(
+                    div()
+                        .debug_selector(move || format!("home-recent-due-{i}"))
+                        .flex()
+                        .items_center()
+                        .gap(px(3.))
+                        .flex_none()
+                        .px(px(6.))
+                        .h(px(18.))
+                        .rounded(px(theme::RADIUS_XS))
+                        .bg(theme::warning().opacity(0.16))
+                        .text_size(px(10.))
+                        .text_color(theme::warning())
+                        .child(icon("target", 10., theme::warning()))
+                        .child(format!("{due} due")),
+                );
+            }
+            row = row
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .flex_none()
+                        .child(icon("clock", 14., theme::dimmed()))
+                        .child(
+                            div()
+                                .debug_selector(move || format!("home-recent-age-{i}"))
+                                .text_size(px(theme::FONT_XS))
+                                .text_color(theme::dimmed())
+                                .child(age),
+                        ),
+                )
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.load_game(Some(path.clone()), 0, cx);
+                }));
+            recent_card = recent_card.child(row);
         }
         let mut page = div()
             .id("home-page")
@@ -521,5 +631,52 @@ mod tests {
         });
         cx.run_until_parked();
         assert!(cx.debug_bounds("practice-panel").is_some());
+    }
+
+    #[test]
+    fn relative_age_formats_like_dayjs_and_due_counts_match_decks() {
+        assert_eq!(relative_age(5), "just now");
+        assert_eq!(relative_age(120), "2m ago");
+        assert_eq!(relative_age(7200), "2h ago");
+        assert_eq!(relative_age(3 * 86_400), "3d ago");
+        assert_eq!(relative_age(60 * 86_400), "2mo ago");
+        assert_eq!(relative_age(730 * 86_400), "2y ago");
+
+        let profile = tempfile::tempdir().unwrap();
+        let docs = tempfile::tempdir().unwrap();
+        let pgn = docs.path().join("Repertoire.pgn");
+        std::fs::write(&pgn, "[Event \"R\"]\n\n1. e4 *").unwrap();
+        std::fs::write(
+            docs.path().join("Repertoire.info"),
+            r#"{"type":"repertoire","tags":[]}"#,
+        )
+        .unwrap();
+        assert_eq!(recent_file_type(&pgn), FileType::Repertoire);
+        assert_eq!(recent_icon(FileType::Repertoire), "book");
+        assert_eq!(recent_icon(FileType::Game), "chess");
+        let deck = serde_json::json!({
+            "positions": [{
+                "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+                "answer": "e4",
+                "card": {
+                    "due": "2020-01-01T00:00:00.000Z",
+                    "stability": 0, "difficulty": 0, "elapsed_days": 0,
+                    "scheduled_days": 0, "reps": 0, "lapses": 0, "state": 0
+                }
+            }],
+            "logs": []
+        });
+        let key = ec_practice::deck_storage_key(pgn.to_str().unwrap(), 0);
+        crate::migration::save_practice_deck(
+            profile.path(),
+            &key,
+            &ec_practice::PracticeData::from_storage_json(&deck.to_string()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(recent_due_count(Some(profile.path()), &pgn), Some(1));
+        assert_eq!(
+            recent_due_count(Some(profile.path()), &docs.path().join("other.pgn")),
+            None
+        );
     }
 }

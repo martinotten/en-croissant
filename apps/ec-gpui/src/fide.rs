@@ -80,24 +80,6 @@ pub(crate) struct FideDialog {
     pub(crate) cancel: CancelToken,
 }
 
-/// Runs a blocking FIDE lookup on a dedicated current-thread Tokio runtime.
-/// GPUI's background executor is not a Tokio reactor, so Reqwest's DNS lookup
-/// panics unless called within a runtime.
-pub(crate) fn blocking_fide_lookup(
-    http: Arc<dyn HttpClient>,
-    agent: String,
-    query: String,
-    cancel: CancelToken,
-) -> Result<FidePlayer, ec_accounts::AccountsError> {
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("failed to create FIDE lookup runtime");
-    runtime.block_on(async move {
-        ec_accounts::get_fide_player(http.as_ref(), &agent, &query, &cancel).await
-    })
-}
-
 impl Workspace {
     /// Starts a FIDE player lookup into the dialog slot returned by `slot`.
     pub(crate) fn open_fide_lookup_in<F>(
@@ -133,7 +115,8 @@ impl Workspace {
         let request_query = query.clone();
         let request_cancel = cancel.clone();
         let task = cx.background_spawn(async move {
-            blocking_fide_lookup(http, agent, request_query, request_cancel)
+            ec_accounts::get_fide_player(http.as_ref(), &agent, &request_query, &request_cancel)
+                .await
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;

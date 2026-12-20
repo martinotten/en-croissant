@@ -29,6 +29,7 @@ mod migration;
 mod navigation;
 mod notation;
 mod pages;
+mod perf;
 mod player_card;
 mod preferences;
 mod profile;
@@ -80,13 +81,18 @@ enum PanelTab {
     Database,
 }
 
-#[derive(PartialEq, Eq, Clone, Copy)]
+#[derive(PartialEq, Eq, Clone, Copy, Debug)]
 enum SettingsSection {
-    Engine,
     Board,
+    Inputs,
+    Anarchy,
+    Appearance,
     Sound,
-    Language,
     Keybinds,
+    Directories,
+    Repertoire,
+    Privacy,
+    Engine,
     Data,
     Import,
 }
@@ -98,7 +104,7 @@ use collection::Collection;
 use comment::Comment;
 use document::Document;
 use ec_domain::Tree;
-use ec_services::{Analysis, AnalysisEvent};
+use ec_services::Analysis;
 #[allow(unused_imports)]
 use gpui::{
     App, Bounds, Context, CursorStyle, Div, Entity, FocusHandle, MouseButton, PathPromptOptions,
@@ -208,7 +214,7 @@ struct Workspace {
     logs_search: Entity<text_input::TextField>,
     logs_engine: Option<PathBuf>,
     logs_engine_menu_open: bool,
-    analysis_engine: Option<PathBuf>,
+    pub(crate) analysis_panel: pages::analysis_panel::AnalysisPanelState,
     opening_name: String,
     opening_cache: Option<(Entity<Document>, usize, u64, String)>,
     move_input: String,
@@ -241,6 +247,7 @@ struct Workspace {
     generation: u64,
     evaluation: String,
     message: String,
+    toasts: ui::ToastQueue,
     play_clock: Arc<dyn ec_game::GameClock>,
     play_service: Option<Arc<pages::play::PlayService>>,
     play_sessions: Vec<Arc<std::sync::Mutex<Option<String>>>>,
@@ -323,6 +330,11 @@ impl Workspace {
         profile_dir: Option<PathBuf>,
     ) -> Self {
         i18n::activate(&preferences.locale);
+        theme::apply_appearance(
+            &preferences.app_theme,
+            &preferences.accent_color,
+            preferences.font_size,
+        );
         let mut initial = Document::new_tab_home();
         initial.lines = preferences.lines.clamp(1, 5);
         cx.on_app_quit(|view, cx| {
@@ -442,7 +454,7 @@ impl Workspace {
             logs_search,
             logs_engine: None,
             logs_engine_menu_open: false,
-            analysis_engine: None,
+            analysis_panel: pages::analysis_panel::AnalysisPanelState::default(),
             opening_name: String::new(),
             opening_cache: None,
             move_input: String::new(),
@@ -479,6 +491,7 @@ impl Workspace {
             generation: 0,
             evaluation: String::new(),
             message: String::new(),
+            toasts: ui::ToastQueue::new(),
             play_clock: Arc::new(ec_game::SystemClock),
             play_service: None,
             play_sessions: Vec::new(),
@@ -750,6 +763,7 @@ impl Workspace {
     fn finish_analysis(&mut self) {
         self.cancel_reports();
         self.search = None;
+        self.analysis_shutdown();
         if let Some(analysis) = self.analysis.take() {
             analysis.shutdown();
         }
@@ -764,115 +778,11 @@ impl Workspace {
         if let Some(analysis) = self.analysis.take() {
             self.retiring.extend(analysis.cancel());
         }
+        self.analysis_cancel_all(cx);
         self.generation += 1;
         self.evaluation.clear();
-        let doc = self.documents[self.game].read(cx);
-        let lines = doc.lines;
-        if !doc.analysis_enabled {
-            return;
-        }
-        let Some(engine) = doc.engine.clone() else {
-            return;
-        };
-        let options = self
-            .engines
-            .iter()
-            .find(|profile| profile.path == engine)
-            .map(pages::engines::EngineProfile::uci_options)
-            .unwrap_or_default();
-        let fen = self.tree(cx).fen();
-        let request = (self.game, self.generation);
-        self.evaluation = t("Starting analysis…").into();
-        self.analysis_engine = Some(engine.clone());
-        let executor = cx.background_executor().clone();
-        self.search = Some(cx.spawn(async move |this, cx| {
-            // Debounce key repeats before starting a process.
-            executor.timer(Duration::from_millis(100)).await;
-            if this
-                .update(cx, |view, _cx| {
-                    if request == (view.game, view.generation) {
-                        let launch_engine = engine.clone();
-                        let log_engine = engine.clone();
-                        let log_fen = fen.clone();
-                        view.analysis = Some(Analysis::launch_configured(
-                            launch_engine,
-                            fen,
-                            lines,
-                            options,
-                        ));
-                        view.analysis_engine = Some(log_engine.clone());
-                        let target = view.documents[view.game].clone();
-                        view.record_engine_log(
-                            target.clone(),
-                            Some(log_engine.clone()),
-                            logs::LogKind::Gui,
-                            &format!("position fen {log_fen}"),
-                        );
-                        view.record_engine_log(
-                            target,
-                            Some(log_engine),
-                            logs::LogKind::Gui,
-                            "go infinite",
-                        );
-                    }
-                })
-                .is_err()
-            {
-                return;
-            }
-            loop {
-                let active = this.update(cx, |view, cx| {
-                    if request != (view.game, view.generation) {
-                        return false;
-                    }
-                    let event = {
-                        let Some(analysis) = &mut view.analysis else {
-                            return false;
-                        };
-                        analysis.next_event()
-                    };
-                    let log_target = view.documents[view.game].clone();
-                    let log_engine = view.analysis_engine.clone();
-                    let (text, keep_running) = match event {
-                        None => return true,
-                        Some(AnalysisEvent::Evaluation(text)) => {
-                            view.record_engine_log(
-                                log_target,
-                                log_engine,
-                                logs::LogKind::Engine,
-                                &text,
-                            );
-                            (text, true)
-                        }
-                        Some(AnalysisEvent::BestMove(mv)) => {
-                            let text = format!("Best move: {mv}");
-                            view.record_engine_log(
-                                log_target,
-                                log_engine,
-                                logs::LogKind::Engine,
-                                &format!("bestmove {mv}"),
-                            );
-                            (text, false)
-                        }
-                        Some(AnalysisEvent::Error(message)) => {
-                            view.record_engine_log(
-                                log_target,
-                                log_engine,
-                                logs::LogKind::Engine,
-                                &message,
-                            );
-                            (message, false)
-                        }
-                    };
-                    view.publish(request, text, cx);
-                    keep_running
-                });
-                if !matches!(active, Ok(true)) {
-                    break;
-                }
-                executor.timer(Duration::from_millis(50)).await;
-            }
-        }));
+        self.sync_tablebase(cx);
+        self.analysis_start_enabled(cx);
     }
 
     fn publish(&mut self, request: (usize, u64), text: String, cx: &mut Context<Self>) {
@@ -1603,6 +1513,7 @@ fn bind_keys(cx: &mut App) {
 }
 
 fn main() {
+    perf::init_process();
     let raw_args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     let cwd = std::env::current_dir().unwrap_or_default();
     let initial_actions = launch::parse_launch_args(&raw_args, &cwd);
@@ -1648,6 +1559,11 @@ fn main() {
     });
     app.run(move |cx: &mut App| {
         let _instance_server = server;
+        cx.on_app_quit(|_| {
+            perf::finish();
+            async {}
+        })
+        .detach();
         bind_keys(cx);
         let displays: Vec<window_state::DisplayRect> = cx
             .displays()
@@ -1699,6 +1615,7 @@ fn main() {
                     let mut view = Workspace::new(cx);
                     view.attach_window_state(window, cx);
                     let weak = cx.weak_entity();
+                    perf::attach(window, cx, weak.clone());
                     window.on_window_should_close(cx, move |window, cx| {
                         weak.update(cx, |view, cx| view.request_close(true, window, cx))
                             .unwrap_or(true)

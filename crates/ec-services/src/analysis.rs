@@ -28,7 +28,8 @@ use tokio::{
 };
 use vampirc_uci::{parse_one, UciMessage};
 
-use crate::uci::{format_score, parse_uci_attrs_from_position, ParsedInfo};
+use crate::game_analysis::GoMode;
+use crate::uci::{parse_uci_attrs_from_position, AnalysisLine};
 
 /// Failure reported while starting an analysis session.
 #[derive(Debug)]
@@ -65,10 +66,20 @@ impl std::error::Error for AnalysisError {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
+/// Events delivered by an [`Analysis`] stream.
+#[derive(Debug, PartialEq)]
 pub enum AnalysisEvent {
-    Evaluation(String),
+    /// Coalesced MultiPV snapshot. `lines` holds the current typed lines in
+    /// MultiPV order (empty until the first `info ... pv` line parses); `raw`
+    /// holds the raw UCI lines received since the previous event for the Logs
+    /// view.
+    Evaluation {
+        lines: Vec<AnalysisLine>,
+        raw: Vec<String>,
+    },
+    /// The engine's terminal `bestmove` move (UCI).
     BestMove(String),
+    /// Startup, handshake, disconnect or runtime engine failure.
     Error(String),
 }
 
@@ -79,9 +90,13 @@ struct Mailbox {
 
 #[derive(Default)]
 struct MailboxState {
-    /// Only the newest intermediate evaluation is retained; older ones are
-    /// overwritten so a slow consumer cannot grow memory without bound.
-    latest_update: Option<String>,
+    /// The newest typed MultiPV snapshot.
+    latest_lines: Vec<AnalysisLine>,
+    /// Raw UCI info lines accumulated since the last delivered event, bounded
+    /// so a slow consumer cannot grow memory without bound.
+    raw: Vec<String>,
+    /// Whether an update (lines and/or raw lines) is waiting to be delivered.
+    pending: bool,
     /// The terminal `bestmove` line or an error. Kept after the last update so
     /// draining returns the newest evaluation first, then the terminal/error.
     terminal: Option<Result<String, String>>,
@@ -94,8 +109,27 @@ impl Mailbox {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn push_update(&self, line: String) {
-        self.lock().latest_update = Some(line);
+    fn push_raw(&self, line: String) {
+        let mut state = self.lock();
+        if state.raw.len() >= 256 {
+            state.raw.drain(..128);
+        }
+        state.raw.push(line);
+        state.pending = true;
+    }
+
+    fn push_lines(&self, lines: Vec<AnalysisLine>) {
+        let mut state = self.lock();
+        state.latest_lines = lines;
+        state.pending = true;
+    }
+
+    #[cfg(test)]
+    fn push_update(&self, lines: Vec<AnalysisLine>, raw: Vec<String>) {
+        let mut state = self.lock();
+        state.latest_lines = lines;
+        state.raw.extend(raw);
+        state.pending = true;
     }
 
     fn finish(&self, result: Result<String, String>) {
@@ -104,8 +138,12 @@ impl Mailbox {
 
     fn next_event(&self) -> Option<AnalysisEvent> {
         let mut state = self.lock();
-        if let Some(line) = state.latest_update.take() {
-            return Some(AnalysisEvent::Evaluation(line));
+        if state.pending {
+            state.pending = false;
+            return Some(AnalysisEvent::Evaluation {
+                lines: state.latest_lines.clone(),
+                raw: std::mem::take(&mut state.raw),
+            });
         }
         state.terminal.take().map(|event| match event {
             Ok(mv) => AnalysisEvent::BestMove(mv),
@@ -139,7 +177,14 @@ impl Analysis {
     /// [`try_recv`](Self::try_recv).
     pub fn start(engine: PathBuf, fen: String) -> Result<Self, AnalysisError> {
         let (ready_tx, ready_rx) = mpsc::sync_channel(1);
-        let mut analysis = Self::spawn_worker(engine, fen, None, Vec::new(), Some(ready_tx))?;
+        let mut analysis = Self::spawn_worker(
+            engine,
+            fen,
+            None,
+            Vec::new(),
+            GoMode::Infinite,
+            Some(ready_tx),
+        )?;
         match ready_rx.recv() {
             Ok(Ok(())) => Ok(analysis),
             Ok(Err(error)) => {
@@ -163,13 +208,14 @@ impl Analysis {
     /// guard cancels startup/search and reaps the engine off the caller's
     /// thread.
     pub fn launch(engine: PathBuf, fen: String) -> Self {
-        Self::spawn_worker(engine, fen, None, Vec::new(), None).unwrap_or_else(Self::failed)
+        Self::spawn_worker(engine, fen, None, Vec::new(), GoMode::Infinite, None)
+            .unwrap_or_else(Self::failed)
     }
 
     /// Launch a non-blocking multi-PV analysis with between 1 and 5 lines.
     ///
-    /// Each `Evaluation` event carries the current ordered lines (line 1
-    /// first), with one `score pv` entry per line joined by `\n`. Invalid
+    /// Each `Evaluation` event carries the current ordered typed lines (line 1
+    /// first) plus the raw UCI lines received since the previous event. Invalid
     /// `lines` values and startup failures are delivered through
     /// [`try_recv`](Self::try_recv) / [`next_event`](Self::next_event).
     pub fn launch_multi(engine: PathBuf, fen: String, lines: u16) -> Self {
@@ -192,6 +238,18 @@ impl Analysis {
         lines: u16,
         options: Vec<(String, String)>,
     ) -> Self {
+        Self::launch_with_go(engine, fen, lines, options, GoMode::Infinite)
+    }
+
+    /// Like [`launch_configured`](Self::launch_configured), but searches with
+    /// a finite or infinite [`GoMode`] instead of always `go infinite`.
+    pub fn launch_with_go(
+        engine: PathBuf,
+        fen: String,
+        lines: u16,
+        options: Vec<(String, String)>,
+        go: GoMode,
+    ) -> Self {
         if !(1..=5).contains(&lines) {
             return Self::failed(AnalysisError::Engine(format!(
                 "MultiPV lines must be between 1 and 5 (got {lines})"
@@ -213,7 +271,7 @@ impl Analysis {
             }
             sent.push((name, value));
         }
-        Self::spawn_worker(engine, fen, Some(lines), sent, None).unwrap_or_else(Self::failed)
+        Self::spawn_worker(engine, fen, Some(lines), sent, go, None).unwrap_or_else(Self::failed)
     }
 
     /// Drain the next event without blocking.
@@ -224,7 +282,15 @@ impl Analysis {
     /// Once the session ends or the engine disconnects, `None` is returned.
     pub fn try_recv(&mut self) -> Option<Result<String, String>> {
         self.next_event().map(|event| match event {
-            AnalysisEvent::Evaluation(text) => Ok(text),
+            AnalysisEvent::Evaluation { lines, raw } => Ok(if lines.is_empty() {
+                raw.last().cloned().unwrap_or_default()
+            } else {
+                lines
+                    .iter()
+                    .map(AnalysisLine::format)
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            }),
             AnalysisEvent::BestMove(mv) => Ok(format!("bestmove {mv}")),
             AnalysisEvent::Error(error) => Err(error),
         })
@@ -264,6 +330,7 @@ impl Analysis {
         fen: String,
         multipv: Option<u16>,
         options: Vec<(String, String)>,
+        go: GoMode,
         ready: Option<SyncSender<Result<(), AnalysisError>>>,
     ) -> Result<Self, AnalysisError> {
         let mailbox = Arc::new(Mailbox::default());
@@ -292,6 +359,7 @@ impl Analysis {
                     fen,
                     multipv,
                     options,
+                    go,
                     cancel_rx,
                     ready,
                     worker_mailbox,
@@ -431,11 +499,13 @@ fn report_start_error(
     mailbox.finish(Err(message));
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run_worker(
     engine: PathBuf,
     fen: String,
     multipv: Option<u16>,
     options: Vec<(String, String)>,
+    go: GoMode,
     mut cancel: watch::Receiver<bool>,
     ready: Option<SyncSender<Result<(), AnalysisError>>>,
     mailbox: Arc<Mailbox>,
@@ -529,7 +599,7 @@ async fn run_worker(
             send_line(&mut stdin, "isready").await?;
             wait_for(&mut reader, "readyok").await?;
             send_line(&mut stdin, &format!("position fen {fen}")).await?;
-            send_line(&mut stdin, "go infinite").await?;
+            send_line(&mut stdin, &go.to_uci_string()).await?;
             Ok::<(), AnalysisError>(())
         };
         tokio::pin!(setup);
@@ -605,7 +675,7 @@ async fn stream_engine(
     cancel: &mut watch::Receiver<bool>,
     mailbox: &Mailbox,
 ) -> StreamEnd {
-    let mut best_lines: Vec<Option<(u32, String)>> = vec![None; usize::from(lines)];
+    let mut best_lines: Vec<Option<(u32, AnalysisLine)>> = vec![None; usize::from(lines)];
     loop {
         if *cancel.borrow() {
             return StreamEnd::Cancelled;
@@ -620,6 +690,7 @@ async fn stream_engine(
                 match line {
                     Ok(Some(line)) => match parse_one(&line) {
                         UciMessage::Info(attrs) => {
+                            mailbox.push_raw(line.clone());
                             if let Ok(info) =
                                 parse_uci_attrs_from_position(attrs, position.clone())
                             {
@@ -633,10 +704,10 @@ async fn stream_engine(
                                     let previous_depth =
                                         slot.as_ref().map_or(0, |(depth, _)| *depth);
                                     if info.depth >= previous_depth {
-                                        if let Some(formatted) = format_info(&info) {
-                                            *slot = Some((info.depth, formatted));
+                                        if let Some(parsed) = AnalysisLine::from_parsed(&info) {
+                                            *slot = Some((info.depth, parsed));
                                             if let Some(update) = join_lines(&best_lines) {
-                                                mailbox.push_update(update);
+                                                mailbox.push_lines(update);
                                             }
                                         }
                                     }
@@ -658,44 +729,59 @@ async fn stream_engine(
     }
 }
 
-fn join_lines(lines: &[Option<(u32, String)>]) -> Option<String> {
-    let ordered: Vec<&str> = lines
+fn join_lines(lines: &[Option<(u32, AnalysisLine)>]) -> Option<Vec<AnalysisLine>> {
+    let ordered: Vec<AnalysisLine> = lines
         .iter()
-        .filter_map(|line| line.as_ref().map(|(_, text)| text.as_str()))
+        .filter_map(|line| line.as_ref().map(|(_, line)| line.clone()))
         .collect();
     if ordered.is_empty() {
         None
     } else {
-        Some(ordered.join("\n"))
+        Some(ordered)
     }
-}
-
-fn format_info(info: &ParsedInfo) -> Option<String> {
-    if info.san_moves.is_empty() {
-        return None;
-    }
-    if info.score.lower_bound == Some(true) || info.score.upper_bound == Some(true) {
-        return None;
-    }
-    let moves = info.san_moves.join(" ");
-    Some(format!("{} {moves}", format_score(&info.score)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn line(multipv: u16, cp: i32, depth: u32, san: &str) -> AnalysisLine {
+        let score = crate::uci::AnalysisScore::Cp(cp);
+        AnalysisLine {
+            multipv,
+            score,
+            depth,
+            seldepth: depth + 2,
+            nodes: 1000,
+            nps: 500,
+            pv_uci: vec!["e2e4".into()],
+            pv_san: vec![san.into()],
+            win_chance: score.win_chance(),
+        }
+    }
+
     #[test]
     fn mailbox_coalesces_updates_but_keeps_the_terminal_result() {
         let mailbox = Mailbox::default();
-        mailbox.push_update("+0.10 e4".to_string());
-        mailbox.push_update("+0.20 e4 e5".to_string());
-        mailbox.push_update("+0.35 e4 e5 Nf3".to_string());
+        mailbox.push_update(
+            vec![line(1, 10, 1, "e4")],
+            vec!["info depth 1 score cp 10 pv e2e4".into()],
+        );
+        mailbox.push_update(
+            vec![line(1, 35, 2, "e4")],
+            vec!["info depth 2 score cp 35 pv e2e4".into()],
+        );
         mailbox.finish(Ok("e2e4".to_string()));
 
         assert_eq!(
             mailbox.next_event(),
-            Some(AnalysisEvent::Evaluation("+0.35 e4 e5 Nf3".to_string()))
+            Some(AnalysisEvent::Evaluation {
+                lines: vec![line(1, 35, 2, "e4")],
+                raw: vec![
+                    "info depth 1 score cp 10 pv e2e4".into(),
+                    "info depth 2 score cp 35 pv e2e4".into(),
+                ],
+            })
         );
         assert_eq!(
             mailbox.next_event(),
@@ -707,17 +793,44 @@ mod tests {
     #[test]
     fn mailbox_preserves_error_after_latest_update() {
         let mailbox = Mailbox::default();
-        mailbox.push_update("+0.10 e4".to_string());
+        mailbox.push_update(
+            vec![line(1, 10, 1, "e4")],
+            vec!["info depth 1 score cp 10 pv e2e4".into()],
+        );
         mailbox.finish(Err("engine disconnected".to_string()));
 
         assert_eq!(
             mailbox.next_event(),
-            Some(AnalysisEvent::Evaluation("+0.10 e4".to_string()))
+            Some(AnalysisEvent::Evaluation {
+                lines: vec![line(1, 10, 1, "e4")],
+                raw: vec!["info depth 1 score cp 10 pv e2e4".into()],
+            })
         );
         assert_eq!(
             mailbox.next_event(),
             Some(AnalysisEvent::Error("engine disconnected".to_string()))
         );
         assert_eq!(mailbox.next_event(), None);
+    }
+
+    #[test]
+    fn mailbox_delivers_raw_only_updates_with_the_latest_lines() {
+        let mailbox = Mailbox::default();
+        mailbox.push_lines(vec![line(1, 10, 1, "e4")]);
+        assert_eq!(
+            mailbox.next_event(),
+            Some(AnalysisEvent::Evaluation {
+                lines: vec![line(1, 10, 1, "e4")],
+                raw: Vec::new(),
+            })
+        );
+        mailbox.push_raw("info depth 2 currmove e2e4".into());
+        assert_eq!(
+            mailbox.next_event(),
+            Some(AnalysisEvent::Evaluation {
+                lines: vec![line(1, 10, 1, "e4")],
+                raw: vec!["info depth 2 currmove e2e4".into()],
+            })
+        );
     }
 }

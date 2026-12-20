@@ -1,53 +1,102 @@
 //! Self-contained translation catalog for the GPUI desktop client.
 
-/// Languages available in the UI. The first entry is the fallback language.
-pub const LANGUAGES: &[(&str, &str)] = &[("en", "English"), ("de", "Deutsch"), ("fr", "Français")];
+/// Languages available in the UI, in Settings order. The first entry is the
+/// fallback language; every React/Tauri catalog is included.
+pub use ec_i18n::LANGUAGES;
 
 // All windows share the preview language. Rendering and dialog creation
 // happen on the GPUI thread; service and engine messages remain untouched.
 thread_local! {
-    static LOCALE:std::cell::Cell<&'static str>=const {std::cell::Cell::new("en")};
+    static LOCALE: std::cell::Cell<&'static str> = const { std::cell::Cell::new("en-US") };
 }
 
 pub fn activate(locale: &str) {
     LOCALE.set(
-        LANGUAGES
-            .iter()
-            .find(|(code, _)| *code == language(locale))
-            .map(|l| l.0)
-            .unwrap_or("en"),
+        ec_i18n::canonical_tag(locale)
+            .or_else(|| {
+                // Unknown tags keep the English fallback instead of panicking.
+                ec_i18n::canonical_tag(language(locale))
+            })
+            .unwrap_or("en-US"),
     );
 }
 
-pub fn text(source: &'static str) -> &'static str {
+/// Active locale tag (canonical catalog tag or `en-US`).
+#[allow(dead_code)]
+pub fn current_locale() -> &'static str {
+    LOCALE.get()
+}
+
+fn base_language(locale: &str) -> &str {
+    language(locale)
+}
+
+/// True when the active locale is one of the GPUI German/French tables that
+/// can supply translations for preview-only strings.
+fn gpui_base(locale: &str) -> Option<&'static str> {
+    match base_language(locale).to_ascii_lowercase().as_str() {
+        "de" => Some("de"),
+        "fr" => Some("fr"),
+        _ => None,
+    }
+}
+
+fn static_source(source: &'static str) -> &'static str {
     let locale = LOCALE.get();
-    if locale == "en" {
+    if locale == "en-US" {
         return source;
     }
-    if let Some((key, _)) = EN.iter().find(|(_, value)| *value == source) {
-        return tr(locale, key);
+    // React catalogs cover all 16 languages (including en-GB).
+    if let Some(translated) = ec_i18n::translate_english(locale, source) {
+        return translated;
     }
-    for &(en, de, fr) in fallback_pairs() {
-        if en == source {
-            return if locale == "de" { de } else { fr };
+    if let Some(base) = gpui_base(locale) {
+        if let Some((key, _)) = EN.iter().find(|(_, value)| *value == source) {
+            return tr(locale, key);
+        }
+        for &(en, de, fr) in fallback_pairs() {
+            if en == source {
+                return if base == "de" { de } else { fr };
+            }
         }
     }
+    // Other locales only translate React catalog strings; GPUI-only keys fall
+    // back to English.
     source
+}
+
+fn lookup_de_fr(base: &str, key: &'static str) -> Option<&'static str> {
+    if base == "de" {
+        lookup(DE, key)
+    } else if base == "fr" {
+        lookup(FR, key)
+    } else {
+        None
+    }
+}
+
+pub fn text(source: &'static str) -> &'static str {
+    static_source(source)
 }
 
 /// Dynamic-string variant of [`text`] used by controls whose label is not a
 /// compile-time literal (for example engine option names).
 pub fn text_owned(source: &str) -> String {
     let locale = LOCALE.get();
-    if locale == "en" {
+    if locale == "en-US" {
         return source.to_string();
     }
-    if let Some((key, _)) = EN.iter().find(|(_, value)| *value == source) {
-        return tr(locale, key).to_string();
+    if let Some(translated) = ec_i18n::translate_english(locale, source) {
+        return translated.to_string();
     }
-    for &(en, de, fr) in fallback_pairs() {
-        if en == source {
-            return if locale == "de" { de } else { fr }.to_string();
+    if let Some(base) = gpui_base(locale) {
+        if let Some((key, _)) = EN.iter().find(|(_, value)| *value == source) {
+            return lookup_de_fr(base, key).unwrap_or(source).to_string();
+        }
+        for &(en, de, fr) in fallback_pairs() {
+            if en == source {
+                return if base == "de" { de } else { fr }.to_string();
+            }
         }
     }
     source.to_string()
@@ -967,176 +1016,6 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Allow online requests to Lichess and other services",
             "Online-Anfragen an Lichess und andere Dienste erlauben",
             "Autoriser les requêtes en ligne vers Lichess et d'autres services",
-        ),
-        // Repertoire Build view, Import Game dialog, database filters and player cards.
-        (
-            "Select PGN file",
-            "PGN-Datei auswählen",
-            "Choisir un fichier PGN",
-        ),
-        (
-            "Could not read file",
-            "Datei konnte nicht gelesen werden",
-            "Impossible de lire le fichier",
-        ),
-        (
-            "Enter a PGN or select a PGN file",
-            "PGN eingeben oder PGN-Datei auswählen",
-            "Saisissez un PGN ou sélectionnez un fichier PGN",
-        ),
-        (
-            "Please enter a name",
-            "Bitte einen Namen eingeben",
-            "Veuillez saisir un nom",
-        ),
-        ("Enter a FEN", "FEN eingeben", "Saisissez une FEN"),
-        ("Analysis Board", "Analysebrett", "Échiquier d’analyse"),
-        ("Advanced Search", "Erweiterte Suche", "Recherche avancée"),
-        (
-            "Advanced search active",
-            "Erweiterte Suche aktiv",
-            "Recherche avancée active",
-        ),
-        ("Clear position", "Position löschen", "Effacer la position"),
-        ("Edit board", "Brett bearbeiten", "Modifier l’échiquier"),
-        ("Hide board", "Brett ausblenden", "Masquer l’échiquier"),
-        (
-            "Invalid board pattern. Editing starts from an empty board.",
-            "Ungültiges Brettmuster. Die Bearbeitung beginnt auf einem leeren Brett.",
-            "Motif d’échiquier invalide. L’édition repart d’un échiquier vide.",
-        ),
-        ("Query Mode", "Abfragemodus", "Mode de requête"),
-        ("Add Step", "Schritt hinzufügen", "Ajouter une étape"),
-        ("Add rule", "Regel hinzufügen", "Ajouter une règle"),
-        ("Remove rule", "Regel entfernen", "Supprimer la règle"),
-        (
-            "Remove condition",
-            "Bedingung entfernen",
-            "Supprimer la condition",
-        ),
-        (
-            "Duplicate rule type",
-            "Doppelter Regeltyp",
-            "Type de règle en double",
-        ),
-        (
-            "Each rule type can appear only once.",
-            "Jeder Regeltyp darf nur einmal vorkommen.",
-            "Chaque type de règle ne peut apparaître qu’une fois.",
-        ),
-        (
-            "Per step, remove or change the highlighted duplicates.",
-            "Entferne oder ändere die markierten Duplikate pro Schritt.",
-            "Supprimez ou modifiez les doublons surlignés par étape.",
-        ),
-        (
-            "In Simple mode, remove or change the highlighted duplicates.",
-            "Entferne oder ändere im Einfach-Modus die markierten Duplikate.",
-            "En mode Simple, supprimez ou modifiez les doublons surlignés.",
-        ),
-        (
-            "Matches any position",
-            "Passt auf jede Stellung",
-            "Correspond à toute position",
-        ),
-        ("Quiet move", "Ruhiger Zug", "Coup calme"),
-        ("Clear All", "Alles löschen", "Tout effacer"),
-        ("Show Query", "Abfrage anzeigen", "Afficher la requête"),
-        ("Hide Query", "Abfrage ausblenden", "Masquer la requête"),
-        ("Query Preview", "Abfragevorschau", "Aperçu de la requête"),
-        ("Apply Search", "Suche anwenden", "Appliquer la recherche"),
-        ("Step", "Schritt", "Étape"),
-        ("rule", "Regel", "règle"),
-        ("rules", "Regeln", "règles"),
-        ("Position", "Position", "Position"),
-        ("Plies", "Halbzüge", "Demi-coups"),
-        ("Quick start", "Schnellstart", "Démarrage rapide"),
-        (
-            "This position is before your Start position",
-            "Diese Stellung liegt vor Ihrer Startstellung",
-            "Cette position précède votre position de départ",
-        ),
-        (
-            "Go to your next gap",
-            "Zum nächsten Loch springen",
-            "Aller à la prochaine lacune",
-        ),
-        (
-            "Go to your biggest gap",
-            "Zur größten Lücke springen",
-            "Aller à la lacune la plus importante",
-        ),
-        (
-            "No gaps found — your repertoire is complete!",
-            "Keine Lücken gefunden — dein Repertoire ist vollständig!",
-            "Aucune lacune trouvée — votre répertoire est complet !",
-        ),
-        ("Rare moves", "Seltene Züge", "Coups rares"),
-        (
-            "Too few games to require preparation",
-            "Zu wenige Partien für eine Vorbereitung",
-            "Trop peu de parties pour nécessiter une préparation",
-        ),
-        ("Your coverage", "Deine Abdeckung", "Votre couverture"),
-        ("Your response", "Deine Antwort", "Votre réponse"),
-        (
-            "Opponent's moves",
-            "Züge des Gegners",
-            "Coups de l’adversaire",
-        ),
-        (
-            "Loading position data...",
-            "Stellungsdaten werden geladen...",
-            "Chargement des données de position...",
-        ),
-        (
-            "Save to collection",
-            "In Sammlung speichern",
-            "Enregistrer dans la collection",
-        ),
-        ("PGN game", "PGN-Partie", "Partie PGN"),
-        (
-            "Click to select a PGN file.",
-            "Klicke, um eine PGN-Datei auszuwählen.",
-            "Cliquez pour sélectionner un fichier PGN.",
-        ),
-        ("Overview", "Übersicht", "Vue d’ensemble"),
-        ("Ratings", "Wertungen", "Classements"),
-        ("Openings", "Eröffnungen", "Ouvertures"),
-        ("Federation", "Verband", "Fédération"),
-        (
-            "Explore openings",
-            "Eröffnungen erkunden",
-            "Explorer les ouvertures",
-        ),
-        (
-            "Check this player's opening moves in the analysis board.",
-            "Prüfe die Eröffnungszüge dieses Spielers im Analysebrett.",
-            "Consultez les coups d’ouverture de ce joueur sur l’échiquier d’analyse.",
-        ),
-        ("As White", "Als Weiß", "Avec les Blancs"),
-        ("As Black", "Als Schwarz", "Avec les Noirs"),
-        (
-            "Open in analysis",
-            "In Analyse öffnen",
-            "Ouvrir dans l’analyse",
-        ),
-        ("All websites", "Alle Websites", "Tous les sites"),
-        ("All accounts", "Alle Konten", "Tous les comptes"),
-        ("All years", "Alle Jahre", "Toutes les années"),
-        ("All time", "Gesamtzeit", "Tout le temps"),
-        ("7 days", "7 Tage", "7 jours"),
-        ("30 days", "30 Tage", "30 jours"),
-        ("90 days", "90 Tage", "90 jours"),
-        ("1 year", "1 Jahr", "1 an"),
-        ("game", "Partie", "partie"),
-        ("games", "Partien", "parties"),
-        ("dates", "Daten", "dates"),
-        ("Games per year", "Partien pro Jahr", "Parties par an"),
-        (
-            "Ratings from games",
-            "Wertungen aus Partien",
-            "Classements issus des parties",
         ),
     ]
 }
@@ -4277,6 +4156,9 @@ fn language(locale: &str) -> &str {
 /// Locale matching is case-insensitive and accepts region variants such as
 /// `de-DE` or `fr_FR`. Unknown keys are returned unchanged.
 pub fn tr(locale: &str, key: &'static str) -> &'static str {
+    if let Some(translated) = ec_i18n::lookup_key(locale, key) {
+        return translated;
+    }
     let base = language(locale);
     let localized = if base.eq_ignore_ascii_case("de") {
         lookup(DE, key)
@@ -4317,10 +4199,10 @@ mod tests {
 
     #[test]
     fn lists_expected_languages_with_english_first() {
-        assert_eq!(LANGUAGES.len(), 3);
+        assert_eq!(LANGUAGES.len(), 16);
         assert_eq!(LANGUAGES[0].0, "en");
-        assert_eq!(LANGUAGES[1].0, "de");
-        assert_eq!(LANGUAGES[2].0, "fr");
+        assert!(LANGUAGES.iter().any(|(code, _)| *code == "de"));
+        assert!(LANGUAGES.iter().any(|(code, _)| *code == "fr"));
         for (code, name) in LANGUAGES {
             assert!(!code.is_empty() && !name.is_empty());
         }
@@ -4339,10 +4221,34 @@ mod tests {
 
     #[test]
     fn falls_back_to_english_for_unknown_or_missing_locales() {
-        assert_eq!(tr("es", "toolbar.settings"), "Settings");
+        // Unknown locales fall back to English for GPUI-only keys; supported
+        // React locales use their catalog.
+        assert_eq!(tr("ja", "toolbar.settings"), "Settings");
         assert_eq!(tr("", "report.title"), "Game report");
         assert_eq!(tr("de", "missing.key"), "missing.key");
         assert_eq!(tr("xx", "missing.key"), "missing.key");
+        assert_eq!(tr("es-ES", "SideBar.Settings"), "Configuración");
+        assert_eq!(tr("de", "SideBar.Settings"), "Einstellungen");
+        assert_eq!(tr("zh-CN", "SideBar.Settings"), "设置");
+        assert_eq!(tr("ja-JP", "SideBar.Settings"), "Settings");
+    }
+
+    #[test]
+    fn translates_english_sources_through_the_shared_catalogs() {
+        activate("es-ES");
+        assert_eq!(text("Settings"), "Configuración");
+        assert_eq!(
+            text("Customize the analysis board and game controls"),
+            "Personalizar el tablero de análisis y los controles de la partida"
+        );
+        activate("de-DE");
+        assert_eq!(text("Settings"), "Einstellungen");
+        // GPUI-only fallback pairs still work for German/French.
+        assert_eq!(text("Application menu"), "Anwendungsmenü");
+        activate("fr-FR");
+        assert_eq!(text("Application menu"), "Menu de l’application");
+        activate("en");
+        assert_eq!(text("Settings"), "Settings");
     }
 
     #[test]

@@ -3151,10 +3151,11 @@ fn coverage_bar_color(coverage: f64) -> gpui::Rgba {
 }
 
 fn result_progress_bar(white: i64, draw: i64, black: i64) -> Div {
-    let white_color = theme::text_bright();
+    let white_color = gpui::rgb(theme::WHITE);
     let draw_color = gpui::rgb(theme::DARK_2);
     let black_color = gpui::rgb(theme::DARK_8);
     let label_dark = gpui::rgb(0x000000);
+    let label_light = gpui::rgb(theme::WHITE);
     let segment = |value: i64, background: gpui::Rgba, label_color: gpui::Rgba| {
         div()
             .h_full()
@@ -3182,8 +3183,8 @@ fn result_progress_bar(white: i64, draw: i64, black: i64) -> Div {
         .border_color(theme::border_subtle())
         .bg(theme::surface_deep())
         .child(segment(white, white_color, label_dark))
-        .child(segment(draw, draw_color, theme::text_bright()))
-        .child(segment(black, black_color, theme::text_bright()))
+        .child(segment(draw, draw_color, label_light))
+        .child(segment(black, black_color, label_light))
 }
 
 fn build_coverage_cell(

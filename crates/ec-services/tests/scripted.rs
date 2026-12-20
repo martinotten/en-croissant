@@ -543,6 +543,109 @@ done
     }
 
     #[test]
+    fn next_event_returns_typed_multipv_lines_and_raw_info_lines() {
+        use ec_services::AnalysisEvent;
+        let dir = TempDir::new().unwrap();
+        let engine = script(
+            dir.path(),
+            r#"#!/bin/sh
+while IFS= read -r cmd; do
+  case "$cmd" in
+    uci) printf 'uciok\n' ;;
+    isready) printf 'readyok\n' ;;
+    go*)
+      printf 'info depth 3 seldepth 7 multipv 2 score cp 15 pv d2d4 d7d5\n'
+      printf 'info depth 4 seldepth 9 multipv 1 score cp 35 pv e2e4 e7e5\n'
+      printf 'bestmove e2e4\n'
+      ;;
+    quit) exit 0 ;;
+  esac
+done
+"#,
+        );
+        let mut analysis = Analysis::launch_multi(engine, START_FEN.to_string(), 2);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut last_lines = Vec::new();
+        let mut raw = Vec::new();
+        let mut best = None;
+        loop {
+            while let Some(event) = analysis.next_event() {
+                match event {
+                    AnalysisEvent::Evaluation {
+                        lines,
+                        raw: lines_raw,
+                    } => {
+                        raw.extend(lines_raw);
+                        if !lines.is_empty() {
+                            last_lines = lines;
+                        }
+                    }
+                    AnalysisEvent::BestMove(mv) => best = Some(mv),
+                    AnalysisEvent::Error(error) => panic!("engine failed: {error}"),
+                }
+            }
+            if best.is_some() {
+                break;
+            }
+            assert!(Instant::now() < deadline, "timed out");
+            sleep(Duration::from_millis(10));
+        }
+        assert_eq!(best.as_deref(), Some("e2e4"));
+        assert_eq!(last_lines.len(), 2);
+        assert_eq!(last_lines[0].multipv, 1);
+        assert_eq!(last_lines[0].score, ec_services::AnalysisScore::Cp(35));
+        assert_eq!(last_lines[0].depth, 4);
+        assert_eq!(last_lines[0].seldepth, 9);
+        assert_eq!(last_lines[0].pv_uci, vec!["e2e4", "e7e5"]);
+        assert_eq!(last_lines[0].pv_san, vec!["e4", "e5"]);
+        assert!(last_lines[0].win_chance > 50.0);
+        assert_eq!(last_lines[1].multipv, 2);
+        assert_eq!(last_lines[1].pv_san, vec!["d4", "d5"]);
+        assert!(raw
+            .iter()
+            .any(|line| line.contains("info depth 3 seldepth 7 multipv 2")));
+        analysis.shutdown();
+    }
+
+    #[test]
+    fn launch_with_go_sends_the_requested_go_command() {
+        let dir = TempDir::new().unwrap();
+        let engine = script(
+            dir.path(),
+            r#"#!/bin/sh
+LOG="$(dirname "$0")/engine.log"
+while IFS= read -r cmd; do
+  printf '%s\n' "$cmd" >> "$LOG"
+  case "$cmd" in
+    uci) printf 'uciok\n' ;;
+    isready) printf 'readyok\n' ;;
+    go*)
+      printf 'info depth 1 score cp 35 pv e2e4\n'
+      printf 'bestmove e2e4\n'
+      ;;
+    quit) exit 0 ;;
+  esac
+done
+"#,
+        );
+        let mut analysis = Analysis::launch_with_go(
+            engine,
+            START_FEN.to_string(),
+            1,
+            Vec::new(),
+            ec_services::game_analysis::GoMode::Depth(12),
+        );
+        drain_until(
+            &mut analysis,
+            Duration::from_secs(5),
+            |events| matches!(events.last(), Some(Ok(line)) if line.starts_with("bestmove")),
+        );
+        drop(analysis);
+        let log = fs::read_to_string(dir.path().join("engine.log")).unwrap();
+        assert!(log.contains("go depth 12\n"), "{log}");
+    }
+
+    #[test]
     fn shutdown_cancels_reaps_and_joins_before_returning() {
         let dir = TempDir::new().unwrap();
         let engine = script(

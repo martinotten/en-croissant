@@ -3,54 +3,18 @@
 //! place (or open the existing dialog/page flows).
 
 use crate::Workspace;
-use crate::files::{FileInfoMetadata, FileType};
+use crate::files::FileType;
 use crate::i18n::text as t;
-use crate::pages::home::recent_display_name;
+use crate::pages::home::{
+    recent_age, recent_display_name, recent_due_count, recent_file_type, recent_icon,
+};
 use crate::theme;
 use crate::ui::{activate_with_key, card, icon, tooltip_owned};
 use gpui::{Context, Div, Stateful, Window, div, prelude::*, px};
 use std::path::Path;
 use std::rc::Rc;
-use std::time::SystemTime;
 
 type Activation = Rc<dyn Fn(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
-
-fn recent_file_type(path: &Path) -> FileType {
-    std::fs::read(path.with_extension("info"))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<FileInfoMetadata>(&bytes).ok())
-        .map(|metadata| metadata.kind)
-        .unwrap_or(FileType::Game)
-}
-
-fn recent_icon(kind: FileType) -> &'static str {
-    match kind {
-        FileType::Repertoire => "book",
-        FileType::Tournament => "trophy",
-        FileType::Puzzle => "puzzle",
-        FileType::Game => "chess",
-        FileType::Other => "file-text",
-    }
-}
-
-fn recent_age(path: &Path) -> String {
-    let modified = std::fs::metadata(path)
-        .and_then(|metadata| metadata.modified())
-        .unwrap_or(SystemTime::UNIX_EPOCH);
-    let seconds = SystemTime::now()
-        .duration_since(modified)
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0);
-    if seconds < 60 {
-        t("just now").to_string()
-    } else if seconds < 3600 {
-        t("{minutes}m ago").replace("{minutes}", &(seconds / 60).to_string())
-    } else if seconds < 86_400 {
-        t("{hours}h ago").replace("{hours}", &(seconds / 3600).to_string())
-    } else {
-        t("{days}d ago").replace("{days}", &(seconds / 86_400).to_string())
-    }
-}
 
 #[allow(clippy::too_many_arguments)]
 fn new_tab_card(
@@ -145,11 +109,15 @@ fn new_tab_card(
 fn recent_file_row(
     index: usize,
     path: std::path::PathBuf,
+    profile_dir: Option<&Path>,
     cx: &mut Context<Workspace>,
 ) -> Stateful<Div> {
     let label = recent_display_name(&path);
     let kind = recent_file_type(&path);
     let age = recent_age(&path);
+    let due = (kind == FileType::Repertoire)
+        .then(|| recent_due_count(profile_dir, &path))
+        .flatten();
     let tooltip = path.display().to_string();
     let open_path = path.clone();
     let activate: Activation = Rc::new(move |view, window, cx| {
@@ -190,7 +158,13 @@ fn recent_file_row(
                 .gap(px(theme::SPACE_XS))
                 .flex_1()
                 .min_w_0()
-                .child(icon(recent_icon(kind), 20., theme::dimmed()))
+                .child(
+                    div()
+                        .debug_selector(move || format!("newtab-recent-icon-{index}"))
+                        .flex_none()
+                        .flex()
+                        .child(icon(recent_icon(kind), 20., theme::dimmed())),
+                )
                 .child(
                     div()
                         .flex_1()
@@ -199,7 +173,25 @@ fn recent_file_row(
                         .text_size(px(theme::FONT_SM))
                         .font_weight(theme::WEIGHT_MEDIUM)
                         .child(label),
-                ),
+                )
+                .when_some(due, |row, due| {
+                    row.child(
+                        div()
+                            .debug_selector(move || format!("newtab-recent-due-{index}"))
+                            .flex()
+                            .items_center()
+                            .gap(px(3.))
+                            .flex_none()
+                            .px(px(6.))
+                            .h(px(18.))
+                            .rounded(px(theme::RADIUS_XS))
+                            .bg(theme::warning().opacity(0.16))
+                            .text_size(px(10.))
+                            .text_color(theme::warning())
+                            .child(icon("target", 10., theme::warning()))
+                            .child(format!("{due} due")),
+                    )
+                }),
         )
         .child(
             div()
@@ -210,6 +202,7 @@ fn recent_file_row(
                 .child(icon("clock", 14., theme::dimmed()))
                 .child(
                     div()
+                        .debug_selector(move || format!("newtab-recent-age-{index}"))
                         .text_size(px(theme::FONT_XS))
                         .text_color(theme::dimmed())
                         .child(age),
@@ -378,7 +371,12 @@ impl Workspace {
         } else {
             let mut list = div().flex().flex_col().gap(px(2.)).w_full().min_w_0();
             for (index, path) in self.recent.iter().cloned().enumerate() {
-                list = list.child(recent_file_row(index, path, cx));
+                list = list.child(recent_file_row(
+                    index,
+                    path,
+                    self.profile_dir.as_deref(),
+                    cx,
+                ));
             }
             recent_card = recent_card.child(list);
         }

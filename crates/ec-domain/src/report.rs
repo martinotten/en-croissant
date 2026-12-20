@@ -41,6 +41,14 @@ pub const INITIAL_SCORE: ScoreValue = ScoreValue::Cp(15.0);
 /// row order.
 pub const BASIC_ANNOTATIONS: [&str; 6] = ["!!", "!", "!?", "?!", "?", "??"];
 
+/// Advantage evaluation glyphs in React `AnnotationPanel` order
+/// (`src/components/panels/annotation/AnnotationPanel.tsx`).
+pub const ADVANTAGE_ANNOTATIONS: [&str; 8] = ["+-", "±", "⩲", "=", "∞", "⩱", "∓", "-+"];
+
+/// Extra annotation glyphs in React `AnnotationPanel` order (shown under the
+/// collapsible "more" control).
+pub const EXTRA_ANNOTATIONS: [&str; 11] = ["N", "↑↑", "↑", "→", "⇆", "=∞", "⊕", "∆", "□", "⨀", "⊗"];
+
 /// Annotation groups from `src/domain/annotation/annotation.ts`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnnotationGroup {
@@ -1854,5 +1862,43 @@ mod tests {
         let mut jump = tree.clone();
         jump.select(series.points[2].node_id);
         assert_eq!(jump.nodes()[jump.current()].san, "Nf3");
+    }
+
+    #[test]
+    fn annotation_panel_groups_match_react_and_have_unique_nags() {
+        let mut glyphs = Vec::new();
+        glyphs.extend(BASIC_ANNOTATIONS);
+        glyphs.extend(ADVANTAGE_ANNOTATIONS);
+        glyphs.extend(EXTRA_ANNOTATIONS);
+        assert_eq!(glyphs.len(), 25);
+        for glyph in &glyphs {
+            let info = annotation_info(glyph)
+                .unwrap_or_else(|| panic!("missing annotation info for {glyph}"));
+            assert!(!info.name.is_empty());
+            assert!(info.nag > 0);
+        }
+        let mut nags: Vec<u8> = glyphs
+            .iter()
+            .map(|glyph| annotation_info(glyph).unwrap().nag)
+            .collect();
+        nags.sort_unstable();
+        nags.dedup();
+        assert_eq!(nags.len(), glyphs.len());
+        for glyph in ADVANTAGE_ANNOTATIONS.iter().chain(EXTRA_ANNOTATIONS.iter()) {
+            assert!(!is_basic_annotation(glyph));
+        }
+    }
+
+    #[test]
+    fn annotation_panel_groups_cover_every_react_group() {
+        assert_eq!(BASIC_ANNOTATIONS, ["!!", "!", "!?", "?!", "?", "??"]);
+        assert_eq!(
+            ADVANTAGE_ANNOTATIONS,
+            ["+-", "±", "⩲", "=", "∞", "⩱", "∓", "-+"]
+        );
+        assert_eq!(
+            EXTRA_ANNOTATIONS,
+            ["N", "↑↑", "↑", "→", "⇆", "=∞", "⊕", "∆", "□", "⨀", "⊗"]
+        );
     }
 }

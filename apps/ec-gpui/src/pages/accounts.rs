@@ -1709,6 +1709,7 @@ impl Workspace {
         self.accounts.renaming_player = None;
         self.accounts.error = None;
         self.persist_accounts();
+        self.toast_success(t("Alias renamed"), cx);
         if self.accounts.personal.player.as_deref() == Some(old.as_str()) {
             self.accounts.personal.player = Some(new.clone());
             self.player_card_start_fide_match(PlayerCardSource::Accounts, new, cx);
@@ -1877,6 +1878,10 @@ impl Workspace {
                 Ok(path) => {
                     self.accounts.home_import_error.clear();
                     self.files_refresh(cx);
+                    self.toast_success(
+                        format!("{}: {}", t("Saved to collection"), path.display()),
+                        cx,
+                    );
                     self.home_import_close(cx);
                     self.load_game(Some(path), 0, cx);
                 }

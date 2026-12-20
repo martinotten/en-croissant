@@ -303,6 +303,41 @@ pub trait HttpClient: Send + Sync + 'static {
     }
 }
 
+/// Shared fallback runtime for callers that are not inside a tokio runtime
+/// (e.g. GPUI's background executor, which is a plain thread pool / GCD
+/// queue). reqwest's resolver, hyper connections and tokio timers all require
+/// a reactor, so such calls are moved onto this runtime instead of panicking
+/// with "there is no reactor running".
+fn fallback_runtime() -> &'static tokio::runtime::Runtime {
+    static RUNTIME: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+    RUNTIME.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("ec-accounts-http")
+            .enable_all()
+            .build()
+            .expect("failed to start ec-accounts HTTP runtime")
+    })
+}
+
+/// Runs `future` inside a tokio runtime: directly when the caller already has
+/// one, otherwise on the shared fallback runtime (awaiting the join handle works
+/// from any executor).
+pub async fn run_in_tokio<F>(future: F) -> F::Output
+where
+    F: std::future::Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    if tokio::runtime::Handle::try_current().is_ok() {
+        return future.await;
+    }
+    match fallback_runtime().spawn(future).await {
+        Ok(output) => output,
+        Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+        Err(error) => panic!("ec-accounts HTTP task failed: {error}"),
+    }
+}
+
 fn map_reqwest_error(error: reqwest::Error) -> HttpError {
     if error.is_timeout() {
         HttpError::Timeout
@@ -375,6 +410,28 @@ impl HttpClient for ReqwestHttpClient {
         request: HttpRequest,
         cancel: &CancelToken,
     ) -> Result<HttpResponse, HttpError> {
+        let client = self.clone();
+        let cancel = cancel.clone();
+        run_in_tokio(async move { client.send_in_runtime(request, &cancel).await }).await
+    }
+
+    async fn stream(
+        &self,
+        request: HttpRequest,
+        cancel: &CancelToken,
+    ) -> Result<HttpStream, HttpError> {
+        let client = self.clone();
+        let cancel = cancel.clone();
+        run_in_tokio(async move { client.stream_in_runtime(request, &cancel).await }).await
+    }
+}
+
+impl ReqwestHttpClient {
+    async fn send_in_runtime(
+        &self,
+        request: HttpRequest,
+        cancel: &CancelToken,
+    ) -> Result<HttpResponse, HttpError> {
         if cancel.is_cancelled() {
             return Err(HttpError::Cancelled);
         }
@@ -404,7 +461,7 @@ impl HttpClient for ReqwestHttpClient {
         })
     }
 
-    async fn stream(
+    async fn stream_in_runtime(
         &self,
         request: HttpRequest,
         cancel: &CancelToken,
@@ -626,6 +683,28 @@ impl HttpClient for NetworkClient {
         request: HttpRequest,
         cancel: &CancelToken,
     ) -> Result<HttpResponse, HttpError> {
+        let client = self.clone();
+        let cancel = cancel.clone();
+        run_in_tokio(async move { client.send_in_runtime(request, &cancel).await }).await
+    }
+
+    async fn stream(
+        &self,
+        request: HttpRequest,
+        cancel: &CancelToken,
+    ) -> Result<HttpStream, HttpError> {
+        let client = self.clone();
+        let cancel = cancel.clone();
+        run_in_tokio(async move { client.stream_in_runtime(request, &cancel).await }).await
+    }
+}
+
+impl NetworkClient {
+    async fn send_in_runtime(
+        &self,
+        request: HttpRequest,
+        cancel: &CancelToken,
+    ) -> Result<HttpResponse, HttpError> {
         let attempts = self.policy.retry.max_attempts.max(1);
         let mut attempt = 1;
         loop {
@@ -658,7 +737,7 @@ impl HttpClient for NetworkClient {
         }
     }
 
-    async fn stream(
+    async fn stream_in_runtime(
         &self,
         request: HttpRequest,
         cancel: &CancelToken,
@@ -723,6 +802,66 @@ mod tests {
         assert!(!debug.contains("secret-token"));
         assert!(!debug.contains("secret-verifier"));
         assert!(debug.contains("body_len",));
+    }
+
+    /// Minimal executor with no tokio context, like GPUI's background executor.
+    fn block_on_without_tokio<F: std::future::Future>(future: F) -> F::Output {
+        use std::task::{Context, Poll, Wake, Waker};
+        struct ThreadWaker(std::thread::Thread);
+        impl Wake for ThreadWaker {
+            fn wake(self: Arc<Self>) {
+                self.0.unpark();
+            }
+        }
+        let waker = Waker::from(Arc::new(ThreadWaker(std::thread::current())));
+        let mut context = Context::from_waker(&waker);
+        let mut future = std::pin::pin!(future);
+        loop {
+            if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
+                return output;
+            }
+            std::thread::park();
+        }
+    }
+
+    fn serve_once(body: &'static str) -> String {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut buffer = [0u8; 4096];
+            let _ = socket.read(&mut buffer);
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            socket.write_all(response.as_bytes()).unwrap();
+        });
+        // `localhost` exercises reqwest's DNS resolver, which panicked outside
+        // a tokio runtime ("there is no reactor running").
+        format!("http://localhost:{}/", address.port())
+    }
+
+    #[test]
+    fn reqwest_client_works_outside_a_tokio_runtime() {
+        let url = serve_once("ok");
+        let client = ReqwestHttpClient::new();
+        let response =
+            block_on_without_tokio(client.send(HttpRequest::get(url), &CancelToken::new()))
+                .expect("request succeeds without an ambient tokio runtime");
+        assert_eq!(response.status, 200);
+        assert_eq!(response.text(), "ok");
+    }
+
+    #[test]
+    fn network_client_works_outside_a_tokio_runtime() {
+        let url = serve_once("fine");
+        let client = NetworkClient::new(Arc::new(ReqwestHttpClient::new()));
+        let response =
+            block_on_without_tokio(client.send(HttpRequest::get(url), &CancelToken::new()))
+                .expect("request succeeds without an ambient tokio runtime");
+        assert_eq!(response.text(), "fine");
     }
 
     #[test]

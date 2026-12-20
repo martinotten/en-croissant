@@ -61,6 +61,13 @@ pub struct Document {
     pub database_local: LocalPanelOptions,
     /// Whether the active analysis engine runs for this tab.
     pub analysis_enabled: bool,
+    /// Threat view (React tab-scoped `currentThreatAtom`): search the final
+    /// position with the opponent to move.
+    pub threat: bool,
+    /// Per-tab per-engine analysis settings (React
+    /// `tabEngineSettingsFamily`), keyed by `review::engine_key`.
+    pub analysis_engines:
+        std::collections::BTreeMap<String, crate::pages::analysis_panel::TabEngineSettings>,
     /// Info panel PGN export checkbox state (React tab-scoped `currentPgnOptionsAtom`).
     pub pgn_options: PgnOptions,
     pub revision: u64,
@@ -115,6 +122,8 @@ impl Document {
             database_tab: DbPanelTab::Stats,
             database_local: LocalPanelOptions::default(),
             analysis_enabled: true,
+            threat: false,
+            analysis_engines: std::collections::BTreeMap::new(),
             ..Default::default()
         }
     }
@@ -210,6 +219,8 @@ impl Document {
         copy.database_tab = self.database_tab;
         copy.database_local = self.database_local.clone();
         copy.analysis_enabled = self.analysis_enabled;
+        copy.threat = self.threat;
+        copy.analysis_engines = self.analysis_engines.clone();
         copy.practice_path = self.practice_path.clone();
         copy.revision = 1;
         copy.next_revision = 1;

@@ -1,0 +1,2626 @@
+//! Analysis → Engines panel (React `AnalysisPanel`, `BestMoves`,
+//! `BestMovesTable`, `BestMovesToolbar`, `EngineSettingsForm`, `ScoreBubble`,
+//! `EngineSelection`, `usePositionAnalysis`, `useEngineSettings` and
+//! `src/state/atoms/engineAnalysis.ts`).
+//!
+//! Multiple saved engines can analyse the active position at once. Engines
+//! never start automatically: each tab/engine setting starts disabled and the
+//! play/pause control (or "toggle all") starts the engine, mirroring React's
+//! `tabEngineSettingsFamily` default. Typed MultiPV lines come from the shared
+//! `ec_services::Analysis` stream; raw UCI lines are forwarded to the Logs tab.
+
+use crate::i18n::text as t;
+use crate::logs::LogKind;
+use crate::pages::engines::{EngineProfile, EngineSetting, GoMode};
+use crate::report;
+use crate::theme;
+use crate::ui::{
+    activate_with_key, button, checkbox, icon, icon_button, segment, segment_group, tooltip_owned,
+};
+
+use crate::{Page, Workspace};
+use ec_domain::{EvalArrow, EvalLine, Tree, build_eval_arrows};
+use ec_services::game_analysis::GoMode as ServiceGoMode;
+use ec_services::{Analysis, AnalysisEvent, AnalysisLine, AnalysisScore};
+use gpui::{
+    App, Context, Div, IntoElement, Rgba, SharedString, Stateful, div, prelude::*, px, relative,
+    rgb,
+};
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::{Duration, Instant};
+
+/// Per-tab, per-engine analysis settings (React `tabEngineSettingsFamily`).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TabEngineSettings {
+    pub enabled: bool,
+    pub go: GoMode,
+    pub settings: Vec<EngineSetting>,
+    pub synced: bool,
+}
+
+impl TabEngineSettings {
+    pub(crate) fn for_engine(engine: &EngineProfile) -> Self {
+        Self {
+            enabled: false,
+            go: engine.go.clone().unwrap_or(GoMode::Infinite),
+            settings: engine.settings.clone(),
+            synced: true,
+        }
+    }
+
+    /// Effective settings: while `synced` is on, follow the saved engine
+    /// profile's defaults (React `useEngineSettings` effect).
+    pub(crate) fn effective(&self, engine: &EngineProfile) -> Self {
+        if self.synced {
+            Self {
+                enabled: self.enabled,
+                go: engine.go.clone().unwrap_or(GoMode::Infinite),
+                settings: engine.settings.clone(),
+                synced: true,
+            }
+        } else {
+            self.clone()
+        }
+    }
+
+    pub(crate) fn multi_pv(&self) -> u16 {
+        self.settings
+            .iter()
+            .find(|setting| setting.name == "MultiPV")
+            .and_then(|setting| {
+                setting.value.as_u64().or_else(|| {
+                    setting
+                        .value
+                        .as_str()
+                        .and_then(|text| text.trim().parse::<u64>().ok())
+                })
+            })
+            .unwrap_or(1)
+            .clamp(1, 5) as u16
+    }
+
+    pub(crate) fn setting_i64(&self, name: &str, default: i64) -> i64 {
+        self.settings
+            .iter()
+            .find(|setting| setting.name == name)
+            .and_then(|setting| {
+                setting
+                    .value
+                    .as_i64()
+                    .or_else(|| setting.value.as_f64().map(|value| value as i64))
+                    .or_else(|| {
+                        setting
+                            .value
+                            .as_str()
+                            .and_then(|text| text.trim().parse::<i64>().ok())
+                    })
+            })
+            .unwrap_or(default)
+    }
+
+    pub(crate) fn has_setting(&self, name: &str) -> bool {
+        self.settings.iter().any(|setting| setting.name == name)
+    }
+
+    fn set_setting(&mut self, name: &str, value: serde_json::Value) {
+        if let Some(setting) = self
+            .settings
+            .iter_mut()
+            .find(|setting| setting.name == name)
+        {
+            setting.value = value;
+        } else {
+            self.settings.push(EngineSetting {
+                name: name.to_string(),
+                value,
+            });
+        }
+    }
+
+    pub(crate) fn uci_options(&self) -> Vec<(String, String)> {
+        self.settings
+            .iter()
+            .filter_map(|setting| {
+                let value = match &setting.value {
+                    serde_json::Value::String(text) => text.clone(),
+                    serde_json::Value::Bool(flag) => flag.to_string(),
+                    serde_json::Value::Number(number) => number.to_string(),
+                    _ => return None,
+                };
+                Some((setting.name.clone(), value))
+            })
+            .collect()
+    }
+
+    fn service_go(&self) -> ServiceGoMode {
+        match &self.go {
+            GoMode::Depth(depth) => ServiceGoMode::Depth(*depth),
+            GoMode::Time(time) => ServiceGoMode::Time(*time),
+            GoMode::Nodes(nodes) => ServiceGoMode::Nodes(*nodes),
+            GoMode::Infinite => ServiceGoMode::Infinite,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EngineRunStatus {
+    Idle,
+    Running,
+    Finished,
+}
+
+pub(crate) struct EngineRun {
+    pub key: String,
+    pub lines: Vec<AnalysisLine>,
+    pub progress: f32,
+    pub error: Option<String>,
+    pub status: EngineRunStatus,
+    pub analysis: Option<Analysis>,
+    pub started: Option<Instant>,
+    pub go: GoMode,
+}
+
+#[derive(Default)]
+pub(crate) struct AnalysisPanelState {
+    pub show_more_annotations: bool,
+    pub selection_open: bool,
+    pub tablebase: crate::pages::tablebase::TablebaseState,
+    pub runs: Vec<EngineRun>,
+    pub tasks: Vec<gpui::Task<()>>,
+    pub settings_open: BTreeSet<String>,
+    pub expanded_lines: BTreeSet<(String, u16)>,
+}
+
+// --- formatting helpers ----------------------------------------------------
+
+pub(crate) fn format_nodes(nodes: u32, decimals: usize) -> String {
+    const UNITS: [&str; 5] = ["", "k", "M", "B", "T"];
+    let mut value = nodes as f64;
+    let mut unit = 0usize;
+    while value >= 1000.0 && unit < UNITS.len() - 1 {
+        value /= 1000.0;
+        unit += 1;
+    }
+    format!("{value:.decimals$}{}", UNITS[unit])
+}
+
+pub(crate) fn format_bytes(bytes: u64, decimals: usize) -> String {
+    const UNITS: [&str; 5] = ["Bytes", "KB", "MB", "GB", "TB"];
+    if bytes == 0 {
+        return "0 Bytes".to_string();
+    }
+    let mut value = bytes as f64;
+    let mut unit = 0usize;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    let text = format!("{value:.decimals$}");
+    let text = text.trim_end_matches('0').trim_end_matches('.').to_string();
+    format!("{text} {}", UNITS[unit])
+}
+
+pub(crate) fn engine_label(engine: &EngineProfile) -> String {
+    if engine.name.is_empty() {
+        engine.file_name()
+    } else {
+        engine.name.clone()
+    }
+}
+
+fn initials(name: &str) -> String {
+    name.split_whitespace()
+        .filter_map(|part| part.chars().next())
+        .map(|ch| ch.to_ascii_uppercase())
+        .collect()
+}
+
+fn half_moves(tree: &Tree) -> usize {
+    let root_fen = &tree.nodes()[0].fen;
+    let mut parts = root_fen.split_whitespace();
+    let _placement = parts.next();
+    let turn_black = parts.next() == Some("b");
+    let fullmove = root_fen
+        .split_whitespace()
+        .nth(5)
+        .and_then(|value| value.parse::<usize>().ok())
+        .unwrap_or(1);
+    let root_half_moves = (fullmove.saturating_sub(1)) * 2 + usize::from(turn_black);
+    // Depth of the current node from the root.
+    let current = tree.current();
+    if current == 0 {
+        return root_half_moves;
+    }
+    let nodes = tree.nodes();
+    let mut stack = vec![(0usize, 0usize)];
+    while let Some((node, depth)) = stack.pop() {
+        if node == current {
+            return root_half_moves + depth;
+        }
+        for &child in &nodes[node].children {
+            stack.push((child, depth + 1));
+        }
+    }
+    root_half_moves
+}
+
+fn position_status(fen: &str) -> (bool, bool, Option<String>) {
+    let parsed: Result<shakmaty::fen::Fen, _> = fen.parse();
+    let Ok(parsed) = parsed else {
+        return (false, false, Some("Invalid FEN".to_string()));
+    };
+    let setup = parsed.as_setup().clone();
+    let castling_mode = shakmaty::CastlingMode::detect(&setup);
+    use shakmaty::Position;
+    let position: shakmaty::Chess = match setup.position(castling_mode) {
+        Ok(position) => position,
+        Err(error) => match error.ignore_too_much_material() {
+            Ok(position) => position,
+            Err(error) => return (false, false, Some(error.to_string())),
+        },
+    };
+    (position.is_game_over(), position.is_check(), None)
+}
+
+pub(crate) fn swap_turn_fen(fen: &str) -> String {
+    let mut parts: Vec<&str> = fen.split_whitespace().collect();
+    if parts.len() < 2 {
+        return fen.to_string();
+    }
+    parts[1] = if parts[1] == "w" { "b" } else { "w" };
+    parts.join(" ")
+}
+
+fn step_go_value(go: &GoMode, delta: i64) -> GoMode {
+    let step = |value: u32, delta: i64, step: i64, min: u32, max: u32| -> u32 {
+        (value as i64 + delta * step).clamp(min as i64, max as i64) as u32
+    };
+    match go {
+        GoMode::Depth(value) => GoMode::Depth(step(*value, delta, 1, 1, 100)),
+        GoMode::Time(value) => GoMode::Time(step(*value, delta, 500, 100, 600_000)),
+        GoMode::Nodes(value) => GoMode::Nodes(step(*value, delta, 10_000, 1_000, 100_000_000)),
+        GoMode::Infinite => GoMode::Infinite,
+    }
+}
+
+fn engine_progress(run: &EngineRun, now: Instant) -> f32 {
+    match &run.go {
+        GoMode::Depth(target) => run
+            .lines
+            .first()
+            .map(|line| (line.depth as f32 / (*target).max(1) as f32 * 100.0).clamp(0.0, 100.0))
+            .unwrap_or(0.0),
+        GoMode::Nodes(target) => run
+            .lines
+            .first()
+            .map(|line| (line.nodes as f32 / (*target).max(1) as f32 * 100.0).clamp(0.0, 100.0))
+            .unwrap_or(0.0),
+        GoMode::Time(target) => run
+            .started
+            .map(|started| {
+                (now.duration_since(started).as_millis() as f32 / (*target).max(1) as f32 * 100.0)
+                    .clamp(0.0, 100.0)
+            })
+            .unwrap_or(0.0),
+        GoMode::Infinite => 0.0,
+    }
+}
+
+fn thread_options(current: i64) -> Vec<i64> {
+    let max_threads = std::thread::available_parallelism()
+        .map(|n| n.get() as i64)
+        .unwrap_or(4)
+        .max(1);
+    let mut values = Vec::new();
+    let mut value = 1i64;
+    while value <= max_threads {
+        values.push(value);
+        value *= 2;
+    }
+    if current > 0 && !values.contains(&current) {
+        values.push(current);
+        values.sort_unstable();
+    }
+    values
+}
+
+// --- engine lifecycle ------------------------------------------------------
+
+impl Workspace {
+    fn find_engine_index(&self, key: &str) -> Option<usize> {
+        self.engines
+            .iter()
+            .position(|engine| crate::review::engine_key(engine) == key)
+    }
+
+    pub(crate) fn effective_tab_settings(
+        &self,
+        engine: &EngineProfile,
+        cx: &App,
+    ) -> TabEngineSettings {
+        let key = crate::review::engine_key(engine);
+        let doc = self.documents[self.game].read(cx);
+        doc.analysis_engines
+            .get(&key)
+            .cloned()
+            .unwrap_or_else(|| TabEngineSettings::for_engine(engine))
+            .effective(engine)
+    }
+
+    pub(crate) fn analysis_cancel_all(&mut self, _cx: &mut Context<Self>) {
+        self.analysis_panel.tasks.clear();
+        for run in &mut self.analysis_panel.runs {
+            if let Some(analysis) = run.analysis.take() {
+                self.retiring.extend(analysis.cancel());
+            }
+        }
+        self.analysis_panel.runs.clear();
+    }
+
+    pub(crate) fn analysis_shutdown(&mut self) {
+        self.analysis_panel.tasks.clear();
+        for run in self.analysis_panel.runs.drain(..) {
+            if let Some(analysis) = run.analysis {
+                analysis.shutdown();
+            }
+        }
+    }
+
+    /// Start every enabled engine for the active tab/position. Called from
+    /// `analyse` after cancelling previous searches and bumping the generation.
+    pub(crate) fn analysis_start_enabled(&mut self, cx: &mut Context<Self>) {
+        if self.page != Page::Board {
+            return;
+        }
+        let (fen, enabled, threat, play, new_tab) = {
+            let doc = self.documents[self.game].read(cx);
+            (
+                doc.tree.fen(),
+                doc.analysis_enabled,
+                doc.threat,
+                doc.is_play(),
+                doc.new_tab,
+            )
+        };
+        if play || new_tab || !enabled {
+            return;
+        }
+        let (game_over, check, invalid) = position_status(&fen);
+        if game_over || invalid.is_some() {
+            return;
+        }
+        let effective_threat = threat && !check;
+        let searching_fen = if effective_threat {
+            swap_turn_fen(&fen)
+        } else {
+            fen
+        };
+        let loaded: Vec<(usize, EngineProfile)> = self
+            .engines
+            .iter()
+            .cloned()
+            .enumerate()
+            .filter(|(_, engine)| engine.loaded)
+            .collect();
+        let mut launches = Vec::new();
+        for (index, engine) in loaded {
+            let settings = self.effective_tab_settings(&engine, cx);
+            if settings.enabled {
+                launches.push((index, engine, settings));
+            }
+        }
+        if launches.is_empty() {
+            return;
+        }
+        let request = (self.game, self.generation);
+        let target = self.documents[self.game].clone();
+        let executor = cx.background_executor().clone();
+        for (_index, engine, settings) in launches {
+            let key = crate::review::engine_key(&engine);
+            let path = engine.path.clone();
+            let options = settings.uci_options();
+            let lines = settings.multi_pv();
+            let go = settings.go.clone();
+            let service_go = settings.service_go();
+            let search_fen = searching_fen.clone();
+            let log_fen = searching_fen.clone();
+            let log_go = service_go.to_uci_string();
+            let run_key = key.clone();
+            let log_engine = path.clone();
+            let log_target = target.clone();
+            self.analysis_panel.runs.push(EngineRun {
+                key: key.clone(),
+                lines: Vec::new(),
+                progress: 0.0,
+                error: None,
+                status: EngineRunStatus::Idle,
+                analysis: None,
+                started: None,
+                go: go.clone(),
+            });
+            let timer = executor.clone();
+            let task = cx.spawn(async move |this, cx| {
+                timer.timer(Duration::from_millis(100)).await;
+                let started = this.update(cx, |view, cx| {
+                    if request != (view.game, view.generation) {
+                        return None;
+                    }
+                    let still_enabled = view
+                        .find_engine_index(&run_key)
+                        .map(|index| {
+                            let engine = view.engines[index].clone();
+                            view.effective_tab_settings(&engine, cx).enabled
+                        })
+                        .unwrap_or(false);
+                    if !still_enabled || view.page != Page::Board {
+                        return None;
+                    }
+                    let analysis = Analysis::launch_with_go(
+                        path.clone(),
+                        search_fen.clone(),
+                        lines,
+                        options.clone(),
+                        service_go.clone(),
+                    );
+                    view.record_engine_log(
+                        log_target.clone(),
+                        Some(log_engine.clone()),
+                        LogKind::Gui,
+                        &format!("position fen {log_fen}"),
+                    );
+                    view.record_engine_log(
+                        log_target.clone(),
+                        Some(log_engine.clone()),
+                        LogKind::Gui,
+                        &log_go,
+                    );
+                    let run = view
+                        .analysis_panel
+                        .runs
+                        .iter_mut()
+                        .find(|run| run.key == run_key)?;
+                    run.analysis = Some(analysis);
+                    run.status = EngineRunStatus::Running;
+                    run.started = Some(Instant::now());
+                    cx.notify();
+                    Some(run_key.clone())
+                });
+                let Ok(Some(run_key)) = started else {
+                    return;
+                };
+                loop {
+                    let active = this.update(cx, |view, cx| {
+                        if request != (view.game, view.generation) {
+                            return false;
+                        }
+                        let event = {
+                            let Some(run) = view
+                                .analysis_panel
+                                .runs
+                                .iter_mut()
+                                .find(|run| run.key == run_key)
+                            else {
+                                return false;
+                            };
+                            let Some(analysis) = run.analysis.as_mut() else {
+                                return false;
+                            };
+                            analysis.next_event()
+                        };
+                        let target = view.documents[view.game].clone();
+                        match event {
+                            None => true,
+                            Some(AnalysisEvent::Evaluation { lines, raw }) => {
+                                for line in raw {
+                                    view.record_engine_log(
+                                        target.clone(),
+                                        Some(path.clone()),
+                                        LogKind::Engine,
+                                        &line,
+                                    );
+                                }
+                                let is_primary = view
+                                    .analysis_panel
+                                    .runs
+                                    .first()
+                                    .is_some_and(|run| run.key == run_key);
+                                let now = Instant::now();
+                                let mut primary_text = None;
+                                if let Some(run) = view
+                                    .analysis_panel
+                                    .runs
+                                    .iter_mut()
+                                    .find(|run| run.key == run_key)
+                                {
+                                    if !lines.is_empty() {
+                                        run.lines = lines;
+                                    }
+                                    run.progress = engine_progress(run, now);
+                                    if is_primary && let Some(first) = run.lines.first() {
+                                        primary_text = Some(first.format());
+                                    }
+                                }
+                                if let Some(text) = primary_text {
+                                    view.publish(request, text, cx);
+                                }
+                                cx.notify();
+                                true
+                            }
+                            Some(AnalysisEvent::BestMove(mv)) => {
+                                view.record_engine_log(
+                                    target.clone(),
+                                    Some(path.clone()),
+                                    LogKind::Engine,
+                                    &format!("bestmove {mv}"),
+                                );
+                                if let Some(run) = view
+                                    .analysis_panel
+                                    .runs
+                                    .iter_mut()
+                                    .find(|run| run.key == run_key)
+                                {
+                                    run.status = EngineRunStatus::Finished;
+                                    run.progress = 100.0;
+                                    run.analysis = None;
+                                }
+                                cx.notify();
+                                false
+                            }
+                            Some(AnalysisEvent::Error(message)) => {
+                                view.record_engine_log(
+                                    target.clone(),
+                                    Some(path.clone()),
+                                    LogKind::Engine,
+                                    &message,
+                                );
+                                if let Some(run) = view
+                                    .analysis_panel
+                                    .runs
+                                    .iter_mut()
+                                    .find(|run| run.key == run_key)
+                                {
+                                    run.error = Some(message);
+                                    run.status = EngineRunStatus::Finished;
+                                    run.analysis = None;
+                                }
+                                cx.notify();
+                                false
+                            }
+                        }
+                    });
+                    if !matches!(active, Ok(true)) {
+                        break;
+                    }
+                    timer.timer(Duration::from_millis(50)).await;
+                }
+            });
+            self.analysis_panel.tasks.push(task);
+        }
+    }
+
+    /// Ordered evaluation arrows for the active board (React
+    /// `bestMovesFamily` + `buildEvalArrows`).
+    pub(crate) fn analysis_arrows(&self) -> Vec<EvalArrow> {
+        let loaded: Vec<EngineProfile> = self
+            .engines
+            .iter()
+            .filter(|engine| engine.loaded)
+            .cloned()
+            .collect();
+        let mut arrows: BTreeMap<usize, Vec<EvalLine>> = BTreeMap::new();
+        for (index, engine) in loaded.iter().enumerate() {
+            let key = crate::review::engine_key(engine);
+            let Some(run) = self.analysis_panel.runs.iter().find(|run| run.key == key) else {
+                continue;
+            };
+            let Some(best) = run.lines.first() else {
+                continue;
+            };
+            let lines: Vec<EvalLine> = run
+                .lines
+                .iter()
+                .filter(|line| best.win_chance - line.win_chance < 10.0)
+                .map(|line| EvalLine {
+                    pv: line.pv_uci.clone(),
+                    win_chance: line.win_chance,
+                })
+                .collect();
+            if !lines.is_empty() {
+                arrows.insert(index, lines);
+            }
+        }
+        build_eval_arrows(&arrows, false)
+    }
+
+    /// Score of the first loaded engine with lines, for the eval bar.
+    pub(crate) fn primary_analysis_score(&self) -> Option<ec_domain::ScoreValue> {
+        for engine in self.engines.iter().filter(|engine| engine.loaded) {
+            let key = crate::review::engine_key(engine);
+            if let Some(run) = self.analysis_panel.runs.iter().find(|run| run.key == key)
+                && let Some(line) = run.lines.first()
+            {
+                return Some(line.score.to_domain());
+            }
+        }
+        None
+    }
+
+    // --- user actions ------------------------------------------------------
+
+    fn update_analysis_settings(
+        &mut self,
+        key: &str,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut TabEngineSettings, &EngineProfile),
+    ) {
+        let Some(index) = self.find_engine_index(key) else {
+            return;
+        };
+        let engine = self.engines[index].clone();
+        let doc = self.documents[self.game].clone();
+        let mut settings = doc
+            .read(cx)
+            .analysis_engines
+            .get(key)
+            .cloned()
+            .unwrap_or_else(|| TabEngineSettings::for_engine(&engine))
+            .effective(&engine);
+        change(&mut settings, &engine);
+        let synced = settings.synced;
+        let enabled = settings.enabled;
+        let profile_settings = settings.settings.clone();
+        let profile_go = settings.go.clone();
+        doc.update(cx, |doc, _| {
+            doc.analysis_engines.insert(key.to_string(), settings);
+        });
+        if synced {
+            let profile = &mut self.engines[index];
+            profile.settings = profile_settings;
+            profile.go = Some(profile_go);
+            self.persist_engines();
+        }
+        if enabled {
+            self.analyse(cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn analysis_toggle_engine(&mut self, key: String, cx: &mut Context<Self>) {
+        let Some(index) = self.find_engine_index(&key) else {
+            return;
+        };
+        let engine = self.engines[index].clone();
+        let doc = self.documents[self.game].clone();
+        let mut settings = doc
+            .read(cx)
+            .analysis_engines
+            .get(&key)
+            .cloned()
+            .unwrap_or_else(|| TabEngineSettings::for_engine(&engine))
+            .effective(&engine);
+        settings.enabled = !settings.enabled;
+        let enabled = settings.enabled;
+        doc.update(cx, |doc, _| {
+            doc.analysis_engines.insert(key.clone(), settings);
+            if enabled {
+                doc.engine = Some(engine.path.clone());
+            }
+        });
+        self.analyse(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn analysis_toggle_all(&mut self, cx: &mut Context<Self>) {
+        let loaded: Vec<EngineProfile> = self
+            .engines
+            .iter()
+            .filter(|engine| engine.loaded)
+            .cloned()
+            .collect();
+        if loaded.is_empty() {
+            return;
+        }
+        let all_enabled = loaded
+            .iter()
+            .all(|engine| self.effective_tab_settings(engine, cx).enabled);
+        let target = !all_enabled;
+        let doc = self.documents[self.game].clone();
+        let mut updates = Vec::new();
+        for engine in &loaded {
+            let key = crate::review::engine_key(engine);
+            let mut settings = doc
+                .read(cx)
+                .analysis_engines
+                .get(&key)
+                .cloned()
+                .unwrap_or_else(|| TabEngineSettings::for_engine(engine))
+                .effective(engine);
+            settings.enabled = target;
+            updates.push((key, settings));
+        }
+        doc.update(cx, |doc, _| {
+            for (key, settings) in updates {
+                doc.analysis_engines.insert(key, settings);
+            }
+            if target {
+                doc.engine = Some(loaded[0].path.clone());
+            }
+        });
+        self.analyse(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn analysis_set_engine_loaded(
+        &mut self,
+        key: String,
+        loaded: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(index) = self.find_engine_index(&key) else {
+            return;
+        };
+        self.engines[index].loaded = loaded;
+        self.persist_engines();
+        self.analyse(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn analysis_toggle_threat(&mut self, cx: &mut Context<Self>) {
+        let doc = self.documents[self.game].clone();
+        doc.update(cx, |doc, _| doc.threat = !doc.threat);
+        self.analyse(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn analysis_toggle_settings(&mut self, key: String, cx: &mut Context<Self>) {
+        if !self.analysis_panel.settings_open.remove(&key) {
+            self.analysis_panel.settings_open.insert(key);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn analysis_toggle_selection(&mut self, cx: &mut Context<Self>) {
+        self.analysis_panel.selection_open = !self.analysis_panel.selection_open;
+        cx.notify();
+    }
+
+    pub(crate) fn analysis_toggle_more_annotations(&mut self, cx: &mut Context<Self>) {
+        self.analysis_panel.show_more_annotations = !self.analysis_panel.show_more_annotations;
+        cx.notify();
+    }
+
+    pub(crate) fn analysis_toggle_expand_line(
+        &mut self,
+        key: String,
+        multipv: u16,
+        cx: &mut Context<Self>,
+    ) {
+        let entry = (key, multipv);
+        if !self.analysis_panel.expanded_lines.remove(&entry) {
+            self.analysis_panel.expanded_lines.insert(entry);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn analysis_set_go(&mut self, key: String, go: GoMode, cx: &mut Context<Self>) {
+        self.update_analysis_settings(&key, cx, |settings, _engine| {
+            settings.go = go;
+        });
+    }
+
+    pub(crate) fn analysis_step_go(&mut self, key: String, delta: i64, cx: &mut Context<Self>) {
+        self.update_analysis_settings(&key, cx, |settings, _engine| {
+            settings.go = step_go_value(&settings.go, delta);
+        });
+    }
+
+    pub(crate) fn analysis_set_multi_pv(
+        &mut self,
+        key: String,
+        lines: u16,
+        cx: &mut Context<Self>,
+    ) {
+        let lines = lines.clamp(1, 5);
+        self.update_analysis_settings(&key, cx, move |settings, _engine| {
+            settings.set_setting("MultiPV", serde_json::Value::from(lines));
+        });
+    }
+
+    pub(crate) fn analysis_set_setting_i64(
+        &mut self,
+        key: String,
+        name: &'static str,
+        value: i64,
+        cx: &mut Context<Self>,
+    ) {
+        self.update_analysis_settings(&key, cx, move |settings, _engine| {
+            settings.set_setting(name, serde_json::Value::from(value));
+        });
+    }
+
+    pub(crate) fn analysis_toggle_synced(
+        &mut self,
+        key: String,
+        synced: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.update_analysis_settings(&key, cx, move |settings, engine| {
+            if synced {
+                settings.synced = true;
+                settings.go = engine.go.clone().unwrap_or(GoMode::Infinite);
+                settings.settings = engine.settings.clone();
+            } else {
+                settings.synced = false;
+            }
+        });
+    }
+
+    pub(crate) fn analysis_kill_engine(&mut self, key: String, cx: &mut Context<Self>) {
+        self.update_analysis_settings(&key, cx, |settings, _engine| {
+            settings.enabled = false;
+        });
+        self.analyse(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn analysis_open_engine_settings(&mut self, key: String, cx: &mut Context<Self>) {
+        if let Some(index) = self.find_engine_index(&key) {
+            let id = self.engines[index].id.clone();
+            self.engine_select(id, cx);
+        }
+        self.navigate_sidebar(Page::Engines, cx);
+    }
+
+    pub(crate) fn analysis_play_pv(
+        &mut self,
+        pv: Vec<String>,
+        up_to: usize,
+        cx: &mut Context<Self>,
+    ) {
+        let (play, threat, fen) = {
+            let doc = self.documents[self.game].read(cx);
+            (doc.is_play(), doc.threat, doc.tree.fen())
+        };
+        let (_, in_check, _) = position_status(&fen);
+        let effective_threat = threat && !in_check;
+        if play || effective_threat || up_to >= pv.len() {
+            return;
+        }
+        if !self.remember_note(cx) {
+            return;
+        }
+        let mut last_san = String::new();
+        self.documents[self.game].update(cx, |doc, _| {
+            let _ = doc.edit(|tree| {
+                for mv in pv.iter().take(up_to + 1) {
+                    if tree.play(mv).is_err() {
+                        break;
+                    }
+                    last_san = tree.nodes()[tree.current()].san.clone();
+                }
+                Ok(())
+            });
+        });
+        if !last_san.is_empty() {
+            let (capture, check) = crate::sound::san_cue(&last_san);
+            self.sound.play(capture, check);
+        }
+        self.refresh(true, cx);
+    }
+}
+
+// --- rendering -------------------------------------------------------------
+
+fn score_bubble(score: AnalysisScore, size_md: bool, debug: String) -> Div {
+    let positive = match score {
+        AnalysisScore::Cp(cp) => cp >= 0,
+        AnalysisScore::Mate(mate) => mate >= 0,
+    };
+    let (bg, fg) = if positive {
+        (rgb(theme::DARK_0), rgb(theme::DARK_9))
+    } else {
+        (rgb(theme::DARK_9), theme::text_bright())
+    };
+    let width = if size_md { 64.0 } else { 56.0 };
+    let height = if size_md { 30.0 } else { 26.0 };
+    let font = if size_md {
+        theme::FONT_MD
+    } else {
+        theme::FONT_XS
+    };
+    div()
+        .debug_selector(move || debug.clone())
+        .flex()
+        .items_center()
+        .justify_center()
+        .flex_none()
+        .w(px(width))
+        .h(px(height))
+        .rounded(px(theme::RADIUS_SM))
+        .bg(bg)
+        .font_family("monospace")
+        .font_weight(theme::WEIGHT_BOLD)
+        .text_size(px(font))
+        .text_color(fg)
+        .child(report::format_score(score.to_domain(), 2))
+}
+
+fn progress_bar_colored(fraction: f32, color: Rgba, striped: bool) -> Div {
+    let fraction = if fraction.is_finite() {
+        fraction.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    div()
+        .w_full()
+        .h(px(6.))
+        .flex_none()
+        .rounded_full()
+        .bg(theme::switch_off())
+        .overflow_hidden()
+        .child(
+            div()
+                .h_full()
+                .w(relative(fraction))
+                .rounded_full()
+                .bg(if striped { color.opacity(0.45) } else { color }),
+        )
+}
+
+fn chip_button(id: String, label: String, selected: bool, color: Rgba) -> Stateful<Div> {
+    let debug = id.clone();
+    div()
+        .id(SharedString::from(id))
+        .debug_selector(move || debug.clone())
+        .role(gpui::Role::Button)
+        .aria_label(label.clone())
+        .aria_selected(selected)
+        .tab_index(0)
+        .focus(|s| s.border_1().border_color(theme::focus_ring()))
+        .flex()
+        .items_center()
+        .justify_center()
+        .h(px(26.))
+        .min_w(px(28.))
+        .px(px(8.))
+        .rounded(px(theme::RADIUS_XS))
+        .cursor_pointer()
+        .text_size(px(theme::FONT_XS))
+        .font_weight(theme::WEIGHT_MEDIUM)
+        .text_color(if selected {
+            theme::text_bright()
+        } else {
+            theme::text()
+        })
+        .when(selected, |d| d.bg(color))
+        .when(!selected, |d| {
+            d.bg(theme::surface_deep())
+                .hover(|s| s.bg(theme::surface_hover()))
+        })
+        .child(label)
+}
+
+fn labeled_row(label: String, control: impl IntoElement) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .min_w_0()
+        .w_full()
+        .child(
+            div()
+                .w(px(118.))
+                .flex_none()
+                .text_size(px(theme::FONT_SM))
+                .font_weight(theme::WEIGHT_BOLD)
+                .text_color(theme::text())
+                .child(label),
+        )
+        .child(div().flex_1().min_w_0().child(control))
+}
+
+fn section_message(message: String) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .w_full()
+        .py(px(14.))
+        .text_size(px(theme::FONT_SM))
+        .text_color(theme::dimmed())
+        .child(message)
+}
+
+impl Workspace {
+    pub(crate) fn analysis_engines_panel(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let (fen, half_moves, doc_threat) = {
+            let tree = self.tree(cx);
+            (
+                tree.fen(),
+                half_moves(tree),
+                self.documents[self.game].read(cx).threat,
+            )
+        };
+        let (game_over, check, invalid_fen) = position_status(&fen);
+        let effective_threat = doc_threat && !check;
+        let loaded: Vec<(usize, EngineProfile)> = self
+            .engines
+            .iter()
+            .cloned()
+            .enumerate()
+            .filter(|(_, engine)| engine.loaded)
+            .collect();
+        let mut panel = div()
+            .id("analysis-engines-panel")
+            .debug_selector(|| "analysis-engines-panel".into())
+            .flex()
+            .flex_col()
+            .gap(px(theme::SPACE_SM))
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .w_full()
+            .overflow_y_scroll()
+            .p(px(theme::SPACE_SM));
+        if crate::pages::tablebase::piece_count(&fen) <= 7 {
+            panel = panel.child(self.tablebase_section(&fen, cx));
+        }
+        if loaded.len() > 1 {
+            panel = panel.child(self.analysis_summary_strip(&loaded, cx));
+        }
+        if loaded.is_empty() {
+            panel = panel.child(section_message(t("No engines saved").to_string()));
+        }
+        for (index, engine) in &loaded {
+            panel = panel.child(self.engine_card(
+                *index,
+                engine,
+                half_moves,
+                effective_threat,
+                game_over,
+                invalid_fen.clone(),
+                cx,
+            ));
+        }
+        panel = panel.child(self.analysis_bottom_actions(cx));
+        panel
+    }
+
+    fn analysis_summary_strip(
+        &self,
+        loaded: &[(usize, EngineProfile)],
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let all_enabled = loaded
+            .iter()
+            .all(|(_, engine)| self.effective_tab_settings(engine, cx).enabled);
+        let toggle_icon = if all_enabled {
+            "player-pause"
+        } else {
+            "chevrons-right"
+        };
+        let toggle = activate_with_key(
+            div()
+                .id("analysis-toggle-all")
+                .debug_selector(|| "analysis-toggle-all".into())
+                .role(gpui::Role::Button)
+                .aria_label(t("Toggle all engines"))
+                .tab_index(0)
+                .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(30.))
+                .rounded(px(theme::RADIUS_SM))
+                .border_1()
+                .border_color(theme::border())
+                .bg(theme::surface())
+                .cursor_pointer()
+                .hover(|s| s.bg(theme::surface_hover()))
+                .child(icon(toggle_icon, 18., theme::text())),
+            cx,
+            |view, _, cx| view.analysis_toggle_all(cx),
+        )
+        .on_click(cx.listener(|view, _, _, cx| view.analysis_toggle_all(cx)));
+        let shorten = loaded.len() > 3;
+        let mut summaries = div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .flex_1()
+            .min_w_0()
+            .flex_wrap();
+        for (index, engine) in loaded {
+            let name = engine_label(engine);
+            let display = if (shorten && name.len() > 3) || name.len() > 10 {
+                format!("{}.", initials(&name))
+            } else {
+                name.clone()
+            };
+            let key = crate::review::engine_key(engine);
+            let score = self
+                .analysis_panel
+                .runs
+                .iter()
+                .find(|run| run.key == key)
+                .and_then(|run| run.lines.first())
+                .map(|line| line.score);
+            let color = crate::pages::eval_arrows::engine_color(*index);
+            let mut summary = div()
+                .id(("analysis-summary", *index))
+                .debug_selector({
+                    let index = *index;
+                    move || format!("analysis-summary-{index}")
+                })
+                .flex()
+                .items_center()
+                .justify_center()
+                .gap(px(6.))
+                .px(px(8.))
+                .py(px(4.))
+                .rounded(px(theme::RADIUS_SM))
+                .border_1()
+                .border_color(theme::border())
+                .bg(theme::surface())
+                .min_w_0()
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_XS))
+                        .font_weight(theme::WEIGHT_BOLD)
+                        .text_color(color)
+                        .truncate()
+                        .child(display),
+                );
+            summary = match score {
+                Some(score) => summary.child(score_bubble(
+                    score,
+                    false,
+                    format!("analysis-summary-score-{index}"),
+                )),
+                None => summary.child(
+                    div()
+                        .text_size(px(theme::FONT_SM))
+                        .text_color(theme::dimmed())
+                        .child("???"),
+                ),
+            };
+            summaries = summaries.child(summary);
+        }
+        div()
+            .id("analysis-summary-strip")
+            .debug_selector(|| "analysis-summary-strip".into())
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .p(px(8.))
+            .rounded(px(theme::RADIUS_SM))
+            .border_1()
+            .border_color(theme::border())
+            .bg(theme::surface())
+            .min_w_0()
+            .w_full()
+            .flex_none()
+            .child(toggle)
+            .child(summaries)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn engine_card(
+        &self,
+        index: usize,
+        engine: &EngineProfile,
+        half_moves: usize,
+        effective_threat: bool,
+        game_over: bool,
+        invalid_fen: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let key = crate::review::engine_key(engine);
+        let settings = self.effective_tab_settings(engine, cx);
+        let color = crate::pages::eval_arrows::engine_color(index);
+        let run = self.analysis_panel.runs.iter().find(|run| run.key == key);
+        let best = run.and_then(|run| run.lines.first());
+        let progress = if game_over {
+            0.0
+        } else {
+            run.map(|run| run.progress).unwrap_or(0.0)
+        };
+        let run_error = run.and_then(|run| run.error.clone());
+        let has_lines = run.is_some_and(|run| !run.lines.is_empty());
+
+        let toggle_icon = if settings.enabled {
+            "player-pause"
+        } else {
+            "player-play"
+        };
+        let toggle = activate_with_key(
+            div()
+                .id(("analysis-toggle", index))
+                .debug_selector(move || format!("analysis-toggle-{index}"))
+                .role(gpui::Role::Button)
+                .aria_label(if settings.enabled {
+                    t("Pause engine")
+                } else {
+                    t("Start engine")
+                })
+                .tab_index(0)
+                .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_none()
+                .size(px(30.))
+                .rounded(px(theme::RADIUS_SM))
+                .border_1()
+                .border_color(if settings.enabled {
+                    color
+                } else {
+                    theme::border()
+                })
+                .bg(if settings.enabled {
+                    color
+                } else {
+                    theme::surface()
+                })
+                .cursor_pointer()
+                .hover(|s| s.bg(theme::surface_hover()))
+                .tooltip(tooltip_owned(if settings.enabled {
+                    t("Pause engine").to_string()
+                } else {
+                    t("Start engine").to_string()
+                }))
+                .child(icon(
+                    toggle_icon,
+                    18.,
+                    if settings.enabled {
+                        theme::text_bright()
+                    } else {
+                        color
+                    },
+                )),
+            cx,
+            {
+                let key = key.clone();
+                move |view, _, cx| view.analysis_toggle_engine(key.clone(), cx)
+            },
+        )
+        .on_click(cx.listener({
+            let key = key.clone();
+            move |view, _, _, cx| view.analysis_toggle_engine(key.clone(), cx)
+        }));
+
+        let mut header_left = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .min_w_0()
+            .flex_1()
+            .child(toggle)
+            .child(
+                div()
+                    .text_size(px(theme::FONT_LG))
+                    .font_weight(theme::WEIGHT_BOLD)
+                    .text_color(theme::text_bright())
+                    .truncate()
+                    .child(engine_label(engine)),
+            );
+        if settings.enabled && !game_over && run_error.is_none() {
+            if !has_lines {
+                header_left = header_left.child(
+                    div()
+                        .px(px(5.))
+                        .py(px(1.))
+                        .rounded(px(theme::RADIUS_XS))
+                        .bg(theme::surface_deep())
+                        .font_family("monospace")
+                        .text_size(px(10.))
+                        .text_color(theme::text())
+                        .child(t("Loading")),
+                );
+            } else if progress < 100.0
+                && let Some(best) = best
+            {
+                header_left = header_left.child(
+                    div()
+                        .id(SharedString::from(format!("analysis-nps-{index}")))
+                        .px(px(5.))
+                        .py(px(1.))
+                        .rounded(px(theme::RADIUS_XS))
+                        .bg(theme::surface_deep())
+                        .font_family("monospace")
+                        .text_size(px(10.))
+                        .text_color(theme::text())
+                        .tooltip(tooltip_owned(
+                            t("How fast the engine is running").to_string(),
+                        ))
+                        .child(format!("{}n/s", format_nodes(best.nps, 1))),
+                );
+            }
+        }
+        let mut header = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .min_w_0()
+            .w_full()
+            .child(header_left);
+        if !game_over && let Some(best) = best {
+            let mut stats = div().flex().items_center().gap(px(12.)).flex_none();
+            for (label, value) in [
+                ("Eval", report::format_score(best.score.to_domain(), 1)),
+                ("Depth", best.depth.to_string()),
+                ("Nodes", format_nodes(best.nodes, 2)),
+            ] {
+                stats = stats.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .font_weight(theme::WEIGHT_BOLD)
+                                .text_color(theme::dimmed())
+                                .child(label.to_uppercase()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .font_weight(theme::WEIGHT_BOLD)
+                                .text_color(theme::text_bright())
+                                .child(value),
+                        ),
+                );
+            }
+            header = header.child(stats);
+        }
+        let doc_threat = self.documents[self.game].read(cx).threat;
+        let threat_button = activate_with_key(
+            div()
+                .id(("analysis-threat", index))
+                .debug_selector(move || format!("analysis-threat-{index}"))
+                .role(gpui::Role::Button)
+                .aria_label(t("Check the opponent's threat"))
+                .tab_index(0)
+                .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_none()
+                .size(px(28.))
+                .rounded(px(theme::RADIUS_SM))
+                .cursor_pointer()
+                .when(doc_threat, |d| d.bg(theme::danger().opacity(0.16)))
+                .hover(|s| s.bg(theme::surface_hover()))
+                .tooltip(tooltip_owned(t("Check the opponent's threat").to_string()))
+                .child(icon(
+                    "target-arrow",
+                    18.,
+                    if doc_threat {
+                        theme::danger()
+                    } else {
+                        theme::text()
+                    },
+                )),
+            cx,
+            |view, _, cx| view.analysis_toggle_threat(cx),
+        )
+        .on_click(cx.listener(|view, _, _, cx| view.analysis_toggle_threat(cx)));
+        let settings_open = self.analysis_panel.settings_open.contains(&key);
+        let settings_button = activate_with_key(
+            div()
+                .id(("analysis-settings-toggle", index))
+                .debug_selector(move || format!("analysis-settings-toggle-{index}"))
+                .role(gpui::Role::Button)
+                .aria_label(t("Engine settings"))
+                .tab_index(0)
+                .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_none()
+                .size(px(28.))
+                .rounded(px(theme::RADIUS_SM))
+                .cursor_pointer()
+                .when(settings_open, |d| d.bg(theme::primary_light()))
+                .hover(|s| s.bg(theme::surface_hover()))
+                .tooltip(tooltip_owned(t("Engine settings").to_string()))
+                .child(icon(
+                    "settings",
+                    18.,
+                    if settings_open {
+                        theme::primary_light_text()
+                    } else {
+                        theme::text()
+                    },
+                )),
+            cx,
+            {
+                let key = key.clone();
+                move |view, _, cx| view.analysis_toggle_settings(key.clone(), cx)
+            },
+        )
+        .on_click(cx.listener({
+            let key = key.clone();
+            move |view, _, _, cx| view.analysis_toggle_settings(key.clone(), cx)
+        }));
+        header = header.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(2.))
+                .flex_none()
+                .child(threat_button)
+                .child(settings_button),
+        );
+
+        let mut card = div()
+            .id(("analysis-card", index))
+            .debug_selector(move || format!("analysis-card-{index}"))
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .w_full()
+            .flex_none()
+            .rounded(px(theme::RADIUS_SM))
+            .border_1()
+            .border_color(theme::border())
+            .bg(theme::background())
+            .overflow_hidden()
+            .child(div().p(px(8.)).min_w_0().w_full().child(header));
+        if settings_open {
+            card = card.child(self.engine_settings_form(index, &key, engine, &settings, cx));
+        }
+        card = card.child(progress_bar_colored(
+            progress / 100.0,
+            color,
+            progress < 100.0 && !settings.enabled,
+        ));
+        card = card.child(self.best_moves_table(
+            index,
+            &key,
+            &settings,
+            run,
+            best,
+            has_lines,
+            run_error,
+            invalid_fen,
+            game_over,
+            effective_threat,
+            half_moves,
+            cx,
+        ));
+        card
+    }
+
+    fn engine_settings_form(
+        &self,
+        index: usize,
+        key: &str,
+        _engine: &EngineProfile,
+        settings: &TabEngineSettings,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let color = crate::pages::eval_arrows::engine_color(index);
+        let mut form = div()
+            .id(("analysis-settings", index))
+            .debug_selector(move || format!("analysis-settings-{index}"))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .px(px(28.))
+            .pb(px(12.))
+            .min_w_0()
+            .w_full();
+
+        // Go mode.
+        let modes: [(&'static str, GoMode); 4] = [
+            ("Infinite", GoMode::Infinite),
+            ("Depth", GoMode::Depth(20)),
+            ("Time", GoMode::Time(8000)),
+            ("Nodes", GoMode::Nodes(1_000_000)),
+        ];
+        let current_kind = match settings.go {
+            GoMode::Infinite => 0,
+            GoMode::Depth(_) => 1,
+            GoMode::Time(_) => 2,
+            GoMode::Nodes(_) => 3,
+        };
+        let mut mode_segments = Vec::new();
+        for (mode_index, (label, go)) in modes.iter().enumerate() {
+            let debug = format!("analysis-go-{index}-{}", label.to_lowercase());
+            let selected = current_kind == mode_index;
+            let seg = segment(SharedString::from(debug.clone()), label, selected)
+                .debug_selector({
+                    let debug = debug.clone();
+                    move || debug.clone()
+                })
+                .h(px(26.))
+                .px(px(8.))
+                .text_size(px(theme::FONT_XS));
+            let seg = activate_with_key(seg, cx, {
+                let key = key.to_string();
+                let go = go.clone();
+                move |view, _, cx| view.analysis_set_go(key.clone(), go.clone(), cx)
+            })
+            .on_click(cx.listener({
+                let key = key.to_string();
+                let go = go.clone();
+                move |view, _, _, cx| view.analysis_set_go(key.clone(), go.clone(), cx)
+            }));
+            mode_segments.push(seg);
+        }
+        form = form.child(labeled_row(
+            t("Go mode").to_string(),
+            segment_group(mode_segments)
+                .h(px(30.))
+                .p(px(2.))
+                .flex_none(),
+        ));
+        match &settings.go {
+            GoMode::Infinite => {}
+            GoMode::Depth(value) | GoMode::Time(value) | GoMode::Nodes(value) => {
+                let value = *value;
+                let display = match &settings.go {
+                    GoMode::Time(_) => format!("{value} ms"),
+                    _ => value.to_string(),
+                };
+                let minus = activate_with_key(
+                    chip_button(
+                        format!("analysis-go-minus-{index}"),
+                        "−".to_string(),
+                        false,
+                        color,
+                    ),
+                    cx,
+                    {
+                        let key = key.to_string();
+                        move |view, _, cx| view.analysis_step_go(key.clone(), -1, cx)
+                    },
+                )
+                .on_click(cx.listener({
+                    let key = key.to_string();
+                    move |view, _, _, cx| view.analysis_step_go(key.clone(), -1, cx)
+                }));
+                let plus = activate_with_key(
+                    chip_button(
+                        format!("analysis-go-plus-{index}"),
+                        "+".to_string(),
+                        false,
+                        color,
+                    ),
+                    cx,
+                    {
+                        let key = key.to_string();
+                        move |view, _, cx| view.analysis_step_go(key.clone(), 1, cx)
+                    },
+                )
+                .on_click(cx.listener({
+                    let key = key.to_string();
+                    move |view, _, _, cx| view.analysis_step_go(key.clone(), 1, cx)
+                }));
+                let label = match &settings.go {
+                    GoMode::Depth(_) => t("Depth"),
+                    GoMode::Time(_) => t("Time"),
+                    GoMode::Nodes(_) => t("Nodes"),
+                    GoMode::Infinite => "",
+                };
+                form = form.child(labeled_row(
+                    label.to_string(),
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(minus)
+                        .child(
+                            div()
+                                .debug_selector(move || format!("analysis-go-value-{index}"))
+                                .min_w(px(74.))
+                                .text_size(px(theme::FONT_SM))
+                                .text_color(theme::text())
+                                .child(display),
+                        )
+                        .child(plus),
+                ));
+            }
+        }
+
+        // MultiPV lines (always shown; inserted into settings when missing).
+        let lines = settings.multi_pv();
+        let mut line_segments = Vec::new();
+        for option in 1u16..=5 {
+            let debug = format!("analysis-lines-{index}-{option}");
+            let seg = segment(SharedString::from(debug.clone()), "1", lines == option)
+                .debug_selector({
+                    let debug = debug.clone();
+                    move || debug.clone()
+                })
+                .h(px(26.))
+                .px(px(8.))
+                .text_size(px(theme::FONT_XS))
+                .child(option.to_string());
+            let seg = activate_with_key(seg, cx, {
+                let key = key.to_string();
+                move |view, _, cx| view.analysis_set_multi_pv(key.clone(), option, cx)
+            })
+            .on_click(cx.listener({
+                let key = key.to_string();
+                move |view, _, _, cx| view.analysis_set_multi_pv(key.clone(), option, cx)
+            }));
+            line_segments.push(seg);
+        }
+        form = form.child(labeled_row(
+            t("Number of lines").to_string(),
+            segment_group(line_segments)
+                .h(px(30.))
+                .p(px(2.))
+                .flex_none(),
+        ));
+
+        // Threads (only when the engine exposes the option, like React).
+        if settings.has_setting("Threads") {
+            let threads = settings.setting_i64("Threads", 1);
+            let mut thread_segments = Vec::new();
+            for option in thread_options(threads) {
+                let debug = format!("analysis-threads-{index}-{option}");
+                let seg = segment(SharedString::from(debug.clone()), "1", threads == option)
+                    .debug_selector({
+                        let debug = debug.clone();
+                        move || debug.clone()
+                    })
+                    .h(px(26.))
+                    .px(px(7.))
+                    .text_size(px(theme::FONT_XS))
+                    .child(option.to_string());
+                let seg = activate_with_key(seg, cx, {
+                    let key = key.to_string();
+                    move |view, _, cx| {
+                        view.analysis_set_setting_i64(key.clone(), "Threads", option, cx)
+                    }
+                })
+                .on_click(cx.listener({
+                    let key = key.to_string();
+                    move |view, _, _, cx| {
+                        view.analysis_set_setting_i64(key.clone(), "Threads", option, cx)
+                    }
+                }));
+                thread_segments.push(seg);
+            }
+            form = form.child(labeled_row(
+                t("Number of threads").to_string(),
+                div().flex().items_center().flex_wrap().gap(px(2.)).child(
+                    segment_group(thread_segments)
+                        .h(px(30.))
+                        .p(px(2.))
+                        .flex_none(),
+                ),
+            ));
+        }
+
+        // Hash (log2 slider in React; power-of-two stepper here).
+        if settings.has_setting("Hash") {
+            let hash = settings.setting_i64("Hash", 16).max(1);
+            let minus = activate_with_key(
+                chip_button(
+                    format!("analysis-hash-minus-{index}"),
+                    "−".to_string(),
+                    false,
+                    color,
+                ),
+                cx,
+                {
+                    let key = key.to_string();
+                    move |view, _, cx| {
+                        let next = (hash / 2).max(1);
+                        view.analysis_set_setting_i64(key.clone(), "Hash", next, cx)
+                    }
+                },
+            )
+            .on_click(cx.listener({
+                let key = key.to_string();
+                move |view, _, _, cx| {
+                    let next = (hash / 2).max(1);
+                    view.analysis_set_setting_i64(key.clone(), "Hash", next, cx)
+                }
+            }));
+            let plus = activate_with_key(
+                chip_button(
+                    format!("analysis-hash-plus-{index}"),
+                    "+".to_string(),
+                    false,
+                    color,
+                ),
+                cx,
+                {
+                    let key = key.to_string();
+                    move |view, _, cx| {
+                        let next = (hash.saturating_mul(2)).min(32768);
+                        view.analysis_set_setting_i64(key.clone(), "Hash", next, cx)
+                    }
+                },
+            )
+            .on_click(cx.listener({
+                let key = key.to_string();
+                move |view, _, _, cx| {
+                    let next = (hash.saturating_mul(2)).min(32768);
+                    view.analysis_set_setting_i64(key.clone(), "Hash", next, cx)
+                }
+            }));
+            form = form.child(labeled_row(
+                t("Size of Hash").to_string(),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(minus)
+                    .child(
+                        div()
+                            .debug_selector(move || format!("analysis-hash-value-{index}"))
+                            .min_w(px(74.))
+                            .text_size(px(theme::FONT_SM))
+                            .text_color(theme::text())
+                            .child(format_bytes((hash as u64) * 1024 * 1024, 2)),
+                    )
+                    .child(plus),
+            ));
+        }
+
+        let sync_box = activate_with_key(
+            checkbox(
+                SharedString::from(format!("analysis-sync-{index}")),
+                t("Sync globally"),
+                settings.synced,
+            )
+            .debug_selector(move || format!("analysis-sync-{index}")),
+            cx,
+            {
+                let key = key.to_string();
+                let synced = settings.synced;
+                move |view, _, cx| view.analysis_toggle_synced(key.clone(), !synced, cx)
+            },
+        )
+        .on_click(cx.listener({
+            let key = key.to_string();
+            let synced = settings.synced;
+            move |view, _, _, cx| view.analysis_toggle_synced(key.clone(), !synced, cx)
+        }));
+        let kill = activate_with_key(
+            icon_button(
+                SharedString::from(format!("analysis-kill-{index}")),
+                "player-stop",
+                "Kill engine",
+                false,
+                28.,
+            )
+            .debug_selector(move || format!("analysis-kill-{index}")),
+            cx,
+            {
+                let key = key.to_string();
+                move |view, _, cx| view.analysis_kill_engine(key.clone(), cx)
+            },
+        )
+        .on_click(cx.listener({
+            let key = key.to_string();
+            move |view, _, _, cx| view.analysis_kill_engine(key.clone(), cx)
+        }));
+        let advanced = activate_with_key(
+            icon_button(
+                SharedString::from(format!("analysis-advanced-{index}")),
+                "settings",
+                "Advanced settings",
+                false,
+                28.,
+            )
+            .debug_selector(move || format!("analysis-advanced-{index}")),
+            cx,
+            {
+                let key = key.to_string();
+                move |view, _, cx| view.analysis_open_engine_settings(key.clone(), cx)
+            },
+        )
+        .on_click(cx.listener({
+            let key = key.to_string();
+            move |view, _, _, cx| view.analysis_open_engine_settings(key.clone(), cx)
+        }));
+        form = form.child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.))
+                .w_full()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(sync_box)
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .text_color(theme::text())
+                                .child(t("Sync globally")),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(2.))
+                        .child(kill)
+                        .child(advanced),
+                ),
+        );
+        form
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn best_moves_table(
+        &self,
+        index: usize,
+        key: &str,
+        settings: &TabEngineSettings,
+        run: Option<&EngineRun>,
+        best: Option<&AnalysisLine>,
+        has_lines: bool,
+        run_error: Option<String>,
+        invalid_fen: Option<String>,
+        game_over: bool,
+        effective_threat: bool,
+        half_moves: usize,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let mut table = div()
+            .id(("analysis-best-moves", index))
+            .debug_selector(move || format!("analysis-best-moves-{index}"))
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .w_full();
+        if let Some(error) = invalid_fen {
+            return table.child(section_message(format!("Invalid position: {error}")));
+        }
+        if game_over {
+            return table.child(section_message(t("Game is over").to_string()));
+        }
+        if let Some(error) = run_error {
+            return table.child(section_message(format!("{}: {error}", t("Engine error"))));
+        }
+        if !has_lines {
+            if settings.enabled {
+                for slot in 0..settings.multi_pv() {
+                    table = table.child(
+                        div()
+                            .id(("analysis-skeleton", slot as usize))
+                            .debug_selector(move || format!("analysis-skeleton-{index}-{slot}"))
+                            .mx(px(8.))
+                            .my(px(4.))
+                            .h(px(28.))
+                            .rounded_full()
+                            .bg(theme::surface_hover()),
+                    );
+                }
+            } else {
+                table = table.child(section_message(t("Engine isn't enabled").to_string()));
+            }
+            return table;
+        }
+        let _ = best;
+        let Some(run) = run else {
+            return table;
+        };
+        let lines = run.lines.clone();
+        let expanded_key = (key.to_string(), 0u16);
+        let _ = expanded_key;
+        for line in &lines {
+            let expanded = self
+                .analysis_panel
+                .expanded_lines
+                .contains(&(key.to_string(), line.multipv));
+            let visible = if expanded {
+                line.pv_san.len()
+            } else {
+                line.pv_san.len().min(12)
+            };
+            let mut moves = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(2.))
+                .flex_1()
+                .min_w_0();
+            for move_index in 0..visible {
+                let san = line.pv_san[move_index].clone();
+                let total_moves = half_moves + move_index + 1 + usize::from(effective_threat);
+                let is_white = total_moves % 2 == 1;
+                let move_number = total_moves.div_ceil(2);
+                let prefix = if move_index == 0 || is_white {
+                    format!("{move_number}{}", if is_white { "." } else { "..." })
+                } else {
+                    String::new()
+                };
+                let pv = line.pv_uci.clone();
+                let debug = format!("analysis-move-{index}-{}-{move_index}", line.multipv);
+                let mut token = div()
+                    .id(SharedString::from(format!(
+                        "analysis-move-{key}-{}-{move_index}",
+                        line.multipv
+                    )))
+                    .debug_selector({
+                        let debug = debug.clone();
+                        move || debug.clone()
+                    })
+                    .flex()
+                    .items_center()
+                    .gap(px(2.))
+                    .px(px(3.))
+                    .py(px(2.))
+                    .rounded(px(theme::RADIUS_XS))
+                    .text_size(px(theme::FONT_SM))
+                    .text_color(theme::move_text())
+                    .when(!effective_threat, |d| {
+                        d.cursor_pointer().hover(|s| s.bg(theme::surface_hover()))
+                    });
+                if !prefix.is_empty() {
+                    token = token.child(div().text_color(theme::dimmed()).child(prefix));
+                }
+                token = token.child(san);
+                if !effective_threat {
+                    token = token.on_click(cx.listener({
+                        let pv = pv.clone();
+                        move |view, _, _, cx| view.analysis_play_pv(pv.clone(), move_index, cx)
+                    }));
+                }
+                moves = moves.child(token);
+            }
+            let row_id = SharedString::from(format!("analysis-row-{key}-{}", line.multipv));
+            let mut row = div()
+                .id(row_id)
+                .debug_selector(move || {
+                    let multipv = line.multipv;
+                    format!("analysis-row-{index}-{multipv}")
+                })
+                .flex()
+                .items_start()
+                .gap(px(8.))
+                .px(px(8.))
+                .py(px(5.))
+                .min_w_0()
+                .w_full()
+                .border_b_1()
+                .border_color(theme::border_subtle())
+                .child(score_bubble(
+                    line.score,
+                    true,
+                    format!("analysis-score-{index}-{}", line.multipv),
+                ))
+                .child(moves);
+            if line.pv_san.len() > 12 {
+                let toggle = activate_with_key(
+                    div()
+                        .id(SharedString::from(format!(
+                            "analysis-expand-{key}-{}",
+                            line.multipv
+                        )))
+                        .debug_selector(move || {
+                            let multipv = line.multipv;
+                            format!("analysis-expand-{index}-{multipv}")
+                        })
+                        .role(gpui::Role::Button)
+                        .aria_label(t("Show moves"))
+                        .tab_index(0)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .flex_none()
+                        .size(px(24.))
+                        .rounded(px(theme::RADIUS_XS))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(theme::surface_hover()))
+                        .child(icon("chevron-down", 16., theme::dimmed())),
+                    cx,
+                    {
+                        let key = key.to_string();
+                        let multipv = line.multipv;
+                        move |view, _, cx| {
+                            view.analysis_toggle_expand_line(key.clone(), multipv, cx)
+                        }
+                    },
+                )
+                .on_click(cx.listener({
+                    let key = key.to_string();
+                    let multipv = line.multipv;
+                    move |view, _, _, cx| view.analysis_toggle_expand_line(key.clone(), multipv, cx)
+                }));
+                row = row.child(toggle);
+            }
+            table = table.child(row);
+        }
+        table
+    }
+
+    fn analysis_bottom_actions(&self, cx: &mut Context<Self>) -> Div {
+        let manage = activate_with_key(
+            button("Manage Engines").debug_selector(|| "analysis-manage-engines".into()),
+            cx,
+            |view, _, cx| view.navigate_sidebar(Page::Engines, cx),
+        )
+        .on_click(cx.listener(|view, _, _, cx| view.navigate_sidebar(Page::Engines, cx)));
+        let choose = activate_with_key(
+            button("Choose engine…").debug_selector(|| "analysis-choose-engine".into()),
+            cx,
+            |view, window, cx| view.start(&crate::Start, window, cx),
+        )
+        .on_click(cx.listener(|view, _, window, cx| {
+            view.focus.focus(window, cx);
+            view.start(&crate::Start, window, cx);
+        }));
+        let selection_open = self.analysis_panel.selection_open;
+        let selector = activate_with_key(
+            icon_button(
+                "analysis-engine-selection-toggle",
+                "selector",
+                "Engine selection",
+                selection_open,
+                30.,
+            )
+            .debug_selector(|| "analysis-engine-selection-toggle".into()),
+            cx,
+            |view, _, cx| view.analysis_toggle_selection(cx),
+        )
+        .on_click(cx.listener(|view, _, _, cx| view.analysis_toggle_selection(cx)));
+        let mut actions = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .flex_none()
+            .min_w_0()
+            .w_full()
+            .child(div().flex_1().min_w_0().child(manage))
+            .child(choose)
+            .child(selector);
+        if selection_open {
+            let mut list = div()
+                .id("analysis-engine-selection")
+                .debug_selector(|| "analysis-engine-selection".into())
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .p(px(8.))
+                .rounded(px(theme::RADIUS_SM))
+                .border_1()
+                .border_color(theme::border())
+                .bg(theme::surface())
+                .min_w_0()
+                .w_full();
+            if self.engines.is_empty() {
+                list = list.child(section_message(t("No engines saved").to_string()));
+            }
+            for (index, engine) in self.engines.iter().enumerate() {
+                let key = crate::review::engine_key(engine);
+                let loaded = engine.loaded;
+                let row = activate_with_key(
+                    div()
+                        .id(("analysis-select-engine", index))
+                        .debug_selector(move || format!("analysis-select-engine-{index}"))
+                        .role(gpui::Role::CheckBox)
+                        .aria_label(engine_label(engine))
+                        .aria_toggled(if loaded {
+                            gpui::Toggled::True
+                        } else {
+                            gpui::Toggled::False
+                        })
+                        .tab_index(0)
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .px(px(6.))
+                        .py(px(4.))
+                        .rounded(px(theme::RADIUS_SM))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(theme::surface_hover()))
+                        .child(checkbox(
+                            SharedString::from(format!("analysis-select-checkbox-{index}")),
+                            engine_label(engine),
+                            loaded,
+                        ))
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .text_color(theme::text())
+                                .truncate()
+                                .child(engine_label(engine)),
+                        ),
+                    cx,
+                    {
+                        let key = key.clone();
+                        move |view, _, cx| view.analysis_set_engine_loaded(key.clone(), !loaded, cx)
+                    },
+                )
+                .on_click(cx.listener({
+                    let key = key.clone();
+                    move |view, _, _, cx| view.analysis_set_engine_loaded(key.clone(), !loaded, cx)
+                }));
+                list = list.child(row);
+            }
+            actions = div()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .min_w_0()
+                .w_full()
+                .flex_none()
+                .child(actions)
+                .child(list);
+        }
+        actions
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::PanelTab;
+    use std::path::PathBuf;
+
+    #[test]
+    fn formatting_helpers_match_react() {
+        assert_eq!(format_nodes(0, 1), "0.0");
+        assert_eq!(format_nodes(999, 2), "999.00");
+        assert_eq!(format_nodes(1_500, 2), "1.50k");
+        assert_eq!(format_nodes(1_234_567, 2), "1.23M");
+        assert_eq!(format_bytes(0, 2), "0 Bytes");
+        assert_eq!(format_bytes(1024, 2), "1 KB");
+        assert_eq!(format_bytes(256 * 1024 * 1024, 2), "256 MB");
+        assert_eq!(initials("Stockfish 16"), "S1");
+        assert_eq!(initials("Stockfish"), "S");
+    }
+
+    #[test]
+    fn go_mode_stepping_clamps_each_mode() {
+        assert_eq!(step_go_value(&GoMode::Depth(20), 1), GoMode::Depth(21));
+        assert_eq!(step_go_value(&GoMode::Depth(1), -1), GoMode::Depth(1));
+        assert_eq!(step_go_value(&GoMode::Time(8000), 1), GoMode::Time(8500));
+        assert_eq!(
+            step_go_value(&GoMode::Nodes(1_000_000), -1),
+            GoMode::Nodes(990_000)
+        );
+        assert_eq!(step_go_value(&GoMode::Infinite, 1), GoMode::Infinite);
+    }
+
+    #[test]
+    fn thread_options_are_powers_of_two_including_current() {
+        let options = thread_options(3);
+        assert_eq!(options.first(), Some(&1));
+        assert!(options.contains(&2));
+        assert!(options.contains(&3));
+        let options = thread_options(4);
+        assert_eq!(options, vec![1, 2, 4]);
+    }
+
+    #[test]
+    fn swap_turn_fen_flips_side_to_move_only() {
+        assert_eq!(
+            swap_turn_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"),
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1"
+        );
+        assert_eq!(
+            swap_turn_fen("8/8/8/8/8/8/4K3/7k b - - 0 7"),
+            "8/8/8/8/8/8/4K3/7k w - - 0 7"
+        );
+    }
+
+    #[test]
+    fn half_moves_counts_root_fullmove_and_plies() {
+        let mut tree = Tree::default();
+        assert_eq!(half_moves(&tree), 0);
+        tree.play("e4").unwrap();
+        assert_eq!(half_moves(&tree), 1);
+        tree.play("e5").unwrap();
+        assert_eq!(half_moves(&tree), 2);
+        let custom =
+            Tree::from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 7").unwrap();
+        assert_eq!(half_moves(&custom), 13);
+    }
+
+    #[test]
+    fn tab_settings_default_disabled_and_sync_from_engine() {
+        let engine = EngineProfile {
+            id: "e1".into(),
+            name: "Stockfish".into(),
+            go: Some(GoMode::Depth(18)),
+            settings: vec![
+                EngineSetting {
+                    name: "MultiPV".into(),
+                    value: serde_json::json!(3),
+                },
+                EngineSetting {
+                    name: "Threads".into(),
+                    value: serde_json::json!(2),
+                },
+            ],
+            ..Default::default()
+        };
+        let mut settings = TabEngineSettings::for_engine(&engine);
+        assert!(!settings.enabled);
+        assert!(settings.synced);
+        assert_eq!(settings.multi_pv(), 3);
+        assert_eq!(settings.setting_i64("Threads", 1), 2);
+        assert_eq!(settings.go, GoMode::Depth(18));
+        // Synced settings follow the engine profile's global edits.
+        let mut updated = engine.clone();
+        updated.settings[0].value = serde_json::json!(1);
+        updated.go = Some(GoMode::Time(5000));
+        let effective = settings.effective(&updated);
+        assert_eq!(effective.multi_pv(), 1);
+        assert_eq!(effective.go, GoMode::Time(5000));
+        // Unsynced settings keep the tab's own values.
+        settings.synced = false;
+        settings.set_setting("MultiPV", serde_json::json!(2));
+        let effective = settings.effective(&updated);
+        assert_eq!(effective.multi_pv(), 2);
+        assert_eq!(effective.go, GoMode::Depth(18));
+    }
+
+    struct ScriptEngine {
+        path: PathBuf,
+        _dir: tempfile::TempDir,
+    }
+
+    fn scripted_engine() -> ScriptEngine {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("engine.sh");
+        std::fs::write(
+            &path,
+            r#"#!/bin/sh
+while IFS= read -r cmd; do
+  case "$cmd" in
+    uci) printf 'id name Scripted\nuciok\n' ;;
+    isready) printf 'readyok\n' ;;
+    go*)
+      printf 'info depth 3 seldepth 7 multipv 1 score cp 35 nodes 1200 nps 3000 pv e2e4 e7e5 g1f3\n'
+      printf 'info depth 3 seldepth 7 multipv 2 score cp 20 nodes 1000 nps 3000 pv d2d4 d7d5\n'
+      printf 'info depth 3 seldepth 7 multipv 3 score cp 10 nodes 900 nps 3000 pv c2c4 e7e5\n'
+      ;;
+    quit) exit 0 ;;
+  esac
+done
+"#,
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = std::fs::metadata(&path).unwrap().permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&path, perms).unwrap();
+        }
+        ScriptEngine { path, _dir: dir }
+    }
+
+    fn wait_until(
+        cx: &mut gpui::TestAppContext,
+        workspace: &gpui::Entity<Workspace>,
+        check: impl Fn(&Workspace, &gpui::App) -> bool,
+    ) {
+        for _ in 0..300 {
+            cx.executor().advance_clock(Duration::from_millis(25));
+            cx.run_until_parked();
+            if workspace.read_with(cx, |view, cx| check(view, cx)) {
+                return;
+            }
+        }
+        panic!("condition not reached");
+    }
+
+    #[gpui::test]
+    fn engines_do_not_auto_start_until_toggled_and_stream_multipv(cx: &mut gpui::TestAppContext) {
+        let script = scripted_engine();
+        let dir = tempfile::tempdir().unwrap();
+        cx.update(crate::bind_keys);
+        let profile = dir.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile.clone());
+            if view.active_is_new_tab(cx) {
+                view.convert_new_tab_to_analysis(None, cx);
+            }
+            view.engines = vec![EngineProfile {
+                id: "scripted".into(),
+                name: "Scripted".into(),
+                path: script.path.clone(),
+                settings: vec![
+                    EngineSetting {
+                        name: "MultiPV".into(),
+                        value: serde_json::json!(3),
+                    },
+                    EngineSetting {
+                        name: "Threads".into(),
+                        value: serde_json::json!(1),
+                    },
+                    EngineSetting {
+                        name: "Hash".into(),
+                        value: serde_json::json!(16),
+                    },
+                ],
+                loaded: true,
+                ..Default::default()
+            }];
+            view.page = Page::Board;
+            view.panel_tab = PanelTab::Analysis;
+            view.set_analysis_tab(crate::review::AnalysisTab::Engines, cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        // Selecting/loading an engine must not auto-start it (React default).
+        workspace.update(cx, |view, cx| {
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("analysis-card-0").is_some());
+        assert!(cx.debug_bounds("analysis-toggle-0").is_some());
+        assert!(!cx.debug_bounds("analysis-row-0-1").is_some());
+        workspace.read_with(cx, |view, _| {
+            assert!(view.analysis_panel.runs.is_empty());
+        });
+
+        // Toggle the engine on: it starts, streams three MultiPV rows and logs
+        // raw UCI info lines.
+        let toggle = cx.debug_bounds("analysis-toggle-0").unwrap().center();
+        cx.simulate_click(toggle, Default::default());
+        wait_until(cx, &workspace, |view, _| {
+            view.analysis_panel
+                .runs
+                .first()
+                .is_some_and(|run| run.lines.len() == 3)
+        });
+        workspace.read_with(cx, |view, _cx| {
+            let run = &view.analysis_panel.runs[0];
+            assert_eq!(run.lines[0].score, AnalysisScore::Cp(35));
+            assert_eq!(run.lines[0].depth, 3);
+            assert_eq!(run.lines[0].seldepth, 7);
+            assert_eq!(run.lines[0].pv_san, vec!["e4", "e5", "Nf3"]);
+            assert_eq!(run.lines[2].multipv, 3);
+            let logs: Vec<&str> = view
+                .engine_logs
+                .iter()
+                .filter(|line| line.kind == LogKind::Engine)
+                .map(|line| line.value.as_str())
+                .collect();
+            assert!(logs.iter().any(|line| line.starts_with("info depth 3")));
+        });
+        assert!(cx.debug_bounds("analysis-row-0-1").is_some());
+        assert!(cx.debug_bounds("analysis-row-0-2").is_some());
+        assert!(cx.debug_bounds("analysis-row-0-3").is_some());
+        // Clicking a PV move plays the line up to that move.
+        workspace.update(cx, |view, cx| {
+            let pv = view.analysis_panel.runs[0].lines[0].pv_uci.clone();
+            view.analysis_play_pv(pv, 1, cx);
+        });
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, cx| {
+            let tree = view.tree(cx);
+            assert_eq!(tree.nodes()[tree.current()].san, "e5");
+        });
+
+        // Settings form: toggle open, switch go mode to Depth and Lines to 1.
+        workspace.update(cx, |view, cx| {
+            view.analysis_toggle_settings("scripted".into(), cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("analysis-settings-0").is_some());
+        assert!(cx.debug_bounds("analysis-lines-0-5").is_some());
+        assert!(cx.debug_bounds("analysis-sync-0").is_some());
+        let depth = cx.debug_bounds("analysis-go-0-depth").unwrap().center();
+        cx.simulate_click(depth, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _cx| {
+            let engine = &view.engines[0];
+            assert_eq!(engine.go, Some(GoMode::Depth(20)));
+        });
+        assert!(cx.debug_bounds("analysis-go-value-0").is_some());
+    }
+
+    #[gpui::test]
+    fn multiple_engines_summary_strip_and_toggle_all(cx: &mut gpui::TestAppContext) {
+        let script = scripted_engine();
+        let dir = tempfile::tempdir().unwrap();
+        cx.update(crate::bind_keys);
+        let profile = dir.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile.clone());
+            if view.active_is_new_tab(cx) {
+                view.convert_new_tab_to_analysis(None, cx);
+            }
+            let settings = vec![
+                EngineSetting {
+                    name: "MultiPV".into(),
+                    value: serde_json::json!(1),
+                },
+                EngineSetting {
+                    name: "Threads".into(),
+                    value: serde_json::json!(1),
+                },
+            ];
+            view.engines = vec![
+                EngineProfile {
+                    id: "one".into(),
+                    name: "Stockfish One".into(),
+                    path: script.path.clone(),
+                    settings: settings.clone(),
+                    loaded: true,
+                    ..Default::default()
+                },
+                EngineProfile {
+                    id: "two".into(),
+                    name: "Other Engine".into(),
+                    path: script.path.clone(),
+                    settings,
+                    loaded: true,
+                    ..Default::default()
+                },
+            ];
+            view.page = Page::Board;
+            view.panel_tab = PanelTab::Analysis;
+            view.set_analysis_tab(crate::review::AnalysisTab::Engines, cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| view.refresh(false, cx));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("analysis-summary-strip").is_some());
+        assert!(cx.debug_bounds("analysis-summary-0").is_some());
+        assert!(cx.debug_bounds("analysis-summary-1").is_some());
+        assert!(cx.debug_bounds("analysis-card-0").is_some());
+        assert!(cx.debug_bounds("analysis-card-1").is_some());
+        workspace.read_with(cx, |view, _| {
+            assert!(view.analysis_panel.runs.is_empty());
+        });
+        let toggle_all = cx.debug_bounds("analysis-toggle-all").unwrap().center();
+        cx.simulate_click(toggle_all, Default::default());
+        wait_until(cx, &workspace, |view, _| {
+            view.analysis_panel.runs.len() == 2
+                && view
+                    .analysis_panel
+                    .runs
+                    .iter()
+                    .all(|run| !run.lines.is_empty())
+        });
+        assert!(cx.debug_bounds("analysis-summary-score-0").is_some());
+        assert!(cx.debug_bounds("analysis-summary-score-1").is_some());
+        // Toggle all again pauses both engines.
+        let toggle_all = cx.debug_bounds("analysis-toggle-all").unwrap().center();
+        cx.simulate_click(toggle_all, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert!(view.analysis_panel.runs.is_empty());
+        });
+    }
+
+    #[gpui::test]
+    fn threat_toggle_searches_swapped_position_and_builds_arrows(cx: &mut gpui::TestAppContext) {
+        let script = scripted_engine();
+        let dir = tempfile::tempdir().unwrap();
+        cx.update(crate::bind_keys);
+        let profile = dir.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile.clone());
+            if view.active_is_new_tab(cx) {
+                view.convert_new_tab_to_analysis(None, cx);
+            }
+            view.engines = vec![EngineProfile {
+                id: "scripted".into(),
+                name: "Scripted".into(),
+                path: script.path.clone(),
+                settings: vec![EngineSetting {
+                    name: "MultiPV".into(),
+                    value: serde_json::json!(2),
+                }],
+                loaded: true,
+                ..Default::default()
+            }];
+            view.page = Page::Board;
+            view.panel_tab = PanelTab::Analysis;
+            view.set_analysis_tab(crate::review::AnalysisTab::Engines, cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            view.refresh(false, cx);
+            view.analysis_toggle_engine("scripted".into(), cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.analysis_panel
+                .runs
+                .first()
+                .is_some_and(|run| !run.lines.is_empty())
+        });
+        workspace.read_with(cx, |view, _| {
+            let arrows = view.analysis_arrows();
+            assert!(!arrows.is_empty());
+            assert_eq!(
+                (arrows[0].orig.as_str(), arrows[0].dest.as_str()),
+                ("e2", "e4")
+            );
+            assert!(view.primary_analysis_score().is_some());
+        });
+        // Threat toggle searches the same board with the opponent to move.
+        let threat = cx.debug_bounds("analysis-threat-0").unwrap().center();
+        cx.simulate_click(threat, Default::default());
+        wait_until(cx, &workspace, |view, _| {
+            view.engine_logs.iter().any(|line| {
+                line.value.contains(
+                    "position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1",
+                )
+            })
+        });
+        workspace.read_with(cx, |view, cx| {
+            assert!(view.documents[view.game].read(cx).threat);
+        });
+    }
+
+    #[gpui::test]
+    fn annotate_panel_full_glyph_set_collapsible_and_sets_nags(cx: &mut gpui::TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        cx.update(crate::bind_keys);
+        let profile = dir.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile.clone());
+            if view.active_is_new_tab(cx) {
+                view.convert_new_tab_to_analysis(None, cx);
+            }
+            view.page = Page::Board;
+            view.panel_tab = PanelTab::Annotate;
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| view.play("e4", cx));
+        cx.run_until_parked();
+        for index in 0..6 {
+            let debug: &'static str = Box::leak(format!("annotate-glyph-{index}").into_boxed_str());
+            assert!(cx.debug_bounds(debug).is_some());
+        }
+        assert!(cx.debug_bounds("annotate-glyph-6").is_none());
+        assert!(cx.debug_bounds("annotate-glyph-14").is_none());
+        let toggle = cx.debug_bounds("annotate-toggle-more").unwrap().center();
+        cx.simulate_click(toggle, Default::default());
+        cx.run_until_parked();
+        for index in 0..25 {
+            let debug: &'static str = Box::leak(format!("annotate-glyph-{index}").into_boxed_str());
+            assert!(cx.debug_bounds(debug).is_some(), "missing glyph {index}");
+        }
+        // Basic "!!" (nag 3).
+        let brilliant = cx.debug_bounds("annotate-glyph-0").unwrap().center();
+        cx.simulate_click(brilliant, Default::default());
+        cx.run_until_parked();
+        // Advantage "+-" (nag 18).
+        let winning = cx.debug_bounds("annotate-glyph-6").unwrap().center();
+        cx.simulate_click(winning, Default::default());
+        cx.run_until_parked();
+        // Extra "N" novelty (nag 146).
+        let novelty = cx.debug_bounds("annotate-glyph-14").unwrap().center();
+        cx.simulate_click(novelty, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, cx| {
+            let tree = view.tree(cx);
+            let nags = &tree.nodes()[tree.current()].nags;
+            assert!(nags.contains(&3));
+            assert!(nags.contains(&18));
+            assert!(nags.contains(&146));
+        });
+        // Clicking the active basic glyph removes it; extra glyphs stay.
+        let brilliant = cx.debug_bounds("annotate-glyph-0").unwrap().center();
+        cx.simulate_click(brilliant, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, cx| {
+            let tree = view.tree(cx);
+            let nags = &tree.nodes()[tree.current()].nags;
+            assert!(!nags.contains(&3));
+            assert!(nags.contains(&18));
+            assert!(nags.contains(&146));
+        });
+    }
+}
