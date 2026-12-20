@@ -9,6 +9,7 @@ macro_rules! shortcut {
 }
 
 mod board;
+mod catalog;
 mod collection;
 mod comment;
 mod data;
@@ -194,6 +195,7 @@ struct Workspace {
     files: pages::files::FilesState,
     engines_page: pages::engines::EnginesState,
     accounts: pages::accounts::AccountsState,
+    catalog: catalog::CatalogState,
     settings_search: Entity<text_input::TextField>,
     page: Page,
     panel_tab: PanelTab,
@@ -277,6 +279,15 @@ impl Workspace {
         Self::build(cx, preferences, profile_error, Some(dir))
     }
 
+    #[cfg(test)]
+    pub(crate) fn set_catalog_test_backend(
+        &mut self,
+        http: Arc<dyn ec_accounts::HttpClient>,
+        policy: ec_accounts::NetworkPolicy,
+    ) {
+        self.catalog = catalog::CatalogState::with_http(http, policy);
+    }
+
     fn build(
         cx: &mut Context<Self>,
         preferences: Preferences,
@@ -331,6 +342,7 @@ impl Workspace {
         })
         .detach();
         let engines_page = pages::engines::EnginesState::new(cx);
+        let catalog = catalog::CatalogState::new();
         let accounts = pages::accounts::AccountsState::new(
             profile_dir.clone(),
             databases.service.db.clone(),
@@ -393,6 +405,7 @@ impl Workspace {
             files,
             engines_page,
             accounts,
+            catalog,
             preferences,
             profile_error,
             writes: None,
@@ -991,6 +1004,12 @@ impl Workspace {
             return;
         }
         if matches!(self.page, Page::Databases | Page::DatabaseView) && self.databases_escape(cx) {
+            self.focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
+        if self.page == Page::Puzzles && self.puzzles.add_open {
+            self.puzzle_close_add_dialog(cx);
             self.focus.focus(window, cx);
             cx.notify();
             return;

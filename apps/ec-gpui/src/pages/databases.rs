@@ -6,12 +6,14 @@
 //! shared libraries (ec-db currently opens DuckDB pools read-write).
 
 use crate::board::{index, piece_path, position};
+use crate::catalog::{self, CatalogPhase, InstallJob};
 use crate::document::DatabaseOrigin;
 use crate::i18n::text as t;
 use crate::text_input::TextField;
 use crate::theme;
 use crate::ui::{button, card, icon, icon_button, light_button};
 use crate::{Document, Page, PanelTab, Workspace};
+use ec_accounts::{CancelToken as CatalogCancelToken, DatabaseCatalogEntry, database_target_path};
 use ec_db::{
     CancelToken, DatabaseInfo, DbError, DbProgressEvent, DbProgressSink, DbService, Event,
     GameOutcome, GameQuery, GameSort, NormalizedGame, Outcome, Player, PlayerGameInfo, PlayerQuery,
@@ -458,6 +460,7 @@ impl DatabaseEntry {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum AddTab {
+    Web,
     Import,
     Open,
 }
@@ -738,6 +741,14 @@ pub(crate) struct Databases {
     add_tab: AddTab,
     add_files: Vec<PathBuf>,
     add_error: String,
+    catalog_entries: Vec<DatabaseCatalogEntry>,
+    catalog_loading: bool,
+    catalog_error: String,
+    catalog_generation: u64,
+    catalog_cancel: Option<CatalogCancelToken>,
+    downloads: BTreeMap<usize, InstallJob>,
+    download_errors: BTreeMap<usize, String>,
+    catalog_job_counter: u64,
     add_title: Entity<TextField>,
     add_description: Entity<TextField>,
     edit_title: Entity<TextField>,
@@ -825,9 +836,17 @@ impl Databases {
             error: String::new(),
             message: String::new(),
             add_open: false,
-            add_tab: AddTab::Import,
+            add_tab: AddTab::Web,
             add_files: Vec::new(),
             add_error: String::new(),
+            catalog_entries: Vec::new(),
+            catalog_loading: false,
+            catalog_error: String::new(),
+            catalog_generation: 0,
+            catalog_cancel: None,
+            downloads: BTreeMap::new(),
+            download_errors: BTreeMap::new(),
+            catalog_job_counter: 0,
             add_title: text_field(cx, "db-add-title", "Database name", "Name", ""),
             add_description: text_field(
                 cx,
@@ -1429,6 +1448,7 @@ impl Workspace {
             return;
         }
         self.databases.add_open = true;
+        self.databases.add_tab = AddTab::Web;
         self.databases.add_error.clear();
         self.databases.add_files.clear();
         self.databases
@@ -1437,6 +1457,9 @@ impl Workspace {
         self.databases
             .add_description
             .update(cx, |field, cx| field.set_text(String::new(), cx));
+        if self.databases.catalog_entries.is_empty() || !self.databases.catalog_error.is_empty() {
+            self.database_fetch_catalog(cx);
+        }
         cx.notify();
     }
 
@@ -1446,12 +1469,170 @@ impl Workspace {
         }
         self.databases.add_open = false;
         self.databases.add_error.clear();
+        if let Some(cancel) = self.databases.catalog_cancel.take() {
+            cancel.cancel();
+        }
+        self.databases.catalog_generation += 1;
+        self.databases.catalog_loading = false;
         cx.notify();
     }
 
     fn database_add_dialog_tab(&mut self, tab: AddTab, cx: &mut Context<Self>) {
         self.databases.add_tab = tab;
         self.databases.add_error.clear();
+        if tab == AddTab::Web
+            && !self.databases.catalog_loading
+            && (self.databases.catalog_entries.is_empty()
+                || !self.databases.catalog_error.is_empty())
+        {
+            self.database_fetch_catalog(cx);
+        }
+        cx.notify();
+    }
+
+    fn database_fetch_catalog(&mut self, cx: &mut Context<Self>) {
+        if let Some(cancel) = self.databases.catalog_cancel.take() {
+            cancel.cancel();
+        }
+        self.databases.catalog_generation += 1;
+        let generation = self.databases.catalog_generation;
+        self.databases.catalog_loading = true;
+        self.databases.catalog_error.clear();
+        let cancel = CatalogCancelToken::new();
+        self.databases.catalog_cancel = Some(cancel.clone());
+        let client = self.catalog.client();
+        catalog::spawn_task(
+            cx,
+            &self.catalog,
+            async move { client.fetch_databases(&cancel).await },
+            move |view, result, cx| {
+                if view.databases.catalog_generation != generation {
+                    return;
+                }
+                view.databases.catalog_loading = false;
+                match result {
+                    Ok(entries) => {
+                        view.databases.catalog_entries = entries;
+                        view.databases.catalog_error.clear();
+                    }
+                    Err(_) => {
+                        view.databases.catalog_error =
+                            t("Couldn't load the list of downloads").to_string();
+                    }
+                }
+                cx.notify();
+            },
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn database_catalog_retry(&mut self, cx: &mut Context<Self>) {
+        self.database_fetch_catalog(cx);
+    }
+
+    fn database_catalog_installed(&self, entry: &DatabaseCatalogEntry) -> bool {
+        if let Some(dir) = self.database_dir()
+            && database_target_path(&dir, &entry.title).exists()
+        {
+            return true;
+        }
+        let filename = format!("{}.duckdb", entry.title);
+        self.databases.entries.iter().any(|database| {
+            database.info.as_ref().is_some_and(|info| {
+                !info.needs_conversion && (info.title == entry.title || info.filename == filename)
+            })
+        })
+    }
+
+    pub(crate) fn database_install_catalog(&mut self, index: usize, cx: &mut Context<Self>) {
+        if self.databases.downloads.contains_key(&index) {
+            return;
+        }
+        let Some(entry) = self.databases.catalog_entries.get(index).cloned() else {
+            return;
+        };
+        let Some(dir) = self.database_dir() else {
+            self.databases
+                .download_errors
+                .insert(index, t("Profile directory is unavailable.").to_string());
+            cx.notify();
+            return;
+        };
+        if let Err(error) = catalog::ensure_dir(&dir) {
+            self.databases.download_errors.insert(index, error);
+            cx.notify();
+            return;
+        }
+        if database_target_path(&dir, &entry.title).exists() {
+            cx.notify();
+            return;
+        }
+        self.databases.download_errors.remove(&index);
+        self.databases.catalog_job_counter += 1;
+        let generation = self.databases.catalog_job_counter;
+        let cancel = CatalogCancelToken::new();
+        self.databases.downloads.insert(
+            index,
+            InstallJob {
+                phase: CatalogPhase::Downloading { percent: None },
+                cancel: cancel.clone(),
+                generation,
+            },
+        );
+        let client = self.catalog.client();
+        let id = format!("db_{index}");
+        catalog::spawn_install(
+            cx,
+            &self.catalog,
+            cancel,
+            move |sink, token| async move {
+                client
+                    .install_database(&id, &entry, &dir, &*sink, &ec_accounts::NoopLogSink, &token)
+                    .await
+            },
+            move |view, event| {
+                if let Some(job) = view.databases.downloads.get_mut(&index)
+                    && job.generation == generation
+                {
+                    catalog::apply_progress(job, &event);
+                }
+            },
+            move |view, result, cx| {
+                let matches = view
+                    .databases
+                    .downloads
+                    .get(&index)
+                    .is_some_and(|job| job.generation == generation);
+                if !matches {
+                    return;
+                }
+                view.databases.downloads.remove(&index);
+                match result {
+                    Ok(path) => {
+                        view.databases.download_errors.remove(&index);
+                        view.databases.selected = Some(path);
+                        view.refresh_database_list(cx);
+                    }
+                    Err(error) => match catalog::catalog_error_text(&error) {
+                        Some(message) => {
+                            view.databases.download_errors.insert(index, message);
+                        }
+                        None => {
+                            view.databases.download_errors.remove(&index);
+                        }
+                    },
+                }
+                cx.notify();
+            },
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn database_cancel_catalog_install(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(job) = self.databases.downloads.remove(&index) {
+            job.cancel.cancel();
+        }
+        self.databases.download_errors.remove(&index);
         cx.notify();
     }
 
@@ -5352,6 +5533,135 @@ impl Workspace {
                     job.cancelling,
                 )
             });
+            let mut dialog_card = card()
+                .w(px(880.))
+                .max_h(px(640.))
+                .overflow_hidden()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .p(px(theme::SPACE_MD))
+                        .border_b_1()
+                        .border_color(theme::border())
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_LG))
+                                .font_weight(theme::WEIGHT_BOLD)
+                                .child(t("Add Database")),
+                        )
+                        .child(
+                            icon_button("db-add-close", "x", "Close", false, 28.)
+                                .debug_selector(|| "db-add-close".into())
+                                .on_click(cx.listener(|view, _, window, cx| {
+                                    view.focus.focus(window, cx);
+                                    view.database_close_add_dialog(cx);
+                                })),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(2.))
+                        .px(px(theme::SPACE_MD))
+                        .pt(px(8.))
+                        .flex_none()
+                        .child(
+                            div()
+                                .id("db-add-tab-web")
+                                .debug_selector(|| "db-add-tab-web".into())
+                                .role(Role::Tab)
+                                .aria_label(t("Web"))
+                                .aria_selected(self.databases.add_tab == AddTab::Web)
+                                .tab_index(0)
+                                .px(px(12.))
+                                .py(px(6.))
+                                .rounded(px(theme::RADIUS_SM))
+                                .border_b_2()
+                                .border_color(if self.databases.add_tab == AddTab::Web {
+                                    theme::primary()
+                                } else {
+                                    theme::border().opacity(0.0)
+                                })
+                                .text_size(px(theme::FONT_SM))
+                                .text_color(if self.databases.add_tab == AddTab::Web {
+                                    theme::text_bright()
+                                } else {
+                                    theme::dimmed()
+                                })
+                                .cursor_pointer()
+                                .hover(|s| s.bg(theme::surface_hover()))
+                                .child(t("Web"))
+                                .on_click(cx.listener(|view, _, _, cx| {
+                                    cx.stop_propagation();
+                                    view.database_add_dialog_tab(AddTab::Web, cx);
+                                })),
+                        )
+                        .child(
+                            div()
+                                .id("db-add-tab-import")
+                                .debug_selector(|| "db-add-tab-import".into())
+                                .role(Role::Tab)
+                                .aria_label(t("Import PGN"))
+                                .aria_selected(self.databases.add_tab == AddTab::Import)
+                                .tab_index(0)
+                                .px(px(12.))
+                                .py(px(6.))
+                                .rounded(px(theme::RADIUS_SM))
+                                .border_b_2()
+                                .border_color(if self.databases.add_tab == AddTab::Import {
+                                    theme::primary()
+                                } else {
+                                    theme::border().opacity(0.0)
+                                })
+                                .text_size(px(theme::FONT_SM))
+                                .text_color(if self.databases.add_tab == AddTab::Import {
+                                    theme::text_bright()
+                                } else {
+                                    theme::dimmed()
+                                })
+                                .cursor_pointer()
+                                .hover(|s| s.bg(theme::surface_hover()))
+                                .child(t("Import PGN"))
+                                .on_click(cx.listener(|view, _, _, cx| {
+                                    cx.stop_propagation();
+                                    view.database_add_dialog_tab(AddTab::Import, cx);
+                                })),
+                        )
+                        .child(
+                            div()
+                                .id("db-add-tab-open")
+                                .debug_selector(|| "db-add-tab-open".into())
+                                .role(Role::Tab)
+                                .aria_label(t("Open database"))
+                                .aria_selected(self.databases.add_tab == AddTab::Open)
+                                .tab_index(0)
+                                .px(px(12.))
+                                .py(px(6.))
+                                .rounded(px(theme::RADIUS_SM))
+                                .border_b_2()
+                                .border_color(if self.databases.add_tab == AddTab::Open {
+                                    theme::primary()
+                                } else {
+                                    theme::border().opacity(0.0)
+                                })
+                                .text_size(px(theme::FONT_SM))
+                                .text_color(if self.databases.add_tab == AddTab::Open {
+                                    theme::text_bright()
+                                } else {
+                                    theme::dimmed()
+                                })
+                                .cursor_pointer()
+                                .hover(|s| s.bg(theme::surface_hover()))
+                                .child(t("Open database"))
+                                .on_click(cx.listener(|view, _, _, cx| {
+                                    cx.stop_propagation();
+                                    view.database_add_dialog_tab(AddTab::Open, cx);
+                                })),
+                        ),
+                );
             let mut dialog = div()
                 .id("db-add-dialog")
                 .debug_selector(|| "db-add-dialog".into())
@@ -5360,113 +5670,18 @@ impl Workspace {
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(theme::dim_black())
-                .child(
-                    card()
-                        .w(px(520.))
-                        .max_h(px(540.))
-                        .overflow_hidden()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .p(px(theme::SPACE_MD))
-                                .border_b_1()
-                                .border_color(theme::border())
-                                .child(
-                                    div()
-                                        .text_size(px(theme::FONT_LG))
-                                        .font_weight(theme::WEIGHT_BOLD)
-                                        .child(t("Add Database")),
-                                )
-                                .child(
-                                    icon_button("db-add-close", "x", "Close", false, 28.)
-                                        .debug_selector(|| "db-add-close".into())
-                                        .on_click(cx.listener(|view, _, window, cx| {
-                                            view.focus.focus(window, cx);
-                                            view.database_close_add_dialog(cx);
-                                        })),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(2.))
-                                .px(px(theme::SPACE_MD))
-                                .pt(px(8.))
-                                .child(
-                                    div()
-                                        .id("db-add-tab-import")
-                                        .debug_selector(|| "db-add-tab-import".into())
-                                        .role(Role::Tab)
-                                        .aria_label(t("Import PGN"))
-                                        .aria_selected(self.databases.add_tab == AddTab::Import)
-                                        .tab_index(0)
-                                        .px(px(12.))
-                                        .py(px(6.))
-                                        .rounded(px(theme::RADIUS_SM))
-                                        .border_b_2()
-                                        .border_color(if self.databases.add_tab == AddTab::Import {
-                                            theme::primary()
-                                        } else {
-                                            theme::border().opacity(0.0)
-                                        })
-                                        .text_size(px(theme::FONT_SM))
-                                        .text_color(if self.databases.add_tab == AddTab::Import {
-                                            theme::text_bright()
-                                        } else {
-                                            theme::dimmed()
-                                        })
-                                        .cursor_pointer()
-                                        .hover(|s| s.bg(theme::surface_hover()))
-                                        .child(t("Import PGN"))
-                                        .on_click(cx.listener(|view, _, _, cx| {
-                                            cx.stop_propagation();
-                                            view.database_add_dialog_tab(AddTab::Import, cx);
-                                        })),
-                                )
-                                .child(
-                                    div()
-                                        .id("db-add-tab-open")
-                                        .debug_selector(|| "db-add-tab-open".into())
-                                        .role(Role::Tab)
-                                        .aria_label(t("Open database"))
-                                        .aria_selected(self.databases.add_tab == AddTab::Open)
-                                        .tab_index(0)
-                                        .px(px(12.))
-                                        .py(px(6.))
-                                        .rounded(px(theme::RADIUS_SM))
-                                        .border_b_2()
-                                        .border_color(if self.databases.add_tab == AddTab::Open {
-                                            theme::primary()
-                                        } else {
-                                            theme::border().opacity(0.0)
-                                        })
-                                        .text_size(px(theme::FONT_SM))
-                                        .text_color(if self.databases.add_tab == AddTab::Open {
-                                            theme::text_bright()
-                                        } else {
-                                            theme::dimmed()
-                                        })
-                                        .cursor_pointer()
-                                        .hover(|s| s.bg(theme::surface_hover()))
-                                        .child(t("Open database"))
-                                        .on_click(cx.listener(|view, _, _, cx| {
-                                            cx.stop_propagation();
-                                            view.database_add_dialog_tab(AddTab::Open, cx);
-                                        })),
-                                ),
-                        ),
-                );
+                .bg(theme::dim_black());
             let mut content = div()
                 .id("db-add-dialog-content")
                 .flex()
                 .flex_col()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
                 .gap(px(10.))
                 .p(px(theme::SPACE_MD))
-                .overflow_y_scroll();
+                .overflow_y_scroll()
+                .content_start();
             if let Some((games, elapsed, subject, cancelling)) = job_snapshot {
                 content = content
                     .child(
@@ -5503,6 +5718,143 @@ impl Workspace {
                     );
             } else {
                 match self.databases.add_tab {
+                    AddTab::Web => {
+                        if self.databases.catalog_loading
+                            && self.databases.catalog_entries.is_empty()
+                        {
+                            content = content.child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .gap(px(8.))
+                                    .py(px(24.))
+                                    .text_size(px(theme::FONT_SM))
+                                    .text_color(theme::dimmed())
+                                    .child(icon("loader", 16., theme::primary_light_text()))
+                                    .child(t("Loading…")),
+                            );
+                        }
+                        if !self.databases.catalog_error.is_empty() {
+                            content = content.child(catalog::catalog_error_alert(
+                                cx,
+                                "db-add",
+                                self.databases.catalog_error.clone(),
+                                |view, _, cx| view.database_catalog_retry(cx),
+                            ));
+                        }
+                        let mut grid = div()
+                            .grid()
+                            .grid_cols(2)
+                            .gap(px(10.))
+                            .min_w_0()
+                            .content_start();
+                        for (index, entry) in self.databases.catalog_entries.iter().enumerate() {
+                            let installed = self.database_catalog_installed(entry);
+                            let job = self.databases.downloads.get(&index);
+                            let error = self.databases.download_errors.get(&index).cloned();
+                            let stat = |label: &'static str, value: String| {
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .items_center()
+                                    .gap(px(1.))
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .text_size(px(10.))
+                                            .font_weight(theme::WEIGHT_BOLD)
+                                            .text_color(theme::dimmed())
+                                            .child(t(label).to_uppercase()),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(theme::FONT_XS))
+                                            .text_color(theme::text_bright())
+                                            .child(value),
+                                    )
+                            };
+                            let mut card = div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(8.))
+                                .p(px(theme::SPACE_SM))
+                                .min_w_0()
+                                .rounded(px(theme::RADIUS_MD))
+                                .border_1()
+                                .border_color(theme::border())
+                                .bg(theme::surface())
+                                .child(
+                                    div()
+                                        .text_size(px(10.))
+                                        .font_weight(theme::WEIGHT_BOLD)
+                                        .text_color(theme::dimmed())
+                                        .child(t("Database").to_uppercase()),
+                                )
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .text_size(px(theme::FONT_SM))
+                                        .font_weight(theme::WEIGHT_BOLD)
+                                        .text_color(theme::text_bright())
+                                        .child(entry.title.clone()),
+                                );
+                            if !entry.description.is_empty() {
+                                card = card.child(
+                                    div()
+                                        .min_w_0()
+                                        .text_size(px(theme::FONT_XS))
+                                        .text_color(theme::dimmed())
+                                        .child(entry.description.clone()),
+                                );
+                            }
+                            card = card
+                                .child(div().h(px(1.)).w_full().bg(theme::border()))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(6.))
+                                        .min_w_0()
+                                        .child(stat(
+                                            "Size",
+                                            catalog::format_bytes(entry.storage_size),
+                                        ))
+                                        .child(stat(
+                                            "Games",
+                                            catalog::format_count(entry.game_count),
+                                        ))
+                                        .child(stat(
+                                            "Players",
+                                            catalog::format_count(entry.player_count),
+                                        )),
+                                )
+                                .child(catalog::install_control(
+                                    cx,
+                                    format!("db-install-{index}"),
+                                    format!("db-install-{index}"),
+                                    installed,
+                                    job,
+                                    entry.download_link.is_none(),
+                                    move |view, _, cx| view.database_install_catalog(index, cx),
+                                    move |view, _, cx| {
+                                        view.database_cancel_catalog_install(index, cx)
+                                    },
+                                ));
+                            if let Some(error) = error {
+                                card = card.child(
+                                    div()
+                                        .min_w_0()
+                                        .text_size(px(theme::FONT_XS))
+                                        .text_color(theme::danger())
+                                        .child(error),
+                                );
+                            }
+                            grid = grid.child(card);
+                        }
+                        content = content.child(grid);
+                    }
                     AddTab::Import => {
                         let files_label = if self.databases.add_files.is_empty() {
                             t("Click to select the PGN file").to_string()
@@ -5669,7 +6021,8 @@ impl Workspace {
                     }
                 }
             }
-            dialog = dialog.child(content);
+            dialog_card = dialog_card.child(content);
+            dialog = dialog.child(dialog_card);
             page = page.child(dialog);
         }
 
@@ -8693,6 +9046,7 @@ fn sort_tournament_games(
 mod tests {
     use super::*;
     use crate::bind_keys;
+    use crate::catalog::test_support::{MockReply, TestHttp};
     use gpui::{Entity, TestAppContext, VisualTestContext};
     use std::path::Path;
 
@@ -9741,5 +10095,112 @@ mod tests {
             assert!(view.panel_tab == PanelTab::Database);
         });
         assert!(cx.debug_bounds("db-panel").is_some());
+    }
+
+    #[gpui::test]
+    fn add_dialog_web_catalog_error_retry_and_install_selects(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let pgn = write_fixture(scratch.path());
+        let source = scratch.path().join("source.duckdb");
+        let service = ec_db::DbService::default();
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime
+            .block_on(service.convert_pgn(
+                vec![pgn],
+                source.clone(),
+                None,
+                "Catalog DB".into(),
+                Some("Downloaded catalog database".into()),
+                Arc::new(ec_db::NoopProgressSink),
+                CancelToken::new(),
+            ))
+            .unwrap();
+        drop(runtime);
+        let db_bytes = std::fs::read(&source).unwrap();
+        let catalog = serde_json::json!([{
+            "title": "Catalog DB",
+            "description": "Downloaded catalog database",
+            "game_count": 3,
+            "player_count": 4,
+            "storage_size": db_bytes.len(),
+            "downloadLink": "https://example.test/catalog-db.duckdb"
+        }]);
+        let http = TestHttp::new(vec![
+            MockReply::status(503),
+            MockReply::json(catalog),
+            MockReply::bytes(db_bytes.clone()),
+        ]);
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        workspace.update(cx, |view, _| {
+            view.set_catalog_test_backend(http.clone(), ec_accounts::NetworkPolicy::none());
+        });
+        workspace.update(cx, |view, cx| view.navigate_sidebar(Page::Databases, cx));
+        cx.run_until_parked();
+        let add = cx.debug_bounds("db-add").unwrap().center();
+        cx.simulate_click(add, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("db-add-tab-web").is_some());
+        assert!(cx.debug_bounds("db-add-tab-import").is_some());
+        assert!(cx.debug_bounds("db-add-tab-open").is_some());
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.add_open
+                && !view.databases.catalog_loading
+                && view.databases.catalog_error == t("Couldn't load the list of downloads")
+        });
+        assert!(cx.debug_bounds("db-add-retry").is_some());
+        let retry = cx.debug_bounds("db-add-retry").unwrap().center();
+        cx.simulate_click(retry, Default::default());
+        cx.run_until_parked();
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.catalog_entries.len() == 1
+                && !view.databases.catalog_loading
+                && view.databases.catalog_error.is_empty()
+        });
+        assert_eq!(
+            http.requests()[0].url,
+            "https://www.encroissant.org/databases"
+        );
+        assert_eq!(
+            http.requests()[1].url,
+            "https://www.encroissant.org/databases"
+        );
+        let install = cx.debug_bounds("db-install-0").unwrap().center();
+        cx.simulate_click(install, Default::default());
+        cx.run_until_parked();
+        let target = profile.path().join("databases/Catalog DB.duckdb");
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.downloads.is_empty()
+                && view.databases.selected.as_ref() == Some(&target)
+                && view.databases.entries.iter().any(|entry| {
+                    entry.path == target
+                        && entry
+                            .info
+                            .as_ref()
+                            .is_some_and(|info| info.title == "Catalog DB")
+                })
+        });
+        assert!(target.is_file());
+        assert_eq!(std::fs::read(&target).unwrap(), db_bytes);
+        assert_eq!(
+            workspace.read_with(cx, |view, _| view
+                .databases
+                .entries
+                .iter()
+                .find(|entry| entry.path == target)
+                .map(|entry| entry.managed)),
+            Some(true)
+        );
+        let before = http.request_count();
+        workspace.update(cx, |view, cx| view.database_install_catalog(0, cx));
+        cx.run_until_parked();
+        assert_eq!(http.request_count(), before);
+        workspace.update(cx, |view, cx| view.database_close_add_dialog(cx));
+        cx.run_until_parked();
+        assert!(!workspace.read_with(cx, |view, _| view.databases.add_open));
     }
 }

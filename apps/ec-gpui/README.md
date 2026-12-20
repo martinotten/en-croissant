@@ -68,6 +68,12 @@ are embedded in the combined `AssetSource`.
   All colors live here.
 - `src/ui.rs`: shared controls (buttons, icon buttons with tooltips, cards,
   setting rows, switches, segmented controls).
+- `src/catalog.rs`: shared download-catalog state and UI helpers for the
+  Puzzles, Databases and Engines Add dialogs (`ec_accounts::CatalogClient`
+  fetch/install, progress phases, cancel, byte/count formatting, Retry error
+  alerts). Tests inject a mock `HttpClient`; debug builds honor
+  `EC_GPUI_CATALOG_MOCK=<dir>` with `puzzle_databases.json`, `databases.json`
+  and `engines.json` for offline visual captures.
 - `src/shell.rs`: sidebar, tab bar, status line and root layout.
 - `src/files.rs`: document-directory resolution (`directories.json` key
   `document-dir`), recursive PGN scanning, `.info` metadata sidecars, sorting,
@@ -87,13 +93,15 @@ are embedded in the combined `AssetSource`.
 - `pages/play.rs`: Play tab (`PlayTab`) and shared `PlayService` Tokio runtime
   + `ec-game::GameManager`; setup form, clocks, live board and analysis handoff.
 - `pages/puzzles.rs`: DuckDB puzzle databases through `ec-puzzles`, solving
-  flow, persisted puzzle settings/session and puzzle board.
+  flow, persisted puzzle settings/session, puzzle board and the Add Database
+  catalog/file dialogs.
 - `pages/databases.rs`: DuckDB chess databases through `ec-db`, the Databases
-  list/view pages, collection export and the analysis-board Database panel.
+  list/view pages, collection export, the analysis-board Database panel and the
+  Add Database Web catalog/Import/Open dialog.
 - `pages/engines.rs`: engine library and profile persistence (`engines.json`),
-  local binary UCI handshake, option widgets (spin/check/combo/string/button),
-  MultiPV, JSON view, duplicate/reset/delete confirmation and analysis/Play
-  engine choosers.
+  Add Engine Download catalog and local binary tabs, UCI handshake, option
+  widgets (spin/check/combo/string/button), MultiPV, JSON view,
+  duplicate/reset/delete confirmation and analysis/Play engine choosers.
 - `pages/accounts.rs`: Lichess/Chess.com accounts through `ec-accounts`,
   OAuth/token/keyring sign-in, ratings/activity panels, incremental downloads
   into per-account DuckDB databases, sign-out and Home "Import Game" URLs.
@@ -256,9 +264,19 @@ development builds.
   shown at game over. See Settings → Sound below.
 - Engines (sidebar **Engines**, `cpu` icon, also linked from Settings → Engine)
   lists saved local engines as cards with search, ELO and version. **+** opens
-  Add Engine: choose a trusted executable (file picker), run its `uci`
-  handshake once to autodetect name/author/options, then Add. Saved profiles
-  live in `engines.json` in the GPUI profile (migrating the old
+  Add Engine with **Download** and **Local** tabs. Download fetches
+  `GET https://www.encroissant.org/engines?os=<os>&bmi2=<bool>` (Tauri OS names
+  and x86 BMI2 detection) when the dialog opens, shows cards (name, version,
+  ELO, download size) with Install / Downloading n% / Extracting / Installed
+  and Cancel, and retry on fetch errors. Archives (`.zip`, `.tar`, `.tar.gz`)
+  are unpacked and plain files renamed from a temporary file in the profile's
+  `engines/` directory without overwriting existing files; the saved binary at
+  `engines/<catalog path>` is made executable (0755 on Unix), its `uci`
+  handshake runs automatically and the resulting `EngineProfile` (catalog
+  name/version/ELO/image plus detected options/required settings) is persisted
+  and selected. The Local tab keeps the trusted executable picker, runs its
+  `uci` handshake once to autodetect name/author/options, then Add. Saved
+  profiles live in `engines.json` in the GPUI profile (migrating the old
   `preferences.json` path list on first load) and are never started
   automatically on restart; **Detect options** explicitly re-runs the
   handshake. Editing name/version/ELO/options persists immediately: spin and
@@ -334,8 +352,16 @@ development builds.
   file…" and "Game URL" import via `get_game_from_url` (Lichess/Chess.com),
   which parses the returned PGN into a new tab.
 - Puzzles loads existing Lichess-style DuckDB puzzle files read-only through
-  `ec-puzzles`. Add databases with the file picker (or place `.duckdb`/`.db3`
-  files in the profile's `puzzles/` directory); select one, filter by rating
+  `ec-puzzles`. **Add database…** opens the React-style catalog dialog
+  (`GET https://www.encroissant.org/puzzle_databases`), with cards showing
+  title, description, size and puzzle count, Install / Downloading n% /
+  Extracting / Installed, Cancel during download, retry/offline errors
+  ("Couldn't load the list of downloads"). Installs download to a temporary
+  file in `<profile>/puzzles/` and rename to `<title>.duckdb` without
+  overwriting existing files (existing targets show Installed), then refresh
+  the database list and select the new database. **Add from file…** remains
+  the secondary file-picker action (or place `.duckdb`/`.db3` files in the
+  profile's `puzzles/` directory); select one, filter by rating
   range and theme, and solve with the opponent's first move auto-played.
   Correct/incorrect feedback, progressive hints (square, arrow, off), view
   solution, replay, new puzzle, history, stats, analyze and clear session are
@@ -408,7 +434,14 @@ report settings and engine defaults), and migration fixtures applied into a
 temporary GPUI profile and reloaded into a workspace (preferences, sound,
 recent files, engines, tabs, puzzles/databases settings and practice decks).
 
-The Databases sidebar entry opens the native databases workspace. New DuckDB
+The Databases sidebar entry opens the native databases workspace. **Add
+database…** opens a dialog with **Web** (default), **Import PGN** and **Open
+database** tabs. The Web tab fetches `GET https://www.encroissant.org/databases`
+when opened and shows catalog cards (title, description, size, games and
+players) with Install / Downloading n% / Extracting / Installed, Cancel during
+download, and retry/offline errors; installs stream to a temporary file in
+`<profile>/databases/`, rename to `<title>.duckdb` without overwriting existing
+files, then refresh and select the new database. New DuckDB
 databases are always created in the GPUI preview profile's `databases/`
 directory (never in the Tauri profile): import `.pgn`/`.pgn.zst`/`.pgn.bz2`
 files as a titled database with progress and Cancel, or open an existing

@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+async-trait = "0.1"
 base64 = "0.22"
 ec-accounts = { path = "../../crates/ec-accounts" }
 ec-db = { path = "../../crates/ec-db" }
@@ -37,7 +38,6 @@ tokio = { version = "1", features = [
 vampirc-uci = { git = "https://github.com/franciscoBSalgueiro/vampirc-uci", rev = "0d2b70d1e9cc6fb2159717a7252e1e080c25bd53" }
 
 [dev-dependencies]
-async-trait = "0.1"
 duckdb = { git = "https://github.com/duckdb/duckdb-rs", rev = "4acbea84794582c4cd962ee971a3d7a5dcb72e39", features = [
   "bundled",
   "r2d2",

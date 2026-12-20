@@ -489,6 +489,36 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Klicken Sie auf Ändern und drücken Sie eine Tastenkombination. Esc bricht ab. Änderungen gelten nach einem Neustart.",
             "Cliquez sur Modifier puis appuyez sur une combinaison. Échap annule. Les modifications s’appliquent après redémarrage.",
         ),
+        ("Error", "Fehler", "Erreur"),
+        ("Retry", "Erneut versuchen", "Réessayer"),
+        ("Install", "Installieren", "Installer"),
+        ("Installed", "Installiert", "Installation terminée"),
+        ("Downloading", "Herunterladen", "Téléchargement en cours"),
+        ("Extracting", "Extrahieren", "Extraction en cours"),
+        ("Download", "Herunterladen", "Télécharger"),
+        ("Size", "Größe", "Taille"),
+        ("Web", "Web", "Web"),
+        (
+            "Add from file…",
+            "Aus Datei hinzufügen…",
+            "Ajouter depuis un fichier…",
+        ),
+        (
+            "Couldn't load the list of downloads",
+            "Liste der Downloads konnte nicht geladen werden",
+            "Impossible de charger la liste des téléchargements",
+        ),
+        (
+            "Download failed",
+            "Download fehlgeschlagen",
+            "Échec du téléchargement",
+        ),
+        (
+            "Engine handshake failed",
+            "Engine-Handshake fehlgeschlagen",
+            "Échec de la négociation du moteur",
+        ),
+        ("Engine added", "Engine hinzugefügt", "Moteur ajouté"),
     ]
 }
 

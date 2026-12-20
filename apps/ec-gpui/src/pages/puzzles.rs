@@ -1,12 +1,14 @@
 //! Puzzles page: DuckDB puzzle databases, solving flow and session resume.
 
 use crate::board::{index, parse_square, piece_path, position, square};
+use crate::catalog::{self, CatalogPhase, InstallJob};
 use crate::i18n::text as t;
 use crate::shapes;
 use crate::text_input::TextField;
 use crate::theme::{self, PieceSet};
 use crate::ui::{button, card, icon, icon_button, light_button};
 use crate::{Document, Workspace};
+use ec_accounts::{CancelToken, PuzzleCatalogEntry, puzzle_target_path};
 use ec_domain::Tree;
 use ec_puzzles::{
     Puzzle, PuzzleDatabase, PuzzleDatabaseInfo, PuzzleFilter, PuzzleOutcome, PuzzleService,
@@ -14,6 +16,7 @@ use ec_puzzles::{
 };
 use gpui::{Context, Div, Entity, IntoElement, Render, Window, div, img, prelude::*, px};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -104,6 +107,15 @@ pub(crate) struct Puzzles {
     settings_open: bool,
     min_field: Entity<TextField>,
     max_field: Entity<TextField>,
+    pub(crate) add_open: bool,
+    catalog_entries: Vec<PuzzleCatalogEntry>,
+    catalog_loading: bool,
+    catalog_error: String,
+    catalog_generation: u64,
+    catalog_cancel: Option<CancelToken>,
+    downloads: BTreeMap<usize, InstallJob>,
+    download_errors: BTreeMap<usize, String>,
+    job_counter: u64,
 }
 
 fn text_field(
@@ -157,6 +169,15 @@ impl Puzzles {
             settings_open: false,
             min_field,
             max_field,
+            add_open: false,
+            catalog_entries: Vec::new(),
+            catalog_loading: false,
+            catalog_error: String::new(),
+            catalog_generation: 0,
+            catalog_cancel: None,
+            downloads: BTreeMap::new(),
+            download_errors: BTreeMap::new(),
+            job_counter: 0,
         }
     }
 
@@ -599,6 +620,171 @@ impl Workspace {
             .ok();
         })
         .detach();
+    }
+
+    fn puzzles_dir(&self) -> Option<PathBuf> {
+        self.puzzles.dir.as_ref().map(|dir| dir.join("puzzles"))
+    }
+
+    pub(crate) fn puzzle_open_add_dialog(&mut self, cx: &mut Context<Self>) {
+        self.puzzles.add_open = true;
+        cx.notify();
+        if self.puzzles.catalog_entries.is_empty() || !self.puzzles.catalog_error.is_empty() {
+            self.puzzle_fetch_catalog(cx);
+        }
+    }
+
+    pub(crate) fn puzzle_close_add_dialog(&mut self, cx: &mut Context<Self>) {
+        self.puzzles.add_open = false;
+        if let Some(cancel) = self.puzzles.catalog_cancel.take() {
+            cancel.cancel();
+        }
+        self.puzzles.catalog_generation += 1;
+        self.puzzles.catalog_loading = false;
+        cx.notify();
+    }
+
+    fn puzzle_fetch_catalog(&mut self, cx: &mut Context<Self>) {
+        if let Some(cancel) = self.puzzles.catalog_cancel.take() {
+            cancel.cancel();
+        }
+        self.puzzles.catalog_generation += 1;
+        let generation = self.puzzles.catalog_generation;
+        self.puzzles.catalog_loading = true;
+        self.puzzles.catalog_error.clear();
+        let cancel = CancelToken::new();
+        self.puzzles.catalog_cancel = Some(cancel.clone());
+        let client = self.catalog.client();
+        catalog::spawn_task(
+            cx,
+            &self.catalog,
+            async move { client.fetch_puzzles(&cancel).await },
+            move |view, result, cx| {
+                if view.puzzles.catalog_generation != generation {
+                    return;
+                }
+                view.puzzles.catalog_loading = false;
+                match result {
+                    Ok(entries) => {
+                        view.puzzles.catalog_entries = entries;
+                        view.puzzles.catalog_error.clear();
+                    }
+                    Err(_) => {
+                        view.puzzles.catalog_error =
+                            t("Couldn't load the list of downloads").to_string();
+                    }
+                }
+                cx.notify();
+            },
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn puzzle_catalog_retry(&mut self, cx: &mut Context<Self>) {
+        self.puzzle_fetch_catalog(cx);
+    }
+
+    fn puzzle_catalog_installed(&self, entry: &PuzzleCatalogEntry) -> bool {
+        if let Some(dir) = self.puzzles_dir()
+            && puzzle_target_path(&dir, &entry.title).exists()
+        {
+            return true;
+        }
+        self.puzzles
+            .databases
+            .iter()
+            .any(|database| database_title(database) == entry.title)
+    }
+
+    pub(crate) fn puzzle_install_catalog(&mut self, index: usize, cx: &mut Context<Self>) {
+        if self.puzzles.downloads.contains_key(&index) {
+            return;
+        }
+        let Some(entry) = self.puzzles.catalog_entries.get(index).cloned() else {
+            return;
+        };
+        let Some(dir) = self.puzzles_dir() else {
+            self.puzzles
+                .download_errors
+                .insert(index, t("Profile directory is unavailable.").to_string());
+            cx.notify();
+            return;
+        };
+        if let Err(error) = catalog::ensure_dir(&dir) {
+            self.puzzles.download_errors.insert(index, error);
+            cx.notify();
+            return;
+        }
+        if puzzle_target_path(&dir, &entry.title).exists() {
+            cx.notify();
+            return;
+        }
+        self.puzzles.download_errors.remove(&index);
+        self.puzzles.job_counter += 1;
+        let generation = self.puzzles.job_counter;
+        let cancel = CancelToken::new();
+        self.puzzles.downloads.insert(
+            index,
+            InstallJob {
+                phase: CatalogPhase::Downloading { percent: None },
+                cancel: cancel.clone(),
+                generation,
+            },
+        );
+        let client = self.catalog.client();
+        let id = format!("puzzle_db_{index}");
+        catalog::spawn_install(
+            cx,
+            &self.catalog,
+            cancel,
+            move |sink, token| async move {
+                client
+                    .install_puzzle(&id, &entry, &dir, &*sink, &ec_accounts::NoopLogSink, &token)
+                    .await
+            },
+            move |view, event| {
+                if let Some(job) = view.puzzles.downloads.get_mut(&index)
+                    && job.generation == generation
+                {
+                    catalog::apply_progress(job, &event);
+                }
+            },
+            move |view, result, cx| {
+                let matches = view
+                    .puzzles
+                    .downloads
+                    .get(&index)
+                    .is_some_and(|job| job.generation == generation);
+                if !matches {
+                    return;
+                }
+                view.puzzles.downloads.remove(&index);
+                match result {
+                    Ok(path) => {
+                        view.puzzles.download_errors.remove(&index);
+                        view.puzzle_add_database(path, cx);
+                    }
+                    Err(error) => match catalog::catalog_error_text(&error) {
+                        Some(message) => {
+                            view.puzzles.download_errors.insert(index, message);
+                        }
+                        None => {
+                            view.puzzles.download_errors.remove(&index);
+                        }
+                    },
+                }
+                cx.notify();
+            },
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn puzzle_cancel_catalog_install(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(job) = self.puzzles.downloads.remove(&index) {
+            job.cancel.cancel();
+        }
+        self.puzzles.download_errors.remove(&index);
+        cx.notify();
     }
 
     pub(crate) fn puzzle_add_database_picker(&mut self, cx: &mut Context<Self>) {
@@ -1144,6 +1330,151 @@ impl Workspace {
         cx.notify();
     }
 
+    fn puzzle_add_dialog(&self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+        let mut list = div()
+            .id("puzzles-add-list")
+            .debug_selector(|| "puzzles-add-list".into())
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .p(px(theme::SPACE_MD))
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .overflow_y_scroll()
+            .content_start();
+        if self.puzzles.catalog_loading && self.puzzles.catalog_entries.is_empty() {
+            list = list.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(8.))
+                    .py(px(24.))
+                    .text_size(px(theme::FONT_SM))
+                    .text_color(theme::dimmed())
+                    .child(icon("loader", 16., theme::primary_light_text()))
+                    .child(t("Loading…")),
+            );
+        }
+        if !self.puzzles.catalog_error.is_empty() {
+            list = list.child(catalog::catalog_error_alert(
+                cx,
+                "puzzles-add",
+                self.puzzles.catalog_error.clone(),
+                |view, _, cx| view.puzzle_catalog_retry(cx),
+            ));
+        }
+        for (index, entry) in self.puzzles.catalog_entries.iter().enumerate() {
+            let installed = self.puzzle_catalog_installed(entry);
+            let job = self.puzzles.downloads.get(&index);
+            let error = self.puzzles.download_errors.get(&index).cloned();
+            let stat = |label: &'static str, value: String| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(1.))
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .text_size(px(10.))
+                            .font_weight(theme::WEIGHT_BOLD)
+                            .text_color(theme::dimmed())
+                            .child(t(label).to_uppercase()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::text_bright())
+                            .child(value),
+                    )
+            };
+            let mut card = div()
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .p(px(theme::SPACE_MD))
+                .min_w_0()
+                .rounded(px(theme::RADIUS_MD))
+                .border_1()
+                .border_color(theme::border())
+                .bg(theme::surface())
+                .child(
+                    div()
+                        .text_size(px(10.))
+                        .font_weight(theme::WEIGHT_BOLD)
+                        .text_color(theme::dimmed())
+                        .child(t("Database").to_uppercase()),
+                )
+                .child(
+                    div()
+                        .min_w_0()
+                        .text_size(px(theme::FONT_SM))
+                        .font_weight(theme::WEIGHT_BOLD)
+                        .text_color(theme::text_bright())
+                        .child(entry.title.clone()),
+                );
+            if !entry.description.is_empty() {
+                card = card.child(
+                    div()
+                        .min_w_0()
+                        .text_size(px(theme::FONT_XS))
+                        .text_color(theme::dimmed())
+                        .child(entry.description.clone()),
+                );
+            }
+            card = card
+                .child(div().h(px(1.)).w_full().bg(theme::border()))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .min_w_0()
+                        .child(stat("Size", catalog::format_bytes(entry.storage_size)))
+                        .child(stat("Puzzles", catalog::format_count(entry.puzzle_count))),
+                )
+                .child(catalog::install_control(
+                    cx,
+                    format!("puzzle-install-{index}"),
+                    format!("puzzles-install-{index}"),
+                    installed,
+                    job,
+                    entry.download_link.is_none(),
+                    move |view, _, cx| view.puzzle_install_catalog(index, cx),
+                    move |view, _, cx| view.puzzle_cancel_catalog_install(index, cx),
+                ));
+            if let Some(error) = error {
+                card = card.child(
+                    div()
+                        .min_w_0()
+                        .text_size(px(theme::FONT_XS))
+                        .text_color(theme::danger())
+                        .child(error),
+                );
+            }
+            list = list.child(card);
+        }
+        let body = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .overflow_hidden()
+            .child(list);
+        catalog::modal_shell(
+            "puzzles-add-dialog",
+            "Add Database",
+            cx.listener(|view, _, _, cx| view.puzzle_close_add_dialog(cx)),
+            body,
+            640.,
+            640.,
+        )
+    }
+
     pub(crate) fn puzzle_page(&self, width: f32, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         let puzzles = &self.puzzles;
         let piece_set = self.piece_set();
@@ -1564,6 +1895,14 @@ impl Workspace {
         selector_row = selector_row.child(db_chips).child(
             button("Add database…")
                 .debug_selector(|| "puzzles-add".into())
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    view.puzzle_open_add_dialog(cx);
+                })),
+        );
+        selector_row = selector_row.child(
+            button("Add from file…")
+                .debug_selector(|| "puzzles-add-file".into())
                 .on_click(cx.listener(|view, _, window, cx| {
                     view.focus.focus(window, cx);
                     view.puzzle_add_database_picker(cx);
@@ -2216,6 +2555,9 @@ impl Workspace {
                 );
             page = page.child(dialog);
         }
+        if puzzles.add_open {
+            page = page.child(self.puzzle_add_dialog(cx));
+        }
         page
     }
 }
@@ -2223,7 +2565,9 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Page;
     use crate::bind_keys;
+    use crate::catalog::test_support::{MockReply, TestHttp};
     use duckdb::{Connection, params};
     use gpui::{App, Entity, TestAppContext, VisualTestContext};
     use std::path::Path;
@@ -2294,6 +2638,7 @@ mod tests {
     ) {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
+            cx.executor().advance_clock(Duration::from_millis(25));
             cx.run_until_parked();
             if workspace.read_with(cx, |view, app| check(view, app)) {
                 return;
@@ -2624,5 +2969,149 @@ mod tests {
         assert_eq!(resumed.6, 1500);
         assert_eq!(resumed.7, Some(PuzzleOutcome::Correct));
         assert_eq!(resumed.8, 1);
+    }
+
+    #[gpui::test]
+    fn add_dialog_offline_error_retry_and_catalog_install(cx: &mut TestAppContext) {
+        cx.update(bind_keys);
+        let scratch = tempfile::tempdir().unwrap();
+        let source_db = scratch.path().join("source.duckdb");
+        create_puzzle_db(&source_db);
+        let db_bytes = std::fs::read(&source_db).unwrap();
+        let profile = tempfile::tempdir().unwrap();
+        let catalog = serde_json::json!([{
+            "title": "Catalog Puzzles",
+            "description": "Downloaded puzzles",
+            "puzzleCount": 3,
+            "storageSize": db_bytes.len(),
+            "downloadLink": "https://example.test/catalog-puzzles.duckdb"
+        }]);
+        let http = TestHttp::new(vec![
+            MockReply::status(503),
+            MockReply::json(catalog),
+            MockReply::bytes(db_bytes.clone()),
+        ]);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let mut view = Workspace::new(cx);
+            view.load_puzzle_state_from_dir(profile.path().to_path_buf(), cx);
+            view.set_catalog_test_backend(http.clone(), ec_accounts::NetworkPolicy::none());
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| view.navigate_sidebar(Page::Puzzles, cx));
+        cx.run_until_parked();
+        let add = cx.debug_bounds("puzzles-add").unwrap().center();
+        cx.simulate_click(add, Default::default());
+        cx.run_until_parked();
+        wait_until(cx, &workspace, |view, _| {
+            view.puzzles.add_open
+                && !view.puzzles.catalog_loading
+                && view.puzzles.catalog_error == t("Couldn't load the list of downloads")
+        });
+        assert!(cx.debug_bounds("puzzles-add-retry").is_some());
+        let retry = cx.debug_bounds("puzzles-add-retry").unwrap().center();
+        cx.simulate_click(retry, Default::default());
+        cx.run_until_parked();
+        wait_until(cx, &workspace, |view, _| {
+            view.puzzles.catalog_entries.len() == 1
+                && !view.puzzles.catalog_loading
+                && view.puzzles.catalog_error.is_empty()
+        });
+        assert_eq!(
+            http.requests()[0].url,
+            "https://www.encroissant.org/puzzle_databases"
+        );
+        assert_eq!(
+            http.requests()[1].url,
+            "https://www.encroissant.org/puzzle_databases"
+        );
+        let install = cx.debug_bounds("puzzles-install-0").unwrap().center();
+        cx.simulate_click(install, Default::default());
+        cx.run_until_parked();
+        let target = profile.path().join("puzzles/Catalog Puzzles.duckdb");
+        wait_until(cx, &workspace, |view, _| {
+            view.puzzles.downloads.is_empty()
+                && view.puzzles.settings.databases.contains(&target)
+                && view
+                    .puzzles
+                    .databases
+                    .iter()
+                    .any(|database| database.path == target.to_string_lossy())
+        });
+        assert!(target.is_file());
+        assert_eq!(std::fs::read(&target).unwrap(), db_bytes);
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(view.puzzles.settings.selected.as_ref(), Some(&target));
+            assert!(view.puzzles.error.is_empty());
+        });
+        // An existing target is treated as installed and never overwritten.
+        let before = http.request_count();
+        workspace.update(cx, |view, cx| view.puzzle_install_catalog(0, cx));
+        cx.run_until_parked();
+        assert_eq!(http.request_count(), before);
+        workspace.update(cx, |view, cx| view.puzzle_close_add_dialog(cx));
+        cx.run_until_parked();
+        assert!(!workspace.read_with(cx, |view, _| view.puzzles.add_open));
+    }
+
+    #[gpui::test]
+    fn cancel_catalog_download_removes_partial_file(cx: &mut TestAppContext) {
+        cx.update(bind_keys);
+        let profile = tempfile::tempdir().unwrap();
+        let catalog = serde_json::json!([{
+            "title": "Slow Puzzles",
+            "description": "Cancel me",
+            "puzzleCount": 1,
+            "storageSize": 8,
+            "downloadLink": "https://example.test/slow.duckdb"
+        }]);
+        let http = TestHttp::new(vec![
+            MockReply::json(catalog),
+            MockReply::chunks_delayed(vec![vec![1u8; 4], vec![2u8; 4]], Duration::from_millis(400)),
+        ]);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let mut view = Workspace::new(cx);
+            view.load_puzzle_state_from_dir(profile.path().to_path_buf(), cx);
+            view.set_catalog_test_backend(http.clone(), ec_accounts::NetworkPolicy::none());
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| view.navigate_sidebar(Page::Puzzles, cx));
+        cx.run_until_parked();
+        let add = cx.debug_bounds("puzzles-add").unwrap().center();
+        cx.simulate_click(add, Default::default());
+        cx.run_until_parked();
+        wait_until(cx, &workspace, |view, _| {
+            view.puzzles.catalog_entries.len() == 1 && !view.puzzles.catalog_loading
+        });
+        let install = cx.debug_bounds("puzzles-install-0").unwrap().center();
+        cx.simulate_click(install, Default::default());
+        cx.run_until_parked();
+        wait_until(cx, &workspace, |view, _| {
+            view.puzzles.downloads.get(&0).is_some_and(|job| {
+                matches!(
+                    job.phase,
+                    CatalogPhase::Downloading {
+                        percent: Some(percent)
+                    } if percent > 0.0 && percent < 100.0
+                )
+            })
+        });
+        assert!(cx.debug_bounds("puzzles-install-0-cancel").is_some());
+        let cancel = cx
+            .debug_bounds("puzzles-install-0-cancel")
+            .unwrap()
+            .center();
+        cx.simulate_click(cancel, Default::default());
+        cx.run_until_parked();
+        let dir = profile.path().join("puzzles");
+        wait_until(cx, &workspace, |view, _| {
+            view.puzzles.downloads.is_empty()
+                && std::fs::read_dir(&dir)
+                    .map(|mut entries| entries.next().is_none())
+                    .unwrap_or(true)
+        });
+        assert!(!dir.join("Slow Puzzles.duckdb").exists());
+        assert!(workspace.read_with(cx, |view, _| view.puzzles.download_errors.is_empty()));
     }
 }

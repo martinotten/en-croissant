@@ -84,6 +84,7 @@ const ICONS: &[(&str, &[u8])] = asset_files!(
     "horse.svg",
     "volume.svg",
     "chevron-down.svg",
+    "trophy.svg",
 );
 
 /// Combined asset source: Staunty and Cburnett piece sets plus Tabler outline
@@ -188,6 +189,43 @@ pub fn index(cell: usize, flipped: bool) -> usize {
 
 #[cfg(test)]
 mod tests {
+    /// Every literal icon name passed to `icon` must be a registered asset,
+    /// otherwise it renders as an empty gap.
+    #[test]
+    fn every_icon_used_in_the_sources_is_registered() {
+        fn scan(dir: &std::path::Path, missing: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    scan(&path, missing);
+                    continue;
+                }
+                if path.extension().is_none_or(|ext| ext != "rs") {
+                    continue;
+                }
+                let source = std::fs::read_to_string(&path).unwrap();
+                for (index, _) in source.match_indices("icon(\"") {
+                    let rest = &source[index + 6..];
+                    let Some(end) = rest.find('"') else { continue };
+                    let name = &rest[..end];
+                    let file = format!("{name}.svg");
+                    if !super::ICONS
+                        .iter()
+                        .any(|(registered, _)| *registered == file)
+                    {
+                        missing.push(format!("{}: {name}", path.display()));
+                    }
+                }
+            }
+        }
+        let mut missing = Vec::new();
+        scan(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut missing,
+        );
+        assert!(missing.is_empty(), "unregistered icons: {missing:?}");
+    }
+
     use super::*;
     #[test]
     fn theme_and_orientation() {

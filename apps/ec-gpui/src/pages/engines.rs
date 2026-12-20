@@ -6,11 +6,17 @@
 //! never started automatically when the app or this page opens.
 
 use crate::Workspace;
+use crate::catalog::{self, CatalogPhase, InstallJob};
 use crate::i18n::text as t;
 use crate::text_input::TextField;
 use crate::theme;
 use crate::ui::{
-    button, card, danger_button, icon, icon_button, primary_button, segment, segment_group, switch,
+    activate_with_key, button, card, danger_button, icon, icon_button, primary_button, segment,
+    segment_group, switch,
+};
+use ec_accounts::{
+    CancelToken as CatalogCancelToken, EngineCatalogEntry, engine_binary_exists,
+    engine_binary_path, is_bmi2_compatible, platform_os,
 };
 use gpui::{
     AnyElement, Context, Div, Entity, IntoElement, Role, SharedString, Stateful, div, prelude::*,
@@ -374,6 +380,12 @@ struct LoadedEngines {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EngineAddTab {
+    Download,
+    Local,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum OptionFieldKind {
     Text,
     Number,
@@ -392,6 +404,7 @@ pub(crate) struct EnginesState {
     syncing: bool,
     // Add dialog.
     pub(crate) add_open: bool,
+    pub(crate) add_tab: EngineAddTab,
     pub(crate) add_path: Option<PathBuf>,
     pub(crate) add_config: Option<EngineConfig>,
     pub(crate) add_loading: bool,
@@ -399,6 +412,14 @@ pub(crate) struct EnginesState {
     add_name: Entity<TextField>,
     add_elo: Entity<TextField>,
     add_generation: u64,
+    catalog_entries: Vec<EngineCatalogEntry>,
+    catalog_loading: bool,
+    catalog_error: String,
+    catalog_generation: u64,
+    catalog_cancel: Option<CatalogCancelToken>,
+    downloads: BTreeMap<usize, InstallJob>,
+    download_errors: BTreeMap<usize, String>,
+    job_counter: u64,
     // Confirm delete dialog.
     pub(crate) delete_confirm: Option<String>,
     // JSON view dialog.
@@ -444,6 +465,7 @@ impl EnginesState {
             option_fields: BTreeMap::new(),
             syncing: false,
             add_open: false,
+            add_tab: EngineAddTab::Download,
             add_path: None,
             add_config: None,
             add_loading: false,
@@ -451,6 +473,14 @@ impl EnginesState {
             add_name: field(cx, "engine-add-name", "Engine name", "Autodetect"),
             add_elo: field(cx, "engine-add-elo", "Engine ELO", "Engine's Elo"),
             add_generation: 0,
+            catalog_entries: Vec::new(),
+            catalog_loading: false,
+            catalog_error: String::new(),
+            catalog_generation: 0,
+            catalog_cancel: None,
+            downloads: BTreeMap::new(),
+            download_errors: BTreeMap::new(),
+            job_counter: 0,
             delete_confirm: None,
             json_open: false,
             detecting: false,
@@ -1233,6 +1263,7 @@ impl Workspace {
 
     pub(crate) fn engine_open_add_dialog(&mut self, cx: &mut Context<Self>) {
         self.engines_page.add_open = true;
+        self.engines_page.add_tab = EngineAddTab::Download;
         self.engines_page.add_path = None;
         self.engines_page.add_config = None;
         self.engines_page.add_loading = false;
@@ -1242,6 +1273,11 @@ impl Workspace {
         add_name.update(cx, |field, cx| field.set_text(String::new(), cx));
         let add_elo = self.engines_page.add_elo.clone();
         add_elo.update(cx, |field, cx| field.set_text(String::new(), cx));
+        if self.engines_page.catalog_entries.is_empty()
+            || !self.engines_page.catalog_error.is_empty()
+        {
+            self.engine_fetch_catalog(cx);
+        }
         cx.notify();
     }
 
@@ -1249,6 +1285,257 @@ impl Workspace {
         self.engines_page.add_open = false;
         self.engines_page.add_loading = false;
         self.engines_page.add_generation += 1;
+        if let Some(cancel) = self.engines_page.catalog_cancel.take() {
+            cancel.cancel();
+        }
+        self.engines_page.catalog_generation += 1;
+        self.engines_page.catalog_loading = false;
+        cx.notify();
+    }
+
+    fn engine_add_dialog_tab(&mut self, tab: EngineAddTab, cx: &mut Context<Self>) {
+        self.engines_page.add_tab = tab;
+        if tab == EngineAddTab::Download
+            && !self.engines_page.catalog_loading
+            && (self.engines_page.catalog_entries.is_empty()
+                || !self.engines_page.catalog_error.is_empty())
+        {
+            self.engine_fetch_catalog(cx);
+        }
+        cx.notify();
+    }
+
+    fn engine_dir(&self) -> Option<PathBuf> {
+        self.engines_page
+            .profile_dir
+            .as_ref()
+            .map(|dir| dir.join("engines"))
+    }
+
+    fn engine_fetch_catalog(&mut self, cx: &mut Context<Self>) {
+        if let Some(cancel) = self.engines_page.catalog_cancel.take() {
+            cancel.cancel();
+        }
+        self.engines_page.catalog_generation += 1;
+        let generation = self.engines_page.catalog_generation;
+        self.engines_page.catalog_loading = true;
+        self.engines_page.catalog_error.clear();
+        let cancel = CatalogCancelToken::new();
+        self.engines_page.catalog_cancel = Some(cancel.clone());
+        let client = self.catalog.client();
+        let os = platform_os().to_string();
+        let bmi2 = is_bmi2_compatible();
+        catalog::spawn_task(
+            cx,
+            &self.catalog,
+            async move { client.fetch_engines(&os, bmi2, &cancel).await },
+            move |view, result, cx| {
+                if view.engines_page.catalog_generation != generation {
+                    return;
+                }
+                view.engines_page.catalog_loading = false;
+                match result {
+                    Ok(entries) => {
+                        view.engines_page.catalog_entries = entries;
+                        view.engines_page.catalog_error.clear();
+                    }
+                    Err(_) => {
+                        view.engines_page.catalog_error =
+                            t("Couldn't load the list of downloads").to_string();
+                    }
+                }
+                cx.notify();
+            },
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn engine_catalog_retry(&mut self, cx: &mut Context<Self>) {
+        self.engine_fetch_catalog(cx);
+    }
+
+    fn engine_catalog_installed(&self, entry: &EngineCatalogEntry) -> bool {
+        if self.engines.iter().any(|engine| engine.name == entry.name) {
+            return true;
+        }
+        let Some(dir) = self.engine_dir() else {
+            return false;
+        };
+        engine_binary_exists(&dir, entry)
+    }
+
+    pub(crate) fn engine_install_catalog(&mut self, index: usize, cx: &mut Context<Self>) {
+        if self.engines_page.downloads.contains_key(&index) {
+            return;
+        }
+        let Some(entry) = self.engines_page.catalog_entries.get(index).cloned() else {
+            return;
+        };
+        let Some(dir) = self.engine_dir() else {
+            self.engines_page
+                .download_errors
+                .insert(index, t("Profile directory is unavailable.").to_string());
+            cx.notify();
+            return;
+        };
+        if let Err(error) = catalog::ensure_dir(&dir) {
+            self.engines_page.download_errors.insert(index, error);
+            cx.notify();
+            return;
+        }
+        if let Some(path) = engine_binary_path(&dir, &entry.path)
+            && path.exists()
+        {
+            cx.notify();
+            return;
+        }
+        self.engines_page.download_errors.remove(&index);
+        self.engines_page.job_counter += 1;
+        let generation = self.engines_page.job_counter;
+        let cancel = CatalogCancelToken::new();
+        self.engines_page.downloads.insert(
+            index,
+            InstallJob {
+                phase: CatalogPhase::Downloading { percent: None },
+                cancel: cancel.clone(),
+                generation,
+            },
+        );
+        let client = self.catalog.client();
+        let id = format!("engine_{index}");
+        let entry_for_task = entry.clone();
+        catalog::spawn_install(
+            cx,
+            &self.catalog,
+            cancel,
+            move |sink, token| async move {
+                client
+                    .install_engine(
+                        &id,
+                        &entry_for_task,
+                        &dir,
+                        &*sink,
+                        &ec_accounts::NoopLogSink,
+                        &token,
+                    )
+                    .await
+            },
+            move |view, event| {
+                if let Some(job) = view.engines_page.downloads.get_mut(&index)
+                    && job.generation == generation
+                {
+                    catalog::apply_progress(job, &event);
+                }
+            },
+            move |view, result, cx| {
+                let matches = view
+                    .engines_page
+                    .downloads
+                    .get(&index)
+                    .is_some_and(|job| job.generation == generation);
+                if !matches {
+                    return;
+                }
+                view.engines_page.downloads.remove(&index);
+                match result {
+                    Ok(binary_path) => {
+                        view.engines_page.download_errors.remove(&index);
+                        view.finish_engine_catalog_install(index, entry.clone(), binary_path, cx);
+                    }
+                    Err(error) => match catalog::catalog_error_text(&error) {
+                        Some(message) => {
+                            view.engines_page.download_errors.insert(index, message);
+                        }
+                        None => {
+                            view.engines_page.download_errors.remove(&index);
+                        }
+                    },
+                }
+                cx.notify();
+            },
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn engine_cancel_catalog_install(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(job) = self.engines_page.downloads.remove(&index) {
+            job.cancel.cancel();
+        }
+        self.engines_page.download_errors.remove(&index);
+        cx.notify();
+    }
+
+    fn finish_engine_catalog_install(
+        &mut self,
+        index: usize,
+        entry: EngineCatalogEntry,
+        binary_path: PathBuf,
+        cx: &mut Context<Self>,
+    ) {
+        let path_for_task = binary_path.clone();
+        spawn_runtime_call(
+            cx,
+            &self.engines_page.runtime,
+            fetch_uci_config(path_for_task),
+            move |view, result, cx| match result {
+                Ok(config) => {
+                    let mut name = entry.name.clone();
+                    if name.trim().is_empty() {
+                        name = config.name.clone();
+                    }
+                    if name.trim().is_empty() {
+                        name = binary_path
+                            .file_name()
+                            .map(|name| name.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| "Engine".to_string());
+                    }
+                    if view.engines.iter().any(|engine| engine.name == name) {
+                        let mut suffix = 2;
+                        let base = name.clone();
+                        while view.engines.iter().any(|engine| engine.name == name) {
+                            name = format!("{base} ({suffix})");
+                            suffix += 1;
+                        }
+                    }
+                    let settings = config
+                        .options
+                        .iter()
+                        .filter(|option| {
+                            !option.is_button() && REQUIRED_SETTINGS.contains(&option.name())
+                        })
+                        .map(|option| EngineSetting {
+                            name: option.name().to_string(),
+                            value: option.default_value(),
+                        })
+                        .collect();
+                    let id = view.engines_page.next_id();
+                    let mut profile = EngineProfile {
+                        id: id.clone(),
+                        name,
+                        version: entry.version.clone(),
+                        path: binary_path.clone(),
+                        image: entry.image.clone(),
+                        elo: entry.elo,
+                        settings,
+                        config: Some(config),
+                        ..Default::default()
+                    };
+                    profile.merge_missing_required();
+                    view.engines.push(profile);
+                    view.engines_page.selected = Some(id);
+                    view.engines_page.message = t("Engine added").to_string();
+                    view.engines_page.error = None;
+                    view.engines_page.download_errors.remove(&index);
+                    view.persist_engines();
+                    view.engine_sync_selected_fields(cx);
+                }
+                Err(error) => {
+                    view.engines_page
+                        .download_errors
+                        .insert(index, format!("{}: {error}", t("Engine handshake failed")));
+                }
+            },
+        );
         cx.notify();
     }
 
@@ -2287,118 +2574,307 @@ impl Workspace {
     }
 
     fn engine_add_dialog(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let path_text = self
-            .engines_page
-            .add_path
-            .as_ref()
-            .map(|path| path.display().to_string())
-            .unwrap_or_else(|| t("No binary selected").to_string());
-        let status = if self.engines_page.add_loading {
-            Some(format!("{}…", t("Reading engine options")))
-        } else {
-            self.engines_page.add_config.as_ref().map(|config| {
-                format!(
-                    "{}: {} · {} {}",
-                    t("Detected"),
-                    if config.name.is_empty() {
-                        t("Unnamed engine")
+        let mut tabs_row = div()
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .px(px(theme::SPACE_MD))
+            .pt(px(8.))
+            .flex_none();
+        for (tab, label, debug) in [
+            (
+                EngineAddTab::Download,
+                "Download",
+                "engine-add-tab-download",
+            ),
+            (EngineAddTab::Local, "Local", "engine-add-tab-local"),
+        ] {
+            let selected = self.engines_page.add_tab == tab;
+            let tab_el = div()
+                .id(debug)
+                .debug_selector(move || debug.into())
+                .role(Role::Tab)
+                .aria_label(t(label))
+                .aria_selected(selected)
+                .tab_index(0)
+                .px(px(12.))
+                .py(px(6.))
+                .rounded(px(theme::RADIUS_SM))
+                .border_b_2()
+                .border_color(if selected {
+                    theme::primary()
+                } else {
+                    theme::border().opacity(0.0)
+                })
+                .text_size(px(theme::FONT_SM))
+                .text_color(if selected {
+                    theme::text_bright()
+                } else {
+                    theme::dimmed()
+                })
+                .cursor_pointer()
+                .hover(|style| style.bg(theme::surface_hover()))
+                .child(t(label))
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    cx.stop_propagation();
+                    view.engine_add_dialog_tab(tab, cx);
+                }));
+            let tab_el = activate_with_key(tab_el, cx, move |view, _, cx| {
+                view.engine_add_dialog_tab(tab, cx);
+            });
+            tabs_row = tabs_row.child(tab_el);
+        }
+
+        let mut content = div()
+            .id("engine-add-content")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .overflow_y_scroll()
+            .content_start()
+            .p(px(theme::SPACE_MD));
+        match self.engines_page.add_tab {
+            EngineAddTab::Download => {
+                if self.engines_page.catalog_loading && self.engines_page.catalog_entries.is_empty()
+                {
+                    content = content.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .gap(px(8.))
+                            .py(px(24.))
+                            .text_size(px(theme::FONT_SM))
+                            .text_color(theme::dimmed())
+                            .child(icon("loader", 16., theme::primary_light_text()))
+                            .child(t("Loading…")),
+                    );
+                }
+                if !self.engines_page.catalog_error.is_empty() {
+                    content = content.child(catalog::catalog_error_alert(
+                        cx,
+                        "engine-add",
+                        self.engines_page.catalog_error.clone(),
+                        |view, _, cx| view.engine_catalog_retry(cx),
+                    ));
+                }
+                let mut grid = div()
+                    .grid()
+                    .grid_cols(2)
+                    .gap(px(10.))
+                    .min_w_0()
+                    .content_start();
+                for (index, entry) in self.engines_page.catalog_entries.iter().enumerate() {
+                    let installed = self.engine_catalog_installed(entry);
+                    let job = self.engines_page.downloads.get(&index);
+                    let error = self.engines_page.download_errors.get(&index).cloned();
+                    let title = if entry.version.is_empty() {
+                        entry.name.clone()
                     } else {
-                        &config.name
-                    },
-                    config.options.len(),
-                    t("options")
-                )
-            })
-        };
-        let mut body = div().flex().flex_col().gap(px(14.)).p(px(theme::SPACE_MD));
-        body = body.child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(4.))
-                .child(
-                    div()
-                        .text_size(px(theme::FONT_SM))
-                        .font_weight(theme::WEIGHT_MEDIUM)
-                        .child(t("Binary file")),
-                )
-                .child(
-                    div()
-                        .text_size(px(theme::FONT_XS))
-                        .text_color(theme::dimmed())
-                        .child(t("Click to select the binary file")),
-                )
-                .child(
-                    div()
+                        format!("{} {}", entry.name, entry.version)
+                    };
+                    let elo = entry
+                        .elo
+                        .map(|elo| format!("{elo} ELO"))
+                        .unwrap_or_else(|| "ELO ?".to_string());
+                    let size = catalog::format_bytes(entry.download_size.unwrap_or(0));
+                    let mut card = div()
                         .flex()
-                        .items_center()
+                        .flex_col()
                         .gap(px(8.))
+                        .p(px(theme::SPACE_SM))
+                        .min_w_0()
+                        .rounded(px(theme::RADIUS_MD))
+                        .border_1()
+                        .border_color(theme::border())
+                        .bg(theme::surface())
                         .child(
-                            button("Choose binary…")
-                                .debug_selector(|| "engine-add-choose".into())
-                                .on_click(cx.listener(|view, _, _, cx| {
-                                    view.engine_add_choose_binary(cx);
-                                })),
+                            div()
+                                .text_size(px(10.))
+                                .font_weight(theme::WEIGHT_BOLD)
+                                .text_color(theme::dimmed())
+                                .child(t("Engine").to_uppercase()),
                         )
                         .child(
                             div()
-                                .flex_1()
                                 .min_w_0()
-                                .truncate()
+                                .text_size(px(theme::FONT_SM))
+                                .font_weight(theme::WEIGHT_BOLD)
+                                .text_color(theme::text_bright())
+                                .child(title),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.))
+                                .text_size(px(theme::FONT_XS))
+                                .text_color(theme::text())
+                                .child(icon("trophy", 14., theme::dimmed()))
+                                .child(elo),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.))
                                 .text_size(px(theme::FONT_XS))
                                 .text_color(theme::dimmed())
-                                .child(path_text),
-                        ),
-                ),
-        );
-        if let Some(status) = status {
-            body = body.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .text_size(px(theme::FONT_XS))
-                    .text_color(theme::primary_light_text())
-                    .when(self.engines_page.add_loading, |row| {
-                        row.child(icon("loader", 14., theme::primary_light_text()))
+                                .child(icon("database", 14., theme::dimmed()))
+                                .child(size),
+                        )
+                        .child(catalog::install_control(
+                            cx,
+                            format!("engine-install-{index}"),
+                            format!("engine-install-{index}"),
+                            installed,
+                            job,
+                            entry.download_link.is_none(),
+                            move |view, _, cx| view.engine_install_catalog(index, cx),
+                            move |view, _, cx| view.engine_cancel_catalog_install(index, cx),
+                        ));
+                    if let Some(error) = error {
+                        card = card.child(
+                            div()
+                                .min_w_0()
+                                .text_size(px(theme::FONT_XS))
+                                .text_color(theme::danger())
+                                .child(error),
+                        );
+                    }
+                    grid = grid.child(card);
+                }
+                content = content.child(grid);
+            }
+            EngineAddTab::Local => {
+                let path_text = self
+                    .engines_page
+                    .add_path
+                    .as_ref()
+                    .map(|path| path.display().to_string())
+                    .unwrap_or_else(|| t("No binary selected").to_string());
+                let status = if self.engines_page.add_loading {
+                    Some(format!("{}…", t("Reading engine options")))
+                } else {
+                    self.engines_page.add_config.as_ref().map(|config| {
+                        format!(
+                            "{}: {} · {} {}",
+                            t("Detected"),
+                            if config.name.is_empty() {
+                                t("Unnamed engine")
+                            } else {
+                                &config.name
+                            },
+                            config.options.len(),
+                            t("options")
+                        )
                     })
-                    .child(status),
-            );
+                };
+                let mut body = div().flex().flex_col().gap(px(14.)).min_w_0();
+                body = body.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .min_w_0()
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .font_weight(theme::WEIGHT_MEDIUM)
+                                .child(t("Binary file")),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_XS))
+                                .text_color(theme::dimmed())
+                                .child(t("Click to select the binary file")),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .min_w_0()
+                                .child(
+                                    button("Choose binary…")
+                                        .debug_selector(|| "engine-add-choose".into())
+                                        .on_click(cx.listener(|view, _, _, cx| {
+                                            view.engine_add_choose_binary(cx);
+                                        })),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_size(px(theme::FONT_XS))
+                                        .text_color(theme::dimmed())
+                                        .child(path_text),
+                                ),
+                        ),
+                );
+                if let Some(status) = status {
+                    body = body.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::primary_light_text())
+                            .when(self.engines_page.add_loading, |row| {
+                                row.child(icon("loader", 14., theme::primary_light_text()))
+                            })
+                            .child(status),
+                    );
+                }
+                if !self.engines_page.add_error.is_empty() {
+                    body = body.child(error_banner(self.engines_page.add_error.clone()));
+                }
+                body = body.child(labeled(t("Name"), self.engines_page.add_name.clone()));
+                body = body.child(labeled("Elo", self.engines_page.add_elo.clone()));
+                body = body.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap(px(8.))
+                        .pt(px(4.))
+                        .child(
+                            button("Cancel")
+                                .debug_selector(|| "engine-add-cancel".into())
+                                .on_click(cx.listener(|view, _, _, cx| {
+                                    view.engine_close_add_dialog(cx);
+                                })),
+                        )
+                        .child(
+                            primary_button("engine-add-confirm", "Add", "Add engine")
+                                .debug_selector(|| "engine-add-confirm".into())
+                                .when(self.engines_page.add_loading, |d| d.opacity(0.6))
+                                .on_click(cx.listener(|view, _, _, cx| {
+                                    view.engine_add_confirm(cx);
+                                })),
+                        ),
+                );
+                content = content.child(body);
+            }
         }
-        if !self.engines_page.add_error.is_empty() {
-            body = body.child(error_banner(self.engines_page.add_error.clone()));
-        }
-        body = body.child(labeled(t("Name"), self.engines_page.add_name.clone()));
-        body = body.child(labeled("Elo", self.engines_page.add_elo.clone()));
-        body = body.child(
-            div()
-                .flex()
-                .items_center()
-                .justify_end()
-                .gap(px(8.))
-                .pt(px(4.))
-                .child(
-                    button("Cancel")
-                        .debug_selector(|| "engine-add-cancel".into())
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.engine_close_add_dialog(cx);
-                        })),
-                )
-                .child(
-                    primary_button("engine-add-confirm", "Add", "Add engine")
-                        .debug_selector(|| "engine-add-confirm".into())
-                        .when(self.engines_page.add_loading, |d| d.opacity(0.6))
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.engine_add_confirm(cx);
-                        })),
-                ),
-        );
+        let body = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .overflow_hidden()
+            .child(tabs_row)
+            .child(content);
         modal_shell(
             "engine-add-dialog",
             t("Add Engine"),
             cx.listener(|view, _, _, cx| view.engine_close_add_dialog(cx)),
             body,
-            520.,
+            860.,
         )
     }
 
@@ -2611,6 +3087,7 @@ mod tests {
         );
     }
     use crate::bind_keys;
+    use crate::catalog::test_support::{MockReply, TestHttp};
     use gpui::{App, Entity, TestAppContext, VisualTestContext};
     use std::time::Instant;
 
@@ -2822,6 +3299,9 @@ done
         cx.simulate_click(add, Default::default());
         cx.run_until_parked();
         assert!(cx.debug_bounds("engine-add-dialog").is_some());
+        let local = cx.debug_bounds("engine-add-tab-local").unwrap().center();
+        cx.simulate_click(local, Default::default());
+        cx.run_until_parked();
         workspace.update(cx, |view, cx| {
             view.engine_add_set_binary(script.clone(), cx);
         });
@@ -2960,5 +3440,115 @@ done
         let error = runtime.block_on(fetch_uci_config_timeout(hang, Duration::from_millis(250)));
         assert!(error.unwrap_err().contains("timed out"));
         assert!(started.elapsed().unwrap() < Duration::from_secs(3));
+    }
+
+    #[cfg(unix)]
+    #[gpui::test]
+    fn add_engine_download_catalog_installs_detects_options_and_selects(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let script = r#"#!/bin/sh
+while IFS= read -r cmd; do
+  case "$cmd" in
+    uci)
+      printf 'id name Catalog Engine 1.0\n'
+      printf 'id author Test Author\n'
+      printf 'option name Hash type spin default 64 min 1 max 1024\n'
+      printf 'option name Threads type spin default 4 min 1 max 64\n'
+      printf 'option name MultiPV type spin default 2 min 1 max 5\n'
+      printf 'uciok\n'
+      ;;
+    isready) printf 'readyok\n' ;;
+    quit) exit 0 ;;
+  esac
+done
+"#;
+        let catalog = serde_json::json!([
+            {
+                "name": "Catalog Engine",
+                "version": "1.0",
+                "os": platform_os(),
+                "bmi2": is_bmi2_compatible(),
+                "image": null,
+                "downloadLink": "https://example.test/catalog-engine.sh",
+                "path": "catalog-engine.sh",
+                "elo": 3200,
+                "downloadSize": 2048
+            },
+            {
+                "name": "Other OS",
+                "version": "1",
+                "os": "plan9",
+                "bmi2": false,
+                "downloadLink": "https://example.test/other",
+                "path": "other",
+                "elo": 1,
+                "downloadSize": 1
+            }
+        ]);
+        let http = TestHttp::new(vec![
+            MockReply::json(catalog),
+            MockReply::bytes(script.as_bytes().to_vec()),
+        ]);
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        workspace.update(cx, |view, _| {
+            view.set_catalog_test_backend(http.clone(), ec_accounts::NetworkPolicy::none());
+        });
+        workspace.update(cx, |view, cx| view.navigate_sidebar(Page::Engines, cx));
+        cx.run_until_parked();
+        let add = cx.debug_bounds("engine-add").unwrap().center();
+        cx.simulate_click(add, Default::default());
+        cx.run_until_parked();
+        wait_until(cx, &workspace, |view, _| {
+            !view.engines_page.catalog_loading && view.engines_page.catalog_entries.len() == 1
+        });
+        let requests = http.requests();
+        assert_eq!(
+            requests[0].url,
+            format!(
+                "https://www.encroissant.org/engines?os={}&bmi2={}",
+                platform_os(),
+                is_bmi2_compatible()
+            )
+        );
+        assert!(cx.debug_bounds("engine-install-0").is_some());
+        let install = cx.debug_bounds("engine-install-0").unwrap().center();
+        cx.simulate_click(install, Default::default());
+        cx.run_until_parked();
+        wait_until(cx, &workspace, |view, _| {
+            view.engines.len() == 1 && view.engines_page.downloads.is_empty()
+        });
+        workspace.read_with(cx, |view, _| {
+            let engine = &view.engines[0];
+            assert_eq!(engine.name, "Catalog Engine");
+            assert_eq!(engine.version, "1.0");
+            assert_eq!(engine.elo, Some(3200));
+            assert_eq!(
+                engine.path,
+                profile.path().join("engines").join("catalog-engine.sh")
+            );
+            assert_eq!(engine.setting_i64("Hash", 0), 64);
+            assert_eq!(engine.setting_i64("Threads", 0), 4);
+            assert_eq!(engine.multi_pv(), 2);
+            assert!(engine.config.is_some());
+            assert_eq!(
+                view.engines_page.selected.as_deref(),
+                Some(engine.id.as_str())
+            );
+            assert_eq!(view.engines_page.message, t("Engine added"));
+        });
+        let binary = profile.path().join("engines/catalog-engine.sh");
+        assert!(binary.is_file());
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(&binary).unwrap().permissions().mode() & 0o777,
+                0o755
+            );
+        }
+        assert!(profile.path().join("engines.json").is_file());
+        let before = http.request_count();
+        workspace.update(cx, |view, cx| view.engine_install_catalog(0, cx));
+        cx.run_until_parked();
+        assert_eq!(http.request_count(), before);
     }
 }
