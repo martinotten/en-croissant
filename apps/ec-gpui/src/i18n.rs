@@ -823,6 +823,15 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
         ("Save PGN", "PGN speichern", "Enregistrer le PGN"),
         ("Flip Board", "Brett drehen", "Retourner l’échiquier"),
         ("Play from here", "Ab hier spielen", "Jouer à partir d’ici"),
+        ("Play again", "Erneut spielen", "Rejouer"),
+        ("Saved game", "Gespeicherte Partie", "Partie enregistrée"),
+        ("Piece", "Figur", "Pièce"),
+        ("Clear square", "Feld leeren", "Effacer la case"),
+        (
+            "Click a board square to place the selected piece",
+            "Klicken Sie auf ein Brettfeld, um die ausgewählte Figur zu setzen",
+            "Cliquez sur une case de l’échiquier pour placer la pièce sélectionnée",
+        ),
         (
             "Filter logs...",
             "Protokolle filtern…",

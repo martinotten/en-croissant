@@ -8,7 +8,7 @@
 use crate::board::{index, piece_path, position};
 use crate::catalog::{self, CatalogPhase, InstallJob};
 #[path = "fen_editor.rs"]
-mod fen_editor;
+pub(crate) mod fen_editor;
 
 use crate::document::DatabaseOrigin;
 use crate::i18n::text as t;

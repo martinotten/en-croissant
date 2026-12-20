@@ -941,6 +941,14 @@ impl Workspace {
         );
         action!("save", "device-floppy", "Save", Save, save, "action-save");
         action!("flip", "switch-vertical", "Flip", Flip, flip, "action-flip");
+        bar = bar.child(
+            icon_button("play-from-here", "target", "Play from here", false, 28.)
+                .debug_selector(|| "action-play-from-here".into())
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    view.open_play_tab(cx);
+                })),
+        );
         bar
     }
 

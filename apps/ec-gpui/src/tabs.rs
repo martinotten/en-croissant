@@ -236,6 +236,16 @@ impl Workspace {
         if index >= self.documents.len() || !self.remember_note(cx) {
             return;
         }
+        if let Some(play) = self.documents[index].read(cx).play.clone() {
+            let snapshot = play.read(cx).snapshot_for_new_game(cx);
+            let entity = self.play_document_from_snapshot(snapshot, None, cx);
+            let new_index = self.documents.len();
+            self.observe_document(&entity, cx);
+            self.documents.push(entity);
+            self.game = new_index;
+            self.refresh(true, cx);
+            return;
+        }
         let copy = self.documents[index].read(cx).duplicate();
         let Some(copy) = copy else {
             self.message = t("Playing tabs can't be duplicated.").into();

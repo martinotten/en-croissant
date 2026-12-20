@@ -72,6 +72,10 @@ pub(crate) struct SavedTab {
     /// migration-written `tabs.json` files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fingerprint: Option<crate::save::FileFingerprint>,
+    /// GPUI play-tab snapshot (settings, clocks, moves and result) used to
+    /// restore Play tabs from `tabs.json` without restarting engines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub play: Option<crate::pages::play::PlaySnapshot>,
 }
 
 fn default_tabs_version() -> u32 {
@@ -549,6 +553,7 @@ impl GpuiProfileWriter {
                 game,
                 flipped: false,
                 fingerprint: None,
+                play: None,
             };
             if let Some(existing) = tabs.tabs.iter_mut().find(|item| item.id == stored.id) {
                 *existing = stored;

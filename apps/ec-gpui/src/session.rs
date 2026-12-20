@@ -3,8 +3,10 @@
 //! side-panel tab to `<profile>/tabs.json` (the same store written/read by
 //! the migration importer) and restores them on startup.
 //!
-//! Live Play tabs are stored as analysis snapshots of their moves; clocks,
-//! engines and the live GameManager session do not resume after a restart.
+//! Play tabs persist their setup settings, clocks, moves and result as a
+//! PlaySnapshot plus a reviewable PGN tree. In-progress games restore as a
+//! finished board for review; engines and the live GameManager session never
+//! resume after a restart.
 
 use crate::Workspace;
 use crate::document::Document;
@@ -110,24 +112,36 @@ impl Workspace {
             }
             return;
         }
-        let documents: Vec<(String, Document)> = store
-            .tabs
-            .iter()
-            .filter_map(|tab| {
-                migration::document_from_saved(tab).map(|document| (tab.id.clone(), document))
-            })
-            .collect();
+        let mut documents = Vec::new();
+        for tab in &store.tabs {
+            let entity = if tab.kind == "play" {
+                match tab.play.clone() {
+                    Some(snapshot) => {
+                        Some(self.play_document_from_snapshot(snapshot, Some(tab.id.clone()), cx))
+                    }
+                    None => {
+                        migration::document_from_saved(tab).map(|document| cx.new(|_| document))
+                    }
+                }
+            } else {
+                migration::document_from_saved(tab).map(|document| cx.new(|_| document))
+            };
+            if let Some(entity) = entity {
+                documents.push((tab.id.clone(), entity));
+            }
+        }
         if documents.is_empty() {
             return;
         }
         self.documents.clear();
         let mut active_index = 0;
-        for (index, (id, document)) in documents.into_iter().enumerate() {
+        for (index, (id, entity)) in documents.into_iter().enumerate() {
             if store.active.as_deref() == Some(id.as_str()) {
                 active_index = index;
             }
-            let entity = cx.new(|_| document);
-            self.observe_document(&entity, cx);
+            if entity.read(cx).play.is_none() {
+                self.observe_document(&entity, cx);
+            }
             self.documents.push(entity);
         }
         if self.documents.is_empty() {
@@ -210,19 +224,23 @@ impl Workspace {
                     game: 0,
                     flipped: false,
                     fingerprint: None,
+                    play: None,
                 });
                 continue;
             }
             if is_play {
-                // Live games are persisted as analysis snapshots of the moves
-                // so the position can be reviewed after a restart. Clocks,
-                // engines and the live game session do not resume.
+                // Play tabs persist their full snapshot (setup fields, clocks,
+                // moves and result plus a reviewable PGN tree). Restoring never
+                // restarts an engine; played/interrupted games open as a
+                // reviewable finished board instead of a live session.
                 let Some(play) = play else {
                     continue;
                 };
-                let Some((tree, flipped)) = play.read(cx).analysis_tree(cx) else {
-                    continue;
-                };
+                let snapshot = play.read(cx).snapshot(cx);
+                let (tree, flipped) = play
+                    .read(cx)
+                    .analysis_tree(cx)
+                    .unwrap_or_else(|| snapshot.fallback_analysis_tree());
                 let title = play.read(cx).title();
                 if index == active_index {
                     active_id = Some(id.clone());
@@ -230,7 +248,7 @@ impl Workspace {
                 tabs.push(SavedTab {
                     id,
                     name: title,
-                    kind: "analysis".into(),
+                    kind: "play".into(),
                     origin: "none".into(),
                     pgn: Some(tree.to_pgn()),
                     dirty: false,
@@ -240,6 +258,7 @@ impl Workspace {
                     game: 0,
                     flipped,
                     fingerprint: None,
+                    play: Some(snapshot),
                 });
                 continue;
             }
@@ -301,6 +320,7 @@ impl Workspace {
                 game: if origin == "file" { game } else { 0 },
                 flipped,
                 fingerprint,
+                play: None,
             });
         }
         let active = active_id.or_else(|| tabs.first().map(|tab| tab.id.clone()));
@@ -686,6 +706,7 @@ mod tests {
                 game: 0,
                 flipped: false,
                 fingerprint: None,
+                play: None,
             }],
             active: Some("tab-old".into()),
             panel: None,
@@ -727,6 +748,7 @@ mod tests {
                 game: 0,
                 flipped: false,
                 fingerprint: None,
+                play: None,
             }],
             active: Some("tab-clean".into()),
             panel: None,

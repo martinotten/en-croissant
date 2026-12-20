@@ -17,6 +17,7 @@ use gpui::{
     App, Context, Div, Entity, IntoElement, MouseButton, Render, Task, Window, div, img,
     prelude::*, px, relative,
 };
+use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -48,27 +49,31 @@ impl PlayService {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) enum PlayPhase {
     Setup,
     Playing,
     Finished,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) enum PlayerKind {
     Human,
     Engine,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) enum GoKind {
     Time,
     Depth,
     Nodes,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) enum GameColor {
     White,
     Black,
@@ -85,7 +90,8 @@ impl GameColor {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct OpponentSetup {
     kind: PlayerKind,
     engine: Option<PathBuf>,
@@ -93,7 +99,8 @@ struct OpponentSetup {
     use_time: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct PlaySetup {
     color: GameColor,
     p1: OpponentSetup,
@@ -119,6 +126,45 @@ impl Default for PlaySetup {
             book_enabled: false,
             book_path: None,
         }
+    }
+}
+
+/// Serializable play-tab state used by `tabs.json` session restore and
+/// Duplicate Tab. It deliberately contains no live game/session ids: restoring
+/// or duplicating never restarts an engine or resumes clocks.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PlaySnapshot {
+    setup: PlaySetup,
+    fen_input: String,
+    p1_minutes: String,
+    p1_increment: String,
+    p2_minutes: String,
+    p2_increment: String,
+    p1_go: String,
+    p2_go: String,
+    max_ply: String,
+    phase: PlayPhase,
+    initial_fen: String,
+    fen: String,
+    turn: String,
+    moves: Vec<GameMove>,
+    white_time: Option<u64>,
+    black_time: Option<u64>,
+    white_initial: Option<u64>,
+    black_initial: Option<u64>,
+    white_human: bool,
+    black_human: bool,
+    white_name: String,
+    black_name: String,
+    result: Option<GameResult>,
+    flipped: bool,
+}
+
+impl PlaySnapshot {
+    pub(crate) fn fallback_analysis_tree(&self) -> (Tree, bool) {
+        let fen = validated_start_fen(&self.fen_input).unwrap_or_else(|_| self.initial_fen.clone());
+        (Tree::from_fen(&fen).unwrap_or_default(), self.flipped)
     }
 }
 
@@ -183,6 +229,8 @@ pub(crate) struct PlayTab {
     logs: Vec<ec_game::EngineLog>,
     draw_offered: bool,
     dismissed_result: bool,
+    fen_editing: bool,
+    fen_piece: Option<char>,
 }
 
 /// Owned snapshot of a play tab used while building the view.
@@ -214,6 +262,8 @@ struct PlayView {
     logs: Vec<ec_game::EngineLog>,
     draw_offered: bool,
     dismissed_result: bool,
+    fen_editing: bool,
+    fen_piece: Option<char>,
 }
 
 fn field(
@@ -339,7 +389,230 @@ impl PlayTab {
             logs: Vec::new(),
             draw_offered: false,
             dismissed_result: false,
+            fen_editing: false,
+            fen_piece: None,
         }
+    }
+
+    pub(crate) fn from_snapshot(
+        cx: &mut Context<Self>,
+        service: Arc<PlayService>,
+        session: Arc<Mutex<Option<String>>>,
+        id: u64,
+        snapshot: PlaySnapshot,
+        sound: Arc<ec_sound::SoundPlayer>,
+    ) -> Self {
+        let fields = SetupFields {
+            fen: field(
+                cx,
+                "play-fen",
+                "Starting position FEN",
+                "Starting FEN",
+                &snapshot.fen_input,
+            ),
+            p1_minutes: field(
+                cx,
+                "play-p1-minutes",
+                "Player 1 minutes",
+                "Minutes",
+                &snapshot.p1_minutes,
+            ),
+            p1_increment: field(
+                cx,
+                "play-p1-increment",
+                "Player 1 increment seconds",
+                "Seconds",
+                &snapshot.p1_increment,
+            ),
+            p2_minutes: field(
+                cx,
+                "play-p2-minutes",
+                "Player 2 minutes",
+                "Minutes",
+                &snapshot.p2_minutes,
+            ),
+            p2_increment: field(
+                cx,
+                "play-p2-increment",
+                "Player 2 increment seconds",
+                "Seconds",
+                &snapshot.p2_increment,
+            ),
+            p1_go: field(
+                cx,
+                "play-p1-go",
+                "Player 1 engine setting",
+                "Value",
+                &snapshot.p1_go,
+            ),
+            p2_go: field(
+                cx,
+                "play-p2-go",
+                "Player 2 engine setting",
+                "Value",
+                &snapshot.p2_go,
+            ),
+            max_ply: field(
+                cx,
+                "play-max-ply",
+                "Polyglot max plies",
+                "Max plies",
+                &snapshot.max_ply,
+            ),
+        };
+        for entity in [
+            &fields.fen,
+            &fields.p1_minutes,
+            &fields.p1_increment,
+            &fields.p2_minutes,
+            &fields.p2_increment,
+            &fields.p1_go,
+            &fields.p2_go,
+            &fields.max_ply,
+        ] {
+            cx.observe(entity, |_, _, cx| cx.notify()).detach();
+        }
+        let interrupted = snapshot.phase == PlayPhase::Playing;
+        Self {
+            sound,
+            service,
+            session,
+            closed: Arc::new(AtomicBool::new(false)),
+            id,
+            next_game: 0,
+            setup: snapshot.setup,
+            fields,
+            phase: if interrupted {
+                PlayPhase::Finished
+            } else {
+                snapshot.phase
+            },
+            starting: false,
+            game_id: None,
+            initial_fen: snapshot.initial_fen,
+            fen: snapshot.fen,
+            turn: snapshot.turn,
+            ply: snapshot.moves.len() as u32,
+            moves: snapshot.moves,
+            white_time: snapshot.white_time,
+            black_time: snapshot.black_time,
+            white_initial: snapshot.white_initial,
+            black_initial: snapshot.black_initial,
+            white_human: snapshot.white_human,
+            black_human: snapshot.black_human,
+            white_name: snapshot.white_name,
+            black_name: snapshot.black_name,
+            result: snapshot.result,
+            last_generation: 0,
+            flipped: snapshot.flipped,
+            flip_after_move: true,
+            auto_promote: true,
+            selected: None,
+            premove: None,
+            promotion: None,
+            message: String::new(),
+            events_task: None,
+            show_logs: false,
+            log_color: "white".into(),
+            logs: Vec::new(),
+            draw_offered: false,
+            dismissed_result: true,
+            fen_editing: false,
+            fen_piece: None,
+        }
+    }
+
+    pub(crate) fn snapshot(&self, cx: &App) -> PlaySnapshot {
+        let text = |field: &Entity<TextField>| field.read(cx).text();
+        PlaySnapshot {
+            setup: self.setup.clone(),
+            fen_input: text(&self.fields.fen),
+            p1_minutes: text(&self.fields.p1_minutes),
+            p1_increment: text(&self.fields.p1_increment),
+            p2_minutes: text(&self.fields.p2_minutes),
+            p2_increment: text(&self.fields.p2_increment),
+            p1_go: text(&self.fields.p1_go),
+            p2_go: text(&self.fields.p2_go),
+            max_ply: text(&self.fields.max_ply),
+            phase: self.phase,
+            initial_fen: self.initial_fen.clone(),
+            fen: self.fen.clone(),
+            turn: self.turn.clone(),
+            moves: self.moves.clone(),
+            white_time: self.white_time,
+            black_time: self.black_time,
+            white_initial: self.white_initial,
+            black_initial: self.black_initial,
+            white_human: self.white_human,
+            black_human: self.black_human,
+            white_name: self.white_name.clone(),
+            black_name: self.black_name.clone(),
+            result: self.result.clone(),
+            flipped: self.flipped,
+        }
+    }
+
+    /// Snapshot for Duplicate Tab: keep all setup fields/settings and the
+    /// starting position, but start from a fresh setup with no game in flight.
+    pub(crate) fn snapshot_for_new_game(&self, cx: &App) -> PlaySnapshot {
+        let mut snapshot = self.snapshot(cx);
+        snapshot.phase = PlayPhase::Setup;
+        snapshot.moves.clear();
+        snapshot.result = None;
+        snapshot.fen = snapshot.initial_fen.clone();
+        snapshot.turn = "white".into();
+        snapshot.white_time = None;
+        snapshot.black_time = None;
+        snapshot.white_initial = None;
+        snapshot.black_initial = None;
+        snapshot.flipped = false;
+        snapshot
+    }
+
+    pub(crate) fn toggle_fen_editor(&mut self, cx: &mut Context<Self>) {
+        self.fen_editing = !self.fen_editing;
+        if self.fen_editing && self.fen_piece.is_none() {
+            self.fen_piece = Some('P');
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn set_fen_piece(&mut self, piece: Option<char>, cx: &mut Context<Self>) {
+        self.fen_piece = piece;
+        cx.notify();
+    }
+
+    pub(crate) fn edit_fen_square(&mut self, cell: usize, cx: &mut Context<Self>) {
+        if self.phase != PlayPhase::Setup {
+            return;
+        }
+        let current = self.fields.fen.read(cx).text();
+        let current = current.trim();
+        let base = if current.is_empty() {
+            Tree::default().fen()
+        } else {
+            current.to_string()
+        };
+        let mut board = crate::pages::databases::fen_editor::board_from_fen(&base);
+        if cell >= 64 {
+            return;
+        }
+        board[cell] = self.fen_piece;
+        let placement = crate::pages::databases::fen_editor::placement_from_board(&board);
+        let suffix = base
+            .split_whitespace()
+            .skip(1)
+            .collect::<Vec<_>>()
+            .join(" ");
+        let fen = if suffix.is_empty() {
+            format!("{placement} w - - 0 1")
+        } else {
+            format!("{placement} {suffix}")
+        };
+        self.fields
+            .fen
+            .update(cx, |field, cx| field.set_text(fen, cx));
+        cx.notify();
     }
 
     pub(crate) fn has_promotion(&self) -> bool {
@@ -384,6 +657,8 @@ impl PlayTab {
             logs: self.logs.clone(),
             draw_offered: self.draw_offered,
             dismissed_result: self.dismissed_result,
+            fen_editing: self.fen_editing,
+            fen_piece: self.fen_piece,
         }
     }
 
@@ -561,15 +836,9 @@ impl PlayTab {
         engines: &[crate::pages::engines::EngineProfile],
         cx: &App,
     ) -> Result<(GameConfig, ActivePlayers), String> {
-        let fen_text = self.fields.fen.read(cx).text().trim().to_string();
-        let initial_fen = if fen_text.is_empty() {
-            Tree::default().fen()
-        } else {
-            fen_text
-        };
-        if Tree::from_fen(&initial_fen).is_err() {
-            return Err(t("Invalid starting position").to_string());
-        }
+        let fen_text = self.fields.fen.read(cx).text();
+        let initial_fen = validated_start_fen(&fen_text)
+            .map_err(|_| t("Invalid starting position").to_string())?;
 
         let first_is_white = match self.setup.color {
             GameColor::White => true,
@@ -1317,6 +1586,18 @@ impl PlayTab {
         cx.notify();
     }
 
+    pub(crate) fn play_again(
+        &mut self,
+        engines: &[crate::pages::engines::EngineProfile],
+        cx: &mut Context<Self>,
+    ) {
+        if self.phase != PlayPhase::Finished {
+            return;
+        }
+        self.dismissed_result = true;
+        self.start_game(engines, cx);
+    }
+
     pub(crate) fn shutdown(&mut self) {
         self.abort_blocking();
         self.phase = PlayPhase::Setup;
@@ -1513,13 +1794,23 @@ fn uci_squares(uci: &str) -> Option<(usize, usize)> {
     Some((parse_square(&uci[0..2])?, parse_square(&uci[2..4])?))
 }
 
-fn setup_preview_fen(fen: &str) -> String {
+fn validated_start_fen(fen: &str) -> Result<String, ()> {
     let trimmed = fen.trim();
-    if Tree::from_fen(trimmed).is_ok() {
-        trimmed.to_string()
+    if trimmed.is_empty() {
+        Ok(Tree::default().fen())
+    } else if Tree::from_fen(trimmed).is_ok() {
+        Ok(trimmed.to_string())
     } else {
-        Tree::default().fen()
+        Err(())
     }
+}
+
+fn start_fen_is_valid(fen: &str) -> bool {
+    validated_start_fen(fen).is_ok()
+}
+
+fn setup_preview_fen(fen: &str) -> String {
+    validated_start_fen(fen).unwrap_or_else(|_| Tree::default().fen())
 }
 
 fn setup_names(view: &PlayView) -> (String, String, bool, bool) {
@@ -1638,6 +1929,32 @@ impl Render for PlayDragged {
 }
 
 impl Workspace {
+    pub(crate) fn play_document_from_snapshot(
+        &mut self,
+        snapshot: PlaySnapshot,
+        saved_tab_id: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Entity<Document> {
+        let service = self.ensure_play_service();
+        self.play_counter += 1;
+        let id = self.play_counter;
+        let session = Arc::new(Mutex::new(None));
+        self.play_sessions.push(Arc::clone(&session));
+        let sound = Arc::clone(&self.sound);
+        let play = cx.new(|cx| PlayTab::from_snapshot(cx, service, session, id, snapshot, sound));
+        cx.observe(&play, |view, _, cx| {
+            view.mark_session_dirty(cx);
+            cx.notify();
+        })
+        .detach();
+        let mut doc = Document::new(Tree::default(), None, 0, None);
+        doc.play = Some(play);
+        doc.saved_tab_id = saved_tab_id;
+        let entity = cx.new(|_| doc);
+        self.observe_document(&entity, cx);
+        entity
+    }
+
     pub(crate) fn ensure_play_service(&mut self) -> Arc<PlayService> {
         if let Some(service) = &self.play_service {
             return Arc::clone(service);
@@ -1857,6 +2174,12 @@ impl Workspace {
         } else {
             view.fen.clone()
         };
+        let fen_valid = if show_setup {
+            start_fen_is_valid(&view.fen_text)
+        } else {
+            true
+        };
+        let editing_position = show_setup && view.fen_editing;
         let preview_flipped = if show_setup {
             view.setup.color == GameColor::Black
         } else {
@@ -1974,7 +2297,11 @@ impl Workspace {
                         let tab = play_for_board.clone();
                         move |view, _, window, cx| {
                             view.focus.focus(window, cx);
-                            tab.update(cx, |tab, cx| tab.choose_square(i, cx));
+                            if editing_position {
+                                tab.update(cx, |tab, cx| tab.edit_fen_square(i, cx));
+                            } else {
+                                tab.update(cx, |tab, cx| tab.choose_square(i, cx));
+                            }
                         }
                     }));
                 if piece != ' ' {
@@ -2615,36 +2942,148 @@ impl Workspace {
 
         // Starting position.
         let play_reset = play.clone();
-        setup_panel = setup_panel.child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(4.))
-                .pt(px(theme::SPACE_SM))
-                .border_t_1()
-                .border_color(theme::border_subtle())
-                .child(
+        let play_edit_fen = play.clone();
+        let mut position_block = div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .pt(px(theme::SPACE_SM))
+            .border_t_1()
+            .border_color(theme::border_subtle())
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
+                            .text_color(theme::text())
+                            .child(t("Starting position")),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.))
+                            .child(
+                                button("Standard")
+                                    .debug_selector(|| "play-fen-standard".into())
+                                    .on_click(cx.listener(move |view, _, window, cx| {
+                                        view.focus.focus(window, cx);
+                                        play_reset.update(cx, |tab, cx| tab.reset_start_fen(cx));
+                                    })),
+                            )
+                            .child(
+                                button("Edit board")
+                                    .debug_selector(|| "play-fen-edit".into())
+                                    .on_click(cx.listener(move |view, _, window, cx| {
+                                        view.focus.focus(window, cx);
+                                        play_edit_fen
+                                            .update(cx, |tab, cx| tab.toggle_fen_editor(cx));
+                                    })),
+                            ),
+                    ),
+            )
+            .child(view.fields.fen.clone());
+        if show_setup && !fen_valid {
+            position_block = position_block.child(
+                div()
+                    .debug_selector(|| "play-fen-error".into())
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                    .text_color(theme::danger())
+                    .child(t("Invalid starting position")),
+            );
+        }
+        if view.fen_editing {
+            let mut palette = div().flex().flex_wrap().items_center().gap(px(4.));
+            for piece in ['K', 'Q', 'R', 'B', 'N', 'P', 'k', 'q', 'r', 'b', 'n', 'p'] {
+                let selected = view.fen_piece == Some(piece);
+                let play_piece = play.clone();
+                palette = palette.child(
                     div()
+                        .id(("play-fen-piece", piece as u32))
+                        .debug_selector(move || format!("play-fen-piece-{piece}"))
+                        .role(gpui::Role::Button)
+                        .aria_label(format!("{} {piece}", t("Piece")))
+                        .aria_selected(selected)
+                        .tab_index(0)
+                        .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                        .size(px(30.))
                         .flex()
                         .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
-                                .text_color(theme::text())
-                                .child(t("Starting position")),
-                        )
-                        .child(
-                            button("Standard")
-                                .debug_selector(|| "play-fen-standard".into())
-                                .on_click(cx.listener(move |view, _, window, cx| {
-                                    view.focus.focus(window, cx);
-                                    play_reset.update(cx, |tab, cx| tab.reset_start_fen(cx));
-                                })),
-                        ),
-                )
-                .child(view.fields.fen.clone()),
-        );
+                        .justify_center()
+                        .rounded(px(theme::RADIUS_SM))
+                        .border_1()
+                        .border_color(if selected {
+                            theme::primary()
+                        } else {
+                            theme::border()
+                        })
+                        .bg(if selected {
+                            theme::primary_light()
+                        } else {
+                            theme::surface()
+                        })
+                        .cursor_pointer()
+                        .hover(|s| s.bg(theme::surface_hover()))
+                        .on_click(cx.listener(move |view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            play_piece.update(cx, |tab, cx| tab.set_fen_piece(Some(piece), cx));
+                        }))
+                        .child(img(piece_path(piece_set, piece)).size(px(24.))),
+                );
+            }
+            let clear_selected = view.fen_piece.is_none();
+            let play_clear = play.clone();
+            palette = palette.child(
+                div()
+                    .id("play-fen-piece-clear")
+                    .debug_selector(|| "play-fen-piece-clear".into())
+                    .role(gpui::Role::Button)
+                    .aria_label(t("Clear square"))
+                    .aria_selected(clear_selected)
+                    .tab_index(0)
+                    .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                    .px(px(8.))
+                    .h(px(30.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(theme::RADIUS_SM))
+                    .border_1()
+                    .border_color(if clear_selected {
+                        theme::primary()
+                    } else {
+                        theme::border()
+                    })
+                    .bg(if clear_selected {
+                        theme::primary_light()
+                    } else {
+                        theme::surface()
+                    })
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme::surface_hover()))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                    .text_color(if clear_selected {
+                        theme::primary_light_text()
+                    } else {
+                        theme::text()
+                    })
+                    .child(t("Clear"))
+                    .on_click(cx.listener(move |view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        play_clear.update(cx, |tab, cx| tab.set_fen_piece(None, cx));
+                    })),
+            );
+            position_block = position_block.child(palette).child(
+                div()
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                    .text_color(theme::dimmed())
+                    .child(t("Click a board square to place the selected piece")),
+            );
+        }
+        setup_panel = setup_panel.child(position_block);
 
         if !view.message.is_empty() {
             setup_panel = setup_panel.child(
@@ -2658,8 +3097,11 @@ impl Workspace {
         setup_panel = setup_panel.child(
             light_button("play-start", "Start game", "Start game")
                 .debug_selector(|| "play-start".into())
-                .when(view.starting, |div| div.opacity(0.5))
+                .when(view.starting || !fen_valid, |div| div.opacity(0.5))
                 .on_click(cx.listener(move |view, _, window, cx| {
+                    if !fen_valid {
+                        return;
+                    }
                     view.focus.focus(window, cx);
                     let engines = view.engines.clone();
                     play_start.update(cx, |tab, cx| tab.start_game(&engines, cx));
@@ -2763,6 +3205,8 @@ impl Workspace {
                 t("Starting game…").to_string()
             } else if let Some(result) = &view.result {
                 format!("{} · {}", outcome_text(result), reason_text(result))
+            } else if view.phase == PlayPhase::Finished {
+                t("Saved game").to_string()
             } else if view.turn == "white" {
                 t("White to move").to_string()
             } else {
@@ -2858,6 +3302,16 @@ impl Workspace {
                         .on_click(cx.listener(move |view, _, window, cx| {
                             view.focus.focus(window, cx);
                             play_new.update(cx, |tab, cx| tab.new_game(cx));
+                        })),
+                );
+                let play_again = play.clone();
+                actions = actions.child(
+                    button("Play again")
+                        .debug_selector(|| "play-again".into())
+                        .on_click(cx.listener(move |view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            let engines = view.engines.clone();
+                            play_again.update(cx, |tab, cx| tab.play_again(&engines, cx));
                         })),
                 );
                 actions = actions.child(
@@ -3112,6 +3566,7 @@ impl Workspace {
                         .child(
                             div()
                                 .flex()
+                                .flex_wrap()
                                 .items_center()
                                 .gap(px(8.))
                                 .child(
@@ -3120,6 +3575,20 @@ impl Workspace {
                                         .on_click(cx.listener(move |view, _, window, cx| {
                                             view.focus.focus(window, cx);
                                             view.analyze_play_tab(cx);
+                                        })),
+                                )
+                                .child(
+                                    button("Play again")
+                                        .debug_selector(|| "game-over-again".into())
+                                        .on_click(cx.listener({
+                                            let play_again = play.clone();
+                                            move |view, _, window, cx| {
+                                                view.focus.focus(window, cx);
+                                                let engines = view.engines.clone();
+                                                play_again.update(cx, |tab, cx| {
+                                                    tab.play_again(&engines, cx)
+                                                });
+                                            }
                                         })),
                                 )
                                 .child(
@@ -3580,6 +4049,385 @@ mod tests {
         workspace.update(cx, |view, cx| {
             assert_eq!(view.documents.len(), 1);
             assert!(view.active_play_tab(cx).is_none());
+        });
+    }
+
+    #[gpui::test]
+    fn play_from_here_opens_setup_with_current_fen(cx: &mut TestAppContext) {
+        cx.update(bind_keys);
+        let profile = tempfile::tempdir().unwrap();
+        let profile_dir = profile.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            if view.active_is_new_tab(cx) {
+                view.convert_new_tab_to_analysis(None, cx);
+            }
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            view.play("e4", cx);
+            view.play("e5", cx);
+        });
+        cx.run_until_parked();
+        let expected = workspace.read_with(cx, |view, cx| view.tree(cx).fen());
+        assert!(cx.debug_bounds("action-play-from-here").is_some());
+        let button = cx.debug_bounds("action-play-from-here").unwrap().center();
+        cx.simulate_click(button, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, app| {
+            assert_eq!(view.page, Page::Play);
+            let play = view.active_play_tab(app).expect("play tab");
+            let tab = play.read(app);
+            assert_eq!(tab.phase, PlayPhase::Setup);
+            assert_eq!(tab.fields.fen.read(app).text(), expected);
+            assert!(tab.game_id.is_none());
+        });
+    }
+
+    #[gpui::test]
+    fn fen_validation_and_piece_editor_update_starting_position(cx: &mut TestAppContext) {
+        cx.update(bind_keys);
+        let profile = tempfile::tempdir().unwrap();
+        let profile_dir = profile.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| view.open_play_tab(cx));
+        cx.run_until_parked();
+        let play = active_play(&workspace, cx);
+
+        // Invalid FEN shows an inline error and the Start button does nothing.
+        play.update(cx, |tab, cx| {
+            tab.fields
+                .fen
+                .update(cx, |field, cx| field.set_text("not a fen".into(), cx));
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("play-fen-error").is_some());
+        let start = cx.debug_bounds("play-start").unwrap().center();
+        cx.simulate_click(start, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, app| {
+            let tab = view.active_play_tab(app).unwrap();
+            let tab = tab.read(app);
+            assert_eq!(tab.phase, PlayPhase::Setup);
+            assert!(tab.game_id.is_none());
+        });
+
+        // Standard resets the FEN and clears the error.
+        let standard = cx.debug_bounds("play-fen-standard").unwrap().center();
+        cx.simulate_click(standard, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("play-fen-error").is_none());
+
+        // Piece editor: select a white queen and place it on e4.
+        let edit = cx.debug_bounds("play-fen-edit").unwrap().center();
+        cx.simulate_click(edit, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("play-fen-piece-Q").is_some());
+        let queen = cx.debug_bounds("play-fen-piece-Q").unwrap().center();
+        cx.simulate_click(queen, Default::default());
+        cx.run_until_parked();
+        let e4 = cx.debug_bounds("e4").unwrap().center();
+        cx.simulate_click(e4, Default::default());
+        cx.run_until_parked();
+        let placed = "rnbqkbnr/pppppppp/8/8/4Q3/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        workspace.read_with(cx, |view, app| {
+            let tab = view.active_play_tab(app).unwrap();
+            assert_eq!(tab.read(app).fields.fen.read(app).text(), placed);
+        });
+
+        // Clear-square tool removes it again.
+        let clear = cx.debug_bounds("play-fen-piece-clear").unwrap().center();
+        cx.simulate_click(clear, Default::default());
+        cx.run_until_parked();
+        let e4 = cx.debug_bounds("e4").unwrap().center();
+        cx.simulate_click(e4, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, app| {
+            let tab = view.active_play_tab(app).unwrap();
+            assert_eq!(
+                tab.read(app).fields.fen.read(app).text(),
+                Tree::default().fen()
+            );
+        });
+
+        // A valid custom FEN starts the game from that position.
+        let custom = "4k3/8/8/8/8/8/8/4K3 w - - 0 1";
+        play.update(cx, |tab, cx| {
+            tab.fields
+                .fen
+                .update(cx, |field, cx| field.set_text(custom.into(), cx));
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("play-fen-error").is_none());
+        let start = cx.debug_bounds("play-start").unwrap().center();
+        cx.simulate_click(start, Default::default());
+        wait_until(cx, &workspace, |_, app| {
+            play.read_with(app, |tab, _| tab.phase == PlayPhase::Playing)
+        });
+        workspace.read_with(cx, |_, app| {
+            let tab = play.read(app);
+            assert_eq!(tab.initial_fen, custom);
+            assert_eq!(tab.fen, custom);
+        });
+        play.update(cx, |tab, _| tab.shutdown());
+    }
+
+    #[gpui::test]
+    fn duplicate_play_tab_copies_settings_and_setup_without_starting(cx: &mut TestAppContext) {
+        cx.update(bind_keys);
+        let profile = tempfile::tempdir().unwrap();
+        let profile_dir = profile.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| view.open_play_tab(cx));
+        cx.run_until_parked();
+        let play = active_play(&workspace, cx);
+        let custom_fen = "4k3/8/8/8/8/8/8/4K3 w - - 0 1";
+        play.update(cx, |tab, cx| {
+            tab.cycle_color(cx);
+            tab.set_kind(
+                false,
+                PlayerKind::Engine,
+                Some(PathBuf::from("/missing/engine")),
+                cx,
+            );
+            tab.set_time_enabled(false, false, cx);
+            tab.fields
+                .fen
+                .update(cx, |field, cx| field.set_text(custom_fen.into(), cx));
+            tab.fields
+                .p1_minutes
+                .update(cx, |field, cx| field.set_text("7".into(), cx));
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| view.duplicate_tab(0, cx));
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, app| {
+            assert_eq!(view.documents.len(), 2);
+            assert_eq!(view.game, 1);
+            assert_eq!(view.message, "");
+            let play = view.active_play_tab(app).unwrap();
+            let tab = play.read(app);
+            assert_eq!(tab.phase, PlayPhase::Setup);
+            assert_eq!(tab.setup.color, GameColor::Black);
+            assert_eq!(tab.setup.p2.kind, PlayerKind::Engine);
+            assert_eq!(
+                tab.setup.p2.engine.as_deref(),
+                Some(std::path::Path::new("/missing/engine"))
+            );
+            assert!(!tab.setup.p1.use_time);
+            assert_eq!(tab.fields.p1_minutes.read(app).text(), "7");
+            assert_eq!(tab.fields.fen.read(app).text(), custom_fen);
+            assert!(tab.game_id.is_none());
+            assert!(!tab.starting);
+            assert!(
+                view.play_sessions
+                    .iter()
+                    .all(|session| session.lock().unwrap().is_none())
+            );
+        });
+    }
+
+    #[gpui::test]
+    fn play_again_restarts_with_same_settings_after_game_over(cx: &mut TestAppContext) {
+        cx.update(bind_keys);
+        let clock = Arc::new(ec_game::ManualClock::new());
+        let clock_for_view = Arc::clone(&clock);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let mut view = Workspace::new(cx);
+            view.play_clock = clock_for_view;
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| view.open_play_tab(cx));
+        wait_until(cx, &workspace, |view, app| {
+            view.active_play_tab(app).is_some()
+        });
+        let play = active_play(&workspace, cx);
+        play.update(cx, |tab, cx| tab.apply_preset(true, 1, 0, cx));
+        cx.run_until_parked();
+        let start = cx.debug_bounds("play-start").unwrap().center();
+        cx.simulate_click(start, Default::default());
+        wait_until(cx, &workspace, |_, app| {
+            play.read_with(app, |tab, _| tab.phase == PlayPhase::Playing)
+        });
+        let first_id = play.read_with(cx, |tab, _| tab.game_id.clone()).unwrap();
+        play.update(cx, |tab, cx| {
+            tab.phase = PlayPhase::Finished;
+            tab.result = Some(GameResult::WhiteWins {
+                reason: GameEndReason::Checkmate,
+            });
+            tab.dismissed_result = false;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("play-game-over").is_some());
+        assert!(cx.debug_bounds("game-over-again").is_some());
+        assert!(cx.debug_bounds("play-again").is_some());
+        let again = cx.debug_bounds("game-over-again").unwrap().center();
+        cx.simulate_click(again, Default::default());
+        wait_until(cx, &workspace, |_, app| {
+            play.read_with(app, |tab, _| {
+                tab.phase == PlayPhase::Playing
+                    && tab.game_id.as_deref() != Some(first_id.as_str())
+                    && tab.moves.is_empty()
+                    && tab.result.is_none()
+            })
+        });
+        play.update(cx, |tab, _cx| {
+            assert_eq!(tab.white_initial, Some(60_000));
+            assert_eq!(tab.black_initial, Some(60_000));
+            tab.shutdown();
+        });
+    }
+
+    #[gpui::test]
+    fn play_session_round_trip_restores_reviewable_snapshot_without_engine(
+        cx: &mut TestAppContext,
+    ) {
+        cx.update(bind_keys);
+        let profile = tempfile::tempdir().unwrap();
+        let profile_dir = profile.path().to_path_buf();
+        let custom_fen = Tree::default().fen();
+        {
+            let profile_dir = profile_dir.clone();
+            let (workspace, cx1) = cx.add_window_view(move |window, cx| {
+                let view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+                view.focus.focus(window, cx);
+                view
+            });
+            cx1.run_until_parked();
+            workspace.update(cx1, |view, cx| {
+                view.open_play_tab(cx);
+                let play = view.active_play_tab(cx).unwrap();
+                play.update(cx, |tab, cx| {
+                    tab.set_kind(
+                        false,
+                        PlayerKind::Engine,
+                        Some(PathBuf::from("/missing/engine")),
+                        cx,
+                    );
+                    tab.set_time_enabled(false, false, cx);
+                    tab.phase = PlayPhase::Playing;
+                    tab.initial_fen = custom_fen.clone();
+                    tab.fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1".into();
+                    tab.turn = "black".into();
+                    tab.moves = vec![GameMove {
+                        uci: "e2e4".into(),
+                        san: "e4".into(),
+                        fen_after: tab.fen.clone(),
+                        clock: None,
+                        white_time: Some(57_000),
+                        black_time: Some(60_000),
+                    }];
+                    tab.white_time = Some(57_000);
+                    tab.black_time = Some(60_000);
+                    tab.white_initial = Some(60_000);
+                    tab.black_initial = Some(60_000);
+                    tab.white_human = true;
+                    tab.black_human = false;
+                    tab.white_name = "Alice".into();
+                    tab.black_name = "Stockfish".into();
+                    tab.flipped = true;
+                    tab.message.clear();
+                    tab.dismissed_result = false;
+                    cx.notify();
+                });
+                view.write_session_now(cx);
+            });
+        }
+        let stored = crate::migration::read_saved_tabs(profile.path()).unwrap();
+        assert_eq!(stored.tabs.len(), 1);
+        assert_eq!(stored.tabs[0].kind, "play");
+        assert!(stored.tabs[0].play.is_some());
+        assert!(stored.tabs[0].pgn.as_ref().unwrap().contains("e4"));
+        assert_eq!(stored.active.as_deref(), Some(stored.tabs[0].id.as_str()));
+
+        let profile_dir = profile.path().to_path_buf();
+        let (restarted, cx2) = cx.add_window_view(move |window, cx| {
+            let view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            view.focus.focus(window, cx);
+            view
+        });
+        cx2.run_until_parked();
+        restarted.update(cx2, |view, cx| {
+            assert_eq!(view.documents.len(), 1);
+            assert_eq!(view.page, Page::Play);
+            let play = view.active_play_tab(cx).unwrap();
+            let tab = play.read(cx);
+            assert_eq!(tab.phase, PlayPhase::Finished);
+            assert!(tab.game_id.is_none());
+            assert!(!tab.starting);
+            assert_eq!(tab.moves.len(), 1);
+            assert_eq!(tab.moves[0].san, "e4");
+            assert_eq!(tab.result, None);
+            assert_eq!(tab.initial_fen, custom_fen);
+            assert_eq!(tab.white_time, Some(57_000));
+            assert_eq!(tab.black_time, Some(60_000));
+            assert_eq!(tab.white_name, "Alice");
+            assert_eq!(tab.black_name, "Stockfish");
+            assert!(tab.flipped);
+            assert!(tab.message.is_empty());
+            assert!(tab.dismissed_result);
+            assert_eq!(tab.setup.p2.kind, PlayerKind::Engine);
+            assert_eq!(
+                tab.setup.p2.engine.as_deref(),
+                Some(std::path::Path::new("/missing/engine"))
+            );
+            assert_eq!(tab.fields.fen.read(cx).text(), custom_fen);
+            assert!(
+                view.play_sessions
+                    .iter()
+                    .all(|session| session.lock().unwrap().is_none())
+            );
+        });
+
+        // Finished result also survives and stays reviewable without modal obstruction.
+        restarted.update(cx2, |view, cx| {
+            let play = view.active_play_tab(cx).unwrap();
+            play.update(cx, |tab, cx| {
+                tab.phase = PlayPhase::Finished;
+                tab.result = Some(GameResult::BlackWins {
+                    reason: GameEndReason::Resignation,
+                });
+                tab.dismissed_result = true;
+                cx.notify();
+            });
+            view.write_session_now(cx);
+        });
+        let profile_dir = profile.path().to_path_buf();
+        let (finished, cx3) = cx.add_window_view(move |window, cx| {
+            let view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            view.focus.focus(window, cx);
+            view
+        });
+        cx3.run_until_parked();
+        finished.update(cx3, |view, cx| {
+            let play = view.active_play_tab(cx).unwrap();
+            let tab = play.read(cx);
+            assert_eq!(tab.phase, PlayPhase::Finished);
+            assert_eq!(
+                tab.result,
+                Some(GameResult::BlackWins {
+                    reason: GameEndReason::Resignation
+                })
+            );
+            assert!(tab.game_id.is_none());
+            assert_eq!(tab.moves.len(), 1);
+            assert!(
+                view.play_sessions
+                    .iter()
+                    .all(|session| session.lock().unwrap().is_none())
+            );
         });
     }
 
