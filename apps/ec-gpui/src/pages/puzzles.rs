@@ -2528,8 +2528,7 @@ impl Workspace {
                 .justify_center()
                 .bg(theme::dim_black())
                 .child(
-                    card()
-                        .w(px(400.))
+                    crate::ui::dialog_card(400.)
                         .gap(px(theme::SPACE_SM))
                         .p(px(theme::SPACE_LG))
                         .child(
@@ -2552,11 +2551,7 @@ impl Workspace {
                                 .child(name),
                         )
                         .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_end()
-                                .gap(px(8.))
+                            crate::ui::dialog_buttons()
                                 .child(activate_with_key(
                                     button("Cancel")
                                         .debug_selector(|| "puzzles-cancel-delete".into())

@@ -1,10 +1,8 @@
 use super::*;
 use crate::text_input::TextField;
 use crate::theme;
-use crate::ui::{activate_with_key, button, card, danger_button, icon_button, primary_button};
-use gpui::{
-    ClipboardItem, Context, Entity, MouseButton, Stateful, Window, div, prelude::*, px, relative,
-};
+use crate::ui::{activate_with_key, button, danger_button, icon_button, primary_button};
+use gpui::{ClipboardItem, Context, Entity, MouseButton, Stateful, Window, div, prelude::*, px};
 
 pub(crate) struct TabRename {
     pub index: usize,
@@ -988,7 +986,7 @@ impl Workspace {
         });
         let save_as = primary_button("file-dialog-save-as", "Save As…", "Save As…")
             .debug_selector(|| "file-dialog-save-as".into())
-            .h(px(32.))
+            .h(px(theme::scaled_font(32.)))
             .on_click(cx.listener(|view, _, window, cx| {
                 view.file_dialog_save_as(window, cx);
                 if view.file_dialog.is_none() {
@@ -1001,7 +999,7 @@ impl Workspace {
                 view.restore_dialog_opener(window, cx);
             }
         });
-        let mut buttons = div().flex().items_center().justify_end().gap(px(8.));
+        let mut buttons = crate::ui::dialog_buttons();
         buttons = buttons.child(cancel);
         if changed {
             let overwrite = danger_button("file-dialog-overwrite", "Overwrite", "Overwrite")
@@ -1062,8 +1060,7 @@ impl Workspace {
                     }),
                 )
                 .child(
-                    card()
-                        .w(px(460.))
+                    crate::ui::dialog_card(460.)
                         .overflow_hidden()
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(
@@ -1405,12 +1402,7 @@ impl Workspace {
         let saving = state.saving;
         // Wraps instead of clipping when translated labels (e.g. German) are
         // wider than the dialog.
-        let mut buttons = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .justify_end()
-            .gap(px(8.));
+        let mut buttons = crate::ui::dialog_buttons();
         let cancel = button("Cancel")
             .debug_selector(|| "confirm-cancel".into())
             .track_focus(&self.dialog_focus)
@@ -1440,7 +1432,7 @@ impl Workspace {
         if let Some(label) = save_label {
             let save = primary_button("confirm-save", label, label)
                 .debug_selector(|| "confirm-save".into())
-                .h(px(32.))
+                .h(px(theme::scaled_font(32.)))
                 .when(saving, |b| b.opacity(0.6))
                 .on_click(cx.listener(|view, _, window, cx| {
                     view.confirm_save(window, cx);
@@ -1496,9 +1488,7 @@ impl Workspace {
                     }),
                 )
                 .child(
-                    card()
-                        .w(px(theme::scaled_font(580.)))
-                        .max_w(relative(0.9))
+                    crate::ui::dialog_card(580.)
                         .overflow_hidden()
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(

@@ -1828,8 +1828,8 @@ impl Workspace {
         let selected = self.engine_selected().cloned();
 
         let mut left = card()
-            .w(px(430.))
-            .min_w(px(300.))
+            .w(px(theme::scaled_font(430.)))
+            .min_w(px(theme::scaled_font(300.)))
             .h_full()
             .min_h_0()
             .overflow_hidden()
@@ -2326,7 +2326,7 @@ impl Workspace {
                             .focus(|style| style.border_color(theme::focus_ring()))
                             .flex()
                             .items_center()
-                            .h(px(32.))
+                            .h(px(theme::scaled_font(32.)))
                             .px(px(theme::SPACE_SM))
                             .rounded(px(theme::RADIUS_SM))
                             .border_1()
@@ -2873,11 +2873,7 @@ impl Workspace {
                 body = body.child(labeled(t("Name"), self.engines_page.add_name.clone()));
                 body = body.child(labeled("Elo", self.engines_page.add_elo.clone()));
                 body = body.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_end()
-                        .gap(px(8.))
+                    crate::ui::dialog_buttons()
                         .pt(px(4.))
                         .child(activate_with_key(
                             button("Cancel")
@@ -2957,11 +2953,7 @@ impl Workspace {
                     .child(t("This action cannot be undone.")),
             )
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_end()
-                    .gap(px(8.))
+                crate::ui::dialog_buttons()
                     .pt(px(4.))
                     .child(activate_with_key(
                         button("Cancel")
@@ -3021,11 +3013,7 @@ impl Workspace {
                     .children(json.lines().map(|line| div().child(line.to_string()))),
             )
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_end()
-                    .gap(px(8.))
+                crate::ui::dialog_buttons()
                     .child(activate_with_key(
                         button("Copy JSON")
                             .debug_selector(|| "engine-json-copy".into())
@@ -3074,8 +3062,7 @@ fn modal_shell(
         .justify_center()
         .bg(theme::dim_black())
         .child(
-            card()
-                .w(px(width))
+            crate::ui::dialog_card(width)
                 .max_h(px(600.))
                 .overflow_hidden()
                 .child(

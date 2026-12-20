@@ -179,18 +179,16 @@ pub fn local_key_metadata(key: &str) -> Option<KeyMetadata> {
         "is-3d" => mapped("GPUI preferences.is_3d"),
         "preview-board-on-hover" => mapped("GPUI preferences.preview_board_on_hover"),
         "flip-board-after-move" => mapped("GPUI preferences.flip_board_after_move"),
-        "table-view" => {
-            not_yet("GPUI notation table view is per-tab and not persisted in preferences")
-        }
+        "table-view" => mapped("GPUI preferences.table_view"),
         "font-size" => mapped("GPUI preferences.font_size"),
         "spell-check" => mapped("GPUI preferences.spell_check"),
-        "game-input-color" => not_yet("GPUI play setup preferences are not persisted yet"),
-        "game-player1-settings" => not_yet("GPUI play setup player settings are not persisted yet"),
-        "game-player2-settings" => not_yet("GPUI play setup player settings are not persisted yet"),
-        "game-same-time-control" => not_yet("GPUI play time controls are not persisted yet"),
-        "game-opening-book-path" => not_yet("GPUI opening book in play is not implemented"),
-        "game-opening-book-enabled" => not_yet("GPUI opening book in play is not implemented"),
-        "game-opening-book-max-ply" => not_yet("GPUI opening book in play is not implemented"),
+        "game-input-color" => mapped("GPUI preferences.game_input_color"),
+        "game-player1-settings" => mapped("GPUI preferences.game_player1_settings"),
+        "game-player2-settings" => mapped("GPUI preferences.game_player2_settings"),
+        "game-same-time-control" => mapped("GPUI preferences.game_same_time_control"),
+        "game-opening-book-path" => mapped("GPUI preferences.game_opening_book_path"),
+        "game-opening-book-enabled" => mapped("GPUI preferences.game_opening_book_enabled"),
+        "game-opening-book-max-ply" => mapped("GPUI preferences.game_opening_book_max_ply"),
         "lichess-all-options" => {
             not_yet("GPUI database panel options live in database-panel.json, not preferences")
         }

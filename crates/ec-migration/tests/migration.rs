@@ -6,7 +6,8 @@ use ec_migration::keys::{local_key_metadata, KeyDisposition};
 use ec_migration::tree::{classify_board_shape, ShapeIssue};
 use ec_migration::{
     plan_import_json, plan_import_value, plan_tauri_app_data_dir, ApplyFault, BoardShape,
-    DirectoryKey, FileProfileWriter, ImportPlan, MigrationError, ProfileWriter, RecentFileKind,
+    DirectoryKey, FileProfileWriter, GameInputColor, ImportPlan, MigrationError, PlayEngine,
+    PlayGoMode, PlayOpponentSettings, PlayTimeControl, PlayTimeUnit, ProfileWriter, RecentFileKind,
     ReportGoMode, ReportSettings, SkipReason, UnsupportedKind, LOCAL_STORAGE_ALLOWLIST,
 };
 use ec_practice::{deck_storage_key, PracticeAutoDifficulty, PracticeData};
@@ -107,6 +108,42 @@ fn full_snapshot_maps_allowlisted_preferences_and_reports_gaps() {
         Some("standard")
     );
     assert_eq!(plan.preferences.sound_volume, Some(0.5));
+    assert_eq!(plan.preferences.table_view, Some(true));
+    assert_eq!(
+        plan.preferences.game_input_color,
+        Some(GameInputColor::Black)
+    );
+    assert_eq!(
+        plan.preferences.game_player1_settings,
+        Some(PlayOpponentSettings::Human {
+            name: Some("Alice".into()),
+            time_control: Some(PlayTimeControl {
+                milliseconds: 180_000,
+                increment: Some(2_000),
+                moves: None,
+            }),
+            time_unit: Some(PlayTimeUnit::M),
+            increment_unit: Some(PlayTimeUnit::S),
+        })
+    );
+    assert_eq!(
+        plan.preferences.game_player2_settings,
+        Some(PlayOpponentSettings::Engine {
+            time_control: None,
+            time_unit: None,
+            increment_unit: None,
+            engine: None,
+            go: PlayGoMode::Time { c: 500 },
+            engine_settings: Some(Vec::new()),
+        })
+    );
+    assert_eq!(plan.preferences.game_same_time_control, Some(false));
+    assert_eq!(
+        plan.preferences.game_opening_book_path,
+        Some(Some("/books/book.bin".into()))
+    );
+    assert_eq!(plan.preferences.game_opening_book_enabled, Some(true));
+    assert_eq!(plan.preferences.game_opening_book_max_ply, Some(30));
     assert_eq!(
         plan.preferences.report,
         Some(ReportSettings {
@@ -226,7 +263,20 @@ fn full_snapshot_maps_allowlisted_preferences_and_reports_gaps() {
         local_key_metadata("native-bar").unwrap().disposition,
         KeyDisposition::Obsolete
     );
-    for key in ["letters", "show-sidebar", "show-tabbar", "detached-engine"] {
+    for key in [
+        "letters",
+        "show-sidebar",
+        "show-tabbar",
+        "detached-engine",
+        "table-view",
+        "game-input-color",
+        "game-player1-settings",
+        "game-player2-settings",
+        "game-same-time-control",
+        "game-opening-book-path",
+        "game-opening-book-enabled",
+        "game-opening-book-max-ply",
+    ] {
         assert_eq!(
             local_key_metadata(key).unwrap().disposition,
             KeyDisposition::Mapped,
@@ -246,6 +296,39 @@ fn full_snapshot_maps_allowlisted_preferences_and_reports_gaps() {
     assert!(!resolved.show_sidebar);
     assert!(resolved.show_tab_bar);
     assert_eq!(resolved.detached_engine, "/engines/stockfish");
+    assert!(resolved.table_view);
+    assert_eq!(resolved.game_input_color, GameInputColor::Black);
+    assert_eq!(
+        resolved.game_player1_settings,
+        PlayOpponentSettings::Human {
+            name: Some("Alice".into()),
+            time_control: Some(PlayTimeControl {
+                milliseconds: 180_000,
+                increment: Some(2_000),
+                moves: None,
+            }),
+            time_unit: Some(PlayTimeUnit::M),
+            increment_unit: Some(PlayTimeUnit::S),
+        }
+    );
+    assert_eq!(
+        resolved.game_player2_settings,
+        PlayOpponentSettings::Engine {
+            time_control: None,
+            time_unit: None,
+            increment_unit: None,
+            engine: None,
+            go: PlayGoMode::Time { c: 500 },
+            engine_settings: Some(Vec::new()),
+        }
+    );
+    assert!(!resolved.game_same_time_control);
+    assert_eq!(
+        resolved.game_opening_book_path.as_deref(),
+        Some("/books/book.bin")
+    );
+    assert!(resolved.game_opening_book_enabled);
+    assert_eq!(resolved.game_opening_book_max_ply, 30);
     assert!(!resolved.move_highlight);
     assert_eq!(
         resolved.report,
@@ -1575,4 +1658,137 @@ fn detached_engine_letters_and_sidebar_keys_validate_and_clear() {
         ..Default::default()
     };
     assert!(prefs.validate().is_err());
+}
+
+#[test]
+fn play_setup_and_table_view_keys_map_validate_and_clear() {
+    let snapshot = snapshot_value(FULL);
+    let plan = plan_import_value(&snapshot).unwrap();
+    assert_eq!(
+        plan.preferences.game_input_color,
+        Some(GameInputColor::Black)
+    );
+    assert_eq!(plan.preferences.table_view, Some(true));
+
+    // Clearing the opening book path maps `null` to None; resolving over
+    // existing preferences clears the stored path.
+    let mut snapshot = snapshot_value(FULL);
+    set_local(&mut snapshot, "game-opening-book-path", "null");
+    set_local(&mut snapshot, "game-input-color", "\"random\"");
+    let plan = plan_import_value(&snapshot).unwrap();
+    assert_eq!(plan.preferences.game_opening_book_path, Some(None));
+    assert_eq!(
+        plan.preferences.game_input_color,
+        Some(GameInputColor::Random)
+    );
+    let existing = ec_migration::GpuiPreferences {
+        game_opening_book_path: Some("/old/book.bin".into()),
+        ..Default::default()
+    };
+    let resolved = plan.resolve_preferences(&existing);
+    assert_eq!(resolved.game_opening_book_path, None);
+    assert_eq!(resolved.game_input_color, GameInputColor::Random);
+
+    // Engine opponent settings preserve the React LocalEngine shape and go mode.
+    let mut snapshot = snapshot_value(FULL);
+    set_local(
+        &mut snapshot,
+        "game-player2-settings",
+        &serde_json::json!({
+            "type": "engine",
+            "engine": {
+                "type": "local",
+                "id": "engine-1",
+                "name": "Stockfish 17",
+                "version": "17",
+                "path": "/engines/stockfish",
+                "elo": 3500
+            },
+            "go": {"t": "Depth", "c": 18},
+            "engineSettings": [{"name": "MultiPV", "value": 2}]
+        })
+        .to_string(),
+    );
+    let plan = plan_import_value(&snapshot).unwrap();
+    assert_eq!(
+        plan.preferences.game_player2_settings,
+        Some(PlayOpponentSettings::Engine {
+            time_control: None,
+            time_unit: None,
+            increment_unit: None,
+            engine: Some(PlayEngine {
+                kind: "local".into(),
+                id: "engine-1".into(),
+                name: "Stockfish 17".into(),
+                version: "17".into(),
+                path: "/engines/stockfish".into(),
+                extra: [("elo".to_string(), serde_json::json!(3500))]
+                    .into_iter()
+                    .collect(),
+            }),
+            go: PlayGoMode::Depth { c: 18 },
+            engine_settings: Some(vec![serde_json::json!({"name": "MultiPV", "value": 2})]),
+        })
+    );
+
+    // Invalid values are skipped individually without aborting the import.
+    let mut snapshot = snapshot_value(FULL);
+    set_local(&mut snapshot, "table-view", "\"yes\"");
+    set_local(&mut snapshot, "game-input-color", "\"purple\"");
+    set_local(
+        &mut snapshot,
+        "game-player1-settings",
+        "{\"type\":\"robot\"}",
+    );
+    set_local(
+        &mut snapshot,
+        "game-player2-settings",
+        "{\"type\":\"engine\",\"engine\":{\"type\":\"local\",\"path\":\"\"},\"go\":{\"t\":\"Time\",\"c\":1}}",
+    );
+    set_local(&mut snapshot, "game-same-time-control", "\"yes\"");
+    set_local(&mut snapshot, "game-opening-book-path", "\"\"");
+    set_local(&mut snapshot, "game-opening-book-enabled", "\"yes\"");
+    set_local(&mut snapshot, "game-opening-book-max-ply", "0");
+    let plan = plan_import_value(&snapshot).unwrap();
+    assert_eq!(plan.preferences.table_view, None);
+    assert_eq!(plan.preferences.game_input_color, None);
+    assert_eq!(plan.preferences.game_player1_settings, None);
+    assert_eq!(plan.preferences.game_player2_settings, None);
+    assert_eq!(plan.preferences.game_same_time_control, None);
+    assert_eq!(plan.preferences.game_opening_book_path, None);
+    assert_eq!(plan.preferences.game_opening_book_enabled, None);
+    assert_eq!(plan.preferences.game_opening_book_max_ply, None);
+    for key in [
+        "localStorage.table-view",
+        "localStorage.game-input-color",
+        "localStorage.game-player1-settings",
+        "localStorage.game-player2-settings",
+        "localStorage.game-same-time-control",
+        "localStorage.game-opening-book-path",
+        "localStorage.game-opening-book-enabled",
+        "localStorage.game-opening-book-max-ply",
+    ] {
+        assert!(
+            plan.report.skipped.iter().any(|item| item.key == key),
+            "expected skipped item for {key}"
+        );
+    }
+
+    let invalid = ec_migration::GpuiPreferences {
+        game_opening_book_max_ply: 0,
+        ..Default::default()
+    };
+    assert!(invalid.validate().is_err());
+    let invalid = ec_migration::GpuiPreferences {
+        game_player1_settings: PlayOpponentSettings::Engine {
+            time_control: None,
+            time_unit: None,
+            increment_unit: None,
+            engine: Some(PlayEngine::from_path("", "Engine")),
+            go: PlayGoMode::Time { c: 500 },
+            engine_settings: None,
+        },
+        ..Default::default()
+    };
+    assert!(invalid.validate().is_err());
 }

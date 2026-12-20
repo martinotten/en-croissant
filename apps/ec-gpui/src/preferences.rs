@@ -18,6 +18,9 @@
 //! tests cannot accidentally read or write a real user profile. Unit tests
 //! exercise the isolated file helpers with temporary directories.
 
+pub use ec_migration::preferences::{
+    GameInputColor, PlayEngine, PlayGoMode, PlayOpponentSettings, PlayTimeControl, PlayTimeUnit,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
@@ -74,6 +77,7 @@ const DEFAULT_MOVE_INPUT: bool = false;
 const DEFAULT_FORCED_EN_PASSANT: bool = false;
 const DEFAULT_IS_3D: bool = false;
 const DEFAULT_TELEMETRY_ENABLED: bool = true;
+const DEFAULT_GAME_OPENING_BOOK_MAX_PLY: u32 = 40;
 
 pub(crate) const SUPPORTED_THEMES: &[&str] =
     &["gray", "sage", "walnut", "blue", "light", "dark", "system"];
@@ -214,6 +218,16 @@ pub struct Preferences {
     pub default_panel_tab: String,
     /// Engine key pinned above the notation panel (React `detached-engine`).
     pub detached_engine: String,
+    /// Play setup defaults persisted with React's game atom shapes.
+    pub game_input_color: GameInputColor,
+    pub game_player1_settings: PlayOpponentSettings,
+    pub game_player2_settings: PlayOpponentSettings,
+    pub game_same_time_control: bool,
+    pub game_opening_book_path: Option<String>,
+    pub game_opening_book_enabled: bool,
+    pub game_opening_book_max_ply: u32,
+    /// Notation table view preference (React `table-view`).
+    pub table_view: bool,
     pub erase_drawables_on_click: bool,
     pub spell_check: bool,
     pub move_input: bool,
@@ -262,6 +276,14 @@ impl Default for Preferences {
             material_display: DEFAULT_MATERIAL_DISPLAY.to_string(),
             default_panel_tab: DEFAULT_DEFAULT_PANEL_TAB.to_string(),
             detached_engine: String::new(),
+            game_input_color: GameInputColor::White,
+            game_player1_settings: PlayOpponentSettings::default_human(),
+            game_player2_settings: PlayOpponentSettings::default_human(),
+            game_same_time_control: true,
+            game_opening_book_path: None,
+            game_opening_book_enabled: false,
+            game_opening_book_max_ply: DEFAULT_GAME_OPENING_BOOK_MAX_PLY,
+            table_view: false,
             erase_drawables_on_click: DEFAULT_ERASE_DRAWABLES_ON_CLICK,
             spell_check: DEFAULT_SPELL_CHECK,
             move_input: DEFAULT_MOVE_INPUT,
@@ -312,6 +334,14 @@ struct StoredPreferencesRef<'a> {
     material_display: &'a str,
     default_panel_tab: &'a str,
     detached_engine: &'a str,
+    game_input_color: GameInputColor,
+    game_player1_settings: &'a PlayOpponentSettings,
+    game_player2_settings: &'a PlayOpponentSettings,
+    game_same_time_control: bool,
+    game_opening_book_path: &'a Option<String>,
+    game_opening_book_enabled: bool,
+    game_opening_book_max_ply: u32,
+    table_view: bool,
     erase_drawables_on_click: bool,
     spell_check: bool,
     move_input: bool,
@@ -443,6 +473,12 @@ fn default_board_image() -> String {
 fn default_board_split_ratio() -> f32 {
     DEFAULT_BOARD_SPLIT_RATIO
 }
+fn default_game_same_time_control() -> bool {
+    true
+}
+fn default_game_opening_book_max_ply() -> u32 {
+    DEFAULT_GAME_OPENING_BOOK_MAX_PLY
+}
 fn default_is_3d() -> bool {
     DEFAULT_IS_3D
 }
@@ -518,6 +554,22 @@ struct StoredPreferences {
     default_panel_tab: String,
     #[serde(default)]
     detached_engine: String,
+    #[serde(default)]
+    game_input_color: GameInputColor,
+    #[serde(default)]
+    game_player1_settings: PlayOpponentSettings,
+    #[serde(default)]
+    game_player2_settings: PlayOpponentSettings,
+    #[serde(default = "default_game_same_time_control")]
+    game_same_time_control: bool,
+    #[serde(default)]
+    game_opening_book_path: Option<String>,
+    #[serde(default)]
+    game_opening_book_enabled: bool,
+    #[serde(default = "default_game_opening_book_max_ply")]
+    game_opening_book_max_ply: u32,
+    #[serde(default)]
+    table_view: bool,
     #[serde(default = "default_erase_drawables_on_click")]
     erase_drawables_on_click: bool,
     #[serde(default = "default_spell_check")]
@@ -581,6 +633,14 @@ impl From<StoredPreferences> for Preferences {
             material_display: stored.material_display,
             default_panel_tab: stored.default_panel_tab,
             detached_engine: stored.detached_engine,
+            game_input_color: stored.game_input_color,
+            game_player1_settings: stored.game_player1_settings,
+            game_player2_settings: stored.game_player2_settings,
+            game_same_time_control: stored.game_same_time_control,
+            game_opening_book_path: stored.game_opening_book_path,
+            game_opening_book_enabled: stored.game_opening_book_enabled,
+            game_opening_book_max_ply: stored.game_opening_book_max_ply,
+            table_view: stored.table_view,
             erase_drawables_on_click: stored.erase_drawables_on_click,
             spell_check: stored.spell_check,
             move_input: stored.move_input,
@@ -732,6 +792,19 @@ impl Preferences {
                 .any(|character| character == '\0' || character.is_control())
         {
             return Err("detached engine id is invalid".to_string());
+        }
+        self.game_player1_settings
+            .validate()
+            .map_err(|error| format!("game player 1 settings: {error}"))?;
+        self.game_player2_settings
+            .validate()
+            .map_err(|error| format!("game player 2 settings: {error}"))?;
+        if let Some(path) = &self.game_opening_book_path {
+            validate_path(Path::new(path))
+                .map_err(|error| format!("opening book path is invalid: {error}"))?;
+        }
+        if self.game_opening_book_max_ply == 0 {
+            return Err("opening book max ply must be at least 1".to_string());
         }
 
         if self.shortcuts.len() > MAX_SHORTCUTS {
@@ -912,6 +985,14 @@ fn serialize_preferences(preferences: &Preferences) -> Result<Vec<u8>, String> {
         material_display: &preferences.material_display,
         default_panel_tab: &preferences.default_panel_tab,
         detached_engine: &preferences.detached_engine,
+        game_input_color: preferences.game_input_color,
+        game_player1_settings: &preferences.game_player1_settings,
+        game_player2_settings: &preferences.game_player2_settings,
+        game_same_time_control: preferences.game_same_time_control,
+        game_opening_book_path: &preferences.game_opening_book_path,
+        game_opening_book_enabled: preferences.game_opening_book_enabled,
+        game_opening_book_max_ply: preferences.game_opening_book_max_ply,
+        table_view: preferences.table_view,
         erase_drawables_on_click: preferences.erase_drawables_on_click,
         spell_check: preferences.spell_check,
         move_input: preferences.move_input,
@@ -1241,6 +1322,30 @@ mod tests {
             material_display: "all".to_string(),
             default_panel_tab: "analysis".to_string(),
             detached_engine: "engine-1".to_string(),
+            game_input_color: GameInputColor::Black,
+            game_player1_settings: PlayOpponentSettings::Human {
+                name: Some("Alice".into()),
+                time_control: Some(PlayTimeControl {
+                    milliseconds: 180_000,
+                    increment: Some(2_000),
+                    moves: None,
+                }),
+                time_unit: Some(PlayTimeUnit::M),
+                increment_unit: Some(PlayTimeUnit::S),
+            },
+            game_player2_settings: PlayOpponentSettings::Engine {
+                time_control: None,
+                time_unit: None,
+                increment_unit: None,
+                engine: None,
+                go: PlayGoMode::Time { c: 500 },
+                engine_settings: Some(Vec::new()),
+            },
+            game_same_time_control: false,
+            game_opening_book_path: Some("/books/book.bin".into()),
+            game_opening_book_enabled: true,
+            game_opening_book_max_ply: 30,
+            table_view: true,
             erase_drawables_on_click: true,
             spell_check: true,
             move_input: true,
@@ -1301,6 +1406,20 @@ mod tests {
         assert_eq!(preferences.material_display, "diff");
         assert_eq!(preferences.default_panel_tab, "info");
         assert_eq!(preferences.detached_engine, "");
+        assert_eq!(preferences.game_input_color, GameInputColor::White);
+        assert_eq!(
+            preferences.game_player1_settings,
+            PlayOpponentSettings::default_human()
+        );
+        assert_eq!(
+            preferences.game_player2_settings,
+            PlayOpponentSettings::default_human()
+        );
+        assert!(preferences.game_same_time_control);
+        assert_eq!(preferences.game_opening_book_path, None);
+        assert!(!preferences.game_opening_book_enabled);
+        assert_eq!(preferences.game_opening_book_max_ply, 40);
+        assert!(!preferences.table_view);
         assert!(!preferences.erase_drawables_on_click);
         assert!(!preferences.spell_check);
         assert!(!preferences.move_input);
@@ -1368,6 +1487,18 @@ mod tests {
         assert_eq!(value["material_display"], "all");
         assert_eq!(value["default_panel_tab"], "analysis");
         assert_eq!(value["detached_engine"], "engine-1");
+        assert_eq!(value["game_input_color"], "black");
+        assert_eq!(value["game_player1_settings"]["type"], "human");
+        assert_eq!(value["game_player1_settings"]["name"], "Alice");
+        assert_eq!(value["game_player2_settings"]["type"], "engine");
+        assert!(value["game_player2_settings"]["engine"].is_null());
+        assert_eq!(value["game_player2_settings"]["go"]["t"], "Time");
+        assert_eq!(value["game_player2_settings"]["go"]["c"], 500);
+        assert_eq!(value["game_same_time_control"], false);
+        assert_eq!(value["game_opening_book_path"], "/books/book.bin");
+        assert_eq!(value["game_opening_book_enabled"], true);
+        assert_eq!(value["game_opening_book_max_ply"], 30);
+        assert_eq!(value["table_view"], true);
         assert_eq!(value["erase_drawables_on_click"], true);
         assert_eq!(value["spell_check"], true);
         assert_eq!(value["move_input"], true);
@@ -1445,6 +1576,16 @@ mod tests {
         assert_eq!(loaded.move_method, "both");
         assert_eq!(loaded.default_panel_tab, "info");
         assert_eq!(loaded.detached_engine, "");
+        assert_eq!(loaded.game_input_color, GameInputColor::White);
+        assert_eq!(
+            loaded.game_player1_settings,
+            PlayOpponentSettings::default_human()
+        );
+        assert!(loaded.game_same_time_control);
+        assert_eq!(loaded.game_opening_book_path, None);
+        assert!(!loaded.game_opening_book_enabled);
+        assert_eq!(loaded.game_opening_book_max_ply, 40);
+        assert!(!loaded.table_view);
         assert_eq!(loaded.app_theme, "dark");
         assert_eq!(loaded.accent_color, "blue");
         assert_eq!(loaded.font_size, 100);

@@ -32,8 +32,9 @@ pub use keys::{
 pub use plan::ImportPlan;
 pub use preferences::{
     map_imported_locale, parse_deck_storage_key, CustomDirectory, DatabasesPatch, DirectoryKey,
-    EngineEntry, GpuiPreferences, GpuiPreferencesPatch, ImportedFileMetadata, ImportedFileType,
-    ImportedGameOrigin, ImportedTab, ImportedTree, PracticeImport, PuzzleSettings,
+    EngineEntry, GameInputColor, GpuiPreferences, GpuiPreferencesPatch, ImportedFileMetadata,
+    ImportedFileType, ImportedGameOrigin, ImportedTab, ImportedTree, PlayEngine, PlayGoMode,
+    PlayOpponentSettings, PlayTimeControl, PlayTimeUnit, PracticeImport, PuzzleSettings,
     PuzzleSettingsPatch, RecentFile, RecentFileKind, ReportGoMode, ReportSettings, TabKind,
     TabPlan,
 };

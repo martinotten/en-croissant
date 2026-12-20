@@ -1040,7 +1040,7 @@ impl Workspace {
             .flex()
             .flex_col()
             .flex_none()
-            .w(px(128.))
+            .w(px(theme::scaled_font(128.)))
             .h_full()
             .pt(px(8.))
             .border_l_1()
@@ -1079,6 +1079,9 @@ impl Workspace {
                 .flex_none()
                 .h(px(36.))
                 .w_full()
+                .min_w_0()
+                .overflow_hidden()
+                .px(px(8.))
                 .cursor(if disabled {
                     CursorStyle::Arrow
                 } else {
@@ -1104,7 +1107,8 @@ impl Workspace {
                             .bg(theme::primary()),
                     )
                 })
-                .child(t(label));
+                .child(div().min_w_0().truncate().child(t(label)))
+                .tooltip(tooltip_owned(t(label).to_string()));
             rail = rail.child(if disabled {
                 item
             } else {
@@ -1367,6 +1371,7 @@ impl Workspace {
                     .justify_center()
                     .gap(px(5.))
                     .h(px(40.))
+                    .overflow_hidden()
                     .px(px(theme::SPACE_SM))
                     .cursor_pointer()
                     .text_color(if active {
@@ -1390,7 +1395,8 @@ impl Workspace {
                             theme::dimmed()
                         },
                     ))
-                    .child(t(label))
+                    .child(div().min_w_0().truncate().child(t(label)))
+                    .tooltip(tooltip_owned(t(label).to_string()))
                     .on_click(cx.listener(move |view, _, window, cx| {
                         view.focus.focus(window, cx);
                         view.panel_tab = tab;

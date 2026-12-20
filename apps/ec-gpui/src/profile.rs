@@ -53,7 +53,15 @@ impl Workspace {
             .map(|(index, &(code, name))| {
                 let selected = self.preferences.locale.eq_ignore_ascii_case(code)
                     || active_tag == ec_i18n::canonical_tag(code);
-                segment(("language", index), name, selected)
+                // The bundled font set has no CJK coverage; keep those
+                // language choices readable in Latin text instead of tofu.
+                let display_name = match code {
+                    "ko-KR" => "Korean",
+                    "zh-CN" => "Chinese (Simplified)",
+                    "zh-TW" => "Chinese (Traditional)",
+                    _ => name,
+                };
+                segment(("language", index), display_name, selected)
                     .debug_selector(move || format!("settings-language-{code}"))
                     .on_click(cx.listener(move |view, _, _, cx| {
                         view.preferences.locale = code.into();

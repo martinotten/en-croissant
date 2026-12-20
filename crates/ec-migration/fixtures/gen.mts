@@ -256,6 +256,14 @@ const invalidLocal = {
     "i18nextLng": json("fr-FR"),
     "deck-/games/broken.pgn-0": json({ positions: [], missingLogs: true }),
     "deck-/games/badkey.pgn-not-a-game": json(emptyDeck),
+    "table-view": json("yes"),
+    "game-input-color": json("purple"),
+    "game-player1-settings": json({ type: "robot" }),
+    "game-player2-settings": json({ type: "engine", engine: { type: "local", path: "" }, go: { t: "Time", c: 1 } }),
+    "game-same-time-control": json("yes"),
+    "game-opening-book-path": json(""),
+    "game-opening-book-enabled": json("yes"),
+    "game-opening-book-max-ply": "0",
 };
 write(
     "snapshot-v1-invalid.json",

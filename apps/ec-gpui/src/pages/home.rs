@@ -205,11 +205,7 @@ impl Workspace {
             );
         }
         body = body.child(
-            div()
-                .flex()
-                .items_center()
-                .justify_end()
-                .gap(px(8.))
+            crate::ui::dialog_buttons()
                 .pt(px(4.))
                 .child(activate_with_key(
                     button("Cancel")
@@ -223,7 +219,7 @@ impl Workspace {
                 .child(activate_with_key(
                     primary_button("home-rep-create", "Create", "Create repertoire")
                         .debug_selector(|| "home-rep-create".into())
-                        .h(px(32.))
+                        .h(px(theme::scaled_font(32.)))
                         .on_click(cx.listener(|view, _, window, cx| {
                             view.home_repertoire_submit(window, cx)
                         })),
@@ -241,8 +237,7 @@ impl Workspace {
             .justify_center()
             .bg(theme::dim_black())
             .child(
-                card()
-                    .w(px(400.))
+                crate::ui::dialog_card(400.)
                     .overflow_hidden()
                     .child(
                         div()

@@ -898,6 +898,7 @@ impl Render for Workspace {
                     .children(promotion)
                     .child(
                         div()
+                            .id("status-line")
                             .flex_none()
                             .px(px(theme::SPACE_SM))
                             .pb(px(6.))
@@ -905,6 +906,7 @@ impl Render for Workspace {
                             .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .truncate()
+                            .tooltip(crate::ui::tooltip_owned(status.clone()))
                             .child(status),
                     ),
             )

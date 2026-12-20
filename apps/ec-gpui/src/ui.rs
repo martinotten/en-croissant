@@ -7,7 +7,8 @@ use crate::i18n::text as t;
 use crate::theme;
 use gpui::{
     AnyView, App, Bounds, Context, Div, ElementId, FocusHandle, IntoElement, MouseButton, Pixels,
-    Render, Rgba, SharedString, Stateful, Toggled, Window, canvas, div, prelude::*, px, svg,
+    Render, Rgba, SharedString, Stateful, Toggled, Window, canvas, div, prelude::*, px, relative,
+    svg,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -198,7 +199,7 @@ pub fn button_as(id: &'static str, label: &'static str, spoken: &'static str) ->
         .items_center()
         .justify_center()
         .gap(px(6.))
-        .h(px(32.))
+        .h(px(theme::scaled_font(32.)))
         .px(px(theme::SPACE_SM))
         .rounded(px(theme::RADIUS_SM))
         .border_1()
@@ -239,7 +240,7 @@ pub fn primary_button(
         .items_center()
         .justify_center()
         .gap(px(6.))
-        .h(px(theme::CONTROL_HEIGHT))
+        .h(px(theme::scaled_font(theme::CONTROL_HEIGHT)))
         .px(px(theme::SPACE_MD))
         .rounded(px(theme::RADIUS_SM))
         .bg(theme::primary())
@@ -263,7 +264,7 @@ pub fn danger_button(id: &'static str, label: &'static str, spoken: &'static str
         .items_center()
         .justify_center()
         .gap(px(6.))
-        .h(px(32.))
+        .h(px(theme::scaled_font(32.)))
         .px(px(theme::SPACE_SM))
         .rounded(px(theme::RADIUS_SM))
         .bg(theme::danger().opacity(0.16))
@@ -289,7 +290,7 @@ pub fn light_button(id: &'static str, label: &'static str, spoken: &'static str)
         .items_center()
         .justify_center()
         .w_full()
-        .h(px(theme::CONTROL_HEIGHT))
+        .h(px(theme::scaled_font(theme::CONTROL_HEIGHT)))
         .px(px(theme::SPACE_MD))
         .rounded(px(theme::RADIUS_MD))
         .border_1()
@@ -345,6 +346,25 @@ pub fn card() -> Div {
         .border_1()
         .border_color(theme::border())
         .bg(theme::surface())
+}
+
+/// Dialog card whose base width scales with Settings -> Font Size and stays
+/// within 90% of the viewport so long translations wrap instead of clipping.
+pub fn dialog_card(base_width: f32) -> Div {
+    card()
+        .w(px(theme::scaled_font(base_width)))
+        .max_w(relative(0.9))
+        .min_w_0()
+}
+
+/// Right-aligned dialog action row that wraps translated button labels.
+pub fn dialog_buttons() -> Div {
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .justify_end()
+        .gap(px(8.))
 }
 
 pub fn panel() -> Div {
@@ -889,8 +909,8 @@ pub fn slider(
         })
         .flex()
         .items_center()
+        .flex_none()
         .gap(px(10.))
-        .w(px(TRACK_WIDTH + 46.))
         .h(px(40.))
         .rounded(px(theme::RADIUS_SM))
         .cursor_pointer()
@@ -971,7 +991,9 @@ pub fn slider(
         )
         .child(
             div()
-                .w(px(36.))
+                .flex_none()
+                .whitespace_nowrap()
+                .min_w(px(theme::scaled_font(36.)))
                 .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::text())
                 .child(format!("{percent}%")),

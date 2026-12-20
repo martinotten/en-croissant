@@ -3,6 +3,10 @@
 use crate::board::{index, parse_square, piece_path, position, square};
 use crate::fonts::SymbolFallback;
 use crate::i18n::text as t;
+use crate::preferences::{
+    GameInputColor, PlayEngine, PlayGoMode, PlayOpponentSettings, PlayTimeControl, PlayTimeUnit,
+    Preferences,
+};
 use crate::text_input::TextField;
 use crate::theme::{self, PieceSet};
 use crate::ui::{button, card, icon, icon_button, light_button, segment, segment_group, switch};
@@ -26,7 +30,6 @@ use std::time::Duration;
 
 const DEFAULT_INITIAL_MINUTES: &str = "3";
 const DEFAULT_INCREMENT_SECONDS: &str = "2";
-const MAX_PLY: &str = "40";
 
 /// Runtime and manager shared by every play tab in a workspace.
 pub(crate) struct PlayService {
@@ -97,6 +100,16 @@ struct OpponentSetup {
     engine: Option<PathBuf>,
     go_kind: GoKind,
     use_time: bool,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    engine_profile: Option<PlayEngine>,
+    #[serde(default)]
+    engine_settings: Option<Vec<serde_json::Value>>,
+    #[serde(default)]
+    time_unit: Option<PlayTimeUnit>,
+    #[serde(default)]
+    increment_unit: Option<PlayTimeUnit>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -117,6 +130,11 @@ impl Default for PlaySetup {
             engine: None,
             go_kind: GoKind::Depth,
             use_time: true,
+            name: Some("Player".into()),
+            engine_profile: None,
+            engine_settings: None,
+            time_unit: Some(PlayTimeUnit::M),
+            increment_unit: Some(PlayTimeUnit::S),
         };
         Self {
             color: GameColor::White,
@@ -127,6 +145,121 @@ impl Default for PlaySetup {
             book_path: None,
         }
     }
+}
+
+struct OpponentDefaults {
+    opponent: OpponentSetup,
+    minutes: String,
+    increment: String,
+    go: String,
+}
+
+fn time_fields(tc: Option<&PlayTimeControl>) -> (bool, String, String) {
+    if let Some(tc) = tc {
+        let minutes = tc.milliseconds.saturating_add(30_000) / 60_000;
+        let increment_ms = tc.increment.unwrap_or(0);
+        let increment = increment_ms.saturating_add(500) / 1_000;
+        (true, minutes.to_string(), increment.to_string())
+    } else {
+        (
+            false,
+            DEFAULT_INITIAL_MINUTES.to_string(),
+            DEFAULT_INCREMENT_SECONDS.to_string(),
+        )
+    }
+}
+
+fn go_fields(go: &PlayGoMode) -> (GoKind, String) {
+    match go {
+        PlayGoMode::Time { c } => (GoKind::Time, c.to_string()),
+        PlayGoMode::Depth { c } => (GoKind::Depth, c.to_string()),
+        PlayGoMode::Nodes { c } => (GoKind::Nodes, c.to_string()),
+        PlayGoMode::Infinite => (GoKind::Depth, "20".into()),
+        PlayGoMode::PlayersTime { .. } => (GoKind::Time, "8000".into()),
+    }
+}
+
+fn opponent_defaults(settings: &PlayOpponentSettings) -> OpponentDefaults {
+    match settings {
+        PlayOpponentSettings::Human {
+            name,
+            time_control,
+            time_unit,
+            increment_unit,
+        } => {
+            let (use_time, minutes, increment) = time_fields(time_control.as_ref());
+            OpponentDefaults {
+                opponent: OpponentSetup {
+                    kind: PlayerKind::Human,
+                    engine: None,
+                    go_kind: GoKind::Depth,
+                    use_time,
+                    name: name.clone(),
+                    engine_profile: None,
+                    engine_settings: None,
+                    time_unit: *time_unit,
+                    increment_unit: *increment_unit,
+                },
+                minutes,
+                increment,
+                go: "20".into(),
+            }
+        }
+        PlayOpponentSettings::Engine {
+            time_control,
+            time_unit,
+            increment_unit,
+            engine,
+            go,
+            engine_settings,
+        } => {
+            let (use_time, minutes, increment) = time_fields(time_control.as_ref());
+            let (go_kind, go_value) = go_fields(go);
+            OpponentDefaults {
+                opponent: OpponentSetup {
+                    kind: PlayerKind::Engine,
+                    engine: engine.as_ref().map(|engine| PathBuf::from(&engine.path)),
+                    go_kind,
+                    use_time,
+                    name: None,
+                    engine_profile: engine.clone(),
+                    engine_settings: engine_settings.clone(),
+                    time_unit: *time_unit,
+                    increment_unit: *increment_unit,
+                },
+                minutes,
+                increment,
+                go: go_value,
+            }
+        }
+    }
+}
+
+fn color_to_preference(color: GameColor) -> GameInputColor {
+    match color {
+        GameColor::White => GameInputColor::White,
+        GameColor::Black => GameInputColor::Black,
+        GameColor::Random => GameInputColor::Random,
+    }
+}
+
+fn color_from_preference(color: GameInputColor) -> GameColor {
+    match color {
+        GameInputColor::White => GameColor::White,
+        GameInputColor::Black => GameColor::Black,
+        GameInputColor::Random => GameColor::Random,
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct PlayPreferencesSnapshot {
+    game_input_color: GameInputColor,
+    game_player1_settings: PlayOpponentSettings,
+    game_player2_settings: PlayOpponentSettings,
+    game_same_time_control: bool,
+    game_opening_book_path: Option<String>,
+    game_opening_book_enabled: bool,
+    game_opening_book_max_ply: u32,
 }
 
 /// Serializable play-tab state used by `tabs.json` session restore and
@@ -290,7 +423,22 @@ impl PlayTab {
         id: u64,
         initial_fen: String,
         sound: Arc<ec_sound::SoundPlayer>,
+        preferences: &Preferences,
     ) -> Self {
+        let first = opponent_defaults(&preferences.game_player1_settings);
+        let second = opponent_defaults(&preferences.game_player2_settings);
+        let setup = PlaySetup {
+            color: color_from_preference(preferences.game_input_color),
+            p1: first.opponent.clone(),
+            p2: second.opponent.clone(),
+            same_time: preferences.game_same_time_control,
+            book_enabled: preferences.game_opening_book_enabled,
+            book_path: preferences
+                .game_opening_book_path
+                .as_ref()
+                .map(PathBuf::from),
+        };
+        let max_ply = preferences.game_opening_book_max_ply.to_string();
         let fields = SetupFields {
             fen: field(
                 cx,
@@ -304,37 +452,49 @@ impl PlayTab {
                 "play-p1-minutes",
                 "Player 1 minutes",
                 "Minutes",
-                DEFAULT_INITIAL_MINUTES,
+                &first.minutes,
             ),
             p1_increment: field(
                 cx,
                 "play-p1-increment",
                 "Player 1 increment seconds",
                 "Seconds",
-                DEFAULT_INCREMENT_SECONDS,
+                &first.increment,
             ),
             p2_minutes: field(
                 cx,
                 "play-p2-minutes",
                 "Player 2 minutes",
                 "Minutes",
-                DEFAULT_INITIAL_MINUTES,
+                &second.minutes,
             ),
             p2_increment: field(
                 cx,
                 "play-p2-increment",
                 "Player 2 increment seconds",
                 "Seconds",
-                DEFAULT_INCREMENT_SECONDS,
+                &second.increment,
             ),
-            p1_go: field(cx, "play-p1-go", "Player 1 engine setting", "Value", "20"),
-            p2_go: field(cx, "play-p2-go", "Player 2 engine setting", "Value", "20"),
+            p1_go: field(
+                cx,
+                "play-p1-go",
+                "Player 1 engine setting",
+                "Value",
+                &first.go,
+            ),
+            p2_go: field(
+                cx,
+                "play-p2-go",
+                "Player 2 engine setting",
+                "Value",
+                &second.go,
+            ),
             max_ply: field(
                 cx,
                 "play-max-ply",
                 "Polyglot max plies",
                 "Max plies",
-                MAX_PLY,
+                &max_ply,
             ),
         };
         for entity in [
@@ -356,7 +516,7 @@ impl PlayTab {
             closed: Arc::new(AtomicBool::new(false)),
             id,
             next_game: 0,
-            setup: PlaySetup::default(),
+            setup,
             fields,
             phase: PlayPhase::Setup,
             starting: false,
@@ -680,7 +840,17 @@ impl PlayTab {
             &mut self.setup.p2
         };
         opponent.kind = kind;
-        if kind == PlayerKind::Engine && opponent.engine.is_none() {
+        if kind == PlayerKind::Human {
+            if opponent.name.is_none() {
+                opponent.name = Some(t("Player").to_string());
+            }
+            if opponent.time_unit.is_none() {
+                opponent.time_unit = Some(PlayTimeUnit::M);
+            }
+            if opponent.increment_unit.is_none() {
+                opponent.increment_unit = Some(PlayTimeUnit::S);
+            }
+        } else if opponent.engine.is_none() {
             opponent.engine = default_engine;
         }
         cx.notify();
@@ -694,7 +864,112 @@ impl PlayTab {
         };
         opponent.kind = PlayerKind::Engine;
         opponent.engine = Some(path);
+        opponent.engine_profile = None;
+        opponent.engine_settings = None;
         cx.notify();
+    }
+
+    fn opponent_preferences(&self, first: bool, cx: &App) -> PlayOpponentSettings {
+        let opponent = if first {
+            &self.setup.p1
+        } else {
+            &self.setup.p2
+        };
+        let (minutes, increment) = if first {
+            (
+                self.fields.p1_minutes.read(cx).text(),
+                self.fields.p1_increment.read(cx).text(),
+            )
+        } else {
+            (
+                self.fields.p2_minutes.read(cx).text(),
+                self.fields.p2_increment.read(cx).text(),
+            )
+        };
+        let time_control = if opponent.use_time {
+            let (milliseconds, increment) =
+                Self::parse_time_fields(&minutes, &increment).unwrap_or((180_000, 2_000));
+            Some(PlayTimeControl {
+                milliseconds,
+                increment: Some(increment),
+                moves: None,
+            })
+        } else {
+            None
+        };
+        match opponent.kind {
+            PlayerKind::Human => PlayOpponentSettings::Human {
+                name: opponent
+                    .name
+                    .clone()
+                    .or_else(|| Some(t("Player").to_string())),
+                time_control,
+                time_unit: opponent.time_unit.or(Some(PlayTimeUnit::M)),
+                increment_unit: opponent.increment_unit.or(Some(PlayTimeUnit::S)),
+            },
+            PlayerKind::Engine => {
+                let raw_go = if first {
+                    self.fields.p1_go.read(cx).text()
+                } else {
+                    self.fields.p2_go.read(cx).text()
+                };
+                let default_go = match opponent.go_kind {
+                    GoKind::Time => 8_000,
+                    GoKind::Depth => 20,
+                    GoKind::Nodes => 1_000_000,
+                };
+                let value = Self::parse_number(&raw_go, Some(default_go))
+                    .unwrap_or(default_go)
+                    .min(u64::from(u32::MAX));
+                let go = match opponent.go_kind {
+                    GoKind::Time => PlayGoMode::Time { c: value },
+                    GoKind::Depth => PlayGoMode::Depth { c: value },
+                    GoKind::Nodes => PlayGoMode::Nodes { c: value },
+                };
+                let engine = opponent.engine.as_ref().map(|path| {
+                    if let Some(profile) = opponent
+                        .engine_profile
+                        .as_ref()
+                        .filter(|profile| profile.path == path.to_string_lossy())
+                    {
+                        return profile.clone();
+                    }
+                    let name = path
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .filter(|name| !name.is_empty())
+                        .unwrap_or_else(|| t("Engine").to_string());
+                    PlayEngine::from_path(path.to_string_lossy().into_owned(), name)
+                });
+                PlayOpponentSettings::Engine {
+                    time_control,
+                    time_unit: opponent.time_unit,
+                    increment_unit: opponent.increment_unit,
+                    engine,
+                    go,
+                    engine_settings: opponent.engine_settings.clone(),
+                }
+            }
+        }
+    }
+
+    fn preferences_snapshot(&self, cx: &App) -> PlayPreferencesSnapshot {
+        let max_ply = Self::parse_number(&self.fields.max_ply.read(cx).text(), Some(40))
+            .unwrap_or(40)
+            .clamp(1, u64::from(u32::MAX)) as u32;
+        PlayPreferencesSnapshot {
+            game_input_color: color_to_preference(self.setup.color),
+            game_player1_settings: self.opponent_preferences(true, cx),
+            game_player2_settings: self.opponent_preferences(false, cx),
+            game_same_time_control: self.setup.same_time,
+            game_opening_book_path: self
+                .setup
+                .book_path
+                .as_ref()
+                .map(|path| path.to_string_lossy().into_owned()),
+            game_opening_book_enabled: self.setup.book_enabled,
+            game_opening_book_max_ply: max_ply,
+        }
     }
 
     pub(crate) fn toggle_same_time(&mut self, cx: &mut Context<Self>) {
@@ -889,7 +1164,11 @@ impl PlayTab {
             let time_control = time_for(first)?;
             let player = match opponent.kind {
                 PlayerKind::Human => PlayerConfig::Human {
-                    name: t("Player").to_string(),
+                    name: opponent
+                        .name
+                        .clone()
+                        .filter(|name| !name.trim().is_empty())
+                        .unwrap_or_else(|| t("Player").to_string()),
                 },
                 PlayerKind::Engine => {
                     let path = opponent
@@ -1814,28 +2093,21 @@ fn setup_preview_fen(fen: &str) -> String {
 }
 
 fn setup_names(view: &PlayView) -> (String, String, bool, bool) {
-    let first_name = match view.setup.p1.kind {
-        PlayerKind::Human => t("Player").to_string(),
-        PlayerKind::Engine => view
-            .setup
-            .p1
+    let opponent_name = |opponent: &OpponentSetup| match opponent.kind {
+        PlayerKind::Human => opponent
+            .name
+            .clone()
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| t("Player").to_string()),
+        PlayerKind::Engine => opponent
             .engine
             .as_ref()
             .and_then(|path| path.file_name())
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| t("Engine").to_string()),
     };
-    let second_name = match view.setup.p2.kind {
-        PlayerKind::Human => t("Player").to_string(),
-        PlayerKind::Engine => view
-            .setup
-            .p2
-            .engine
-            .as_ref()
-            .and_then(|path| path.file_name())
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| t("Engine").to_string()),
-    };
+    let first_name = opponent_name(&view.setup.p1);
+    let second_name = opponent_name(&view.setup.p2);
     let first_human = view.setup.p1.kind == PlayerKind::Human;
     let second_human = view.setup.p2.kind == PlayerKind::Human;
     match view.setup.color {
@@ -1929,6 +2201,26 @@ impl Render for PlayDragged {
 }
 
 impl Workspace {
+    fn apply_play_preferences(&mut self, snapshot: &PlayPreferencesSnapshot) -> bool {
+        let changed = self.preferences.game_input_color != snapshot.game_input_color
+            || self.preferences.game_player1_settings != snapshot.game_player1_settings
+            || self.preferences.game_player2_settings != snapshot.game_player2_settings
+            || self.preferences.game_same_time_control != snapshot.game_same_time_control
+            || self.preferences.game_opening_book_path != snapshot.game_opening_book_path
+            || self.preferences.game_opening_book_enabled != snapshot.game_opening_book_enabled
+            || self.preferences.game_opening_book_max_ply != snapshot.game_opening_book_max_ply;
+        if changed {
+            self.preferences.game_input_color = snapshot.game_input_color;
+            self.preferences.game_player1_settings = snapshot.game_player1_settings.clone();
+            self.preferences.game_player2_settings = snapshot.game_player2_settings.clone();
+            self.preferences.game_same_time_control = snapshot.game_same_time_control;
+            self.preferences.game_opening_book_path = snapshot.game_opening_book_path.clone();
+            self.preferences.game_opening_book_enabled = snapshot.game_opening_book_enabled;
+            self.preferences.game_opening_book_max_ply = snapshot.game_opening_book_max_ply;
+        }
+        changed
+    }
+
     pub(crate) fn play_document_from_snapshot(
         &mut self,
         snapshot: PlaySnapshot,
@@ -2002,8 +2294,14 @@ impl Workspace {
         let session = Arc::new(Mutex::new(None));
         self.play_sessions.push(Arc::clone(&session));
         let sound = Arc::clone(&self.sound);
-        let play = cx.new(|cx| PlayTab::new(cx, service, session, id, fen, sound));
-        cx.observe(&play, |view, _, cx| {
+        let play =
+            cx.new(|cx| PlayTab::new(cx, service, session, id, fen, sound, &self.preferences));
+        let observed_play = play.clone();
+        cx.observe(&play, move |view, _, cx| {
+            let snapshot = observed_play.read_with(cx, |tab, cx| tab.preferences_snapshot(cx));
+            if view.apply_play_preferences(&snapshot) {
+                view.persist(cx);
+            }
             view.mark_session_dirty(cx);
             cx.notify();
         })
@@ -3539,8 +3837,7 @@ impl Workspace {
                 .justify_center()
                 .bg(theme::dim_black())
                 .child(
-                    card()
-                        .w(px(360.))
+                    crate::ui::dialog_card(360.)
                         .gap(px(theme::SPACE_SM))
                         .p(px(theme::SPACE_LG))
                         .bg(theme::surface())
@@ -3564,11 +3861,8 @@ impl Workspace {
                                 .child(format!("{} · {}", reason_text(result), result_pgn(result))),
                         )
                         .child(
-                            div()
-                                .flex()
-                                .flex_wrap()
-                                .items_center()
-                                .gap(px(8.))
+                            crate::ui::dialog_buttons()
+                                .justify_start()
                                 .child(
                                     light_button("game-over-analyze", "Analyze", "Analyze")
                                         .debug_selector(|| "game-over-analyze".into())
@@ -3676,7 +3970,15 @@ mod tests {
         let player_for_tab = Arc::clone(&player);
         let tab = cx.update(|cx| {
             cx.new(|cx| {
-                let mut tab = PlayTab::new(cx, service, session, 1, fen, player_for_tab);
+                let mut tab = PlayTab::new(
+                    cx,
+                    service,
+                    session,
+                    1,
+                    fen,
+                    player_for_tab,
+                    &Preferences::default(),
+                );
                 tab.game_id = Some("play-1-0".into());
                 tab.phase = PlayPhase::Playing;
                 tab
@@ -4176,6 +4478,128 @@ mod tests {
             assert_eq!(tab.fen, custom);
         });
         play.update(cx, |tab, _| tab.shutdown());
+    }
+
+    #[gpui::test]
+    fn play_setup_choices_persist_and_restore_from_preferences(cx: &mut TestAppContext) {
+        cx.update(bind_keys);
+        let profile = tempfile::tempdir().unwrap();
+        let profile_dir = profile.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| view.open_play_tab(cx));
+        cx.run_until_parked();
+        let play = active_play(&workspace, cx);
+        play.update(cx, |tab, cx| {
+            tab.cycle_color(cx);
+            tab.toggle_same_time(cx);
+            tab.fields
+                .p1_minutes
+                .update(cx, |field, cx| field.set_text("7".into(), cx));
+            tab.fields
+                .p1_increment
+                .update(cx, |field, cx| field.set_text("5".into(), cx));
+            tab.set_kind(
+                false,
+                PlayerKind::Engine,
+                Some(PathBuf::from("/missing/engine")),
+                cx,
+            );
+            tab.set_time_enabled(false, false, cx);
+            tab.set_go_kind(false, GoKind::Nodes, cx);
+            tab.set_book_path(PathBuf::from("/books/main.bin"), cx);
+            tab.fields
+                .max_ply
+                .update(cx, |field, cx| field.set_text("30".into(), cx));
+        });
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(view.preferences.game_input_color, GameInputColor::Black);
+            assert!(!view.preferences.game_same_time_control);
+            assert_eq!(
+                view.preferences.game_player1_settings,
+                PlayOpponentSettings::Human {
+                    name: Some("Player".into()),
+                    time_control: Some(PlayTimeControl {
+                        milliseconds: 420_000,
+                        increment: Some(5_000),
+                        moves: None,
+                    }),
+                    time_unit: Some(PlayTimeUnit::M),
+                    increment_unit: Some(PlayTimeUnit::S),
+                }
+            );
+            assert_eq!(
+                view.preferences.game_player2_settings,
+                PlayOpponentSettings::Engine {
+                    time_control: None,
+                    time_unit: Some(PlayTimeUnit::M),
+                    increment_unit: Some(PlayTimeUnit::S),
+                    engine: Some(PlayEngine::from_path("/missing/engine", "engine")),
+                    go: PlayGoMode::Nodes { c: 1_000_000 },
+                    engine_settings: None,
+                }
+            );
+            assert_eq!(
+                view.preferences.game_opening_book_path.as_deref(),
+                Some("/books/main.bin")
+            );
+            assert!(view.preferences.game_opening_book_enabled);
+            assert_eq!(view.preferences.game_opening_book_max_ply, 30);
+        });
+        // Wait for the chained preference write to hit disk.
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        loop {
+            cx.executor().advance_clock(Duration::from_millis(25));
+            cx.run_until_parked();
+            if let Ok(saved) = crate::preferences::load_from_dir(profile.path())
+                && saved.game_input_color == GameInputColor::Black
+                && saved.game_opening_book_max_ply == 30
+            {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "play setup choices were not persisted"
+            );
+        }
+
+        // A fresh workspace opens Play with the saved setup choices.
+        let profile_dir = profile.path().to_path_buf();
+        let (reloaded, cx2) = cx.add_window_view(move |window, cx| {
+            let view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            view.focus.focus(window, cx);
+            view
+        });
+        reloaded.update(cx2, |view, cx| view.open_play_tab(cx));
+        cx2.run_until_parked();
+        let play = active_play(&reloaded, cx2);
+        reloaded.read_with(cx2, |_, app| {
+            let tab = play.read(app);
+            assert_eq!(tab.setup.color, GameColor::Black);
+            assert!(!tab.setup.same_time);
+            assert_eq!(tab.setup.p1.kind, PlayerKind::Human);
+            assert!(tab.setup.p1.use_time);
+            assert_eq!(tab.fields.p1_minutes.read(app).text(), "7");
+            assert_eq!(tab.fields.p1_increment.read(app).text(), "5");
+            assert_eq!(tab.setup.p2.kind, PlayerKind::Engine);
+            assert_eq!(
+                tab.setup.p2.engine.as_deref(),
+                Some(std::path::Path::new("/missing/engine"))
+            );
+            assert!(!tab.setup.p2.use_time);
+            assert_eq!(tab.setup.p2.go_kind, GoKind::Nodes);
+            assert_eq!(tab.fields.p2_go.read(app).text(), "1000000");
+            assert!(tab.setup.book_enabled);
+            assert_eq!(
+                tab.setup.book_path.as_deref(),
+                Some(std::path::Path::new("/books/main.bin"))
+            );
+            assert_eq!(tab.fields.max_ply.read(app).text(), "30");
+        });
     }
 
     #[gpui::test]

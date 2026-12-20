@@ -12,8 +12,8 @@ use crate::preferences::{ReportGoMode, ReportSettings};
 use crate::text_input::TextField;
 use crate::theme;
 use crate::ui::{
-    activate_with_key, button_as, card, checkbox, icon_button, primary_button, segment,
-    segment_group, select_option, select_trigger,
+    activate_with_key, button_as, checkbox, icon_button, primary_button, segment, segment_group,
+    select_option, select_trigger,
 };
 use ec_domain::{AnalysisStep, ApplyOptions};
 use ec_services::game_analysis::{
@@ -939,7 +939,7 @@ impl Workspace {
             let open_engines = activate_with_key(
                 primary_button("report-open-engines", "Open Engines", "Open Engines")
                     .debug_selector(|| "report-open-engines".into())
-                    .h(px(32.)),
+                    .h(px(theme::scaled_font(32.))),
                 cx,
                 |view, window, cx| view.report_open_engines(window, cx),
             )
@@ -965,11 +965,7 @@ impl Workspace {
                         .child(t("Add an engine to get started")),
                 )
                 .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_end()
-                        .gap(px(8.))
+                    crate::ui::dialog_buttons()
                         .pt(px(4.))
                         .child(cancel)
                         .child(open_engines),
@@ -1125,7 +1121,7 @@ impl Workspace {
             let analyze = activate_with_key(
                 primary_button("report-analyze", "Analyze", "Generate report")
                     .debug_selector(|| "report-analyze".into())
-                    .h(px(32.)),
+                    .h(px(theme::scaled_font(32.))),
                 cx,
                 |view, _, cx| view.start_report(cx),
             )
@@ -1151,11 +1147,7 @@ impl Workspace {
                 );
             }
             body.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_end()
-                    .gap(px(8.))
+                crate::ui::dialog_buttons()
                     .pt(px(4.))
                     .child(cancel)
                     .child(analyze),
@@ -1177,8 +1169,7 @@ impl Workspace {
                     cx.listener(|view, _, _, cx| view.close_report_dialog(cx)),
                 )
                 .child(
-                    card()
-                        .w(px(520.))
+                    crate::ui::dialog_card(520.)
                         .max_h(px(680.))
                         .min_w_0()
                         .overflow_hidden()
