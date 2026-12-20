@@ -2020,14 +2020,20 @@ impl Workspace {
         self.databases
             .profile_dir
             .as_ref()
-            .map(|dir| dir.join("databases"))
+            .map(|dir| crate::files::directory_path(Some(dir), crate::files::DATABASES_DIR_KEY))
     }
 
     fn is_managed_path(&self, path: &Path) -> bool {
-        self.databases
-            .profile_dir
-            .as_ref()
-            .is_some_and(|dir| path.starts_with(dir.join("databases")))
+        let Some(dir) = self.database_dir() else {
+            return false;
+        };
+        if path.starts_with(&dir) {
+            return true;
+        }
+        match (path.canonicalize(), dir.canonicalize()) {
+            (Ok(path), Ok(dir)) => path.starts_with(dir),
+            _ => false,
+        }
     }
 
     fn persist_database_state(&mut self) {
@@ -2071,7 +2077,9 @@ impl Workspace {
 
     pub(crate) fn load_database_state_from_dir(&mut self, dir: PathBuf, cx: &mut Context<Self>) {
         self.databases.profile_dir = Some(dir.clone());
-        let _ = std::fs::create_dir_all(dir.join("databases"));
+        if let Some(managed) = self.database_dir() {
+            let _ = std::fs::create_dir_all(managed);
+        }
         if let Ok(bytes) = std::fs::read(dir.join(STATE_FILE)) {
             match serde_json::from_slice::<DatabaseProfileState>(&bytes) {
                 Ok(state) => self.databases.state = state,

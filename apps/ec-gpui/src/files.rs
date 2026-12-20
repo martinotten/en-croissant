@@ -760,9 +760,9 @@ pub(crate) fn move_entry(source: &Path, target_dir: &Path) -> Result<PathBuf, Fi
     }
 }
 
-/// Moves `source` into `target_dir` under `new_name` (a PGN stem for files or
-/// a folder name for directories). Existing targets are never overwritten.
-pub(crate) fn move_entry_as(
+/// Validates a proposed move target without touching the filesystem, so the
+/// conflict dialog can show live errors only when the current name collides.
+pub(crate) fn validate_move_destination(
     source: &Path,
     target_dir: &Path,
     new_name: &str,
@@ -775,15 +775,6 @@ pub(crate) fn move_entry_as(
     if target_meta.file_type().is_symlink() || !target_meta.file_type().is_dir() {
         return Err(FileError::NotRegularFile);
     }
-    if source.parent().is_some_and(|parent| parent == target_dir)
-        && source.file_name().is_some_and(|name| {
-            metadata.file_type().is_dir() && name.to_string_lossy() == new_name
-                || metadata.file_type().is_file()
-                    && pgn_stem(&name.to_string_lossy()).is_ok_and(|stem| stem == new_name)
-        })
-    {
-        return Ok(source.to_path_buf());
-    }
     if metadata.file_type().is_dir() {
         let name = validate_name(new_name)?;
         if target_dir.starts_with(source) {
@@ -793,7 +784,6 @@ pub(crate) fn move_entry_as(
         if exists(&destination) {
             return Err(FileError::AlreadyExists);
         }
-        fs::rename(source, &destination).map_err(io_error)?;
         return Ok(destination);
     }
     if !metadata.file_type().is_file() {
@@ -801,11 +791,37 @@ pub(crate) fn move_entry_as(
     }
     let stem = pgn_stem(new_name)?;
     let destination = target_dir.join(format!("{stem}.pgn"));
-    let source_info = info_path(source);
     let destination_info = info_path(&destination);
     if exists(&destination) || exists(&destination_info) {
         return Err(FileError::AlreadyExists);
     }
+    Ok(destination)
+}
+
+/// Moves `source` into `target_dir` under `new_name` (a PGN stem for files or
+/// a folder name for directories). Existing targets are never overwritten.
+pub(crate) fn move_entry_as(
+    source: &Path,
+    target_dir: &Path,
+    new_name: &str,
+) -> Result<PathBuf, FileError> {
+    let metadata = fs::symlink_metadata(source).map_err(io_error)?;
+    if source.parent().is_some_and(|parent| parent == target_dir)
+        && source.file_name().is_some_and(|name| {
+            metadata.file_type().is_dir() && name.to_string_lossy() == new_name
+                || metadata.file_type().is_file()
+                    && pgn_stem(&name.to_string_lossy()).is_ok_and(|stem| stem == new_name)
+        })
+    {
+        return Ok(source.to_path_buf());
+    }
+    let destination = validate_move_destination(source, target_dir, new_name)?;
+    if metadata.file_type().is_dir() {
+        fs::rename(source, &destination).map_err(io_error)?;
+        return Ok(destination);
+    }
+    let source_info = info_path(source);
+    let destination_info = info_path(&destination);
     let has_info = fs::symlink_metadata(&source_info)
         .map(|metadata| metadata.file_type().is_file() && !metadata.file_type().is_symlink())
         .unwrap_or(false);
@@ -816,7 +832,6 @@ pub(crate) fn move_entry_as(
     }
     Ok(destination)
 }
-
 /// Permanently deletes a file with its `.info` sidecar, or a directory tree.
 pub(crate) fn delete_entry(entry: &Entry) -> Result<(), FileError> {
     match entry {

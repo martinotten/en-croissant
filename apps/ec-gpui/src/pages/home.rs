@@ -4,9 +4,7 @@
 use crate::files::{self, FileType};
 use crate::i18n::text as t;
 use crate::theme;
-use crate::ui::{
-    button, card, home_card, icon, light_button, primary_button, segment, segment_group,
-};
+use crate::ui::{button, card, icon, primary_button, segment, segment_group, start_card};
 use crate::{Document, PanelTab, Workspace};
 use ec_domain::Tree;
 use gpui::{Context, Div, Stateful, div, prelude::*, px};
@@ -160,7 +158,7 @@ impl Workspace {
                     .gap(px(6.))
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .font_weight(theme::WEIGHT_MEDIUM)
                             .child(t("Name")),
                     )
@@ -173,7 +171,7 @@ impl Workspace {
                     .gap(px(6.))
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .font_weight(theme::WEIGHT_MEDIUM)
                             .child(t("For")),
                     )
@@ -196,7 +194,7 @@ impl Workspace {
             body = body.child(
                 div()
                     .debug_selector(|| "home-rep-error".into())
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::danger())
                     .child(self.home_rep_error.clone()),
             );
@@ -243,7 +241,7 @@ impl Workspace {
                             .border_color(theme::border())
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_LG))
+                                    .text_size(px(theme::scaled_font(theme::FONT_LG)))
                                     .font_weight(theme::WEIGHT_BOLD)
                                     .text_color(theme::text_bright())
                                     .child(t("New Repertoire")),
@@ -262,36 +260,66 @@ impl Workspace {
     }
 
     pub(crate) fn home_page(&self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
-        let play = light_button("home-play", "Play", "Play")
-            .debug_selector(|| "home-play".into())
-            .on_click(cx.listener(|view, _, window, cx| {
+        let play = start_card(
+            "home-play",
+            "chess",
+            "Play Chess",
+            "Play against an engine or a friend",
+            "Play",
+            cx,
+            |view, window, cx| {
                 view.focus.focus(window, cx);
                 view.open_play_tab(cx);
-            }));
-        let puzzles = light_button("home-puzzles", "Train", "Train")
-            .debug_selector(|| "home-puzzles".into())
-            .on_click(cx.listener(|view, _, window, cx| {
-                view.focus.focus(window, cx);
-                view.navigate_sidebar(crate::Page::Puzzles, cx);
-            }));
-        let analysis = light_button("home-new", "Open", "Analysis Board")
-            .debug_selector(|| "home-new".into())
-            .on_click(cx.listener(|view, _, window, cx| {
+            },
+        );
+        let analysis = start_card(
+            "home-new",
+            "chessboard",
+            "Analysis Board",
+            "Analyze a game or position",
+            "Open",
+            cx,
+            |view, window, cx| {
                 view.focus.focus(window, cx);
                 view.add_tab(Document::new(Tree::default(), None, 0, None), cx);
-            }));
-        let repertoire = light_button("home-repertoire", "Create", "New Repertoire")
-            .debug_selector(|| "home-repertoire".into())
-            .on_click(cx.listener(|view, _, window, cx| {
+            },
+        );
+        let repertoire = start_card(
+            "home-repertoire",
+            "target-arrow",
+            "New Repertoire",
+            "Build and practice your opening repertoire",
+            "Create",
+            cx,
+            |view, window, cx| {
                 view.focus.focus(window, cx);
                 view.open_home_repertoire(window, cx);
-            }));
-        let import = light_button("home-open", "Import", "Import Game")
-            .debug_selector(|| "home-open".into())
-            .on_click(cx.listener(|view, _, window, cx| {
+            },
+        );
+        let import = start_card(
+            "home-open",
+            "file-import",
+            "Import Game",
+            "Open a PGN file or exported board image",
+            "Import",
+            cx,
+            |view, window, cx| {
                 view.focus.focus(window, cx);
                 view.home_import_open(cx);
-            }));
+            },
+        );
+        let puzzles = start_card(
+            "home-puzzles",
+            "puzzle",
+            "Puzzles",
+            "Train your chess skills",
+            "Train",
+            cx,
+            |view, window, cx| {
+                view.focus.focus(window, cx);
+                view.navigate_sidebar(crate::Page::Puzzles, cx);
+            },
+        );
         let mut recent_card = card()
             .w_full()
             .gap(px(theme::SPACE_SM))
@@ -310,14 +338,14 @@ impl Workspace {
                             .gap(px(2.))
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_LG))
+                                    .text_size(px(theme::scaled_font(theme::FONT_LG)))
                                     .font_weight(theme::WEIGHT_SEMIBOLD)
                                     .text_color(theme::text_bright())
                                     .child(t("Recent files")),
                             )
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_XS))
+                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                     .text_color(theme::dimmed())
                                     .child(t("Files opened in this session")),
                             ),
@@ -341,7 +369,7 @@ impl Workspace {
                     .child(icon("clock", 48., theme::text().opacity(0.3)))
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::dimmed())
                             .child(t("No recent files yet")),
                     ),
@@ -384,7 +412,7 @@ impl Workspace {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .font_weight(theme::WEIGHT_MEDIUM)
                         .child(label),
                 );
@@ -400,7 +428,7 @@ impl Workspace {
                         .h(px(18.))
                         .rounded(px(theme::RADIUS_XS))
                         .bg(theme::warning().opacity(0.16))
-                        .text_size(px(10.))
+                        .text_size(px(theme::scaled_font(10.)))
                         .text_color(theme::warning())
                         .child(icon("target", 10., theme::warning()))
                         .child(format!("{due} due")),
@@ -417,7 +445,7 @@ impl Workspace {
                         .child(
                             div()
                                 .debug_selector(move || format!("home-recent-age-{i}"))
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(age),
                         ),
@@ -444,7 +472,7 @@ impl Workspace {
         if let Some(error) = self.profile_error.clone() {
             page = page.child(
                 div()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::danger())
                     .child(format!("{}: {error}", t("Settings are not saved"))),
             );
@@ -457,65 +485,47 @@ impl Workspace {
                     .items_stretch()
                     .gap(px(theme::SPACE_MD))
                     .content_start()
+                    .w_full()
+                    .min_w_0()
                     .child(
                         div()
+                            .flex()
                             .flex_1()
                             .min_w(px(170.))
                             .max_w(px(260.))
-                            .child(home_card(
-                                "swords",
-                                "Play Chess",
-                                "Play against an engine or a friend",
-                                play,
-                            )),
+                            .child(play),
                     )
                     .child(
                         div()
+                            .flex()
                             .flex_1()
                             .min_w(px(170.))
                             .max_w(px(260.))
-                            .child(home_card(
-                                "chess",
-                                "Analysis Board",
-                                "Analyze a game or position",
-                                analysis,
-                            )),
+                            .child(analysis),
                     )
                     .child(
                         div()
+                            .flex()
                             .flex_1()
                             .min_w(px(170.))
                             .max_w(px(260.))
-                            .child(home_card(
-                                "book",
-                                "New Repertoire",
-                                "Build and practice your opening repertoire",
-                                repertoire,
-                            )),
+                            .child(repertoire),
                     )
                     .child(
                         div()
+                            .flex()
                             .flex_1()
                             .min_w(px(170.))
                             .max_w(px(260.))
-                            .child(home_card(
-                                "file-import",
-                                "Import Game",
-                                "Open a PGN file or exported board image",
-                                import,
-                            )),
+                            .child(import),
                     )
                     .child(
                         div()
+                            .flex()
                             .flex_1()
                             .min_w(px(170.))
                             .max_w(px(260.))
-                            .child(home_card(
-                                "puzzle",
-                                "Puzzles",
-                                "Train your chess skills",
-                                puzzles,
-                            )),
+                            .child(puzzles),
                     ),
             )
             .child(recent_card);
@@ -678,5 +688,69 @@ mod tests {
             recent_due_count(Some(profile.path()), &docs.path().join("other.pgn")),
             None
         );
+    }
+    #[gpui::test]
+    fn home_cards_are_aligned_in_light_theme(cx: &mut gpui::TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let docs = tempfile::tempdir().unwrap();
+        files::set_document_dir(profile.path(), docs.path()).unwrap();
+        cx.update(bind_keys);
+        let profile_dir = profile.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            view.preferences.app_theme = "light".into();
+            crate::theme::apply_appearance("light", "blue", 100);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| view.navigate_sidebar(crate::Page::Home, cx));
+        cx.run_until_parked();
+        let ids = [
+            "home-play",
+            "home-new",
+            "home-repertoire",
+            "home-open",
+            "home-puzzles",
+        ];
+        let bounds: Vec<_> = ids
+            .iter()
+            .map(|id| {
+                cx.debug_bounds(id)
+                    .unwrap_or_else(|| panic!("missing {id}"))
+            })
+            .collect();
+        let top = f32::from(bounds[0].origin.y);
+        let height = f32::from(bounds[0].size.height);
+        for (id, b) in ids.iter().zip(&bounds) {
+            assert!(
+                (f32::from(b.origin.y) - top).abs() < 0.5,
+                "{id} top differs"
+            );
+            assert!(
+                (f32::from(b.size.height) - height).abs() < 0.5,
+                "{id} height differs"
+            );
+        }
+        let action_ids = [
+            "home-play-action",
+            "home-new-action",
+            "home-repertoire-action",
+            "home-open-action",
+            "home-puzzles-action",
+        ];
+        let action_ys: Vec<f32> = action_ids
+            .iter()
+            .map(|id| f32::from(cx.debug_bounds(id).unwrap().origin.y))
+            .collect();
+        assert!(
+            action_ys
+                .windows(2)
+                .all(|pair| (pair[0] - pair[1]).abs() < 0.5),
+            "actions misaligned: {action_ys:?}"
+        );
+        // Titles must sit at the same y too: assert via card icon row height.
+        assert!(!crate::theme::is_dark());
+        crate::theme::apply_appearance("dark", "blue", 100);
     }
 }

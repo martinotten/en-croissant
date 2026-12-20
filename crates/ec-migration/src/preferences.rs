@@ -31,7 +31,33 @@ pub const MAX_FONT_SIZE: u32 = 200;
 pub const SUPPORTED_THEMES: &[&str] =
     &["gray", "sage", "walnut", "blue", "light", "dark", "system"];
 pub const SUPPORTED_LANGUAGES: &[&str] = ec_i18n::SUPPORTED_LANGUAGE_BASES;
-pub const SUPPORTED_PIECE_SETS: &[&str] = &["staunty", "cburnett"];
+pub const SUPPORTED_PIECE_SETS: &[&str] = &[
+    "anarcandy",
+    "california",
+    "cardinal",
+    "cburnett",
+    "chessnut",
+    "disguised",
+    "dubrovny",
+    "fantasy",
+    "fresca",
+    "gioco",
+    "governor",
+    "horsey",
+    "icpieces",
+    "kiwen-suwi",
+    "kosal",
+    "letter",
+    "libra",
+    "maestro",
+    "merida",
+    "pirouetti",
+    "pixel",
+    "shapes",
+    "spatial",
+    "staunty",
+    "tatiana",
+];
 pub const SUPPORTED_NOTATION: &[&str] = &["symbols", "letters", "lan"];
 pub const SUPPORTED_COORDINATES: &[&str] = &["no", "edge", "all"];
 pub const SUPPORTED_MOVE_METHODS: &[&str] = &["drag", "select", "both"];

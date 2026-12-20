@@ -479,8 +479,8 @@ impl Workspace {
                 }
             }
         }
-        // Discover puzzle databases placed in the profile's puzzles directory.
-        let scan_dir = dir.join("puzzles");
+        // Discover puzzle databases placed in the configured puzzles directory.
+        let scan_dir = crate::files::directory_path(Some(&dir), crate::files::PUZZLES_DIR_KEY);
         if let Ok(entries) = std::fs::read_dir(&scan_dir) {
             let mut paths: Vec<PathBuf> = entries
                 .filter_map(|entry| entry.ok())
@@ -622,8 +622,11 @@ impl Workspace {
         .detach();
     }
 
-    fn puzzles_dir(&self) -> Option<PathBuf> {
-        self.puzzles.dir.as_ref().map(|dir| dir.join("puzzles"))
+    pub(crate) fn puzzles_dir(&self) -> Option<PathBuf> {
+        self.puzzles
+            .dir
+            .as_ref()
+            .map(|dir| crate::files::directory_path(Some(dir), crate::files::PUZZLES_DIR_KEY))
     }
 
     pub(crate) fn puzzle_open_add_dialog(&mut self, cx: &mut Context<Self>) {
@@ -3113,5 +3116,32 @@ mod tests {
         });
         assert!(!dir.join("Slow Puzzles.duckdb").exists());
         assert!(workspace.read_with(cx, |view, _| view.puzzles.download_errors.is_empty()));
+    }
+    #[gpui::test]
+    fn configured_puzzles_directory_is_scanned(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let custom = tempfile::tempdir().unwrap();
+        let db = custom.path().join("custom puzzles.duckdb");
+        create_puzzle_db(&db);
+        crate::files::set_directory(profile.path(), crate::files::PUZZLES_DIR_KEY, custom.path())
+            .unwrap();
+        cx.update(bind_keys);
+        let profile_dir = profile.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            view.load_puzzle_state_from_dir(profile_dir.clone(), cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(view.puzzles.dir.as_deref(), Some(profile.path()));
+            assert_eq!(
+                view.puzzles.settings.databases,
+                vec![db.clone()],
+                "custom puzzles directory should be scanned"
+            );
+            assert_eq!(view.puzzles_dir(), Some(custom.path().to_path_buf()));
+        });
     }
 }

@@ -1,0 +1,11 @@
+Fantasy chess piece set (fantasy)
+===============================
+
+Author: Maurizio Monge
+License: MIT
+Source: https://github.com/maurimo/chess-art
+
+Embedded unmodified from the Tauri app's bundled stylesheet
+`public/pieces/fantasy.css` (data URIs decoded at startup from base64).
+Retain this notice and the licence terms when redistributing the native
+preview.

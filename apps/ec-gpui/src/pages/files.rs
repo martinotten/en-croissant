@@ -48,7 +48,7 @@ impl gpui::Render for FileDragPreview {
             .bg(theme::surface())
             .border_1()
             .border_color(theme::border())
-            .text_size(px(theme::FONT_XS))
+            .text_size(px(theme::scaled_font(theme::FONT_XS)))
             .text_color(theme::text())
             .child(self.name.clone())
     }
@@ -439,12 +439,8 @@ impl Workspace {
                 let suggested = files::free_move_name(&target_dir, &source);
                 self.files
                     .edit_name
-                    .update(cx, |field, cx| field.set_text(suggested.clone(), cx));
-                self.files.dialog_error = Some(format!(
-                    "{} {}",
-                    t("A file with that name already exists in the target folder."),
-                    t("Enter a new name to move without overwriting.")
-                ));
+                    .update(cx, |field, cx| field.set_text(suggested, cx));
+                self.files.dialog_error = None;
                 self.files.dialog = FilesDialog::MoveConflict { source, target_dir };
                 cx.notify();
             }
@@ -767,7 +763,7 @@ impl Workspace {
             .flex_none()
             .child(
                 div()
-                    .text_size(px(theme::FONT_XL))
+                    .text_size(px(theme::scaled_font(theme::FONT_XL)))
                     .font_weight(theme::WEIGHT_BOLD)
                     .text_color(theme::text_bright())
                     .child(t("Files")),
@@ -779,7 +775,7 @@ impl Workspace {
                     .min_w(px(120.))
                     .min_w_0()
                     .truncate()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::dimmed())
                     .child(root.display().to_string()),
             );
@@ -789,7 +785,7 @@ impl Workspace {
                 button("Open folder")
                     .debug_selector(|| "files-open-folder".into())
                     .h(px(30.))
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .on_click(cx.listener(|view, _, window, cx| {
                         view.focus.focus(window, cx);
                         view.files_open_folder(cx);
@@ -799,7 +795,7 @@ impl Workspace {
                 button("Change folder…")
                     .debug_selector(|| "files-change-dir".into())
                     .h(px(30.))
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .on_click(cx.listener(|view, _, window, cx| {
                         view.focus.focus(window, cx);
                         view.files_pick_document_dir(cx);
@@ -817,7 +813,7 @@ impl Workspace {
                     .border_1()
                     .border_color(theme::danger().opacity(0.5))
                     .bg(theme::danger().opacity(0.12))
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::danger())
                     .child(error.clone()),
             );
@@ -898,7 +894,7 @@ impl Workspace {
                     } else {
                         theme::surface()
                     })
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(if active {
                         theme::primary_light_text()
                     } else {
@@ -944,7 +940,7 @@ impl Workspace {
                     .items_center()
                     .justify_center()
                     .py(px(40.))
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::danger())
                     .child(error.clone()),
             );
@@ -974,7 +970,7 @@ impl Workspace {
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .font_weight(theme::WEIGHT_MEDIUM)
                             .text_color(theme::dimmed())
                             .child(t(if searching {
@@ -986,7 +982,7 @@ impl Workspace {
                     .when(!searching, |column| {
                         column.child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t("Create a file or folder to get started")),
                         )
@@ -1058,7 +1054,7 @@ impl Workspace {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(if is_selected {
                             theme::primary_light_text()
                         } else {
@@ -1079,7 +1075,7 @@ impl Workspace {
                             .h(px(18.))
                             .rounded(px(theme::RADIUS_XS))
                             .bg(theme::warning().opacity(0.16))
-                            .text_size(px(10.))
+                            .text_size(px(theme::scaled_font(10.)))
                             .text_color(theme::warning())
                             .child(icon("target", 10., theme::warning()))
                             .child(due.to_string()),
@@ -1181,7 +1177,7 @@ impl Workspace {
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_MD))
+                            .text_size(px(theme::scaled_font(theme::FONT_MD)))
                             .font_weight(theme::WEIGHT_MEDIUM)
                             .text_color(theme::dimmed())
                             .child(t("No file selected")),
@@ -1218,14 +1214,14 @@ impl Workspace {
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_LG))
+                                .text_size(px(theme::scaled_font(theme::FONT_LG)))
                                 .font_weight(theme::WEIGHT_SEMIBOLD)
                                 .text_color(theme::text_bright())
                                 .child(name),
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::dimmed())
                                 .child(count_label),
                         ),
@@ -1251,7 +1247,7 @@ impl Workspace {
                             .w_full()
                             .text_center()
                             .truncate()
-                            .text_size(px(theme::FONT_XL))
+                            .text_size(px(theme::scaled_font(theme::FONT_XL)))
                             .font_weight(theme::WEIGHT_BOLD)
                             .text_color(theme::text_bright())
                             .child(name),
@@ -1268,7 +1264,7 @@ impl Workspace {
                             .child(icon(file_icon(metadata.kind), 13., theme::text()))
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_XS))
+                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                     .text_color(theme::text())
                                     .child(t(metadata.kind.label())),
                             ),
@@ -1289,7 +1285,7 @@ impl Workspace {
                             .debug_selector(|| "files-open".into())
                             .h(px(28.))
                             .px(px(8.))
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.focus.focus(window, cx);
                                 view.files_open_selected(cx);
@@ -1300,7 +1296,7 @@ impl Workspace {
                             .debug_selector(|| "files-edit".into())
                             .h(px(28.))
                             .px(px(8.))
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.focus.focus(window, cx);
                                 view.files_open_edit(cx);
@@ -1311,7 +1307,7 @@ impl Workspace {
                             .debug_selector(|| "files-duplicate".into())
                             .h(px(28.))
                             .px(px(8.))
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.focus.focus(window, cx);
                                 view.files_duplicate_selected(cx);
@@ -1322,7 +1318,7 @@ impl Workspace {
                             .debug_selector(|| "files-delete".into())
                             .h(px(28.))
                             .px(px(8.))
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::danger())
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.focus.focus(window, cx);
@@ -1337,7 +1333,7 @@ impl Workspace {
                             .flex_none()
                             .pb(px(6.))
                             .text_center()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(if num_games == 1 {
                                 t("1 game").to_string()
@@ -1356,7 +1352,7 @@ impl Workspace {
                             .justify_center()
                             .gap(px(6.))
                             .flex_1()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::dimmed())
                             .child(t("No games in this file")),
                     );
@@ -1387,7 +1383,7 @@ impl Workspace {
                                 .py(px(4.))
                                 .rounded(px(theme::RADIUS_SM))
                                 .truncate()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(if active {
                                     theme::primary_light_text()
                                 } else {
@@ -1429,7 +1425,7 @@ impl Workspace {
                             .p(px(8.))
                             .child(
                                 div()
-                                    .text_size(px(10.))
+                                    .text_size(px(theme::scaled_font(10.)))
                                     .font_weight(theme::WEIGHT_SEMIBOLD)
                                     .text_color(theme::dimmed())
                                     .child(t("Moves")),
@@ -1446,7 +1442,7 @@ impl Workspace {
                                     .min_h_0()
                                     .min_w_0()
                                     .overflow_y_scroll()
-                                    .text_size(px(theme::FONT_SM))
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                     .text_color(theme::text())
                                     .children(preview.split_whitespace().map(|token| {
                                         div()
@@ -1498,7 +1494,7 @@ impl Workspace {
                 body = body
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::text())
                             .child(format!(
                                 "{} {}",
@@ -1508,7 +1504,7 @@ impl Workspace {
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(format!(
                                 "{}: {} → {}",
@@ -1518,6 +1514,22 @@ impl Workspace {
                             )),
                     )
                     .child(self.files_field_row("New name", self.files.edit_name.clone()));
+                let name = self.files.edit_name.read(cx).text();
+                if let Err(error) = files::validate_move_destination(source, target_dir, &name) {
+                    body = body.child(
+                        div()
+                            .debug_selector(|| "files-move-error".into())
+                            .px(px(8.))
+                            .py(px(6.))
+                            .rounded(px(theme::RADIUS_SM))
+                            .bg(theme::danger().opacity(0.12))
+                            .border_1()
+                            .border_color(theme::danger().opacity(0.5))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                            .text_color(theme::danger())
+                            .child(error.message()),
+                    );
+                }
             }
             FilesDialog::Delete { entry } => {
                 let name = entry.name().to_string();
@@ -1540,13 +1552,13 @@ impl Workspace {
                 body = body
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::text())
                             .child(message),
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(detail),
                     );
@@ -1562,7 +1574,7 @@ impl Workspace {
                     .bg(theme::danger().opacity(0.12))
                     .border_1()
                     .border_color(theme::danger().opacity(0.5))
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::danger())
                     .child(error.clone()),
             );
@@ -1637,7 +1649,7 @@ impl Workspace {
                             .flex_none()
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_LG))
+                                    .text_size(px(theme::scaled_font(theme::FONT_LG)))
                                     .font_weight(theme::WEIGHT_BOLD)
                                     .text_color(theme::text_bright())
                                     .child(t(title)),
@@ -1660,7 +1672,7 @@ impl Workspace {
             .gap(px(4.))
             .child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .font_weight(theme::WEIGHT_MEDIUM)
                     .text_color(theme::text())
                     .child(t(label)),
@@ -1707,7 +1719,7 @@ impl Workspace {
                     } else {
                         theme::surface()
                     })
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(if active {
                         theme::primary_light_text()
                     } else {
@@ -1731,7 +1743,7 @@ impl Workspace {
             .gap(px(4.))
             .child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .font_weight(theme::WEIGHT_MEDIUM)
                     .text_color(theme::text())
                     .child(t("File type")),
@@ -2050,6 +2062,23 @@ mod tests {
         workspace.read_with(cx, |view, app| {
             assert_eq!(view.files.edit_name.read(app).text(), "clash copy");
         });
+        // The suggested free name shows no error; entering a colliding name
+        // shows the validation error live.
+        assert!(cx.debug_bounds("files-move-error").is_none());
+        workspace.update(cx, |view, cx| {
+            view.files
+                .edit_name
+                .update(cx, |field, cx| field.set_text("clash".into(), cx));
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("files-move-error").is_some());
+        workspace.update(cx, |view, cx| {
+            view.files
+                .edit_name
+                .update(cx, |field, cx| field.set_text("clash copy".into(), cx));
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("files-move-error").is_none());
         click(cx, "files-dialog-cancel");
         assert!(docs.path().join("clash.pgn").is_file());
         assert_eq!(std::fs::read_to_string(&target_clash).unwrap(), "1. c4 *");
