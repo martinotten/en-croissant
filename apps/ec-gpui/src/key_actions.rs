@@ -789,6 +789,7 @@ mod tests {
         .unwrap();
         let (workspace, cx) = open(cx);
         workspace.update(cx, |view, cx| {
+            view.preferences.auto_save = false;
             view.load_game(Some(pgn.clone()), 0, cx);
         });
         cx.run_until_parked();

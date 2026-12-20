@@ -411,7 +411,7 @@ impl Workspace {
             cx,
             SettingsSection::Board,
             "Auto Save",
-            "Auto save to file after each move",
+            "Automatically save changes to the opened file after a short delay",
             "auto-save",
             self.preferences.auto_save,
             |view| view.preferences.auto_save = !view.preferences.auto_save,

@@ -389,3 +389,106 @@ fn two_tabs_analyse_independently(cx: &mut TestAppContext) {
     let _ = TabEngineSettings::for_engine(&crate::pages::engines::EngineProfile::default());
     workspace.update(cx, |view, _| view.analysis_shutdown());
 }
+
+#[gpui::test]
+fn auto_save_debounce_pauses_on_external_change_and_overwrites_on_click(cx: &mut TestAppContext) {
+    let profile = tempfile::tempdir().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let path = scratch.path().join("auto-save.pgn");
+    let original =
+        "[Event \"Auto Save\"]\n[White \"Alice\"]\n[Black \"Bob\"]\n[Result \"*\"]\n\n1. e4 *\n";
+    std::fs::write(&path, original).unwrap();
+    let (workspace, cx) = open_workspace(cx, profile.path(), PanelTab::Info);
+    workspace.update(cx, |view, cx| view.load_game(Some(path.clone()), 0, cx));
+    wait_until(cx, &workspace, |view, cx| {
+        view.documents[view.game].read(cx).path.as_deref() == Some(path.as_path())
+            && view.tree(cx).nodes().len() > 1
+    });
+    assert!(workspace.read_with(cx, |view, _| view.preferences.auto_save));
+
+    // Debounced auto-save writes the opened file without Ctrl+S.
+    workspace.update(cx, |view, cx| {
+        view.change(
+            |tree| {
+                let _ = tree.set_comment("auto saved note".into());
+            },
+            cx,
+        );
+    });
+    wait_until(cx, &workspace, |view, cx| {
+        !view.dirty(view.game, cx)
+            && view.documents[view.game]
+                .read(cx)
+                .auto_save_paused
+                .is_none()
+    });
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(saved.contains("auto saved note"), "{saved}");
+
+    // External change pauses auto-save with a non-modal notice and no dialog.
+    workspace.update(cx, |view, cx| {
+        view.change(
+            |tree| {
+                let _ = tree.set_comment("conflict edit".into());
+            },
+            cx,
+        );
+    });
+    let external = "[Event \"External\"]\n\n1. d4 *\n";
+    std::fs::write(&path, external).unwrap();
+    wait_until(cx, &workspace, |view, cx| {
+        view.documents[view.game]
+            .read(cx)
+            .auto_save_paused
+            .is_some()
+    });
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), external);
+    assert!(cx.debug_bounds("auto-save-notice").is_some());
+    assert!(cx.debug_bounds("auto-save-save-as").is_some());
+    assert!(cx.debug_bounds("auto-save-overwrite").is_some());
+    assert!(cx.debug_bounds("file-dialog").is_none());
+
+    // Explicit Overwrite is the only way the changed file is replaced.
+    click(cx, "auto-save-overwrite");
+    wait_until(cx, &workspace, |view, cx| {
+        !view.dirty(view.game, cx)
+            && view.documents[view.game]
+                .read(cx)
+                .auto_save_paused
+                .is_none()
+    });
+    let overwritten = std::fs::read_to_string(&path).unwrap();
+    assert!(overwritten.contains("conflict edit"), "{overwritten}");
+    assert!(!overwritten.contains("External"), "{overwritten}");
+    assert!(cx.debug_bounds("auto-save-notice").is_none());
+
+    // Read-only file pauses without writing or opening a modal dialog.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(&path, permissions).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        workspace.update(cx, |view, cx| {
+            view.change(
+                |tree| {
+                    let _ = tree.set_comment("read only edit".into());
+                },
+                cx,
+            );
+        });
+        wait_until(cx, &workspace, |view, cx| {
+            matches!(
+                view.documents[view.game].read(cx).auto_save_paused,
+                Some(crate::document::AutoSaveFailure::ReadOnly(_))
+            )
+        });
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert!(cx.debug_bounds("auto-save-notice").is_some());
+        assert!(cx.debug_bounds("auto-save-save-as").is_some());
+        assert!(cx.debug_bounds("auto-save-overwrite").is_none());
+        assert!(cx.debug_bounds("file-dialog").is_none());
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644));
+    }
+}
