@@ -208,6 +208,9 @@ pub(crate) struct UpdatesState {
     pub(crate) checking: bool,
     pub(crate) outcome: Option<UpdateOutcome>,
     pub(crate) error: Option<String>,
+    /// The check was skipped because network access is off (an explanation,
+    /// not a failure).
+    pub(crate) offline: bool,
     task: Option<gpui::Task<()>>,
 }
 
@@ -241,6 +244,7 @@ impl UpdatesState {
             checking: false,
             outcome: None,
             error: None,
+            offline: false,
             task: None,
         }
     }
@@ -295,7 +299,9 @@ impl Workspace {
         self.updates.open = true;
         self.updates.outcome = None;
         self.updates.error = None;
+        self.updates.offline = false;
         if !self.preferences.network_enabled {
+            self.updates.offline = true;
             self.updates.error = Some(t("Network access is disabled in Settings.").to_string());
             cx.notify();
             return;
@@ -395,8 +401,16 @@ impl Workspace {
                     .child(
                         div()
                             .text_size(px(theme::scaled_font(theme::FONT_MD)))
-                            .text_color(theme::danger())
-                            .child(t("Update check failed")),
+                            .text_color(if self.updates.offline {
+                                theme::text()
+                            } else {
+                                theme::danger()
+                            })
+                            .child(if self.updates.offline {
+                                t("Network access is off")
+                            } else {
+                                t("Update check failed")
+                            }),
                     )
                     .child(
                         div()

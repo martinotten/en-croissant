@@ -1002,6 +1002,11 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
         ),
         ("Network access", "Netzwerkzugriff", "Accès réseau"),
         (
+            "Network access is off",
+            "Netzwerkzugriff ist ausgeschaltet",
+            "L’accès réseau est désactivé",
+        ),
+        (
             "Reference database",
             "Referenzdatenbank",
             "Base de données de référence",
