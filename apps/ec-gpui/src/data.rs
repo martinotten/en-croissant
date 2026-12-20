@@ -79,6 +79,48 @@ pub(crate) fn clear_profile_files(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn attribution_row(cx: &mut Context<Workspace>) -> Div {
+    let template = t(crate::brand::ABOUT_ATTRIBUTION);
+    let (before_name, after_name) = template.split_once("{name}").unwrap_or((template, ""));
+    let before_name = before_name.trim().to_owned();
+    let after_name = after_name
+        .replace("{author}", crate::brand::UPSTREAM_AUTHOR)
+        .trim()
+        .to_owned();
+    let suffix = if after_name.is_empty() {
+        format!("· {}", crate::brand::LICENSE)
+    } else {
+        format!("{after_name} · {}", crate::brand::LICENSE)
+    };
+    let mut row = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(px(4.))
+        .text_size(px(theme::scaled_font(theme::FONT_XS)))
+        .text_color(theme::dimmed());
+    if !before_name.is_empty() {
+        row = row.child(before_name);
+    }
+    row.child(
+        div()
+            .id("about-attribution-link")
+            .debug_selector(|| "about-attribution-link".into())
+            .role(gpui::Role::Link)
+            .aria_label(crate::brand::UPSTREAM_NAME)
+            .tab_index(0)
+            .focus(|s| s.border_1().border_color(theme::focus_ring()))
+            .text_color(theme::primary_light_text())
+            .cursor_pointer()
+            .hover(|s| s.text_color(theme::text_bright()))
+            .child(crate::brand::UPSTREAM_NAME)
+            .on_click(cx.listener(|_, _, _, cx| {
+                cx.open_url(crate::brand::UPSTREAM_REPO_URL);
+            })),
+    )
+    .child(suffix)
+}
+
 impl Workspace {
     pub(crate) fn log_path(&self) -> Option<PathBuf> {
         self.profile_dir.as_deref().map(log_file_path)
@@ -221,22 +263,13 @@ impl Workspace {
                 "Operating system",
                 format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
             ))
-            .child(
-                div()
-                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
-                    .text_color(theme::dimmed())
-                    .child(format!(
-                        "{} · {}",
-                        crate::brand::ABOUT_ATTRIBUTION,
-                        crate::brand::LICENSE
-                    )),
-            )
+            .child(attribution_row(cx))
             .child(
                 div()
                     .id("about-link")
                     .debug_selector(|| "about-link".into())
                     .role(gpui::Role::Link)
-                    .aria_label(crate::brand::CATALOG_HOST)
+                    .aria_label(crate::brand::PROJECT_REPO_URL)
                     .track_focus(&self.dialog_focus)
                     .tab_index(0)
                     .focus(|s| s.border_1().border_color(theme::focus_ring()))
@@ -245,9 +278,9 @@ impl Workspace {
                     .text_color(theme::primary_light_text())
                     .cursor_pointer()
                     .hover(|s| s.text_color(theme::text_bright()))
-                    .child(crate::brand::CATALOG_HOST)
+                    .child(crate::brand::PROJECT_REPO_URL)
                     .on_click(cx.listener(|_, _, _, cx| {
-                        cx.open_url(crate::brand::WEBSITE_URL);
+                        cx.open_url(crate::brand::PROJECT_REPO_URL);
                     })),
             )
             .child(
@@ -357,6 +390,7 @@ mod tests {
         cx.run_until_parked();
         assert!(cx.debug_bounds("about-dialog").is_some());
         assert!(cx.debug_bounds("about-link").is_some());
+        assert!(cx.debug_bounds("about-attribution-link").is_some());
         let close = cx.debug_bounds("about-close").unwrap().center();
         cx.simulate_click(close, Default::default());
         cx.run_until_parked();

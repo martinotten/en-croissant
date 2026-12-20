@@ -1308,6 +1308,22 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Standard-Tastenkürzel `{binding}` steht im Konflikt mit {owner_label}; übersprungen.",
             "Le raccourci par défaut `{binding}` entre en conflit avec {owner_label} ; ignoré.",
         ),
+        ("Edit PGN", "PGN bearbeiten", "Éditer le PGN"),
+        (
+            "Play: click or drag a piece · Esc cancels",
+            "Spielen: Figur anklicken oder ziehen · Esc bricht ab",
+            "Jouer : cliquez ou faites glisser une pièce · Échap annule",
+        ),
+        (
+            "Tab for comments · Ctrl/Cmd+S saves to the file · Save As creates a copy",
+            "Tab für Kommentare · Strg/Cmd+S speichert in die Datei · Speichern unter erstellt eine Kopie",
+            "Tab pour les commentaires · Ctrl/Cmd+S enregistre dans le fichier · Enregistrer sous crée une copie",
+        ),
+        (
+            "forked from {name} by {author}",
+            "Abgeleitet von {name} durch {author}",
+            "Dérivé de {name} par {author}",
+        ),
     ]
 }
 
