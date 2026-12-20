@@ -79,6 +79,79 @@ impl fmt::Display for TreeError {
 
 impl std::error::Error for TreeError {}
 
+const ESCAPED_COMMENT_BACKSLASH: char = '\u{e000}';
+const ESCAPED_COMMENT_CLOSE: char = '\u{e001}';
+
+/// Escapes a comment body for brace-delimited PGN output. A literal `}` cannot
+/// appear inside a PGN brace comment, so it is written as `\}` (backslashes are
+/// doubled so an existing backslash before `}` stays unambiguous).
+fn escape_pgn_comment(comment: &str) -> String {
+    let mut output = String::with_capacity(comment.len());
+    for ch in comment.chars() {
+        match ch {
+            '\\' => output.push_str("\\\\"),
+            '}' => output.push_str("\\}"),
+            other => output.push(other),
+        }
+    }
+    output
+}
+
+/// Replaces escaped braces in brace comments with private sentinel characters
+/// before handing the PGN to `pgn-reader`, which stops at the first `}`.
+/// The visitor turns the sentinels back into the original characters.
+fn protect_pgn_comment_escapes(pgn: &str) -> String {
+    let mut output = String::with_capacity(pgn.len());
+    let mut chars = pgn.chars().peekable();
+    let mut in_brace_comment = false;
+    while let Some(ch) = chars.next() {
+        if !in_brace_comment {
+            if ch == '{' {
+                in_brace_comment = true;
+            }
+            output.push(ch);
+            continue;
+        }
+        if ch == '}' {
+            in_brace_comment = false;
+            output.push(ch);
+            continue;
+        }
+        if ch == '\\' {
+            match chars.peek().copied() {
+                Some('\\') => {
+                    chars.next();
+                    output.push(ESCAPED_COMMENT_BACKSLASH);
+                    continue;
+                }
+                Some('}') => {
+                    chars.next();
+                    output.push(ESCAPED_COMMENT_CLOSE);
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        output.push(ch);
+    }
+    output
+}
+
+fn unescape_pgn_comment(comment: &str) -> String {
+    comment
+        .chars()
+        .map(|ch| match ch {
+            ESCAPED_COMMENT_BACKSLASH => '\\',
+            ESCAPED_COMMENT_CLOSE => '}',
+            other => other,
+        })
+        .collect()
+}
+
+fn brace_comment_token(comment: &str) -> String {
+    format!("{{{}}}", escape_pgn_comment(comment))
+}
+
 /// One position in a [`Tree`]. The root has an empty `san`; every other node
 /// is reached by playing `san` from its parent's position.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -176,8 +249,7 @@ impl Tree {
     /// FEN headers, castling, promotions and custom starting positions.
     pub fn parse(pgn: &str) -> Result<Self, TreeError> {
         // pgn-reader needs a token terminator after a trailing NAG/header.
-        let mut input = String::with_capacity(pgn.len() + 1);
-        input.push_str(pgn);
+        let mut input = protect_pgn_comment_escapes(pgn);
         input.push('\n');
         let mut reader = ReaderBuilder::new(Cursor::new(input.as_bytes()))
             .set_supported_tag_line_length(1 << 20)
@@ -226,13 +298,10 @@ impl Tree {
     /// Replaces the comment attached to the selected node.
     ///
     /// Existing comment markup tokens such as `[%eval ...]` or `[%clk ...]`
-    /// are retained unless the new text supplies its own markup. Comments
-    /// containing `}` are rejected because they cannot be serialized as PGN.
+    /// are retained unless the new text supplies its own markup. Closing
+    /// braces are escaped when serializing PGN and decoded when parsing.
     pub fn set_comment(&mut self, text: String) -> Result<(), TreeError> {
         let text = text.trim().to_owned();
-        if text.contains('}') {
-            return Err(TreeError::InvalidComment(text));
-        }
         let existing_markup: Vec<String> = self.nodes[self.current]
             .comments
             .iter()
@@ -512,7 +581,7 @@ impl Tree {
 
         let mut movetext = String::new();
         for comment in &self.nodes[0].comments {
-            push_token(&mut movetext, &format!("{{{comment}}}"));
+            push_token(&mut movetext, &brace_comment_token(comment));
         }
         for nag in &self.nodes[0].nags {
             push_token(&mut movetext, &format!("${nag}"));
@@ -697,7 +766,7 @@ impl Tree {
     fn write_move(&self, index: usize, parent_fen: &str, line_start: bool, out: &mut String) {
         let node = &self.nodes[index];
         for comment in &node.starting_comments {
-            push_token(out, &format!("{{{comment}}}"));
+            push_token(out, &brace_comment_token(comment));
         }
         let fen_parts: Vec<&str> = parent_fen.split_whitespace().collect();
         let turn = fen_parts.get(1).copied().unwrap_or("w");
@@ -719,7 +788,7 @@ impl Tree {
             push_token(out, &format!("${nag}"));
         }
         for comment in &node.comments {
-            push_token(out, &format!("{{{comment}}}"));
+            push_token(out, &brace_comment_token(comment));
         }
     }
 
@@ -839,7 +908,7 @@ fn format_comment(comment: &str, options: PgnOptions) -> Option<String> {
         (false, true) => markup,
         (false, false) => format!("{markup} {text}"),
     };
-    Some(format!("{{{}}}", content.trim()))
+    Some(brace_comment_token(content.trim()))
 }
 
 fn push_token(out: &mut String, token: &str) {
@@ -902,7 +971,7 @@ impl ParseState {
     }
 
     fn push_comment(&mut self, text: String) {
-        let text = text.trim().to_string();
+        let text = unescape_pgn_comment(&text).trim().to_string();
         if text.is_empty() {
             return;
         }
@@ -1548,11 +1617,6 @@ mod tests {
         assert_eq!(tree.nodes()[1].comments, vec!["new comment"]);
         assert!(tree.to_pgn().contains("e4 {new comment}"));
 
-        let before = tree.clone();
-        let err = tree.set_comment("bad } brace".to_string()).unwrap_err();
-        assert!(matches!(err, TreeError::InvalidComment(_)));
-        assert_eq!(tree, before);
-
         // Existing markup is kept when only the comment text changes.
         let mut tree = Tree::parse("1. e4 {[%eval 0.5] [%clk 0:01:00] old}").unwrap();
         tree.select(1);
@@ -1579,6 +1643,32 @@ mod tests {
         expected.select(0);
         assert_eq!(roundtrip, expected);
         assert_eq!(roundtrip.to_pgn(), pgn);
+    }
+
+    #[test]
+    fn pgn_comments_escape_and_restore_closing_braces() {
+        let mut tree = Tree::parse("1. e4 {old} *").unwrap();
+        tree.select(1);
+        let comment = "note } with \\ slash and }";
+        tree.set_comment(comment.to_string()).unwrap();
+        let pgn = tree.to_pgn();
+        assert!(pgn.contains(r"{note \} with \\ slash and \}}"), "{pgn}");
+        let reparsed = Tree::parse(&pgn).unwrap();
+        assert_eq!(reparsed.nodes()[1].comments, vec![comment]);
+        assert_eq!(reparsed.to_pgn(), pgn);
+        let options = tree.to_pgn_with(PgnOptions::default());
+        assert!(options.contains(r"\}"), "{options}");
+        assert_eq!(
+            Tree::parse(&options).unwrap().nodes()[1].comments,
+            vec![comment]
+        );
+
+        // Exercise the long-comment/partial-comment path too.
+        let long = format!("{} }} end", "x".repeat(5_000));
+        tree.set_comment(long.clone()).unwrap();
+        let pgn = tree.to_pgn();
+        let reparsed = Tree::parse(&pgn).unwrap();
+        assert_eq!(reparsed.nodes()[1].comments, vec![long]);
     }
 
     #[test]
