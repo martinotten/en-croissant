@@ -341,6 +341,286 @@ fn parse_react_go_mode(
     }
 }
 
+/// React `GameInputColor` (`src/state/atoms/game.ts`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GameInputColor {
+    #[default]
+    White,
+    Random,
+    Black,
+}
+
+impl GameInputColor {
+    pub const ALL: &'static [Self] = &[Self::White, Self::Random, Self::Black];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::White => "white",
+            Self::Random => "random",
+            Self::Black => "black",
+        }
+    }
+}
+
+/// React `TimeInput` units (`src/components/common/TimeInput.tsx`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlayTimeUnit {
+    Ms,
+    S,
+    M,
+    H,
+}
+
+/// React `TimeControlField` (`src/domain/time/timeControl.ts`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlayTimeControl {
+    pub milliseconds: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub increment: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moves: Option<u32>,
+}
+
+impl PlayTimeControl {
+    pub fn default_time_control() -> Self {
+        Self {
+            milliseconds: 180_000,
+            increment: Some(2_000),
+            moves: None,
+        }
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.moves == Some(0) {
+            return Err("time control moves must be at least 1".into());
+        }
+        Ok(())
+    }
+}
+
+/// React `GoMode` persisted inside engine opponent settings.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "t")]
+pub enum PlayGoMode {
+    Depth { c: u64 },
+    Time { c: u64 },
+    Nodes { c: u64 },
+    Infinite,
+    PlayersTime { c: serde_json::Value },
+}
+
+impl Default for PlayGoMode {
+    fn default() -> Self {
+        Self::Depth { c: 24 }
+    }
+}
+
+impl PlayGoMode {
+    pub fn validate(&self) -> Result<(), String> {
+        match self {
+            Self::Depth { c } | Self::Time { c } | Self::Nodes { c }
+                if *c > u64::from(u32::MAX) =>
+            {
+                Err("engine go value is out of range".into())
+            }
+            Self::PlayersTime { c } if !c.is_object() => {
+                Err("players time control must be an object".into())
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// React `LocalEngine` object stored in engine opponent settings.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PlayEngine {
+    #[serde(rename = "type", default = "default_engine_kind")]
+    pub kind: String,
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub version: String,
+    pub path: String,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+fn default_engine_kind() -> String {
+    "local".into()
+}
+
+impl PlayEngine {
+    pub fn from_path(path: impl Into<String>, name: impl Into<String>) -> Self {
+        Self {
+            kind: default_engine_kind(),
+            id: String::new(),
+            name: name.into(),
+            version: String::new(),
+            path: path.into(),
+            extra: BTreeMap::new(),
+        }
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.kind != "local" {
+            return Err(format!("engine type `{}` is not local", self.kind));
+        }
+        validate_path(Path::new(&self.path))?;
+        if self.name.trim().is_empty() {
+            return Err("engine name must not be empty".into());
+        }
+        if self.version.chars().any(|ch| ch.is_control())
+            || self.name.chars().any(|ch| ch.is_control())
+        {
+            return Err("engine name/version must not contain control characters".into());
+        }
+        Ok(())
+    }
+}
+
+/// React `OpponentSettings` (`src/state/atoms/game.ts`), persisted for
+/// `game-player1-settings` and `game-player2-settings`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum PlayOpponentSettings {
+    #[serde(rename = "human")]
+    Human {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        #[serde(
+            rename = "timeControl",
+            default,
+            skip_serializing_if = "Option::is_none"
+        )]
+        time_control: Option<PlayTimeControl>,
+        #[serde(rename = "timeUnit", default, skip_serializing_if = "Option::is_none")]
+        time_unit: Option<PlayTimeUnit>,
+        #[serde(
+            rename = "incrementUnit",
+            default,
+            skip_serializing_if = "Option::is_none"
+        )]
+        increment_unit: Option<PlayTimeUnit>,
+    },
+    #[serde(rename = "engine")]
+    Engine {
+        #[serde(
+            rename = "timeControl",
+            default,
+            skip_serializing_if = "Option::is_none"
+        )]
+        time_control: Option<PlayTimeControl>,
+        #[serde(rename = "timeUnit", default, skip_serializing_if = "Option::is_none")]
+        time_unit: Option<PlayTimeUnit>,
+        #[serde(
+            rename = "incrementUnit",
+            default,
+            skip_serializing_if = "Option::is_none"
+        )]
+        increment_unit: Option<PlayTimeUnit>,
+        #[serde(default)]
+        engine: Option<PlayEngine>,
+        #[serde(default)]
+        go: PlayGoMode,
+        #[serde(
+            rename = "engineSettings",
+            default,
+            skip_serializing_if = "Option::is_none"
+        )]
+        engine_settings: Option<Vec<serde_json::Value>>,
+    },
+}
+
+impl Default for PlayOpponentSettings {
+    fn default() -> Self {
+        Self::default_human()
+    }
+}
+
+impl PlayOpponentSettings {
+    pub fn default_human() -> Self {
+        Self::Human {
+            name: Some("Player".into()),
+            time_control: Some(PlayTimeControl::default_time_control()),
+            time_unit: Some(PlayTimeUnit::M),
+            increment_unit: Some(PlayTimeUnit::S),
+        }
+    }
+
+    pub fn default_engine() -> Self {
+        Self::Engine {
+            time_control: None,
+            time_unit: None,
+            increment_unit: None,
+            engine: None,
+            go: PlayGoMode::default(),
+            engine_settings: None,
+        }
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        match self {
+            Self::Human {
+                name, time_control, ..
+            } => {
+                if let Some(name) = name {
+                    if name.len() > 256 || name.chars().any(char::is_control) {
+                        return Err("player name is invalid".into());
+                    }
+                }
+                if let Some(time_control) = time_control {
+                    time_control.validate()?;
+                }
+                Ok(())
+            }
+            Self::Engine {
+                time_control,
+                engine,
+                go,
+                engine_settings,
+                ..
+            } => {
+                if let Some(time_control) = time_control {
+                    time_control.validate()?;
+                }
+                if let Some(engine) = engine {
+                    engine.validate()?;
+                }
+                go.validate()?;
+                if let Some(settings) = engine_settings {
+                    for option in settings {
+                        let Some(object) = option.as_object() else {
+                            return Err("engine settings entries must be objects".into());
+                        };
+                        if !object.get("name").is_some_and(|value| value.is_string()) {
+                            return Err("engine settings entries need a string `name`".into());
+                        }
+                        match object.get("value") {
+                            Some(serde_json::Value::String(_))
+                            | Some(serde_json::Value::Number(_))
+                            | Some(serde_json::Value::Bool(_))
+                            | Some(serde_json::Value::Null)
+                            | None => {}
+                            Some(_) => {
+                                return Err("engine setting value must be a scalar or null".into());
+                            }
+                        }
+                    }
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+fn default_game_opening_book_max_ply() -> u32 {
+    40
+}
+
 /// Native GPUI preference model (the fields persisted in
 /// `ec-gpui-preview/preferences.json`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -407,6 +687,22 @@ pub struct GpuiPreferences {
     pub default_panel_tab: String,
     #[serde(default)]
     pub detached_engine: String,
+    #[serde(default)]
+    pub game_input_color: GameInputColor,
+    #[serde(default)]
+    pub game_player1_settings: PlayOpponentSettings,
+    #[serde(default)]
+    pub game_player2_settings: PlayOpponentSettings,
+    #[serde(default = "default_true")]
+    pub game_same_time_control: bool,
+    #[serde(default)]
+    pub game_opening_book_path: Option<String>,
+    #[serde(default)]
+    pub game_opening_book_enabled: bool,
+    #[serde(default = "default_game_opening_book_max_ply")]
+    pub game_opening_book_max_ply: u32,
+    #[serde(default)]
+    pub table_view: bool,
     #[serde(default)]
     pub erase_drawables_on_click: bool,
     #[serde(default)]
@@ -527,6 +823,14 @@ impl Default for GpuiPreferences {
             material_display: "diff".into(),
             default_panel_tab: "info".into(),
             detached_engine: String::new(),
+            game_input_color: GameInputColor::White,
+            game_player1_settings: PlayOpponentSettings::default_human(),
+            game_player2_settings: PlayOpponentSettings::default_human(),
+            game_same_time_control: true,
+            game_opening_book_path: None,
+            game_opening_book_enabled: false,
+            game_opening_book_max_ply: default_game_opening_book_max_ply(),
+            table_view: false,
             erase_drawables_on_click: false,
             spell_check: false,
             move_input: false,
@@ -642,6 +946,15 @@ impl GpuiPreferences {
         {
             return Err("detached engine id is invalid".to_string());
         }
+        self.game_player1_settings.validate()?;
+        self.game_player2_settings.validate()?;
+        if let Some(path) = &self.game_opening_book_path {
+            validate_path(Path::new(path))
+                .map_err(|error| format!("opening book path is invalid: {error}"))?;
+        }
+        if self.game_opening_book_max_ply == 0 {
+            return Err("opening book max ply must be at least 1".into());
+        }
         self.report.validate()?;
         if self.shortcuts.len() > MAX_SHORTCUTS {
             return Err(format!(
@@ -696,6 +1009,14 @@ pub struct GpuiPreferencesPatch {
     pub material_display: Option<String>,
     pub default_panel_tab: Option<String>,
     pub detached_engine: Option<String>,
+    pub game_input_color: Option<GameInputColor>,
+    pub game_player1_settings: Option<PlayOpponentSettings>,
+    pub game_player2_settings: Option<PlayOpponentSettings>,
+    pub game_same_time_control: Option<bool>,
+    pub game_opening_book_path: Option<Option<String>>,
+    pub game_opening_book_enabled: Option<bool>,
+    pub game_opening_book_max_ply: Option<u32>,
+    pub table_view: Option<bool>,
     pub erase_drawables_on_click: Option<bool>,
     pub spell_check: Option<bool>,
     pub move_input: Option<bool>,
@@ -739,6 +1060,14 @@ impl GpuiPreferencesPatch {
             && self.material_display.is_none()
             && self.default_panel_tab.is_none()
             && self.detached_engine.is_none()
+            && self.game_input_color.is_none()
+            && self.game_player1_settings.is_none()
+            && self.game_player2_settings.is_none()
+            && self.game_same_time_control.is_none()
+            && self.game_opening_book_path.is_none()
+            && self.game_opening_book_enabled.is_none()
+            && self.game_opening_book_max_ply.is_none()
+            && self.table_view.is_none()
             && self.erase_drawables_on_click.is_none()
             && self.spell_check.is_none()
             && self.move_input.is_none()
@@ -796,6 +1125,30 @@ impl GpuiPreferencesPatch {
         }
         if let Some(detached_engine) = &self.detached_engine {
             preferences.detached_engine = detached_engine.clone();
+        }
+        if let Some(color) = self.game_input_color {
+            preferences.game_input_color = color;
+        }
+        if let Some(settings) = &self.game_player1_settings {
+            preferences.game_player1_settings = settings.clone();
+        }
+        if let Some(settings) = &self.game_player2_settings {
+            preferences.game_player2_settings = settings.clone();
+        }
+        if let Some(same_time) = self.game_same_time_control {
+            preferences.game_same_time_control = same_time;
+        }
+        if let Some(path) = &self.game_opening_book_path {
+            preferences.game_opening_book_path = path.clone();
+        }
+        if let Some(enabled) = self.game_opening_book_enabled {
+            preferences.game_opening_book_enabled = enabled;
+        }
+        if let Some(max_ply) = self.game_opening_book_max_ply {
+            preferences.game_opening_book_max_ply = max_ply;
+        }
+        if let Some(table_view) = self.table_view {
+            preferences.table_view = table_view;
         }
         macro_rules! apply {
             ($($field:ident),* $(,)?) => {

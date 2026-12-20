@@ -2685,7 +2685,8 @@ mod tests {
         cx.simulate_click(table, Default::default());
         cx.run_until_parked();
         workspace.update(cx, |view, cx| {
-            assert!(view.documents[view.game].read(cx).notation_table)
+            assert!(view.documents[view.game].read(cx).notation_table);
+            assert!(view.preferences.table_view);
         });
 
         let moves = cx.debug_bounds("notation-toggle-moves").unwrap().center();

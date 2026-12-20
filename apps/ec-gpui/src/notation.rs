@@ -6,6 +6,7 @@
 //! GPUI so the tree/indent/comment/variation rules are unit-tested.
 
 use super::*;
+use crate::comment::MarkdownText;
 use crate::fonts::SymbolFallback;
 use crate::i18n::text as t;
 use crate::pages::board::add_piece_symbol;
@@ -512,7 +513,7 @@ impl Workspace {
                     .px(px(4.))
                     .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::text())
-                    .child(comment.clone()),
+                    .child(MarkdownText::new(comment.clone())),
             );
         }
         wrapper
@@ -639,10 +640,19 @@ impl Workspace {
     }
 
     fn toggle_notation_flag(&mut self, which: &'static str, cx: &mut Context<Self>) {
+        if which == "table" {
+            let next = !self.preferences.table_view;
+            self.preferences.table_view = next;
+            self.persist(cx);
+            for document in &self.documents {
+                document.update(cx, |doc, _| doc.notation_table = next);
+            }
+            cx.notify();
+            return;
+        }
         let doc = self.documents[self.game].clone();
         doc.update(cx, |doc, _| match which {
             "moves" => doc.notation_blurred = !doc.notation_blurred,
-            "table" => doc.notation_table = !doc.notation_table,
             "comments" => doc.show_comments = !doc.show_comments,
             "variations" => doc.show_variations = !doc.show_variations,
             _ => {}
@@ -661,7 +671,7 @@ impl Workspace {
             show_variations: doc.show_variations,
         };
         let blurred = doc.notation_blurred;
-        let table = doc.notation_table;
+        let table = self.preferences.table_view;
         let collapsed = doc.collapsed_variations.clone();
         let result = tree.result().to_owned();
 
@@ -811,7 +821,7 @@ impl Workspace {
                                 .pt(px(6.))
                                 .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::text())
-                                .child(comment),
+                                .child(MarkdownText::new(comment)),
                         );
                     }
                     TableSegment::Variations { key, branches } => {
@@ -834,7 +844,7 @@ impl Workspace {
                         .min_w_0()
                         .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(theme::text())
-                        .child(comment),
+                        .child(MarkdownText::new(comment)),
                 );
             }
             content = content.child(self.render_notation_entries(&layout.entries, &state, cx));

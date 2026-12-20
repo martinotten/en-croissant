@@ -12,7 +12,7 @@
 //! that value. Unknown versions/formats are rejected as a whole.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use ec_practice::PracticeAutoDifficulty;
 use serde::{Deserialize, Serialize};
@@ -27,10 +27,10 @@ use crate::keys::{
 };
 use crate::plan::ImportPlan;
 use crate::preferences::{
-    map_imported_locale, parse_deck_storage_key, path_from_str, DirectoryKey, ImportedFileMetadata,
-    ImportedFileType, ImportedGameOrigin, ImportedTab, RecentFile, RecentFileKind, ReportSettings,
-    TabKind, DEFAULT_NOTATION, DEFAULT_PIECE_SET, DEFAULT_THEME, MAX_DEPTH, MAX_LINES, MIN_DEPTH,
-    MIN_LINES,
+    map_imported_locale, parse_deck_storage_key, path_from_str, DirectoryKey, GameInputColor,
+    ImportedFileMetadata, ImportedFileType, ImportedGameOrigin, ImportedTab, PlayOpponentSettings,
+    RecentFile, RecentFileKind, ReportSettings, TabKind, DEFAULT_NOTATION, DEFAULT_PIECE_SET,
+    DEFAULT_THEME, MAX_DEPTH, MAX_LINES, MIN_DEPTH, MIN_LINES,
 };
 use crate::report::{ImportReport, SkipReason, UnsupportedKind};
 use crate::tree::{plan_tree_session, StoredTree, TREE_SESSION_VERSION};
@@ -642,6 +642,85 @@ fn plan_mapped_local_key(
                 MappedOutcome::Imported(format!("preferences.show_coordinates = {value}"))
             }
             Ok(value) => invalid(format!("unknown coordinates display `{value}`")),
+            Err(error) => invalid(error),
+        },
+        "table-view" => plan_bool(raw, &mut plan.preferences.table_view, "table_view"),
+        "game-input-color" => match parse_json_string(raw) {
+            Ok(value) => match value.as_str() {
+                "white" => {
+                    plan.preferences.game_input_color = Some(GameInputColor::White);
+                    MappedOutcome::Imported("preferences.game_input_color = white".to_string())
+                }
+                "random" => {
+                    plan.preferences.game_input_color = Some(GameInputColor::Random);
+                    MappedOutcome::Imported("preferences.game_input_color = random".to_string())
+                }
+                "black" => {
+                    plan.preferences.game_input_color = Some(GameInputColor::Black);
+                    MappedOutcome::Imported("preferences.game_input_color = black".to_string())
+                }
+                other => invalid(format!("unknown input color `{other}`")),
+            },
+            Err(error) => invalid(error),
+        },
+        "game-player1-settings" | "game-player2-settings" => {
+            let field = if key == "game-player1-settings" {
+                "game_player1_settings"
+            } else {
+                "game_player2_settings"
+            };
+            match serde_json::from_str::<PlayOpponentSettings>(raw) {
+                Ok(settings) => match settings.validate() {
+                    Ok(()) => {
+                        if key == "game-player1-settings" {
+                            plan.preferences.game_player1_settings = Some(settings);
+                        } else {
+                            plan.preferences.game_player2_settings = Some(settings);
+                        }
+                        MappedOutcome::Imported(format!("preferences.{field} = imported"))
+                    }
+                    Err(error) => invalid(format!("invalid opponent settings: {error}")),
+                },
+                Err(error) => invalid(format!("invalid opponent settings: {error}")),
+            }
+        }
+        "game-same-time-control" => plan_bool(
+            raw,
+            &mut plan.preferences.game_same_time_control,
+            "game_same_time_control",
+        ),
+        "game-opening-book-path" => match parse_optional_string(raw) {
+            Ok(None) => {
+                plan.preferences.game_opening_book_path = Some(None);
+                MappedOutcome::Imported("preferences.game_opening_book_path = none".to_string())
+            }
+            Ok(Some(path)) if path.trim().is_empty() => {
+                invalid("opening book path must not be empty")
+            }
+            Ok(Some(path)) => match crate::preferences::validate_path(Path::new(&path)) {
+                Ok(()) => {
+                    plan.preferences.game_opening_book_path = Some(Some(path.clone()));
+                    MappedOutcome::Imported(format!(
+                        "preferences.game_opening_book_path = {path}"
+                    ))
+                }
+                Err(error) => invalid(format!("opening book path is invalid: {error}")),
+            },
+            Err(error) => invalid(error),
+        },
+        "game-opening-book-enabled" => plan_bool(
+            raw,
+            &mut plan.preferences.game_opening_book_enabled,
+            "game_opening_book_enabled",
+        ),
+        "game-opening-book-max-ply" => match parse_i64(raw) {
+            Ok(value) if (1..=i64::from(u32::MAX)).contains(&value) => {
+                plan.preferences.game_opening_book_max_ply = Some(value as u32);
+                MappedOutcome::Imported(format!(
+                    "preferences.game_opening_book_max_ply = {value}"
+                ))
+            }
+            Ok(value) => invalid(format!("opening book max ply out of range: {value}")),
             Err(error) => invalid(error),
         },
         "font-size" => match parse_f64(raw) {

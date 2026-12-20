@@ -205,6 +205,14 @@ fn to_import_preferences(preferences: &Preferences) -> GpuiPreferences {
         material_display: preferences.material_display.clone(),
         default_panel_tab: preferences.default_panel_tab.clone(),
         detached_engine: preferences.detached_engine.clone(),
+        game_input_color: preferences.game_input_color,
+        game_player1_settings: preferences.game_player1_settings.clone(),
+        game_player2_settings: preferences.game_player2_settings.clone(),
+        game_same_time_control: preferences.game_same_time_control,
+        game_opening_book_path: preferences.game_opening_book_path.clone(),
+        game_opening_book_enabled: preferences.game_opening_book_enabled,
+        game_opening_book_max_ply: preferences.game_opening_book_max_ply,
+        table_view: preferences.table_view,
         erase_drawables_on_click: preferences.erase_drawables_on_click,
         spell_check: preferences.spell_check,
         move_input: preferences.move_input,
@@ -282,6 +290,14 @@ fn from_import_preferences(preferences: &GpuiPreferences) -> Preferences {
         material_display: preferences.material_display.clone(),
         default_panel_tab: preferences.default_panel_tab.clone(),
         detached_engine: preferences.detached_engine.clone(),
+        game_input_color: preferences.game_input_color,
+        game_player1_settings: preferences.game_player1_settings.clone(),
+        game_player2_settings: preferences.game_player2_settings.clone(),
+        game_same_time_control: preferences.game_same_time_control,
+        game_opening_book_path: preferences.game_opening_book_path.clone(),
+        game_opening_book_enabled: preferences.game_opening_book_enabled,
+        game_opening_book_max_ply: preferences.game_opening_book_max_ply,
+        table_view: preferences.table_view,
         erase_drawables_on_click: preferences.erase_drawables_on_click,
         spell_check: preferences.spell_check,
         move_input: preferences.move_input,
@@ -1229,7 +1245,7 @@ impl Workspace {
             .gap(px(theme::SPACE_XS))
             .child(
                 div()
-                    .w(px(300.))
+                    .w(px(360.))
                     .max_w_full()
                     .flex_none()
                     .child(self.migration.path.clone()),
@@ -1892,6 +1908,37 @@ fn build_migration_export(
             json_storage_value(&prefs.detached_engine)
         }
     );
+    put!(
+        "game-input-color",
+        json_storage_value(&prefs.game_input_color)
+    );
+    put!(
+        "game-player1-settings",
+        serde_json::to_string(&prefs.game_player1_settings)
+            .map_err(|error| format!("failed to serialize player 1 settings: {error}"))?
+    );
+    put!(
+        "game-player2-settings",
+        serde_json::to_string(&prefs.game_player2_settings)
+            .map_err(|error| format!("failed to serialize player 2 settings: {error}"))?
+    );
+    put!(
+        "game-same-time-control",
+        json_storage_value(&prefs.game_same_time_control)
+    );
+    put!(
+        "game-opening-book-path",
+        json_storage_value(&prefs.game_opening_book_path)
+    );
+    put!(
+        "game-opening-book-enabled",
+        json_storage_value(&prefs.game_opening_book_enabled)
+    );
+    put!(
+        "game-opening-book-max-ply",
+        prefs.game_opening_book_max_ply.to_string()
+    );
+    put!("table-view", json_storage_value(&prefs.table_view));
     put!("i18nextLng", prefs.locale.clone());
 
     // Report settings use React's `goMode: {t, c}` shape.
@@ -2354,6 +2401,9 @@ impl Workspace {
 mod tests {
     use super::*;
     use crate::Page;
+    use crate::preferences::{
+        GameInputColor, PlayEngine, PlayGoMode, PlayOpponentSettings, PlayTimeControl, PlayTimeUnit,
+    };
     use gpui::TestAppContext;
 
     const FULL: &str = include_str!("../../../crates/ec-migration/fixtures/snapshot-v1-full.json");
@@ -2707,6 +2757,33 @@ mod tests {
             network_enabled: false,
             board_split_ratio: 0.62,
             detached_engine: "acceptance-engine".into(),
+            game_input_color: GameInputColor::Black,
+            game_player1_settings: PlayOpponentSettings::Human {
+                name: Some("Alice".into()),
+                time_control: Some(PlayTimeControl {
+                    milliseconds: 180_000,
+                    increment: Some(2_000),
+                    moves: None,
+                }),
+                time_unit: Some(PlayTimeUnit::M),
+                increment_unit: Some(PlayTimeUnit::S),
+            },
+            game_player2_settings: PlayOpponentSettings::Engine {
+                time_control: None,
+                time_unit: None,
+                increment_unit: None,
+                engine: Some(PlayEngine::from_path(
+                    "/engines/stockfish-17",
+                    "Stockfish 17",
+                )),
+                go: PlayGoMode::Time { c: 500 },
+                engine_settings: Some(Vec::new()),
+            },
+            game_same_time_control: false,
+            game_opening_book_path: Some("/books/main.bin".into()),
+            game_opening_book_enabled: true,
+            game_opening_book_max_ply: 30,
+            table_view: true,
             telemetry_enabled: false,
             report: ReportSettings {
                 go_mode: ReportGoMode::Depth,
@@ -2842,7 +2919,26 @@ mod tests {
         assert_eq!(local["letters"], "\"symbols\"");
         assert_eq!(local["show-sidebar"], "false");
         assert_eq!(local["show-tabbar"], "false");
+        assert_eq!(local["table-view"], "true");
         assert_eq!(local["detached-engine"], "\"acceptance-engine\"");
+        assert_eq!(local["game-input-color"], "\"black\"");
+        let p1: Value =
+            serde_json::from_str(local["game-player1-settings"].as_str().unwrap()).unwrap();
+        assert_eq!(p1["type"], "human");
+        assert_eq!(p1["name"], "Alice");
+        assert_eq!(p1["timeControl"]["milliseconds"], 180000);
+        assert_eq!(p1["timeControl"]["increment"], 2000);
+        let p2: Value =
+            serde_json::from_str(local["game-player2-settings"].as_str().unwrap()).unwrap();
+        assert_eq!(p2["type"], "engine");
+        assert_eq!(p2["engine"]["type"], "local");
+        assert_eq!(p2["engine"]["path"], "/engines/stockfish-17");
+        assert_eq!(p2["go"]["t"], "Time");
+        assert_eq!(p2["go"]["c"], 500);
+        assert_eq!(local["game-same-time-control"], "false");
+        assert_eq!(local["game-opening-book-path"], "\"/books/main.bin\"");
+        assert_eq!(local["game-opening-book-enabled"], "true");
+        assert_eq!(local["game-opening-book-max-ply"], "30");
         assert_eq!(local["auto-promote"], "false");
         assert!(!local.contains_key("board-split-ratio"));
         assert!(!local.contains_key("board_split_ratio"));
@@ -2887,6 +2983,45 @@ mod tests {
             plan.preferences.detached_engine.as_deref(),
             Some("acceptance-engine")
         );
+        assert_eq!(plan.preferences.table_view, Some(true));
+        assert_eq!(
+            plan.preferences.game_input_color,
+            Some(GameInputColor::Black)
+        );
+        assert_eq!(
+            plan.preferences.game_player1_settings,
+            Some(PlayOpponentSettings::Human {
+                name: Some("Alice".into()),
+                time_control: Some(PlayTimeControl {
+                    milliseconds: 180_000,
+                    increment: Some(2_000),
+                    moves: None,
+                }),
+                time_unit: Some(PlayTimeUnit::M),
+                increment_unit: Some(PlayTimeUnit::S),
+            })
+        );
+        assert_eq!(
+            plan.preferences.game_player2_settings,
+            Some(PlayOpponentSettings::Engine {
+                time_control: None,
+                time_unit: None,
+                increment_unit: None,
+                engine: Some(PlayEngine::from_path(
+                    "/engines/stockfish-17",
+                    "Stockfish 17",
+                )),
+                go: PlayGoMode::Time { c: 500 },
+                engine_settings: Some(Vec::new()),
+            })
+        );
+        assert_eq!(plan.preferences.game_same_time_control, Some(false));
+        assert_eq!(
+            plan.preferences.game_opening_book_path,
+            Some(Some("/books/main.bin".into()))
+        );
+        assert_eq!(plan.preferences.game_opening_book_enabled, Some(true));
+        assert_eq!(plan.preferences.game_opening_book_max_ply, Some(30));
         assert_eq!(plan.preferences.auto_promote, Some(false));
         assert_eq!(plan.preferences.telemetry_enabled, Some(false));
         assert_eq!(plan.preferences.report.as_ref().unwrap().go_value, 18);
@@ -2945,6 +3080,23 @@ mod tests {
         assert!(!reloaded.show_sidebar);
         assert!(!reloaded.show_tab_bar);
         assert_eq!(reloaded.detached_engine, "acceptance-engine");
+        assert_eq!(reloaded.game_input_color, GameInputColor::Black);
+        assert_eq!(
+            reloaded.game_player1_settings,
+            prefs.game_player1_settings.clone()
+        );
+        assert_eq!(
+            reloaded.game_player2_settings,
+            prefs.game_player2_settings.clone()
+        );
+        assert!(!reloaded.game_same_time_control);
+        assert_eq!(
+            reloaded.game_opening_book_path.as_deref(),
+            Some("/books/main.bin")
+        );
+        assert!(reloaded.game_opening_book_enabled);
+        assert_eq!(reloaded.game_opening_book_max_ply, 30);
+        assert!(reloaded.table_view);
         assert_eq!(read_saved_tabs(&fresh).unwrap().tabs.len(), 1);
         assert_eq!(
             read_practice_settings(&fresh).unwrap().coverage_min_games,
