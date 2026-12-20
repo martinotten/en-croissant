@@ -51,6 +51,9 @@ const ENV_SECONDS: &str = "EC_GPUI_PERF_SECONDS";
 const ENV_SCENARIO: &str = "EC_GPUI_PERF_SCENARIO";
 const ENV_PGN: &str = "EC_GPUI_PERF_PGN";
 const ENV_DB: &str = "EC_GPUI_PERF_DB";
+/// `1` flips the analysis board once it is shown (drag runs in flipped
+/// orientation, as the measurement protocol requires).
+const ENV_FLIP: &str = "EC_GPUI_PERF_FLIP";
 const DEFAULT_AUTO_SECONDS: f64 = 30.0;
 const SCHEMA_VERSION: u32 = 2;
 const FRAME_BUDGET_MS: f64 = 16.7;
@@ -564,6 +567,9 @@ pub(crate) struct Report {
     pub startup: StartupInfo,
     pub memory: MemoryInfo,
     pub synthetic_autodrag: bool,
+    /// The board was flipped by `EC_GPUI_PERF_FLIP=1` before measuring.
+    #[serde(default)]
+    pub board_flipped: bool,
     pub summary: Summary,
     pub scenario_summary: ScenarioSummary,
     pub frames: Vec<FrameSample>,
@@ -1440,6 +1446,9 @@ struct Recorder {
     /// Autodrag: the engine has been enabled once (never re-enabled if the
     /// user turns it off again).
     auto_engine_requested: bool,
+    /// `EC_GPUI_PERF_FLIP=1`: flip the board once it is present.
+    flip_requested: bool,
+    board_flipped: bool,
     /// Autodrag: accumulated drag-under-analysis time and quit threshold.
     auto_gate_ms: f64,
     auto_seconds: f64,
@@ -1578,6 +1587,8 @@ impl Recorder {
             workspace: None,
             auto_drag,
             auto_engine_requested: false,
+            flip_requested: std::env::var(ENV_FLIP).is_ok_and(|value| value.trim() == "1"),
+            board_flipped: false,
             auto_gate_ms: 0.0,
             auto_seconds,
             auto_quit_requested: false,
@@ -2373,6 +2384,21 @@ fn frame_tick(window: &mut Window, cx: &mut App) {
                 .ok()
         })
         .unwrap_or_default();
+    let flip_pending = observation.board_present
+        && recorder
+            .lock()
+            .is_ok_and(|recorder| recorder.flip_requested && !recorder.board_flipped);
+    if flip_pending && let Some(weak) = weak.as_ref() {
+        let flipped = weak.update(cx, |view, cx| {
+            view.documents[view.game].update(cx, |doc, _| doc.flipped = true);
+            cx.notify();
+        });
+        if flipped.is_ok()
+            && let Ok(mut recorder) = recorder.lock()
+        {
+            recorder.board_flipped = true;
+        }
+    }
     let directive = match recorder.lock() {
         Ok(mut recorder) => recorder.scenario_directive(now, &observation),
         Err(_) => return,
@@ -2540,6 +2566,7 @@ pub(crate) fn finish() {
             let path = recorder.path.clone();
             let started_at = recorder.started_at.clone();
             let synthetic_autodrag = recorder.auto_drag.is_some();
+            let board_flipped = recorder.board_flipped;
             let scenario = recorder.scenario.as_str().to_string();
             let scenario_summary = recorder.scenario_summary.clone();
             (
@@ -2552,6 +2579,7 @@ pub(crate) fn finish() {
                 first_board_ms,
                 first_board_frame,
                 synthetic_autodrag,
+                board_flipped,
                 scenario,
                 summary,
                 scenario_summary,
@@ -2569,6 +2597,7 @@ pub(crate) fn finish() {
         first_board_ms,
         first_board_frame,
         synthetic_autodrag,
+        board_flipped,
         scenario,
         summary,
         scenario_summary,
@@ -2595,6 +2624,7 @@ pub(crate) fn finish() {
             peak_rss_mb: peak.map(rss_mb),
         },
         synthetic_autodrag,
+        board_flipped,
         summary: summary.clone(),
         scenario_summary,
         frames,
@@ -3124,6 +3154,7 @@ mod tests {
                 peak_rss_mb: Some(0.001),
             },
             synthetic_autodrag: false,
+            board_flipped: false,
             summary: Summary::from_frames(&frames),
             scenario_summary: ScenarioSummary {
                 drag_analysis: Some(DragAnalysisSummary {

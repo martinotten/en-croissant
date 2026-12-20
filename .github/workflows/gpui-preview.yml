@@ -8,6 +8,7 @@ on:
       - 'tests/gpui/**'
       - 'scripts/gpui/**'
       - 'src/domain/**'
+      - 'src/translation/**'
       - 'public/pieces/cburnett.css'
       - 'public/pieces/staunty.css'
       - 'src-tauri/resources/vision/**'
@@ -64,7 +65,7 @@ jobs:
       - name: Lint shared crates and the app
         if: runner.os == 'Linux'
         run: |
-          for crate in ec-domain ec-services ec-game ec-puzzles ec-db ec-accounts ec-practice ec-migration ec-sound; do
+          for crate in ec-domain ec-services ec-game ec-puzzles ec-db ec-accounts ec-practice ec-migration ec-sound ec-i18n; do
             manifest="crates/$crate/Cargo.toml"
             cargo fmt --check --manifest-path "$manifest"
             cargo clippy --locked --all-targets --all-features --manifest-path "$manifest" -- -D warnings
@@ -73,13 +74,19 @@ jobs:
           cargo clippy --locked --all-targets --manifest-path apps/ec-gpui/Cargo.toml -- -D warnings
       - name: Test shared crates and enforce shell independence
         run: |
-          for crate in ec-domain ec-services ec-game ec-puzzles ec-db ec-accounts ec-practice ec-migration ec-sound; do
+          for crate in ec-domain ec-services ec-game ec-puzzles ec-db ec-accounts ec-practice ec-migration ec-sound ec-i18n; do
             manifest="crates/$crate/Cargo.toml"
             cargo test --locked --all-features --manifest-path "$manifest"
             deps=$(cargo tree --locked --all-features --manifest-path "$manifest" --target all --prefix none)
             if grep -E '^(tauri|gpui)([-_ ]|$)' <<< "$deps"; then exit 1; fi
           done
       - run: cargo test --locked --manifest-path apps/ec-gpui/Cargo.toml
+      - name: Check perf tooling
+        if: runner.os == 'Linux'
+        run: |
+          bash -n apps/ec-gpui/scripts/perf-mac.sh
+          python3 -B -m py_compile apps/ec-gpui/scripts/perf-suite-mac.py apps/ec-gpui/scripts/perf_report.py apps/ec-gpui/scripts/gen-large-pgn.py
+          python3 -B apps/ec-gpui/scripts/test_perf_report.py
       - name: Package standalone preview
         run: |
           cargo build --locked --manifest-path apps/ec-gpui/Cargo.toml --release
