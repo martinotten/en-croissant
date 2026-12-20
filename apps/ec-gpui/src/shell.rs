@@ -664,6 +664,13 @@ impl Render for Workspace {
             window.appearance(),
             gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark
         ));
+        if self.welcome.open {
+            return self.welcome_page(cx);
+        }
+        theme::sync_window_appearance(matches!(
+            window.appearance(),
+            gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark
+        ));
         let viewport = window.viewport_size();
         let split = self.comparison.is_some();
         let sidebar_width = if self.preferences.show_sidebar {
@@ -787,6 +794,7 @@ impl Render for Workspace {
         let show_tab_bar = self.preferences.show_tab_bar;
         let menu_active = self.menu.is_active();
         div()
+            .id("workspace-root")
             .size_full()
             .relative()
             .flex()
@@ -855,6 +863,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::menu_open_documentation))
             .on_action(cx.listener(Self::menu_clear_saved_data))
             .on_action(cx.listener(Self::menu_open_logs))
+            .on_action(cx.listener(Self::menu_import_from_tauri))
             .on_action(cx.listener(Self::menu_check_for_updates))
             .on_action(cx.listener(Self::menu_show_about))
             .on_action(cx.listener(Self::menu_hide_window))

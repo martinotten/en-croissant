@@ -13,9 +13,13 @@ sound collection/volume, PV lines, report settings (engine, go mode/value,
 reversed, novelty, variations) and shortcuts are saved in a
 separate preview profile (`ec-gpui-preview` in the OS config directory, or
 `EC_GPUI_PROFILE`). The live tab session is stored in `<profile>/tabs.json`
-and restored on startup. Settings → **Import from En Croissant (Tauri)** can
-read an exporter JSON snapshot or a Tauri app-data folder (read-only) and write
-selected data into the GPUI profile: preferences (including locale, sound and
+and restored on startup. On a first launch with no `preferences.json`, a welcome screen offers language
+and theme selection plus **Import from En Croissant (Tauri)** or **Start fresh**;
+it only checks whether the default Tauri app-data directory exists (stat only,
+no file reads) and pre-fills the import wizard. Settings → **Import from En
+Croissant (Tauri)** and Help → **Import from En Croissant…** stay available and
+can read an exporter JSON snapshot or a Tauri app-data folder (read-only) and
+write selected data into the GPUI profile: preferences (including locale, sound and
 shortcuts), recent files, engines, puzzle/database settings, migrated tabs and
 practice decks. Imported tabs use the same `tabs.json` store and are restored
 on startup. Saved engines are never started automatically. The Tauri profile is

@@ -60,6 +60,26 @@ pub const WEBSITE_URL: &str = ec_accounts::brand::CATALOG_BASE_URL;
 pub const DOCS_URL: &str = "https://encroissant.org/docs/";
 /// Legacy upstream package/application slug (compatibility paths and logs).
 pub const LEGACY_SLUG: &str = "en-croissant";
+/// Tauri bundle/application identifier from `src-tauri/tauri.conf.json`
+/// (used only to locate the default Tauri app-data directory for detection).
+pub const TAURI_BUNDLE_ID: &str = "org.encroissant.app";
+/// Welcome screen title.
+pub const WELCOME_TITLE: &str = "Welcome to En Croissant";
+/// Welcome screen short introduction.
+pub const WELCOME_INTRO: &str =
+    "This app keeps its own profile. Bring your data from En Croissant, or start fresh.";
+/// Existing Tauri data callout (path placeholder).
+pub const WELCOME_TAURI_FOUND: &str = "Existing En Croissant data found at {path}";
+/// Shown when the default Tauri app-data directory does not exist.
+pub const WELCOME_TAURI_NOT_FOUND: &str =
+    "No existing En Croissant data found at the default location.";
+/// Explains the exporter JSON option for tabs/unsaved trees.
+pub const WELCOME_EXPORT_NOTE: &str =
+    "For open tabs and unsaved trees, export a migration JSON from En Croissant (Tauri).";
+/// Welcome import action label.
+pub const WELCOME_IMPORT_LABEL: &str = "Import from En Croissant (Tauri)";
+/// Help menu import action label.
+pub const MENU_IMPORT_LABEL: &str = "Import from En Croissant…";
 
 // Localized UI keys/messages that embed the short product name. Keeping them
 // here lets the translation catalogs stay untouched until a language pass.

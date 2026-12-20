@@ -316,10 +316,16 @@ The GPUI profile is **not** derived from the bundle identifier:
 
 Tauri's app data directory is separate (its `org.encroissant.app` identifier).
 Changing the GPUI bundle identifier alone will not move `ec-gpui-preview` and
-will not read or write Tauri's profile. OAuth tokens in both shells use the
-keyring service `brand::KEYRING_SERVICE` (currently `org.encroissant.accounts`,
-defined in `crates/ec-accounts/src/brand.rs`), which is also independent of the
-bundle identifier.
+will not read or write Tauri's profile. On a first launch with no
+`preferences.json`, the GPUI app shows a welcome screen; it only stats the
+default Tauri app-data directory (`$XDG_DATA_HOME`/`~/.local/share`,
+`~/Library/Application Support`, or `%APPDATA%` + `org.encroissant.app`) to
+offer a pre-filled import wizard path. No Tauri files are read until the user
+clicks Import; the marker is `first_run_done` in the GPUI profile, and a seeded
+`preferences.json` or `EC_GPUI_PERF` perf run skips the welcome. OAuth tokens in
+both shells use the keyring service `brand::KEYRING_SERVICE` (currently
+`org.encroissant.accounts`, defined in `crates/ec-accounts/src/brand.rs`), which
+is also independent of the bundle identifier.
 
 ### Decision
 
@@ -343,16 +349,22 @@ Tauri fallback for at least one stable release.
    versioned migration with backup, validation, interrupted-write handling and
    a rollback path. Never read the Tauri profile directly; the existing Tauri
    exporter remains the import path.
-3. Only after Tauri is no longer published as the default: update
+3. Verify the first-run welcome/import flow on every target: empty profile
+   shows the welcome, a seeded `preferences.json` or `EC_GPUI_PERF` perf/smoke
+   run skips it, detection only stats the default Tauri app-data directory
+   (`brand::TAURI_BUNDLE_ID`), Start fresh/Apply writes `first_run_done`,
+   Settings → Import and Help → Import from En Croissant… remain available, and
+   an imported Tauri folder or exporter JSON reloads a migrated workspace.
+4. Only after Tauri is no longer published as the default: update
    `Packager.toml` to `identifier = "org.encroissant.app"`,
    `product-name = "En Croissant"` (if taking over the Tauri name), and
    `schemes = ["encroissant"]`. Update the workflow/release asset names and
    docs; remove the preview scheme.
-4. Leave Tauri's updater feed/keys untouched while Tauri ships. If GPUI gains an
+5. Leave Tauri's updater feed/keys untouched while Tauri ships. If GPUI gains an
    updater later, give it its own feed/key until the switch, then decide
    whether to reuse the Tauri update channel; manual signed installers remain
    the fallback whenever updater formats differ.
-5. Rehearse on every target: install over/alongside Tauri, open a `.pgn` by
+6. Rehearse on every target: install over/alongside Tauri, open a `.pgn` by
    CLI and file association, open an `encroissant://` link, verify only one
    instance and forwarding, verify profile/data isolation and rollback to
    Tauri, and run a signed upgrade and downgrade. Publish an opt-in beta before
