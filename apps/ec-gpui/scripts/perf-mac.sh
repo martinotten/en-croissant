@@ -13,6 +13,8 @@
 #   db-scroll      import that PGN into a disposable DuckDB database and
 #                  scroll the Database games table with synthetic wheel events
 #   memory         measure launch / large-PGN / analysis+engine RSS and auto-quit
+#   autosave       open the large PGN, make a synthetic move edit every 2 s for
+#                  20 s, record frames while auto-save is in flight
 #   launch         open the sample, wait for first board and auto-quit (used by
 #                  --runs for cold/warm launch medians)
 #
@@ -47,8 +49,8 @@ Usage: $(basename "$0") [options] [path-to-stockfish]
                       optional for the other scenarios.
 
 Options:
-  --scenario <name>   drag-analysis (default), large-pgn, db-scroll, memory, launch
-                      (with --runs > 1 and no --scenario, launch is used)
+  --scenario <name>   drag-analysis (default), large-pgn, db-scroll, memory, autosave,
+                      launch (with --runs > 1 and no --scenario, launch is used)
   --runs <N>          repeat launches N times in fresh processes/profiles;
                       prints median/p95 of first_frame/first_board
   --db <path>         existing .duckdb/.db3 file for db-scroll instead of importing
@@ -57,7 +59,8 @@ Options:
 
 Environment:
   EC_GPUI_PERF_AUTODRAG=1   drag-analysis hands-off synthetic drag + auto-quit
-  EC_GPUI_PERF_SECONDS=<n>  drag-under-analysis or memory-analysis seconds (default 30)
+  EC_GPUI_PERF_SECONDS=<n>  drag-under-analysis or memory-analysis seconds (default 30);
+                            autosave scenario duration (default 20)
   EC_GPUI_PERF_KEEP_PROFILE=1  keep temporary isolated profiles
   EC_GPUI_PERF_GPU=<name>   override the recorded GPU name
   EC_GPUI_PERF_RESULTS_DIR=<dir>  same as --results-dir
@@ -156,10 +159,10 @@ if [ -z "$SCENARIO" ]; then
 fi
 
 case "$SCENARIO" in
-    drag-analysis|large-pgn|db-scroll|memory|launch) ;;
+    drag-analysis|large-pgn|db-scroll|memory|autosave|launch) ;;
     *)
         echo "error: unknown scenario: $SCENARIO" >&2
-        echo "       expected drag-analysis, large-pgn, db-scroll, memory or launch" >&2
+        echo "       expected drag-analysis, large-pgn, db-scroll, memory, autosave or launch" >&2
         exit 1
         ;;
 esac
@@ -267,7 +270,7 @@ ensure_large_pgn() {
 }
 
 case "$SCENARIO" in
-    large-pgn|memory)
+    large-pgn|memory|autosave)
         ensure_large_pgn
         ;;
     db-scroll)
@@ -316,6 +319,7 @@ seed_profile() {
     "go_value": 500,
     "engine": ""
   },
+  "auto_save": true,
   "network_enabled": false
 }
 EOF
@@ -393,6 +397,10 @@ run_gpui_once() {
         memory)
             export EC_GPUI_PERF_PGN="$LARGE_PGN"
             ;;
+        autosave)
+            cp "$LARGE_PGN" "$profile_dir/autosave-large.pgn"
+            app_arg="$profile_dir/autosave-large.pgn"
+            ;;
         launch)
             app_arg="$SAMPLE_PGN"
             ;;
@@ -414,7 +422,7 @@ run_gpui_once() {
             echo "    Import:  $LARGE_PGN -> disposable DuckDB"
         fi
     fi
-    if [ "$SCENARIO" = "memory" ]; then
+    if [ "$SCENARIO" = "memory" ] || [ "$SCENARIO" = "autosave" ]; then
         echo "    Large PGN: $LARGE_PGN"
     fi
     echo "    Report:  $out"
@@ -546,6 +554,30 @@ if scenario == "large-pgn":
     ))
     if summary.get("error"):
         print("large-pgn error: {}".format(summary["error"]))
+elif scenario == "autosave":
+    summary = scenario_summary.get("autosave") or {}
+    saving = summary.get("saving") or {}
+    print("autosave: pgn={} games={} bytes={} edits={} duration={} ms".format(
+        summary.get("pgn_path") or "?",
+        summary.get("games"),
+        summary.get("pgn_bytes"),
+        summary.get("edits"),
+        summary.get("duration_ms"),
+    ))
+    print(
+        "autosave saving frames: count={} p50={} ms p95={} ms p99={} ms max={} ms target_max={} ms pass={} peak_rss={}".format(
+            saving.get("count"),
+            saving.get("p50_ms"),
+            saving.get("p95_ms"),
+            saving.get("p99_ms"),
+            saving.get("max_ms"),
+            summary.get("target_max_ms"),
+            summary.get("target_pass"),
+            mb(summary.get("peak_rss_mb")),
+        )
+    )
+    if summary.get("error"):
+        print("autosave error: {}".format(summary["error"]))
 elif scenario == "db-scroll":
     summary = scenario_summary.get("db_scroll") or {}
     scroll = summary.get("scroll") or {}

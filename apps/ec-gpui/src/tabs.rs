@@ -1,5 +1,5 @@
 use super::*;
-use crate::autosave::AutoSaveActionOutcome;
+use crate::autosave::AutoSaveFlushAction;
 use crate::text_input::TextField;
 use crate::theme;
 use crate::ui::{activate_with_key, button, danger_button, icon_button, primary_button};
@@ -149,7 +149,7 @@ impl Workspace {
             return;
         }
         if index != self.game && self.game < self.documents.len() {
-            let _ = self.try_auto_save_for_action(self.game, cx);
+            self.start_auto_save_background(self.game, cx);
         }
         self.load = None;
         self.report_dialog = None;
@@ -430,22 +430,19 @@ impl Workspace {
         if self.confirm.is_some() || index >= self.documents.len() {
             return false;
         }
-        if self.documents[index].read(cx).saving {
-            self.message = t("Wait for the export to finish before closing.").into();
-            cx.notify();
-            return false;
+        let dirty = self.dirty(index, cx);
+        if self.documents[index].read(cx).saving || (dirty && self.auto_save_eligible(index, cx)) {
+            let target = self.documents[index].clone();
+            if self.start_auto_save_flush(AutoSaveFlushAction::CloseTab { target }, window, cx) {
+                return false;
+            }
+            if self.auto_save_flush_active || self.confirm.is_some() {
+                return false;
+            }
         }
-        if !self.dirty(index, cx) {
+        if !dirty {
             self.discard(index, cx);
             return true;
-        }
-        match self.try_auto_save_for_action(index, cx) {
-            AutoSaveActionOutcome::Saved | AutoSaveActionOutcome::Clean => {
-                self.discard(index, cx);
-                return true;
-            }
-            AutoSaveActionOutcome::Failed => return false,
-            AutoSaveActionOutcome::NotApplicable => {}
         }
         self.remember_dialog_opener(window, cx);
         self.confirm = Some(ConfirmState::new(ConfirmKind::CloseTab(index)));
@@ -468,12 +465,10 @@ impl Workspace {
         if self.confirm.is_some() {
             return false;
         }
-        if self.documents.iter().any(|d| d.read(cx).saving) {
-            self.message = t("Wait for the export to finish before closing.").into();
-            cx.notify();
-            return false;
-        }
-        if !self.flush_auto_save_all(cx) {
+        let any_saving = self.documents.iter().any(|d| d.read(cx).saving);
+        let any_auto = (0..self.documents.len()).any(|i| self.auto_save_eligible(i, cx));
+        if any_saving || any_auto {
+            let _ = self.start_auto_save_flush(AutoSaveFlushAction::CloseAll, window, cx);
             return false;
         }
         let count = (0..self.documents.len())
@@ -493,19 +488,28 @@ impl Workspace {
         &mut self,
         tab: usize,
         target: usize,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.confirm.is_some() || tab >= self.documents.len() {
             return;
         }
         if self.dirty(tab, cx) {
-            match self.try_auto_save_for_action(tab, cx) {
-                AutoSaveActionOutcome::Saved | AutoSaveActionOutcome::Clean => {
-                    self.switch_game_in_tab(tab, target, cx);
+            if self.documents[tab].read(cx).saving || self.auto_save_eligible(tab, cx) {
+                let target_doc = self.documents[tab].clone();
+                if self.start_auto_save_flush(
+                    AutoSaveFlushAction::SwitchGame {
+                        target: target_doc,
+                        target_index: target,
+                    },
+                    window,
+                    cx,
+                ) {
                     return;
                 }
-                AutoSaveActionOutcome::Failed => return,
-                AutoSaveActionOutcome::NotApplicable => {}
+                if self.auto_save_flush_active || self.confirm.is_some() {
+                    return;
+                }
             }
             self.confirm = Some(ConfirmState::new(ConfirmKind::SwitchGame { tab, target }));
             cx.notify();
