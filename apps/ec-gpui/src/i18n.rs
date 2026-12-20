@@ -843,6 +843,11 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Updateprüfung fehlgeschlagen",
             "Échec de la vérification des mises à jour",
         ),
+        (
+            "Resize analysis panels",
+            "Analysebereiche in der Größe ändern",
+            "Redimensionner les panneaux d’analyse",
+        ),
         ("Play again", "Erneut spielen", "Rejouer"),
         ("Saved game", "Gespeicherte Partie", "Partie enregistrée"),
         ("Piece", "Figur", "Pièce"),

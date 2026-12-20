@@ -50,6 +50,9 @@ const DEFAULT_APP_THEME: &str = "dark";
 const DEFAULT_ACCENT_COLOR: &str = "blue";
 const DEFAULT_FONT_SIZE: u32 = 100;
 const DEFAULT_BOARD_IMAGE: &str = "gray.svg";
+pub(crate) const DEFAULT_BOARD_SPLIT_RATIO: f32 = 0.46;
+pub(crate) const MIN_BOARD_SPLIT_RATIO: f32 = 0.1;
+pub(crate) const MAX_BOARD_SPLIT_RATIO: f32 = 0.9;
 const DEFAULT_SHOW_COORDINATES: &str = "no";
 const DEFAULT_SHOW_ARROWS: bool = true;
 const DEFAULT_SHOW_VARIATION_ARROWS: bool = false;
@@ -216,6 +219,7 @@ pub struct Preferences {
     pub accent_color: String,
     pub font_size: u32,
     pub board_image: String,
+    pub board_split_ratio: f32,
     pub is_3d: bool,
     pub telemetry_enabled: bool,
 }
@@ -262,6 +266,7 @@ impl Default for Preferences {
             accent_color: DEFAULT_ACCENT_COLOR.to_string(),
             font_size: DEFAULT_FONT_SIZE,
             board_image: DEFAULT_BOARD_IMAGE.to_string(),
+            board_split_ratio: DEFAULT_BOARD_SPLIT_RATIO,
             is_3d: DEFAULT_IS_3D,
             telemetry_enabled: DEFAULT_TELEMETRY_ENABLED,
         }
@@ -310,6 +315,7 @@ struct StoredPreferencesRef<'a> {
     accent_color: &'a str,
     font_size: u32,
     board_image: &'a str,
+    board_split_ratio: f32,
     is_3d: bool,
     telemetry_enabled: bool,
 }
@@ -428,6 +434,10 @@ fn default_font_size() -> u32 {
 fn default_board_image() -> String {
     DEFAULT_BOARD_IMAGE.to_string()
 }
+
+fn default_board_split_ratio() -> f32 {
+    DEFAULT_BOARD_SPLIT_RATIO
+}
 fn default_is_3d() -> bool {
     DEFAULT_IS_3D
 }
@@ -517,6 +527,8 @@ struct StoredPreferences {
     font_size: u32,
     #[serde(default = "default_board_image")]
     board_image: String,
+    #[serde(default = "default_board_split_ratio")]
+    board_split_ratio: f32,
     #[serde(default = "default_is_3d")]
     is_3d: bool,
     #[serde(default = "default_telemetry_enabled")]
@@ -569,6 +581,7 @@ impl From<StoredPreferences> for Preferences {
             accent_color: stored.accent_color,
             font_size: stored.font_size,
             board_image: stored.board_image,
+            board_split_ratio: stored.board_split_ratio,
             is_3d: stored.is_3d,
             telemetry_enabled: stored.telemetry_enabled,
         }
@@ -650,6 +663,14 @@ impl Preferences {
             return Err(format!(
                 "board image `{}` is not supported",
                 self.board_image
+            ));
+        }
+        if !self.board_split_ratio.is_finite()
+            || !(MIN_BOARD_SPLIT_RATIO..=MAX_BOARD_SPLIT_RATIO).contains(&self.board_split_ratio)
+        {
+            return Err(format!(
+                "board split ratio must be between {MIN_BOARD_SPLIT_RATIO} and {MAX_BOARD_SPLIT_RATIO}, got {}",
+                self.board_split_ratio
             ));
         }
         if self.lines < MIN_LINES || self.lines > MAX_LINES {
@@ -882,6 +903,7 @@ fn serialize_preferences(preferences: &Preferences) -> Result<Vec<u8>, String> {
         accent_color: &preferences.accent_color,
         font_size: preferences.font_size,
         board_image: &preferences.board_image,
+        board_split_ratio: preferences.board_split_ratio,
         is_3d: preferences.is_3d,
         telemetry_enabled: preferences.telemetry_enabled,
     };
@@ -1209,6 +1231,7 @@ mod tests {
             accent_color: "violet".to_string(),
             font_size: 120,
             board_image: "wood.jpg".to_string(),
+            board_split_ratio: 0.55,
             is_3d: true,
             telemetry_enabled: false,
         }
@@ -1267,6 +1290,7 @@ mod tests {
         assert_eq!(preferences.accent_color, "blue");
         assert_eq!(preferences.font_size, 100);
         assert_eq!(preferences.board_image, "gray.svg");
+        assert_eq!(preferences.board_split_ratio, DEFAULT_BOARD_SPLIT_RATIO);
         assert!(!preferences.is_3d);
         assert!(preferences.telemetry_enabled);
     }
@@ -1332,6 +1356,7 @@ mod tests {
         assert_eq!(value["accent_color"], "violet");
         assert_eq!(value["font_size"], 120);
         assert_eq!(value["board_image"], "wood.jpg");
+        assert_eq!(value["board_split_ratio"], 0.55);
         assert_eq!(value["is_3d"], true);
         assert_eq!(value["telemetry_enabled"], false);
         assert_eq!(load_file(&path).unwrap(), preferences);
@@ -1403,6 +1428,7 @@ mod tests {
         assert_eq!(loaded.accent_color, "blue");
         assert_eq!(loaded.font_size, 100);
         assert_eq!(loaded.board_image, "gray.svg");
+        assert_eq!(loaded.board_split_ratio, DEFAULT_BOARD_SPLIT_RATIO);
         assert!(!loaded.is_3d);
         assert!(loaded.telemetry_enabled);
     }
@@ -1483,6 +1509,8 @@ mod tests {
             r#"{"version":1,"font_size":49}"#,
             r#"{"version":1,"font_size":201}"#,
             r#"{"version":1,"board_image":"unknown.png"}"#,
+            r#"{"version":1,"board_split_ratio":0.01}"#,
+            r#"{"version":1,"board_split_ratio":1.5}"#,
         ];
         for json in cases {
             let dir = tempfile::tempdir().unwrap();

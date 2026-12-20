@@ -5,8 +5,8 @@ use crate::theme::{self, SIDEBAR_ITEM, TAB_HEIGHT};
 use crate::ui::{button, icon, icon_button, tooltip};
 use crate::{Page, SIDEBAR_WIDTH, Workspace};
 use gpui::{
-    AnyElement, App, Context, Div, ExternalPaths, IntoElement, MouseButton, Render, Stateful,
-    Window, div, prelude::*, px,
+    AnyElement, App, Context, CursorStyle, Div, ExternalPaths, IntoElement, MouseButton, Render,
+    Stateful, Window, div, prelude::*, px,
 };
 use std::path::PathBuf;
 
@@ -86,7 +86,132 @@ fn sidebar_item(
         }))
 }
 
+const BOARD_PAGE_PADDING: f32 = 24.;
+const SPLITTER_WIDTH: f32 = 14.;
+pub(crate) const MIN_BOARD_COLUMN_WIDTH: f32 = 240.;
+pub(crate) const MIN_ANALYSIS_PANEL_WIDTH: f32 = 320.;
+
+/// Computes the board column width from the content width and persisted split
+/// ratio, enforcing minimum widths for both the board column and right panel.
+pub(crate) fn analysis_board_width(available: f32, ratio: f32) -> f32 {
+    let available = available.max(1.);
+    let usable = (available - BOARD_PAGE_PADDING - SPLITTER_WIDTH).max(1.);
+    let min_board = MIN_BOARD_COLUMN_WIDTH.min((usable - MIN_ANALYSIS_PANEL_WIDTH).max(140.));
+    let max_board = (usable - MIN_ANALYSIS_PANEL_WIDTH).max(min_board);
+    (available * ratio.clamp(0.0, 1.0)).clamp(min_board, max_board)
+}
+
+fn analysis_available_width(window: &Window, show_sidebar: bool) -> f32 {
+    let sidebar = if show_sidebar { SIDEBAR_WIDTH } else { 0. };
+    (f32::from(window.viewport_size().width) - sidebar).max(1.)
+}
+
 impl Workspace {
+    pub(crate) fn set_board_split_ratio(
+        &mut self,
+        ratio: f32,
+        window: &Window,
+        persist: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let available = analysis_available_width(window, self.preferences.show_sidebar);
+        let width = analysis_board_width(available, ratio);
+        self.preferences.board_split_ratio = (width / available).clamp(
+            crate::preferences::MIN_BOARD_SPLIT_RATIO,
+            crate::preferences::MAX_BOARD_SPLIT_RATIO,
+        );
+        self.board_width = width;
+        if persist {
+            self.persist(cx);
+        } else {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn set_board_split_from_x(
+        &mut self,
+        x: f32,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let sidebar = if self.preferences.show_sidebar {
+            SIDEBAR_WIDTH
+        } else {
+            0.
+        };
+        let available = analysis_available_width(window, self.preferences.show_sidebar);
+        let ratio = ((x - sidebar - 12.) / available).clamp(0.0, 1.0);
+        self.set_board_split_ratio(ratio, window, false, cx);
+    }
+
+    pub(crate) fn reset_board_split_ratio(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.resizing = false;
+        self.set_board_split_ratio(
+            crate::preferences::DEFAULT_BOARD_SPLIT_RATIO,
+            window,
+            true,
+            cx,
+        );
+    }
+
+    pub(crate) fn analysis_splitter(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let ratio = self.preferences.board_split_ratio;
+        let percent = (ratio * 100.).round() as i32;
+        let resizing = self.resizing;
+        div()
+            .id("analysis-splitter")
+            .debug_selector(|| "analysis-splitter".into())
+            .role(gpui::Role::Splitter)
+            .aria_label(t("Resize analysis panels"))
+            .aria_numeric_value(f64::from(ratio) * 100.)
+            .aria_min_numeric_value(f64::from(crate::preferences::MIN_BOARD_SPLIT_RATIO) * 100.)
+            .aria_max_numeric_value(f64::from(crate::preferences::MAX_BOARD_SPLIT_RATIO) * 100.)
+            .aria_numeric_value_step(3.)
+            .aria_value(format!("{percent}%"))
+            .track_focus(&self.split_focus)
+            .tab_index(0)
+            .focus(|s| s.bg(theme::surface_hover()))
+            .hover(|s| s.bg(theme::surface_hover()))
+            .when(resizing, |d| d.bg(theme::surface_hover()))
+            .w(px(SPLITTER_WIDTH))
+            .h_full()
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .border_l_1()
+            .border_r_1()
+            .border_color(theme::border_subtle())
+            .cursor(CursorStyle::ResizeColumn)
+            .tooltip(tooltip("Resize analysis panels"))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|view, event: &gpui::MouseDownEvent, window, cx| {
+                    view.split_focus.focus(window, cx);
+                    if event.click_count >= 2 {
+                        view.reset_board_split_ratio(window, cx);
+                    } else {
+                        view.resizing = true;
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_key_down(cx.listener(|view, event: &gpui::KeyDownEvent, window, cx| {
+                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                    cx.stop_propagation();
+                    view.reset_board_split_ratio(window, cx);
+                }
+            }))
+            .child(
+                div()
+                    .w(px(4.))
+                    .h(px(44.))
+                    .rounded_full()
+                    .when(resizing, |d| d.bg(theme::primary()))
+                    .when(!resizing, |d| d.bg(theme::dimmed().opacity(0.7))),
+            )
+    }
+
     pub(crate) fn sidebar(&self, cx: &mut Context<Self>) -> Div {
         div()
             .w(px(SIDEBAR_WIDTH))
@@ -515,16 +640,18 @@ impl Render for Workspace {
         } else {
             0.
         };
-        let available = (f32::from(viewport.width) - sidebar_width) * 0.46;
-        let width = self
-            .board_width
-            .min(if split {
-                (available - 12.) / 2.
-            } else {
-                available
-            })
-            .min(f32::from(viewport.height) - 165.)
-            .max(140.);
+        let content_width = (f32::from(viewport.width) - sidebar_width).max(1.);
+        let ratio_width = analysis_board_width(content_width, self.preferences.board_split_ratio);
+        let width = if split {
+            let split_available = content_width * 0.46;
+            ratio_width
+                .min((split_available - 12.) / 2.)
+                .min(f32::from(viewport.height) - 165.)
+                .max(140.)
+        } else {
+            ratio_width.min(f32::from(viewport.height) - 165.).max(140.)
+        };
+        self.board_width = width;
         let status = self.status_line(window, cx);
         let promotion = self.promotion.as_ref().map(|prefix| {
             let choices = [
@@ -708,24 +835,30 @@ impl Render for Workspace {
             .on_drop(cx.listener(|view, path: &PathBuf, _, cx| {
                 view.handle_dropped_paths([path.clone()], cx);
             }))
-            .on_mouse_move(cx.listener(|view, event: &gpui::MouseMoveEvent, _, cx| {
-                if view.resizing {
-                    let sidebar = if view.preferences.show_sidebar {
-                        SIDEBAR_WIDTH
-                    } else {
-                        0.
-                    };
-                    view.board_width = (f32::from(event.position.x) - sidebar - 12.).max(240.);
-                    cx.notify();
-                }
-            }))
+            .on_mouse_move(
+                cx.listener(|view, event: &gpui::MouseMoveEvent, window, cx| {
+                    if view.resizing {
+                        view.set_board_split_from_x(f32::from(event.position.x), window, cx);
+                    }
+                }),
+            )
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|view, _, _, _| view.resizing = false),
+                cx.listener(|view, _, _, cx| {
+                    if view.resizing {
+                        view.resizing = false;
+                        view.persist(cx);
+                    }
+                }),
             )
             .on_mouse_up_out(
                 MouseButton::Left,
-                cx.listener(|view, _, _, _| view.resizing = false),
+                cx.listener(|view, _, _, cx| {
+                    if view.resizing {
+                        view.resizing = false;
+                        view.persist(cx);
+                    }
+                }),
             )
             .when(show_sidebar, |root| root.child(self.sidebar(cx)))
             .child(
@@ -810,6 +943,131 @@ mod tests {
         let settings = f32::from(cx.debug_bounds("sidebar-settings").unwrap().origin.y);
         assert!(settings > *ys.last().unwrap(), "settings y {settings}");
     }
+    #[test]
+    fn analysis_board_width_respects_minimums_and_ratio() {
+        // 1280px window minus 48px sidebar.
+        let available = 1232.;
+        let width = analysis_board_width(available, 0.46);
+        assert!((width - available * 0.46).abs() < 0.01);
+        let panel = available - 24. - 14. - width;
+        assert!(panel >= MIN_ANALYSIS_PANEL_WIDTH - 0.01);
+        // Min/max ratios clamp to minimum board and panel widths.
+        assert_eq!(analysis_board_width(available, 0.0), MIN_BOARD_COLUMN_WIDTH);
+        assert_eq!(
+            analysis_board_width(available, 1.0),
+            available - 24. - 14. - MIN_ANALYSIS_PANEL_WIDTH
+        );
+        // 1600px window minus 48px sidebar keeps ~46% default board column.
+        let wide = analysis_board_width(1552., 0.46);
+        assert!((wide - 1552. * 0.46).abs() < 0.01);
+        assert!(1552. - 24. - 14. - wide >= MIN_ANALYSIS_PANEL_WIDTH);
+    }
+
+    #[gpui::test]
+    fn analysis_splitter_drag_keyboard_reset_and_persist(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let profile = tempfile::tempdir().unwrap();
+        let profile_dir = profile.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            if view.active_is_new_tab(cx) {
+                view.convert_new_tab_to_analysis(None, cx);
+            }
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        let splitter = cx.debug_bounds("analysis-splitter").expect("splitter");
+        let before = workspace.read_with(cx, |view, _| view.preferences.board_split_ratio);
+        let center = splitter.center();
+        cx.simulate_mouse_down(center, MouseButton::Left, Default::default());
+        cx.run_until_parked();
+        cx.simulate_mouse_move(
+            gpui::point(center.x + px(80.), center.y),
+            MouseButton::Left,
+            Default::default(),
+        );
+        cx.run_until_parked();
+        cx.simulate_mouse_up(
+            gpui::point(center.x + px(80.), center.y),
+            MouseButton::Left,
+            Default::default(),
+        );
+        cx.run_until_parked();
+        let after_drag = workspace.read_with(cx, |view, _| view.preferences.board_split_ratio);
+        assert!(after_drag > before + 0.02, "drag {before} -> {after_drag}");
+
+        // Ratio persisted to preferences.json after mouse-up.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(25));
+            cx.run_until_parked();
+            if let Ok(loaded) = crate::preferences::load_from_dir(profile.path())
+                && (loaded.board_split_ratio - after_drag).abs() < 0.001
+            {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "ratio was not persisted"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+
+        // Keyboard: focus splitter, arrows resize, Home/End clamp, Enter resets.
+        let splitter = cx.debug_bounds("analysis-splitter").unwrap().center();
+        cx.simulate_click(splitter, Default::default());
+        cx.run_until_parked();
+        cx.simulate_keystrokes("right");
+        cx.run_until_parked();
+        let after_right = workspace.read_with(cx, |view, _| view.preferences.board_split_ratio);
+        assert!(
+            after_right > after_drag + 0.02,
+            "keyboard {after_drag} -> {after_right}"
+        );
+        cx.simulate_keystrokes("left");
+        cx.run_until_parked();
+        let after_left = workspace.read_with(cx, |view, _| view.preferences.board_split_ratio);
+        assert!(after_left < after_right - 0.01);
+        cx.simulate_keystrokes("end");
+        cx.run_until_parked();
+        let at_end = workspace.read_with(cx, |view, _| view.preferences.board_split_ratio);
+        assert!(at_end > after_right);
+        cx.simulate_keystrokes("home");
+        cx.run_until_parked();
+        let at_home = workspace.read_with(cx, |view, _| view.preferences.board_split_ratio);
+        assert!(at_home < after_left);
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        let reset = workspace.read_with(cx, |view, _| view.preferences.board_split_ratio);
+        assert!(
+            (reset - crate::preferences::DEFAULT_BOARD_SPLIT_RATIO).abs() < 0.001,
+            "reset {reset}"
+        );
+
+        // Double-click resets a changed ratio and stops resizing.
+        cx.simulate_keystrokes("right");
+        cx.run_until_parked();
+        let changed = workspace.read_with(cx, |view, _| view.preferences.board_split_ratio);
+        assert!((changed - reset).abs() > 0.01);
+        let splitter = cx.debug_bounds("analysis-splitter").unwrap().center();
+        cx.simulate_event(gpui::MouseDownEvent {
+            button: MouseButton::Left,
+            position: splitter,
+            modifiers: Default::default(),
+            click_count: 2,
+            first_mouse: false,
+        });
+        cx.run_until_parked();
+        cx.simulate_mouse_up(splitter, MouseButton::Left, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert!((view.preferences.board_split_ratio - reset).abs() < 0.001);
+            assert!(!view.resizing);
+        });
+    }
+
     #[gpui::test]
     fn toast_queue_renders_and_dismisses(cx: &mut gpui::TestAppContext) {
         let profile = tempfile::tempdir().unwrap();

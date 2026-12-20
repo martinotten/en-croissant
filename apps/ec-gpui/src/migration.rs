@@ -286,6 +286,7 @@ fn from_import_preferences(preferences: &GpuiPreferences) -> Preferences {
         accent_color: preferences.accent_color.clone(),
         font_size: preferences.font_size,
         board_image: preferences.board_image.clone(),
+        board_split_ratio: preferences::DEFAULT_BOARD_SPLIT_RATIO,
         is_3d: preferences.is_3d,
         telemetry_enabled: preferences.telemetry_enabled,
     }

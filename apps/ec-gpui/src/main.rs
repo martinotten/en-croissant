@@ -224,6 +224,7 @@ struct Workspace {
     opening_cache: Option<(Entity<Document>, usize, u64, String)>,
     move_input: String,
     focus: FocusHandle,
+    split_focus: FocusHandle,
     documents: Vec<Entity<Document>>,
     game: usize,
     recent: Vec<PathBuf>,
@@ -477,6 +478,7 @@ impl Workspace {
             opening_cache: None,
             move_input: String::new(),
             focus: cx.focus_handle(),
+            split_focus: cx.focus_handle(),
             documents: vec![cx.new(|_| initial)],
             game: 0,
             recent: preferences.recent.clone(),
@@ -1458,11 +1460,21 @@ impl Workspace {
             && self.sound_volume_focus.is_focused(window)
     }
 
+    fn splitter_focused(&self, window: &Window) -> bool {
+        self.page == Page::Board && self.split_focus.is_focused(window)
+    }
+
     fn back(&mut self, _: &Back, window: &mut Window, cx: &mut Context<Self>) {
         if self.sound_slider_focused(window) {
             cx.stop_propagation();
             let next = (self.preferences.sound_volume - 0.05).max(0.0);
             self.set_sound_volume(next, cx);
+            return;
+        }
+        if self.splitter_focused(window) {
+            cx.stop_propagation();
+            let ratio = self.preferences.board_split_ratio - 0.03;
+            self.set_board_split_ratio(ratio, window, true, cx);
             return;
         }
         if self.page != Page::Board {
@@ -1482,6 +1494,12 @@ impl Workspace {
             cx.stop_propagation();
             let next = (self.preferences.sound_volume + 0.05).min(1.0);
             self.set_sound_volume(next, cx);
+            return;
+        }
+        if self.splitter_focused(window) {
+            cx.stop_propagation();
+            let ratio = self.preferences.board_split_ratio + 0.03;
+            self.set_board_split_ratio(ratio, window, true, cx);
             return;
         }
         if self.page != Page::Board {
@@ -1527,6 +1545,11 @@ impl Workspace {
             self.set_sound_volume(0.0, cx);
             return;
         }
+        if self.splitter_focused(window) {
+            cx.stop_propagation();
+            self.set_board_split_ratio(0.0, window, true, cx);
+            return;
+        }
         if self.page != Page::Board {
             cx.propagate();
             return;
@@ -1538,6 +1561,11 @@ impl Workspace {
         if self.sound_slider_focused(window) {
             cx.stop_propagation();
             self.set_sound_volume(1.0, cx);
+            return;
+        }
+        if self.splitter_focused(window) {
+            cx.stop_propagation();
+            self.set_board_split_ratio(1.0, window, true, cx);
             return;
         }
         if self.page != Page::Board {

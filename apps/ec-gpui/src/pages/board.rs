@@ -1606,15 +1606,7 @@ impl Workspace {
                 bottom_elo,
                 material_bottom,
             )));
-        let divider = div()
-            .w(px(14.))
-            .h_full()
-            .flex_none()
-            .cursor(CursorStyle::ResizeColumn)
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|view, _, _, _| view.resizing = true),
-            );
+        let divider = self.analysis_splitter(cx);
         let preview_overlay = self.analysis_preview_overlay(cx);
         div()
             .relative()
