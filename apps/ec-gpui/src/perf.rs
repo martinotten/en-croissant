@@ -27,12 +27,13 @@
 //!
 //! `EC_GPUI_PERF_SCENARIO` selects one of the hands-off protocol scenarios:
 //! `drag-analysis` (default, manual drag unless autodrag is enabled),
+//! `baseline-animate` (minimal animated window, no workspace/board/engine),
 //! `large-pgn`, `db-scroll`, `memory`, `autosave` and `launch`. The scenario
 //! summary is written under `scenario_summary` in schema version 2 reports.
 
 use gpui::{
     App, Bounds, Context, IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent,
+    MouseUpEvent, ParentElement, Pixels, PlatformInput, Point, Render, ScrollDelta, ScrollEvent,
     ScrollSource, Size, Styled, TouchPhase, WeakEntity, Window, point, px,
 };
 use serde::{Deserialize, Serialize};
@@ -80,6 +81,7 @@ const SCENARIO_FINISH_FRAMES: u32 = 2;
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static FINISHED: AtomicBool = AtomicBool::new(false);
+static BASELINE_ANIMATE: AtomicBool = AtomicBool::new(false);
 static RECORDER: OnceLock<Mutex<Recorder>> = OnceLock::new();
 static BOARD_BOUNDS: Mutex<Option<Bounds<Pixels>>> = Mutex::new(None);
 static SCROLL_BOUNDS: Mutex<Option<Bounds<Pixels>>> = Mutex::new(None);
@@ -615,6 +617,24 @@ pub(crate) struct DragAnalysisSummary {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct BaselineAnimateSummary {
+    #[serde(default)]
+    pub frames: CategoryStats,
+    #[serde(default)]
+    pub p95_ms: f64,
+    #[serde(default)]
+    pub p95_paced_ms: Option<f64>,
+    #[serde(default)]
+    pub missed_frames: Option<usize>,
+    #[serde(default)]
+    pub count: usize,
+    #[serde(default)]
+    pub gate_pass: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gate_criterion: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct LargePgnSummary {
     pub pgn_path: Option<String>,
     pub pgn_sha256: Option<String>,
@@ -691,6 +711,8 @@ pub(crate) struct AutosaveSummary {
 pub(crate) struct ScenarioSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drag_analysis: Option<DragAnalysisSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baseline_animate: Option<BaselineAnimateSummary>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launch: Option<LaunchSummary>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1060,6 +1082,7 @@ fn sha256_hex(data: &[u8]) -> String {
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Scenario {
     DragAnalysis,
+    BaselineAnimate,
     LargePgn,
     DbScroll,
     Memory,
@@ -1071,6 +1094,7 @@ impl Scenario {
     fn parse(raw: &str) -> Option<Self> {
         match raw.trim().to_ascii_lowercase().as_str() {
             "" | "drag-analysis" => Some(Self::DragAnalysis),
+            "baseline-animate" => Some(Self::BaselineAnimate),
             "large-pgn" => Some(Self::LargePgn),
             "db-scroll" => Some(Self::DbScroll),
             "memory" => Some(Self::Memory),
@@ -1083,6 +1107,7 @@ impl Scenario {
     fn as_str(self) -> &'static str {
         match self {
             Self::DragAnalysis => "drag-analysis",
+            Self::BaselineAnimate => "baseline-animate",
             Self::LargePgn => "large-pgn",
             Self::DbScroll => "db-scroll",
             Self::Memory => "memory",
@@ -1595,6 +1620,7 @@ struct AutosaveState {
 
 enum ScenarioState {
     DragAnalysis,
+    BaselineAnimate,
     Launch(LaunchState),
     LargePgn(LargePgnState),
     DbScroll(DbScrollState),
@@ -1618,6 +1644,7 @@ struct Recorder {
     frames: Vec<FrameSample>,
     display: DisplayInfo,
     workspace: Option<WeakEntity<Workspace>>,
+    baseline_animation: Option<WeakEntity<BaselineAnimation>>,
     auto_drag: Option<AutoDrag>,
     /// Autodrag: the engine has been enabled once (never re-enabled if the
     /// user turns it off again).
@@ -1644,7 +1671,7 @@ impl Recorder {
                 Some(scenario) => scenario,
                 None => {
                     eprintln!(
-                        "perf: unknown scenario `{}` (expected drag-analysis, large-pgn, db-scroll, memory, autosave or launch); using drag-analysis",
+                        "perf: unknown scenario `{}` (expected drag-analysis, baseline-animate, large-pgn, db-scroll, memory, autosave or launch); using drag-analysis",
                         raw.trim()
                     );
                     Scenario::DragAnalysis
@@ -1670,6 +1697,10 @@ impl Recorder {
         let mut scenario_summary = ScenarioSummary::default();
         let scenario_state = match scenario {
             Scenario::DragAnalysis => ScenarioState::DragAnalysis,
+            Scenario::BaselineAnimate => {
+                scenario_summary.baseline_animate = Some(BaselineAnimateSummary::default());
+                ScenarioState::BaselineAnimate
+            }
             Scenario::Launch => {
                 scenario_summary.launch = Some(LaunchSummary::default());
                 ScenarioState::Launch(LaunchState::default())
@@ -1761,6 +1792,7 @@ impl Recorder {
             frames: Vec::new(),
             display: DisplayInfo::default(),
             workspace: None,
+            baseline_animation: None,
             auto_drag,
             auto_engine_requested: false,
             flip_requested: std::env::var(ENV_FLIP).is_ok_and(|value| value.trim() == "1"),
@@ -1821,6 +1853,13 @@ impl Recorder {
         self.last_frame = Some((now, cpu_ns));
         self.frame_index += 1;
         if let Some(sample) = sample {
+            // The first interval after window creation includes first-draw
+            // startup; keep the baseline comparison in steady state, like the
+            // drag gate window which starts after startup. `frame_index` is 1
+            // for that first interval (frame 0 had no previous callback).
+            if self.scenario == Scenario::BaselineAnimate && self.frame_index == 1 {
+                return;
+            }
             if self.auto_drag.is_some() && sample.dragging && sample.analysing {
                 self.auto_gate_ms += sample.interval_ms;
             }
@@ -1855,7 +1894,7 @@ impl Recorder {
                     summary.error = Some(message);
                 }
             }
-            Scenario::DragAnalysis | Scenario::Launch => {}
+            Scenario::DragAnalysis | Scenario::BaselineAnimate | Scenario::Launch => {}
         }
     }
 
@@ -1880,6 +1919,18 @@ impl Recorder {
         match state {
             ScenarioState::DragAnalysis => {
                 self.scenario_state = ScenarioState::DragAnalysis;
+            }
+            ScenarioState::BaselineAnimate => {
+                let recorded_ms = self
+                    .frames
+                    .first()
+                    .map(|frame| elapsed_ms - frame.t_ms)
+                    .unwrap_or(0.0);
+                if !self.frames.is_empty() && recorded_ms >= self.auto_seconds * 1000.0 {
+                    directive.quit = true;
+                    directive.quit_reason = Some("baseline-animate finished");
+                }
+                self.scenario_state = ScenarioState::BaselineAnimate;
             }
             ScenarioState::Launch(mut launch) => {
                 if obs.board_present || self.first_board_ms.is_some() {
@@ -2399,6 +2450,19 @@ impl Recorder {
                     gate_criterion: Some(criterion.to_string()),
                 });
             }
+            Scenario::BaselineAnimate => {
+                let frames = frame_summary.all.clone();
+                let (pass, criterion) = gate_verdict(&frames);
+                self.scenario_summary.baseline_animate = Some(BaselineAnimateSummary {
+                    p95_ms: frames.p95_ms,
+                    p95_paced_ms: frames.p95_paced_ms,
+                    missed_frames: frames.missed_frames,
+                    count: frames.count,
+                    gate_pass: (frames.count > 0).then_some(pass),
+                    gate_criterion: Some(criterion.to_string()),
+                    frames,
+                });
+            }
             Scenario::Launch => {
                 self.scenario_summary.launch = Some(LaunchSummary {
                     first_frame_ms: self.first_frame_ms,
@@ -2503,6 +2567,10 @@ pub(crate) fn init_process() {
     BACKGROUND_SESSION_WRITES.store(0, Ordering::Relaxed);
     BACKGROUND_SESSION_NS.store(0, Ordering::Relaxed);
     let recorder = Recorder::new(PathBuf::from(trimmed), start, auto_drag);
+    BASELINE_ANIMATE.store(
+        recorder.scenario == Scenario::BaselineAnimate,
+        Ordering::Release,
+    );
     if RECORDER.set(Mutex::new(recorder)).is_ok() {
         ACTIVE.store(true, Ordering::Release);
     }
@@ -2510,6 +2578,124 @@ pub(crate) fn init_process() {
 
 pub(crate) fn enabled() -> bool {
     ACTIVE.load(Ordering::Acquire)
+}
+
+pub(crate) fn baseline_mode() -> bool {
+    BASELINE_ANIMATE.load(Ordering::Acquire)
+}
+
+/// Minimal animated view for the `baseline-animate` perf scenario. It does not
+/// load a workspace, board, engine or profile data; it only repaints a square
+/// moving across the window every frame.
+pub(crate) struct BaselineAnimation {
+    frame: u64,
+}
+
+impl BaselineAnimation {
+    pub(crate) fn new(_cx: &mut Context<Self>) -> Self {
+        Self { frame: 0 }
+    }
+}
+
+impl Render for BaselineAnimation {
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let viewport = window.viewport_size();
+        let width = f32::from(viewport.width).max(1.0);
+        let height = f32::from(viewport.height).max(1.0);
+        let travel_x = (width - 96.0).max(1.0);
+        let travel_y = (height - 160.0).max(1.0);
+        let x = (self.frame as f32 * 7.0) % travel_x;
+        let y = 40.0 + (self.frame as f32 * 3.0) % travel_y;
+        gpui::div()
+            .size_full()
+            .relative()
+            .bg(gpui::rgb(0x111111))
+            .child(
+                gpui::div()
+                    .absolute()
+                    .left(px(x))
+                    .top(px(y))
+                    .size(px(64.))
+                    .rounded(px(8.))
+                    .bg(gpui::rgb(0x339AF0)),
+            )
+    }
+}
+
+fn display_info(window: &Window, cx: &App) -> DisplayInfo {
+    let refresh = window.refresh_interval(cx);
+    let viewport = window.viewport_size();
+    DisplayInfo {
+        scale_factor: Some(window.scale_factor()),
+        refresh_hz: refresh.map(|interval| {
+            let seconds = interval.as_secs_f64();
+            if seconds > 0.0 { 1.0 / seconds } else { 0.0 }
+        }),
+        refresh_interval_ms: refresh.map(|interval| interval.as_secs_f64() * 1000.0),
+        viewport_width: Some(f32::from(viewport.width)),
+        viewport_height: Some(f32::from(viewport.height)),
+    }
+}
+
+/// Starts the per-frame callback chain for the minimal baseline window.
+pub(crate) fn attach_baseline(
+    window: &mut Window,
+    cx: &mut Context<BaselineAnimation>,
+    animation: WeakEntity<BaselineAnimation>,
+) {
+    if !enabled() {
+        return;
+    }
+    let Some(recorder) = RECORDER.get() else {
+        return;
+    };
+    if let Ok(mut slot) = SCROLL_BOUNDS.lock() {
+        *slot = None;
+    }
+    if let Ok(mut recorder) = recorder.lock() {
+        recorder.workspace = None;
+        recorder.baseline_animation = Some(animation);
+        recorder.display = display_info(window, cx);
+    }
+    window.on_next_frame(baseline_frame_tick);
+}
+
+fn baseline_frame_tick(window: &mut Window, cx: &mut App) {
+    if !enabled() {
+        return;
+    }
+    let now = Instant::now();
+    let cpu_ns = thread_cpu_ns();
+    let work = take_work();
+    let Some(recorder) = RECORDER.get() else {
+        return;
+    };
+    let animation = match recorder.lock() {
+        Ok(recorder) => recorder.baseline_animation.clone(),
+        Err(_) => return,
+    };
+    if let Some(animation) = animation.as_ref() {
+        let _ = animation.update(cx, |view, cx| {
+            view.frame = view.frame.wrapping_add(1);
+            cx.notify();
+        });
+    }
+    let directive = match recorder.lock() {
+        Ok(mut recorder) => {
+            recorder.record(now, cpu_ns, false, false, false, false, false, work);
+            recorder.scenario_directive(now, &Observation::default())
+        }
+        Err(_) => return,
+    };
+    let (quit, reason) = (directive.quit, directive.quit_reason);
+    if quit {
+        if let Some(reason) = reason {
+            eprintln!("perf: {reason}, quitting to write the report");
+        }
+        cx.quit();
+        return;
+    }
+    window.on_next_frame(baseline_frame_tick);
 }
 
 /// Starts the per-frame callback chain for the main window.
@@ -2524,24 +2710,13 @@ pub(crate) fn attach(
     let Some(recorder) = RECORDER.get() else {
         return;
     };
-    let scale_factor = window.scale_factor();
-    let refresh = window.refresh_interval(cx);
-    let viewport = window.viewport_size();
     if let Ok(mut slot) = SCROLL_BOUNDS.lock() {
         *slot = None;
     }
     if let Ok(mut recorder) = recorder.lock() {
         recorder.workspace = Some(workspace);
-        recorder.display = DisplayInfo {
-            scale_factor: Some(scale_factor),
-            refresh_hz: refresh.map(|interval| {
-                let seconds = interval.as_secs_f64();
-                if seconds > 0.0 { 1.0 / seconds } else { 0.0 }
-            }),
-            refresh_interval_ms: refresh.map(|interval| interval.as_secs_f64() * 1000.0),
-            viewport_width: Some(f32::from(viewport.width)),
-            viewport_height: Some(f32::from(viewport.height)),
-        };
+        recorder.baseline_animation = None;
+        recorder.display = display_info(window, cx);
     }
     window.on_next_frame(frame_tick);
 }
@@ -3181,6 +3356,10 @@ mod tests {
             Scenario::parse("drag-analysis"),
             Some(Scenario::DragAnalysis)
         );
+        assert_eq!(
+            Scenario::parse("baseline-animate"),
+            Some(Scenario::BaselineAnimate)
+        );
         assert_eq!(Scenario::parse("large-pgn"), Some(Scenario::LargePgn));
         assert_eq!(Scenario::parse("db-scroll"), Some(Scenario::DbScroll));
         assert_eq!(Scenario::parse("memory"), Some(Scenario::Memory));
@@ -3194,6 +3373,10 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&Scenario::Autosave).unwrap(),
             "\"autosave\""
+        );
+        assert_eq!(
+            serde_json::to_string(&Scenario::BaselineAnimate).unwrap(),
+            "\"baseline-animate\""
         );
     }
 
@@ -3210,7 +3393,28 @@ mod tests {
         };
         let value = serde_json::to_value(&drag).unwrap();
         assert!(value["drag_analysis"]["gate_pass"].as_bool().unwrap());
+        assert!(value.get("baseline_animate").is_none());
         assert!(value.get("large_pgn").is_none());
+
+        let frames =
+            CategoryStats::from_frames([scroll_sample(16.0, 2.0)].iter(), Some(1000.0 / 60.0));
+        let baseline = ScenarioSummary {
+            baseline_animate: Some(BaselineAnimateSummary {
+                frames: frames.clone(),
+                p95_ms: frames.p95_ms,
+                p95_paced_ms: frames.p95_paced_ms,
+                missed_frames: frames.missed_frames,
+                count: frames.count,
+                gate_pass: Some(true),
+                gate_criterion: Some("raw p95 <= 16.7 ms".into()),
+            }),
+            ..Default::default()
+        };
+        let value = serde_json::to_value(&baseline).unwrap();
+        assert_eq!(value["baseline_animate"]["frames"]["count"], 1);
+        assert_eq!(value["baseline_animate"]["missed_frames"], 0);
+        let parsed: ScenarioSummary = serde_json::from_value(value).unwrap();
+        assert_eq!(parsed, baseline);
 
         let large = ScenarioSummary {
             large_pgn: Some(LargePgnSummary {

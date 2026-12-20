@@ -554,8 +554,8 @@ full metadata normalization and parity for malformed input remain open.
 
 **Full protocol in one command (macOS):** `apps/ec-gpui/scripts/perf-suite-mac.py`
 runs every metric of `docs/gpui/measurement-protocol.md` hands-off (10 rounds,
-both board orientations, warm and cold launches, Tauri baseline, optional
-display modes), checks the machine first, and writes
+both board orientations, GPUI baseline-animate, warm and cold launches, Tauri
+baseline, optional display modes), checks the machine first, and writes
 `perf-results/suite-<date>-<commit>/summary.md`. Setup and options:
 measurement protocol → "Automated suite on the Mac". The single-scenario
 commands below remain available.
@@ -585,6 +585,9 @@ out of the real `perf-results/` folder.
 apps/ec-gpui/scripts/perf-mac.sh /opt/homebrew/bin/stockfish
 EC_GPUI_PERF_AUTODRAG=1 apps/ec-gpui/scripts/perf-mac.sh /opt/homebrew/bin/stockfish
 
+# 1b. GPUI baseline (minimal animated window, no workspace/board/engine)
+apps/ec-gpui/scripts/perf-mac.sh --scenario baseline-animate
+
 # 2. Large PGN open: generates perf-results/large-pgn-10000.pgn if missing
 apps/ec-gpui/scripts/perf-mac.sh --scenario large-pgn
 
@@ -607,7 +610,7 @@ apps/ec-gpui/scripts/perf-mac.sh --scenario launch --runs 10
 The positional Stockfish path is required for `drag-analysis` and `memory`
 and optional for the other scenarios (it defaults to `which stockfish` or
 `$EC_UCI_ENGINE`). The script options are `--scenario
-drag-analysis|large-pgn|db-scroll|memory|autosave|launch`, `--runs N`, `--db <path>`,
+drag-analysis|baseline-animate|large-pgn|db-scroll|memory|autosave|launch`, `--runs N`, `--db <path>`,
 `--results-dir <dir>` and `--help`. `EC_GPUI_PERF_BIN=<path>` skips the release
 build and uses an existing binary (useful for testing the script under Xvfb).
 
@@ -677,8 +680,8 @@ cargo run --locked --release --manifest-path apps/ec-gpui/Cargo.toml -- apps/ec-
 ```
 
 Scenario environment variables: `EC_GPUI_PERF_SCENARIO` is
-`drag-analysis` (default), `large-pgn`, `db-scroll`, `memory`, `autosave` or
-`launch`; `EC_GPUI_PERF_PGN` supplies the PGN for `db-scroll`/`memory`
+`drag-analysis` (default), `baseline-animate`, `large-pgn`, `db-scroll`,
+`memory`, `autosave` or `launch`; `EC_GPUI_PERF_PGN` supplies the PGN for `db-scroll`/`memory`
 (large-pgn/autosave read the command-line path or this variable);
 `EC_GPUI_PERF_DB` supplies an existing DuckDB file for `db-scroll`;
 `EC_GPUI_PERF_SECONDS` sets the drag-under-analysis or memory-analysis duration

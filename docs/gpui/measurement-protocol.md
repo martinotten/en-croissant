@@ -244,7 +244,7 @@ apps/ec-gpui/scripts/perf_report.py perf-results/ --rows
 
 Useful options: `--runs N` (default 10), `--warm-launches N` (20),
 `--cold-launches N` (10; `0` skips `sudo purge`), `--memory-runs N` (3),
-`--drag-seconds N` (30), `--only drag,db-scroll,autosave,large-pgn,memory,launch,tauri`,
+`--drag-seconds N` (30), `--only baseline,drag,db-scroll,autosave,large-pgn,memory,launch,tauri`,
 `--no-tauri`, `--cooldown S`, `--timeout S`. Pass the Stockfish path as the
 last argument if it is not on `PATH`.
 
@@ -255,10 +255,11 @@ last argument if it is not on `PATH`.
   warns about load, thermal throttling and uncommitted changes. Records the
   environment block (OS build, machine, CPU, RAM, GPU, displays, power, engine
   `id name` + path + SHA-256, large-PGN SHA-256, Tauri version, commit).
-- **Per display mode**: one 10 s warm-up drag (discarded), then N rounds of
-  drag under analysis in default and flipped orientation
-  (`EC_GPUI_PERF_FLIP=1`), database scroll and auto-save. Display modes are
-  restored afterwards, also when interrupted.
+- **Per display mode**: one orientation-independent `baseline-animate` run
+  (minimal animated window, no workspace/board/engine), one 10 s warm-up drag
+  (discarded), then N rounds of drag under analysis in default and flipped
+  orientation (`EC_GPUI_PERF_FLIP=1`), database scroll and auto-save. Display
+  modes are restored afterwards, also when interrupted.
 - **Then**: N rounds of large-PGN open, memory runs paired with Tauri idle
   memory, warm launches alternating GPUI/Tauri, and cold launches with
   `sudo purge` before each launch (GPUI and Tauri alternating).
@@ -268,8 +269,10 @@ last argument if it is not on `PATH`.
   `suite.json`, so `--resume` continues where it stopped.
 - **Summary** (`summary.md`, `summary.json`): environment block; the drag gate
   per display mode and orientation (a configuration passes when all of its
-  ≥ 10 runs pass the per-run gate below); the summary block with median / p95
-  over runs and the Tauri baseline where it can be measured; invalid runs; and
+  ≥ 10 runs pass the per-run gate below); the GPUI baseline (empty animation)
+  row with missed frames and paced p95 plus the `drag misses X/N vs baseline
+  Y/M` line; the summary block with median / p95 over runs and the Tauri
+  baseline where it can be measured; invalid runs; and
   what is still missing for the full protocol (60 Hz at scale 1.00 and 2.00 in
   both orientations, cold/warm launch counts, Tauri baseline). `--rows` prints
   lines for the "Recorded runs" table below.
@@ -289,18 +292,23 @@ is not touched):
 | Protocol metric | Command | Report fields |
 | --- | --- | --- |
 | Drag frame times during analysis (manual or hands-off) | `apps/ec-gpui/scripts/perf-mac.sh /opt/homebrew/bin/stockfish` or `EC_GPUI_PERF_AUTODRAG=1 apps/ec-gpui/scripts/perf-mac.sh /opt/homebrew/bin/stockfish` | `summary.dragging_and_analysing` (raw p50/p95/p99/max, `p95_paced_ms`, `missed_frames`), `scenario_summary.drag_analysis` |
+| GPUI baseline (empty animation) | `apps/ec-gpui/scripts/perf-mac.sh --scenario baseline-animate` | `scenario_summary.baseline_animate` (`frames`, p95/paced/missed, `gate_pass`) |
 | Large PGN open | `apps/ec-gpui/scripts/perf-mac.sh --scenario large-pgn` | `scenario_summary.large_pgn` (`t_board_ms`, `t_indexed_ms`, `games`, `pgn_sha256`, `pgn_bytes`, peak RSS) |
 | Database scrolling | `apps/ec-gpui/scripts/perf-mac.sh --scenario db-scroll` (or `--db /path/to/library.duckdb`) | `scenario_summary.db_scroll` (`scroll` p50/p95/p99/max/paced/missed, `import_ms`, `games`, peak RSS) |
 | Memory after launch / large PGN / analysis + engine | `apps/ec-gpui/scripts/perf-mac.sh --scenario memory` | `scenario_summary.memory` (`after_launch`, `after_large_pgn`, `analysis` app/engine/total peak RSS and PIDs) |
 | Auto-save responsiveness | `apps/ec-gpui/scripts/perf-mac.sh --scenario autosave` | `scenario_summary.autosave` (`edits`, `duration_ms`, `saving` p50/p95/p99/max interval and CPU time, `target_max_ms`, `target_pass`, peak RSS); frames tagged `saving` |
 | Cold/warm launch (repeated fresh processes) | `apps/ec-gpui/scripts/perf-mac.sh --scenario launch --runs 10` | `<report-prefix>-runs.json` (per-run `first_frame_ms`/`first_board_ms`, median/p95/min/max; Tauri window ms when alternating) |
 
-The summary also includes a **Missed-frame diagnostics** section: for every
-run with genuine 2R+ intervals it lists each missed frame's `interval_ms`,
-`cpu_ms`, tracked main-thread work (`engine_updates`, `session_writes`,
-`autosave_events`, `notifies`, `main_work_ms`) and which kinds of work
-coincided. Old reports without work fields remain readable and are marked as
-lacking diagnostics.
+The summary also includes a **Missed-frame diagnostics** section: gate-window
+misses (`dragging && analysing`) are counted and listed separately from
+startup/outside-gate misses (the latter only appear as a count column). Each
+listed gate miss shows `interval_ms`, `cpu_ms`, tracked main-thread work
+(`engine_updates`, `session_writes`, `autosave_events`, `notifies`,
+`main_work_ms`) and which kinds of work coincided. The summary block has a
+separate **GPUI baseline (empty animation)** row with missed frames and paced
+p95, plus a `drag misses X/N vs baseline Y/M` comparison line. Old reports
+without work fields or baseline runs remain readable and are marked as
+lacking diagnostics/baseline.
 
 The large-PGN input is generated deterministically by
 `apps/ec-gpui/scripts/gen-large-pgn.py --output perf-results/large-pgn-10000.pgn`
@@ -355,6 +363,35 @@ run (engine auto-enabled, 30 s of drag under analysis) had no drag frame above
 frames were 14 idle startup frames (p95 31.7 ms) and one 54 ms analysis-only
 frame. Still outstanding for the full protocol: repeated runs (×10),
 100% scale, Windows/Linux installs, and the Tauri baseline.
+
+### GPUI 0.3 macOS frame scheduling note
+
+On macOS 14+, GPUI 0.3 paces a window with a main-run-loop `CADisplayLink`
+(`gpui_platform_apple::display_link`; older macOS uses the shared
+`CVDisplayLink`). The display link only delivers vsync ticks. The Metal
+renderer acquires a drawable from a `CAMetalLayer` configured with
+`maximumDrawableCount = 3` and presents immediately with
+`commandBuffer.presentDrawable` + `commit`, without queuing a target
+presentation timestamp. `presentsWithTransaction` is off for normal frames and
+is only switched on temporarily for synchronous native-view/display-layer/key
+activation draws (`waitUntilScheduled` + `drawable.present()` inside the
+AppKit transaction). GPUI does not set `displaySyncEnabled` (Metal defaults it
+to true).
+
+The 60 Hz drag misses are isolated single 2R (~33 ms) intervals with ~1 ms
+UI-thread CPU, no engine/session/autosave work and `main_work_ms` ~0; the
+`baseline-animate` scenario (a minimal animated window with no workspace,
+board or engine) checks whether the same cadence appears with trivial app
+work. Candidate causes are therefore in the GPUI/AppKit/WindowServer path: a
+skipped main-run-loop display-link tick or a tick whose callback lands after
+the next vsync, WindowServer/Metal not returning the next drawable/presenting
+until a later refresh, a synchronous `presentsWithTransaction` path, or
+60 Hz display-link/ProMotion/display-reconfiguration behavior. Candidate
+fixes to evaluate (without vendoring GPUI): queue presents with an explicit
+`CAMetalDisplayLink`/`targetPresentationTimestamp`, verify `displaySyncEnabled`
+and `presentsWithTransaction` stay off during steady-state drags, keep enough
+drawables (`maximumDrawableCount`), or decouple drawing from display-link
+callbacks and present on vsync.
 
 **60 Hz jitter note:** the `6950b4b2` run's 1800 drag frames span exactly
 30.0 s = 1800 refresh periods, so no presentation was missed. Every slow

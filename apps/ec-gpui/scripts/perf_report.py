@@ -312,6 +312,24 @@ def aggregate(reports, suites):
         details = missed_frame_details(report)
         if not details:
             continue
+        gate_details = [f for f in details if f["dragging"] and f["analysing"]]
+        startup_details = [f for f in details if not (f["dragging"] and f["analysing"])]
+        summary = missed_diagnostics_summary(gate_details) or {
+            "count": 0,
+            "with_engine_updates": 0,
+            "with_session_writes": 0,
+            "with_autosave_events": 0,
+            "with_notifies": 0,
+            "main_work_median_ms": 0.0,
+            "main_work_max_ms": 0.0,
+            "engine_updates": 0,
+            "engine_update_ms": 0.0,
+            "session_writes": 0,
+            "session_write_ms": 0.0,
+            "autosave_events": 0,
+            "autosave_ms": 0.0,
+            "notifies": 0,
+        }
         missed_diagnostics.append(
             {
                 "path": report["_path"],
@@ -319,8 +337,10 @@ def aggregate(reports, suites):
                 "display": display_label(display_key(report)),
                 "orientation": "flipped" if report.get("board_flipped") else "default",
                 "has_diagnostics": "diagnostics" in report,
-                "frames": details,
-                "summary": missed_diagnostics_summary(details),
+                "frames": gate_details,
+                "startup_frames": startup_details,
+                "startup_count": len(startup_details),
+                "summary": summary,
             }
         )
     result["missed_diagnostics"] = missed_diagnostics
@@ -386,6 +406,50 @@ def aggregate(reports, suites):
         "window_errors": [
             s.get("window_probe_error") for samples in tauri.values() for s in samples
         ],
+    }
+    baseline = defaultdict(list)
+    for report in by_scenario["baseline-animate"]:
+        summary = (report.get("scenario_summary") or {}).get("baseline_animate") or {}
+        cat = summary.get("frames") or (report.get("summary") or {}).get("all") or {}
+        missed = cat.get("missed_frames")
+        if missed is None:
+            missed = summary.get("missed_frames")
+        paced = cat.get("p95_paced_ms")
+        if paced is None:
+            paced = summary.get("p95_paced_ms")
+        p95 = cat.get("p95_ms")
+        if p95 is None:
+            p95 = summary.get("p95_ms")
+        baseline[display_key(report)].append(
+            {
+                "missed": int(missed or 0),
+                "frames": int(cat.get("count") or summary.get("count") or 0),
+                "paced": paced,
+                "p95": p95,
+            }
+        )
+    baseline_rows = []
+    for key, runs in sorted(baseline.items(), key=lambda item: str(item[0])):
+        baseline_rows.append(
+            {
+                "display": display_label(key),
+                "hz": key[0],
+                "scale": key[1],
+                "runs": len(runs),
+                "missed": sum(r["missed"] for r in runs),
+                "frames": sum(r["frames"] for r in runs),
+                "p95_paced": stats([r["paced"] for r in runs]),
+                "p95": stats([r["p95"] for r in runs]),
+            }
+        )
+    result["baseline"] = baseline_rows
+    all_baseline = [r for runs in baseline.values() for r in runs]
+    result["baseline_totals"] = {
+        "runs": len(all_baseline),
+        "missed": sum(r["missed"] for r in all_baseline),
+        "frames": sum(r["frames"] for r in all_baseline),
+        "p95_paced": stats([r["paced"] for r in all_baseline]),
+        "p95": stats([r["p95"] for r in all_baseline]),
     }
     result["environment"] = next((s.get("environment") for s in reversed(suites) if s.get("environment")), None)
     result["missing"] = missing(result)
@@ -482,6 +546,35 @@ def render(result):
     if not result["drag"]:
         lines.append("| TBD | | | | | | | | | |")
     lines.append("")
+    baseline_totals = result.get("baseline_totals") or {}
+    if result["drag"]:
+        drag_missed = sum(g["missed"] for g in result["drag"])
+        drag_frames = sum(g["frames"] for g in result["drag"])
+        if baseline_totals.get("runs"):
+            lines.append(
+                "drag misses {}/{} vs baseline {}/{}".format(
+                    drag_missed,
+                    drag_frames,
+                    baseline_totals["missed"],
+                    baseline_totals["frames"],
+                )
+            )
+        else:
+            lines.append("drag misses {}/{} vs baseline not recorded".format(drag_missed, drag_frames))
+        lines.append("")
+    for row in result.get("baseline") or []:
+        lines.append(
+            "GPUI baseline (empty animation): {} — runs={} missed {}/{} paced p95 median {} ms, p95 median {} ms".format(
+                row["display"],
+                row["runs"],
+                row["missed"],
+                row["frames"],
+                fmt(row["p95_paced"]),
+                fmt(row["p95"]),
+            )
+        )
+    if result.get("baseline"):
+        lines.append("")
 
     diagnostics = result.get("missed_diagnostics") or []
     lines += ["## Missed-frame diagnostics", ""]
@@ -493,17 +586,22 @@ def render(result):
             "Known main-thread work is the per-frame sum of engine-update, session-snapshot and "
             "auto-save callback wall time; `cpu_ms` is UI-thread CPU time.",
             "",
-            "| Run | Display | Orientation | Missed | main work median / max (ms) | with engine updates | with session writes | with auto-save | with notifies |",
-            "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+            "Gate-window misses are frames with `dragging && analysing`; startup/outside-gate misses are counted separately and not attributed to the drag gate.",
+            "",
+            "| Run | Display | Orientation | Gate misses | Startup misses | main work median / max (ms) | with engine updates | with session writes | with auto-save | with notifies |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
         ]
         for item in diagnostics:
             s = item["summary"]
+            run_note = "" if item.get("has_diagnostics") else " (no work diagnostics: older report)"
             lines.append(
-                "| `{}` | {} | {} | {} | {:g} / {:g} | {} | {} | {} | {} |".format(
+                "| `{}`{} | {} | {} | {} | {} | {:g} / {:g} | {} | {} | {} | {} |".format(
                     Path(item["path"]).name,
+                    run_note,
                     item["display"],
                     item["orientation"],
                     s["count"],
+                    item.get("startup_count", 0),
                     s["main_work_median_ms"],
                     s["main_work_max_ms"],
                     s["with_engine_updates"],
@@ -514,6 +612,8 @@ def render(result):
             )
         lines.append("")
         for item in diagnostics:
+            if not item["frames"]:
+                continue
             note = "" if item.get("has_diagnostics") else " (no work diagnostics: older report)"
             lines.append("`{}`{}".format(item["path"], note))
             for frame in item["frames"]:
@@ -565,6 +665,26 @@ def render(result):
     for label, g, t, note in rows:
         tauri_cell = fmt_mp(t) if t else ("TBD" if "Tauri" in note else not_instr)
         lines.append("| {} | {} | {} | {} | {} |".format(label, tauri_cell, fmt_mp(g), delta(g, t), note))
+    baseline_totals = result.get("baseline_totals") or {}
+    if baseline_totals.get("runs"):
+        baseline_note = "minimal animated window; missed {}/{}; paced p95 median {} ms".format(
+            baseline_totals["missed"],
+            baseline_totals["frames"],
+            fmt(baseline_totals.get("p95_paced")),
+        )
+        baseline_cell = "missed {}/{}, paced p95 {}".format(
+            baseline_totals["missed"],
+            baseline_totals["frames"],
+            fmt(baseline_totals.get("p95_paced")),
+        )
+    else:
+        baseline_note = "minimal animated window"
+        baseline_cell = "TBD"
+    lines.append(
+        "| GPUI baseline (empty animation) | not instrumented | {} | | {} |".format(
+            baseline_cell, baseline_note
+        )
+    )
     if tauri["version"]:
         lines.append("")
         lines.append("Tauri baseline: installed En Croissant {} (its own user profile).".format(tauri["version"]))

@@ -1835,13 +1835,11 @@ fn main() {
     });
     app.run(move |cx: &mut App| {
         let _instance_server = server;
-        fonts::register(cx);
         cx.on_app_quit(|_| {
             perf::finish();
             async {}
         })
         .detach();
-        bind_keys(cx);
         let displays: Vec<window_state::DisplayRect> = cx
             .displays()
             .iter()
@@ -1879,6 +1877,38 @@ fn main() {
                 cx,
             )
         });
+        if perf::baseline_mode() {
+            // Minimal window: no workspace, board, engine, profile or input
+            // bindings. Same window size/scale handling as the main window so
+            // the frame cadence is directly comparable to the drag gate.
+            let open = cx.open_window(
+                WindowOptions {
+                    window_bounds: Some(bounds),
+                    window_min_size: Some(size(px(680.), px(540.))),
+                    titlebar: Some(gpui::TitlebarOptions {
+                        title: Some(brand::WINDOW_TITLE.into()),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                move |window, cx| {
+                    cx.new(|cx| {
+                        let view = perf::BaselineAnimation::new(cx);
+                        let weak = cx.weak_entity();
+                        perf::attach_baseline(window, cx, weak);
+                        view
+                    })
+                },
+            );
+            cx.spawn(async move |_cx| {
+                let _ = open.await;
+            })
+            .detach();
+            cx.activate(true);
+            return;
+        }
+        fonts::register(cx);
+        bind_keys(cx);
         let window_inbox = inbox.clone();
         let reopen_for_run = Rc::clone(&reopen_window);
         let open = cx.open_window(

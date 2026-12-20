@@ -11,8 +11,9 @@ What it does (docs/gpui/measurement-protocol.md):
      and SHA-256, Tauri version, commit).
   2. Keeps the Mac awake (caffeinate), builds the release binary once.
   3. Per display mode (current mode, or each --display via displayplacer):
-     one discarded warm-up drag, then N rounds of drag under analysis (default
-     and flipped orientation), database scroll and auto-save.
+     one baseline-animate run (orientation-independent), one discarded warm-up
+     drag, then N rounds of drag under analysis (default and flipped
+     orientation), database scroll and auto-save.
   4. N rounds of large-PGN open, memory runs, warm launches alternating GPUI
      and the installed Tauri app, Tauri idle memory, and cold launches with
      `sudo purge` before each (GPUI and Tauri alternating).
@@ -445,6 +446,12 @@ class Runner:
             return " | drag p95 {} ms, paced {}, missed {}, n={} → {}".format(
                 cat.get("p95_ms"), cat.get("p95_paced_ms"), cat.get("missed_frames"), cat.get("count"), verdict
             )
+        if scenario == "baseline-animate":
+            summary = (data.get("scenario_summary") or {}).get("baseline_animate") or {}
+            cat = summary.get("frames") or data["summary"].get("all", {})
+            return " | baseline p95 {} ms, paced {}, missed {}, n={}".format(
+                cat.get("p95_ms"), cat.get("p95_paced_ms"), cat.get("missed_frames"), cat.get("count")
+            )
         if scenario == "launch":
             return " | first board {} ms".format(data["startup"].get("first_board_ms"))
         return ""
@@ -590,7 +597,7 @@ def keep_sudo_alive(stop):
 def plan(args):
     """Estimated minutes, printed before starting."""
     per_round = 2 * (args.drag_seconds + 25) + 60 + 45  # drag ×2, db-scroll, autosave
-    minutes = len(args.display or [None]) * (args.runs * per_round + args.drag_seconds + 25) / 60
+    minutes = len(args.display or [None]) * (args.runs * per_round + 2 * args.drag_seconds + 50) / 60
     minutes += args.runs * 20 / 60 + args.memory_runs * 75 / 60
     minutes += (args.warm_launches + args.cold_launches) * 2 * 12 / 60 + 3 * 25 / 60
     return round(minutes)
@@ -614,7 +621,7 @@ def main():
         help='displayplacer arguments for one display mode, e.g. \'"id:<id> res:1512x982 hz:60 scaling:on"\'; '
         "repeat for several modes (scale 2.0 and 1.0, 60 Hz). Without it the current mode is measured.",
     )
-    parser.add_argument("--only", help="comma list of: drag,db-scroll,autosave,large-pgn,memory,launch,tauri")
+    parser.add_argument("--only", help="comma list of: baseline,drag,db-scroll,autosave,large-pgn,memory,launch,tauri")
     parser.add_argument("--cooldown", type=float, default=5.0, help="seconds between runs")
     parser.add_argument("--timeout", type=int, default=600, help="watchdog per run (s)")
     parser.add_argument("--max-load", type=float, default=3.0)
@@ -628,7 +635,7 @@ def main():
 
     if args.quick:
         args.runs, args.memory_runs, args.warm_launches, args.cold_launches = 1, 1, 2, 0
-    only = set((args.only or "drag,db-scroll,autosave,large-pgn,memory,launch,tauri").split(","))
+    only = set((args.only or "baseline,drag,db-scroll,autosave,large-pgn,memory,launch,tauri").split(","))
     if "tauri" not in only:
         args.no_tauri = True
 
@@ -693,6 +700,13 @@ def main():
             if mode:
                 set_display(mode)
             tag = "d{}".format(index)
+            if "baseline" in only:
+                runner.gpui(
+                    "{}-baseline-animate".format(tag),
+                    "baseline-animate",
+                    display=mode,
+                    seconds=args.drag_seconds,
+                )
             if "drag" in only:
                 runner.gpui("{}-warmup-drag".format(tag), "drag-analysis", display=mode, warmup=True, seconds=10)
             for r in range(1, args.runs + 1):

@@ -97,6 +97,13 @@ class AggregateTests(unittest.TestCase):
             data["diagnostics"] = {"engine_updates": 12, "session_writes": 1}
             data["frames"] = [
                 {
+                    "t_ms": 219.4,
+                    "interval_ms": 40.2,
+                    "cpu_ms": 19.2,
+                    "dragging": False,
+                    "analysing": False,
+                },
+                {
                     "t_ms": 11789.9,
                     "interval_ms": 16.66,
                     "cpu_ms": 1.23,
@@ -137,11 +144,16 @@ class AggregateTests(unittest.TestCase):
         self.assertEqual(item["summary"]["with_notifies"], 1)
         self.assertEqual(item["summary"]["engine_updates"], 2)
         self.assertEqual(item["summary"]["main_work_max_ms"], 0.6)
+        self.assertEqual(item["startup_count"], 1)
+        self.assertEqual(item["summary"]["count"], 1)
         self.assertIn("Missed-frame diagnostics", text)
         self.assertIn("11823.3", text)
         self.assertIn("engine_updates=2", text)
         self.assertIn("session_writes=1", text)
         self.assertIn("main_work=0.6 ms", text)
+        self.assertIn("Startup misses", text)
+        # Startup misses are counted separately and not listed with gate work.
+        self.assertNotIn("219.4", text)
 
     def test_missed_frame_diagnostics_accept_old_reports_without_work_fields(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -154,9 +166,50 @@ class AggregateTests(unittest.TestCase):
             text = perf_report.render(result)
         item = result["missed_diagnostics"][0]
         self.assertFalse(item["has_diagnostics"])
-        self.assertEqual(item["summary"]["count"], 1)
+        self.assertEqual(item["summary"]["count"], 0)
+        self.assertEqual(item["startup_count"], 1)
         self.assertEqual(item["summary"]["main_work_max_ms"], 0.0)
+        self.assertIn("Startup misses", text)
         self.assertIn("older report", text)
+
+    def test_baseline_row_and_drag_vs_baseline_missed_comparison(self):
+        with tempfile.TemporaryDirectory() as folder:
+            drag = report(p95=16.9)
+            drag["summary"]["dragging_and_analysing"].update(
+                count=1798, missed_frames=2, p95_paced_ms=16.9
+            )
+            self.write(folder, "drag.json", drag)
+            baseline = report("baseline-animate")
+            baseline["summary"]["all"] = category(16.8, count=1800, missed=1, paced=16.75)
+            baseline["scenario_summary"] = {
+                "baseline_animate": {
+                    "frames": category(16.8, count=1800, missed=1, paced=16.75),
+                    "p95_ms": 16.8,
+                    "p95_paced_ms": 16.75,
+                    "missed_frames": 1,
+                    "count": 1800,
+                }
+            }
+            self.write(folder, "baseline.json", baseline)
+            result = perf_report.aggregate(*perf_report.load([folder]))
+            text = perf_report.render(result)
+        self.assertEqual(result["baseline_totals"]["runs"], 1)
+        self.assertEqual(result["baseline_totals"]["missed"], 1)
+        self.assertEqual(result["baseline_totals"]["frames"], 1800)
+        self.assertEqual(result["baseline"][0]["p95_paced"]["median"], 16.75)
+        self.assertIn("GPUI baseline (empty animation)", text)
+        self.assertIn("missed 1/1800", text)
+        self.assertIn("drag misses 2/1798 vs baseline 1/1800", text)
+
+    def test_old_reports_without_baseline_remain_readable(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.write(folder, "drag.json", report(p95=16.0))
+            result = perf_report.aggregate(*perf_report.load([folder]))
+            text = perf_report.render(result)
+        self.assertEqual(result["baseline"], [])
+        self.assertEqual(result["baseline_totals"]["runs"], 0)
+        self.assertIn("GPUI baseline (empty animation)", text)
+        self.assertIn("drag misses 0/1800 vs baseline not recorded", text)
 
     def test_suite_log_marks_warmups_cold_runs_orphans_and_tauri(self):
         with tempfile.TemporaryDirectory() as folder:

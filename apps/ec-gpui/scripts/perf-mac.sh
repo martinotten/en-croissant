@@ -9,6 +9,8 @@
 # under perf-results/ (or --results-dir). Scenarios:
 #   drag-analysis  default: bundled sample PGN, manual drag under analysis
 #                  (or EC_GPUI_PERF_AUTODRAG=1 for a hands-off synthetic drag)
+#   baseline-animate  minimal animated window (no workspace, board or engine);
+#                  measures the GPUI/macOS frame-scheduling baseline
 #   large-pgn      open the deterministic 10,000-game PGN and auto-quit
 #   db-scroll      import that PGN into a disposable DuckDB database and
 #                  scroll the Database games table with synthetic wheel events
@@ -65,8 +67,9 @@ Usage: $(basename "$0") [options] [path-to-stockfish]
                       optional for the other scenarios.
 
 Options:
-  --scenario <name>   drag-analysis (default), large-pgn, db-scroll, memory, autosave,
-                      launch (with --runs > 1 and no --scenario, launch is used)
+  --scenario <name>   drag-analysis (default), baseline-animate, large-pgn,
+                      db-scroll, memory, autosave, launch (with --runs > 1 and
+                      no --scenario, launch is used)
   --runs <N>          repeat launches N times in fresh processes/profiles;
                       prints median/p95 of first_frame/first_board
   --db <path>         existing .duckdb/.db3 file for db-scroll instead of importing
@@ -178,10 +181,10 @@ if [ -z "$SCENARIO" ]; then
 fi
 
 case "$SCENARIO" in
-    drag-analysis|large-pgn|db-scroll|memory|autosave|launch) ;;
+    drag-analysis|baseline-animate|large-pgn|db-scroll|memory|autosave|launch) ;;
     *)
         echo "error: unknown scenario: $SCENARIO" >&2
-        echo "       expected drag-analysis, large-pgn, db-scroll, memory, autosave or launch" >&2
+        echo "       expected drag-analysis, baseline-animate, large-pgn, db-scroll, memory, autosave or launch" >&2
         exit 1
         ;;
 esac
@@ -663,6 +666,22 @@ elif scenario == "launch":
         summary.get("first_board_ms"),
         summary.get("first_board_frame"),
     ))
+elif scenario == "baseline-animate":
+    summary = scenario_summary.get("baseline_animate") or {}
+    stats = summary.get("frames") or report["summary"]["all"]
+    print(
+        "baseline-animate: frames={} p50={} ms p95={} ms p99={} ms max={} ms missed={} p95_paced={} ms gate_pass={} ({})".format(
+            stats.get("count"),
+            stats.get("p50_ms"),
+            stats.get("p95_ms"),
+            stats.get("p99_ms"),
+            stats.get("max_ms"),
+            stats.get("missed_frames"),
+            stats.get("p95_paced_ms"),
+            summary.get("gate_pass"),
+            summary.get("gate_criterion"),
+        )
+    )
 elif scenario == "drag-analysis":
     print("synthetic_autodrag={}".format(report.get("synthetic_autodrag")))
     print()
