@@ -1220,6 +1220,11 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Kommentar hinzufügen…",
             "Ajouter un commentaire…",
         ),
+        (
+            "Comments can't contain }",
+            "Kommentare dürfen kein } enthalten",
+            "Les commentaires ne peuvent pas contenir de }",
+        ),
         ("1 item", "1 Eintrag", "1 élément"),
         ("New name", "Neuer Name", "Nouveau nom"),
         ("{due} due", "{due} fällig", "{due} à faire"),
@@ -4564,8 +4569,16 @@ mod tests {
         assert_eq!(text("Settings"), "Einstellungen");
         // GPUI-only fallback pairs still work for German/French.
         assert_eq!(text("Application menu"), "Anwendungsmenü");
+        assert_eq!(
+            text("Comments can't contain }"),
+            "Kommentare dürfen kein } enthalten"
+        );
         activate("fr-FR");
         assert_eq!(text("Application menu"), "Menu de l’application");
+        assert_eq!(
+            text("Comments can't contain }"),
+            "Les commentaires ne peuvent pas contenir de }"
+        );
         activate("en");
         assert_eq!(text("Settings"), "Settings");
     }
