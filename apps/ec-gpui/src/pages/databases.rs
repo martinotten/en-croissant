@@ -7,13 +7,16 @@
 
 use crate::board::{index, piece_path, position};
 use crate::catalog::{self, CatalogPhase, InstallJob};
+#[path = "fen_editor.rs"]
+mod fen_editor;
+
 use crate::document::DatabaseOrigin;
 use crate::i18n::text as t;
 use crate::text_input::TextField;
 use crate::theme;
 use crate::ui::{
-    button, card, icon, icon_button, light_button, option_chip, segment, segment_group,
-    select_option, select_trigger,
+    button, card, icon, icon_button, light_button, option_chip, primary_button, segment,
+    segment_group, select_option, select_trigger,
 };
 use crate::{Document, Page, PanelTab, Workspace};
 use chrono::{Datelike, NaiveDate};
@@ -24,19 +27,28 @@ use ec_accounts::{
     MastersExplorerOptions, NetworkPolicy, PlayerColor, PositionGame, PositionMove,
     ReqwestHttpClient, database_target_path,
 };
+use ec_db::scoutfish::{
+    ConditionRule, ConditionRuleType, PIECES, QueryMode as ScoutfishMode, STM_OPTIONS,
+    ScoutfishCondition, ScoutfishQueryState, build_imbalance, build_material, build_scoutfish_json,
+    build_scoutfish_json_string, change_query_mode, create_empty_condition, create_empty_rule,
+    get_available_rule_types, get_default_query_state, get_duplicate_rule_types,
+    has_duplicate_rules, parse_imbalance, parse_material, parse_piece_counts,
+    serialize_piece_counts,
+};
 use ec_db::{
     CancelToken, DatabaseInfo, DbError, DbProgressEvent, DbProgressSink, DbService, Event,
-    GameOutcome, GameQuery, GameSort, NormalizedGame, Outcome, Player, PlayerGameInfo, PlayerQuery,
-    PlayerSort, PositionQueryJs, PositionStats, QueryOptions, Sides, SortDirection,
-    TournamentQuery, TournamentSort, channel_sink,
+    GameQuery, GameSort, NormalizedGame, Outcome, Player, PlayerGameInfo, PlayerQuery, PlayerSort,
+    PositionQueryJs, PositionStats, QueryOptions, Sides, SortDirection, TournamentQuery,
+    TournamentSort, channel_sink,
 };
 use ec_domain::Tree;
 use gpui::{
-    App, Context, Div, Entity, Role, Stateful, UniformListScrollHandle, div, prelude::*, px,
-    relative, uniform_list,
+    AnyElement, App, Context, Div, Entity, MouseButton, Role, Stateful, UniformListScrollHandle,
+    div, img, prelude::*, px, relative, uniform_list,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -214,8 +226,8 @@ pub(crate) struct DatabaseProfileState {
 pub(crate) struct DatabaseService {
     pub(crate) runtime: tokio::runtime::Runtime,
     pub(crate) db: DbService,
-    extension: Option<PathBuf>,
-    extension_error: Option<String>,
+    pub(crate) extension: Option<PathBuf>,
+    pub(crate) extension_error: Option<String>,
 }
 
 impl Databases {
@@ -593,6 +605,7 @@ fn spawn_progress_task<T, Fut>(
                 if this
                     .update(cx, |view, cx| {
                         on_done(view, result, cx);
+                        cx.notify();
                         done = true;
                     })
                     .is_err()
@@ -648,7 +661,7 @@ impl DatabaseEntry {
             .unwrap_or_else(|| self.error.clone())
     }
 
-    fn ready(&self) -> Option<&DatabaseInfo> {
+    pub(crate) fn ready(&self) -> Option<&DatabaseInfo> {
         self.info.as_ref().filter(|info| !info.needs_conversion)
     }
 
@@ -678,6 +691,46 @@ struct GameFilterFields {
     event: Entity<TextField>,
     from: Entity<TextField>,
     to: Entity<TextField>,
+    position: Entity<TextField>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PositionFilter {
+    Fen(String),
+    Scoutfish(String),
+}
+
+pub(crate) struct ScoutfishModalState {
+    pub(crate) state: ScoutfishQueryState,
+    pub(crate) show_json: bool,
+    selected_piece: Option<char>,
+    open_boards: HashSet<(String, usize)>,
+    rule_type_open: Option<(String, usize)>,
+    collapsed: HashSet<String>,
+    fields: RefCell<HashMap<String, Entity<TextField>>>,
+}
+
+impl ScoutfishModalState {
+    fn new() -> Self {
+        Self {
+            state: get_default_query_state(),
+            show_json: false,
+            selected_piece: None,
+            open_boards: HashSet::new(),
+            rule_type_open: None,
+            collapsed: HashSet::new(),
+            fields: RefCell::new(HashMap::new()),
+        }
+    }
+
+    fn clear_fields(&self) {
+        self.fields.borrow_mut().clear();
+    }
+}
+
+pub(crate) struct PositionEditorState {
+    pub(crate) open: bool,
+    selected_piece: Option<char>,
 }
 
 struct PlayerFilterFields {
@@ -1025,10 +1078,14 @@ pub(crate) struct Databases {
     game_filter_fields: GameFilterFields,
     filter_sides: Sides,
     filter_outcome: Option<String>,
+    pub(crate) filter_position: Option<PositionFilter>,
+    position_editor: PositionEditorState,
+    pub(crate) scoutfish: Option<ScoutfishModalState>,
     player_filter_fields: PlayerFilterFields,
     pub(crate) players_search: Entity<TextField>,
     pub(crate) tournaments_search: Entity<TextField>,
     view: Option<DatabaseViewState>,
+    pub(crate) player_card: crate::player_card::PlayerCardState,
     collection_dialog: Option<CollectionDialog>,
     panel: DatabasePanelState,
     panel_options: StoredPanelOptions,
@@ -1080,6 +1137,7 @@ impl Databases {
             event: make(cx, "db-filter-event", "Tournament or event", "Event"),
             from: make(cx, "db-filter-from", "From date", "From"),
             to: make(cx, "db-filter-to", "To date", "To"),
+            position: make(cx, "db-filter-fen", "Position FEN", "FEN"),
         };
         let player_filter_fields = PlayerFilterFields {
             min_elo: make(cx, "db-player-filter-min", "Minimum ELO", "Min ELO"),
@@ -1177,10 +1235,17 @@ impl Databases {
             game_filter_fields,
             filter_sides: Sides::WhiteBlack,
             filter_outcome: None,
+            filter_position: None,
+            position_editor: PositionEditorState {
+                open: false,
+                selected_piece: None,
+            },
+            scoutfish: None,
             player_filter_fields,
             players_search,
             tournaments_search,
             view: None,
+            player_card: crate::player_card::PlayerCardState::default(),
             collection_dialog: None,
             panel: DatabasePanelState::default(),
             panel_options: StoredPanelOptions::default(),
@@ -1895,46 +1960,6 @@ fn ensure_pgn_path(path: PathBuf) -> PathBuf {
     }
 }
 
-type PlayerSummary = (
-    usize,
-    usize,
-    usize,
-    usize,
-    Vec<(String, usize, Option<i32>)>,
-);
-
-fn player_summary(info: &PlayerGameInfo) -> PlayerSummary {
-    let mut games = 0usize;
-    let mut wins = 0usize;
-    let mut draws = 0usize;
-    let mut losses = 0usize;
-    let mut sites: Vec<(String, usize, Option<i32>)> = Vec::new();
-    for site in &info.site_stats_data {
-        let mut site_games = 0usize;
-        let mut best_elo: Option<i32> = None;
-        for item in &site.data {
-            games += 1;
-            site_games += 1;
-            match item.result {
-                GameOutcome::Won => wins += 1,
-                GameOutcome::Drawn => draws += 1,
-                GameOutcome::Lost => losses += 1,
-            }
-            if item.player_elo > 0 {
-                best_elo = Some(best_elo.map_or(item.player_elo, |v| v.max(item.player_elo)));
-            }
-        }
-        let name = if site.site.trim().is_empty() {
-            t("Unknown").to_string()
-        } else {
-            site.site.clone()
-        };
-        sites.push((name, site_games, best_elo));
-    }
-    sites.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    (games, wins, draws, losses, sites)
-}
-
 fn tournament_leaderboard(games: &[NormalizedGame]) -> Vec<(String, f64)> {
     let mut points: BTreeMap<String, f64> = BTreeMap::new();
     let points_for = |game: &NormalizedGame, player: &str| -> f64 {
@@ -1995,14 +2020,20 @@ impl Workspace {
         self.databases
             .profile_dir
             .as_ref()
-            .map(|dir| dir.join("databases"))
+            .map(|dir| crate::files::directory_path(Some(dir), crate::files::DATABASES_DIR_KEY))
     }
 
     fn is_managed_path(&self, path: &Path) -> bool {
-        self.databases
-            .profile_dir
-            .as_ref()
-            .is_some_and(|dir| path.starts_with(dir.join("databases")))
+        let Some(dir) = self.database_dir() else {
+            return false;
+        };
+        if path.starts_with(&dir) {
+            return true;
+        }
+        match (path.canonicalize(), dir.canonicalize()) {
+            (Ok(path), Ok(dir)) => path.starts_with(dir),
+            _ => false,
+        }
     }
 
     fn persist_database_state(&mut self) {
@@ -2046,7 +2077,9 @@ impl Workspace {
 
     pub(crate) fn load_database_state_from_dir(&mut self, dir: PathBuf, cx: &mut Context<Self>) {
         self.databases.profile_dir = Some(dir.clone());
-        let _ = std::fs::create_dir_all(dir.join("databases"));
+        if let Some(managed) = self.database_dir() {
+            let _ = std::fs::create_dir_all(managed);
+        }
         if let Ok(bytes) = std::fs::read(dir.join(STATE_FILE)) {
             match serde_json::from_slice::<DatabaseProfileState>(&bytes) {
                 Ok(state) => self.databases.state = state,
@@ -3267,6 +3300,72 @@ impl Workspace {
         cx.notify();
     }
 
+    #[cfg(test)]
+    pub(crate) fn database_panel_player_filters(&self) -> (String, String) {
+        (
+            self.databases.panel.local.player1.clone(),
+            self.databases.panel.local.player2.clone(),
+        )
+    }
+
+    pub(crate) fn databases_player_card_state(&self) -> &crate::player_card::PlayerCardState {
+        &self.databases.player_card
+    }
+
+    pub(crate) fn databases_player_card_state_mut(
+        &mut self,
+    ) -> &mut crate::player_card::PlayerCardState {
+        &mut self.databases.player_card
+    }
+
+    /// Opens a new analysis tab with the Database panel filtered to this
+    /// player's games (React OpeningsPanel "Open in analysis").
+    pub(crate) fn database_open_player_openings(
+        &mut self,
+        player: String,
+        white: bool,
+        file: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(path) = file.clone()
+            && self
+                .databases
+                .entries
+                .iter()
+                .any(|entry| entry.path == path && entry.ready().is_some())
+        {
+            self.databases.reference = Some(path);
+            self.persist_database_state();
+        }
+        let mut doc = Document::new(Tree::default(), None, 0, None);
+        doc.custom_title = Some(format!(
+            "{player} {} Database",
+            if white { "White" } else { "Black" }
+        ));
+        self.add_or_convert_new_tab(doc, cx);
+        self.page = Page::Board;
+        self.panel_tab = PanelTab::Database;
+        let mut local = self.databases.panel.local.clone();
+        local.player1 = if white { player.clone() } else { String::new() };
+        local.player2 = if white { String::new() } else { player };
+        local.outcome = None;
+        local.sides = Sides::WhiteBlack;
+        self.databases.panel.local = local.clone();
+        self.databases.panel.source = DbPanelSource::Local;
+        self.databases.panel.tab = DbPanelTab::Stats;
+        let active = self.documents[self.game].clone();
+        active.update(cx, |doc, _| {
+            doc.database_source = DbPanelSource::Local;
+            doc.database_tab = DbPanelTab::Stats;
+            doc.database_local = local;
+        });
+        self.load_panel_local_fields(cx);
+        self.reset_local_panel_results();
+        self.sync_database_panel(cx);
+        self.mark_session_dirty(cx);
+        cx.notify();
+    }
+
     pub(crate) fn database_open_view(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let Some(entry) = self
             .databases
@@ -3302,6 +3401,7 @@ impl Workspace {
             &self.databases.game_filter_fields.event,
             &self.databases.game_filter_fields.from,
             &self.databases.game_filter_fields.to,
+            &self.databases.game_filter_fields.position,
             &self.databases.player_filter_fields.min_elo,
             &self.databases.player_filter_fields.max_elo,
             &self.databases.players_search,
@@ -3311,6 +3411,10 @@ impl Workspace {
         }
         self.databases.filter_sides = Sides::WhiteBlack;
         self.databases.filter_outcome = None;
+        self.databases.filter_position = None;
+        self.databases.position_editor.open = false;
+        self.databases.position_editor.selected_piece = None;
+        self.databases.scoutfish = None;
     }
 
     pub(crate) fn database_back_to_list(&mut self, cx: &mut Context<Self>) {
@@ -3404,7 +3508,17 @@ impl Workspace {
             range2,
             sides: Some(view.filter_sides.clone()),
             outcome: view.filter_outcome.clone(),
-            position: None,
+            position: match &self.databases.filter_position {
+                Some(PositionFilter::Fen(fen)) => Some(PositionQueryJs {
+                    fen: fen.clone(),
+                    type_: "exact".into(),
+                }),
+                Some(PositionFilter::Scoutfish(json)) => Some(PositionQueryJs {
+                    fen: json.clone(),
+                    type_: "scoutfish".into(),
+                }),
+                None => None,
+            },
             wanted_result: None,
         })
     }
@@ -3422,9 +3536,32 @@ impl Workspace {
     }
 
     pub(crate) fn database_apply_filters(&mut self, cx: &mut Context<Self>) {
+        let position_text = self
+            .databases
+            .game_filter_fields
+            .position
+            .read(cx)
+            .text()
+            .trim()
+            .to_string();
+        if !position_text.is_empty()
+            && let Err(error) = Tree::from_fen(&position_text)
+        {
+            if let Some(view) = &mut self.databases.view {
+                view.games_error = format!("{}: {error}", t("Invalid FEN"));
+            }
+            cx.notify();
+            return;
+        }
+        if !position_text.is_empty() {
+            self.databases.filter_position = Some(PositionFilter::Fen(position_text));
+        } else if matches!(self.databases.filter_position, Some(PositionFilter::Fen(_))) {
+            self.databases.filter_position = None;
+        }
         let Some(view) = &mut self.databases.view else {
             return;
         };
+        view.games_error.clear();
         view.games_page = 1;
         view.selected_game = None;
         view.selected_game_id = None;
@@ -3465,15 +3602,436 @@ impl Workspace {
             &self.databases.game_filter_fields.event,
             &self.databases.game_filter_fields.from,
             &self.databases.game_filter_fields.to,
+            &self.databases.game_filter_fields.position,
         ] {
             field.update(cx, |field, cx| field.set_text(String::new(), cx));
         }
         self.databases.filter_sides = Sides::WhiteBlack;
         self.databases.filter_outcome = None;
+        self.databases.filter_position = None;
+        self.databases.position_editor.open = false;
+        self.databases.position_editor.selected_piece = None;
+        self.databases.scoutfish = None;
         if let Some(view) = &mut self.databases.view {
             view.filter_sides = Sides::WhiteBlack;
             view.filter_outcome = None;
         }
+        self.database_apply_filters(cx);
+    }
+
+    pub(crate) fn database_toggle_position_editor(&mut self, cx: &mut Context<Self>) {
+        self.databases.position_editor.open = !self.databases.position_editor.open;
+        self.databases.position_editor.selected_piece = None;
+        cx.notify();
+    }
+
+    pub(crate) fn database_position_select_piece(
+        &mut self,
+        piece: Option<char>,
+        cx: &mut Context<Self>,
+    ) {
+        self.databases.position_editor.selected_piece = piece;
+        cx.notify();
+    }
+
+    pub(crate) fn database_position_set_fen(&mut self, fen: String, cx: &mut Context<Self>) {
+        let field = self.databases.game_filter_fields.position.clone();
+        field.update(cx, |field, cx| field.set_text(fen, cx));
+        cx.notify();
+    }
+
+    pub(crate) fn database_position_square(&mut self, square: usize, cx: &mut Context<Self>) {
+        let current = self.databases.game_filter_fields.position.read(cx).text();
+        let piece = self.databases.position_editor.selected_piece;
+        let fen = fen_editor::set_square(&current, square, piece);
+        self.database_position_set_fen(fen, cx);
+    }
+
+    pub(crate) fn database_open_scoutfish_modal(&mut self, cx: &mut Context<Self>) {
+        self.databases.scoutfish = Some(ScoutfishModalState::new());
+        cx.notify();
+    }
+
+    pub(crate) fn database_close_scoutfish_modal(&mut self, cx: &mut Context<Self>) {
+        self.databases.scoutfish = None;
+        cx.notify();
+    }
+
+    fn scoutfish_rule_field(
+        &self,
+        cx: &mut Context<Self>,
+        key: String,
+        placeholder: &'static str,
+        value: String,
+    ) -> Entity<TextField> {
+        if let Some(modal) = &self.databases.scoutfish
+            && let Some(field) = modal.fields.borrow().get(&key).cloned()
+        {
+            return field;
+        }
+        let weak = cx.weak_entity();
+        let key_for_change = key.clone();
+        let key_for_debug = key.clone();
+        let field = cx.new(|cx| {
+            let mut field = TextField::new(cx, placeholder)
+                .with_identity(format!("scoutfish-field-{key_for_debug}"), placeholder)
+                .without_icon();
+            field.set_text(value.clone(), cx);
+            field.with_on_change(move |text, cx| {
+                let key = key_for_change.clone();
+                let _ = weak.update(cx, |view, cx| {
+                    view.scoutfish_field_changed(&key, text, cx);
+                });
+            })
+        });
+        if let Some(modal) = &self.databases.scoutfish {
+            modal.fields.borrow_mut().insert(key, field.clone());
+        }
+        field
+    }
+
+    fn parse_scoutfish_key(key: &str) -> Option<(String, usize)> {
+        let (condition_id, rule_index) = key.rsplit_once(':')?;
+        Some((condition_id.to_string(), rule_index.parse().ok()?))
+    }
+
+    fn scoutfish_field_changed(&mut self, key: &str, text: String, cx: &mut Context<Self>) {
+        let Some((condition_id, rule_index)) = Self::parse_scoutfish_key(key) else {
+            return;
+        };
+        let values: Vec<String> = text
+            .split(',')
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+            .collect();
+        if let Some(modal) = &mut self.databases.scoutfish
+            && let Some(condition) = modal
+                .state
+                .conditions
+                .iter_mut()
+                .find(|condition| condition.id == condition_id)
+            && let Some(rule) = condition.rules.get_mut(rule_index)
+        {
+            rule.values = values;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn scoutfish_set_mode(&mut self, mode: ScoutfishMode, cx: &mut Context<Self>) {
+        if let Some(modal) = &mut self.databases.scoutfish {
+            let next = change_query_mode(&modal.state, mode);
+            modal.state = next;
+            modal.rule_type_open = None;
+            modal.clear_fields();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn scoutfish_toggle_json(&mut self, cx: &mut Context<Self>) {
+        if let Some(modal) = &mut self.databases.scoutfish {
+            modal.show_json = !modal.show_json;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn scoutfish_clear_all(&mut self, cx: &mut Context<Self>) {
+        if let Some(modal) = &mut self.databases.scoutfish {
+            modal.state = get_default_query_state();
+            modal.rule_type_open = None;
+            modal.open_boards.clear();
+            modal.collapsed.clear();
+            modal.selected_piece = None;
+            modal.clear_fields();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn scoutfish_add_condition(&mut self, cx: &mut Context<Self>) {
+        if let Some(modal) = &mut self.databases.scoutfish {
+            modal.state.conditions.push(create_empty_condition());
+            modal.clear_fields();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn scoutfish_remove_condition(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(modal) = &mut self.databases.scoutfish
+            && modal.state.conditions.len() > 1
+            && index < modal.state.conditions.len()
+        {
+            modal.state.conditions.remove(index);
+            modal.rule_type_open = None;
+            modal.clear_fields();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn scoutfish_move_condition(
+        &mut self,
+        index: usize,
+        delta: i32,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(modal) = &mut self.databases.scoutfish {
+            let len = modal.state.conditions.len();
+            let target = index as i32 + delta;
+            if target >= 0 && (target as usize) < len && index < len {
+                modal.state.conditions.swap(index, target as usize);
+                modal.clear_fields();
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn scoutfish_toggle_collapse(&mut self, condition_id: &str, cx: &mut Context<Self>) {
+        if let Some(modal) = &mut self.databases.scoutfish {
+            if modal.collapsed.contains(condition_id) {
+                modal.collapsed.remove(condition_id);
+            } else {
+                modal.collapsed.insert(condition_id.to_string());
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn scoutfish_toggle_rule_type_menu(
+        &mut self,
+        condition_id: &str,
+        rule_index: usize,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(modal) = &mut self.databases.scoutfish {
+            let key = (condition_id.to_string(), rule_index);
+            modal.rule_type_open = if modal.rule_type_open.as_ref() == Some(&key) {
+                None
+            } else {
+                Some(key)
+            };
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn scoutfish_set_rule_type(
+        &mut self,
+        condition_index: usize,
+        rule_index: usize,
+        rule_type: ConditionRuleType,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(modal) = &mut self.databases.scoutfish {
+            if let Some(rule) = modal
+                .state
+                .conditions
+                .get_mut(condition_index)
+                .and_then(|condition| condition.rules.get_mut(rule_index))
+            {
+                rule.rule_type = rule_type;
+                rule.values.clear();
+            }
+            modal.rule_type_open = None;
+            modal.clear_fields();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn scoutfish_add_rule(&mut self, condition_index: usize, cx: &mut Context<Self>) {
+        if let Some(modal) = &mut self.databases.scoutfish {
+            if let Some(condition) = modal.state.conditions.get_mut(condition_index)
+                && let Some(rule_type) = get_available_rule_types(&condition.rules).first().copied()
+            {
+                condition.rules.push(create_empty_rule(rule_type));
+            }
+            modal.clear_fields();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn scoutfish_remove_rule(
+        &mut self,
+        condition_index: usize,
+        rule_index: usize,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(modal) = &mut self.databases.scoutfish {
+            if let Some(condition) = modal.state.conditions.get_mut(condition_index)
+                && condition.rules.len() > 1
+                && rule_index < condition.rules.len()
+            {
+                condition.rules.remove(rule_index);
+            }
+            modal.rule_type_open = None;
+            modal.clear_fields();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn scoutfish_set_values(
+        &mut self,
+        condition_index: usize,
+        rule_index: usize,
+        values: Vec<String>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(modal) = &mut self.databases.scoutfish
+            && let Some(rule) = modal
+                .state
+                .conditions
+                .get_mut(condition_index)
+                .and_then(|condition| condition.rules.get_mut(rule_index))
+        {
+            rule.values = values;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn scoutfish_adjust_piece_count(
+        &mut self,
+        condition_index: usize,
+        rule_index: usize,
+        white: bool,
+        role: char,
+        delta: i32,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(modal) = &mut self.databases.scoutfish else {
+            return;
+        };
+        let Some(rule) = modal
+            .state
+            .conditions
+            .get_mut(condition_index)
+            .and_then(|condition| condition.rules.get_mut(rule_index))
+        else {
+            return;
+        };
+        let kind = rule.rule_type;
+        let value = rule.values.first().cloned().unwrap_or_default();
+        let (mut white_counts, mut black_counts) = if kind == ConditionRuleType::Material {
+            parse_material(&value)
+        } else {
+            parse_imbalance(&value)
+        };
+        let Some(piece_index) = PIECES.iter().position(|piece| piece.role == role) else {
+            return;
+        };
+        let counts = if white {
+            &mut white_counts
+        } else {
+            &mut black_counts
+        };
+        let next = (counts[piece_index] as i32 + delta).clamp(0, 9) as u8;
+        counts[piece_index] = next;
+        let next_value = if kind == ConditionRuleType::Material {
+            build_material(&white_counts, &black_counts)
+        } else {
+            build_imbalance(&white_counts, &black_counts)
+        };
+        rule.values = if next_value.is_empty() {
+            Vec::new()
+        } else {
+            vec![next_value]
+        };
+        cx.notify();
+    }
+
+    pub(crate) fn scoutfish_toggle_moved_piece(
+        &mut self,
+        condition_index: usize,
+        rule_index: usize,
+        role: char,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(modal) = &mut self.databases.scoutfish
+            && let Some(rule) = modal
+                .state
+                .conditions
+                .get_mut(condition_index)
+                .and_then(|condition| condition.rules.get_mut(rule_index))
+        {
+            let current = rule.values.first().cloned().unwrap_or_default();
+            let mut counts = parse_piece_counts(&current);
+            if let Some(index) = PIECES.iter().position(|piece| piece.role == role) {
+                counts[index] = if counts[index] > 0 { 0 } else { 1 };
+            }
+            rule.values = vec![serialize_piece_counts(&counts)];
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn scoutfish_toggle_board(
+        &mut self,
+        condition_id: &str,
+        rule_index: usize,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(modal) = &mut self.databases.scoutfish {
+            let key = (condition_id.to_string(), rule_index);
+            if modal.open_boards.contains(&key) {
+                modal.open_boards.remove(&key);
+            } else {
+                modal.open_boards.insert(key);
+                modal.selected_piece = None;
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn scoutfish_select_piece(&mut self, piece: Option<char>, cx: &mut Context<Self>) {
+        if let Some(modal) = &mut self.databases.scoutfish {
+            modal.selected_piece = piece;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn scoutfish_board_square(
+        &mut self,
+        condition_index: usize,
+        rule_index: usize,
+        square: usize,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(modal) = &mut self.databases.scoutfish else {
+            return;
+        };
+        let selected = modal.selected_piece;
+        let Some(rule) = modal
+            .state
+            .conditions
+            .get_mut(condition_index)
+            .and_then(|condition| condition.rules.get_mut(rule_index))
+        else {
+            return;
+        };
+        let current = rule.values.first().cloned().unwrap_or_default();
+        let fen = fen_editor::set_square(&current, square, selected);
+        if rule.values.is_empty() {
+            rule.values.push(fen);
+        } else {
+            rule.values[0] = fen;
+        }
+        modal.clear_fields();
+        cx.notify();
+    }
+
+    pub(crate) fn scoutfish_apply(&mut self, cx: &mut Context<Self>) {
+        let Some(modal) = &self.databases.scoutfish else {
+            return;
+        };
+        let Some(json) = build_scoutfish_json_string(&modal.state) else {
+            return;
+        };
+        self.databases.filter_position = Some(PositionFilter::Scoutfish(json));
+        let field = self.databases.game_filter_fields.position.clone();
+        field.update(cx, |field, cx| field.set_text(String::new(), cx));
+        self.databases.scoutfish = None;
+        self.database_apply_filters(cx);
+    }
+
+    pub(crate) fn database_clear_position_filter(&mut self, cx: &mut Context<Self>) {
+        self.databases.filter_position = None;
+        let field = self.databases.game_filter_fields.position.clone();
+        field.update(cx, |field, cx| field.set_text(String::new(), cx));
         self.database_apply_filters(cx);
     }
 
@@ -3493,6 +4051,24 @@ impl Workspace {
                 return;
             }
         };
+        if query.position.is_some() && self.databases.service.db.extension_path().is_none() {
+            if let Some(view) = self.databases.view.as_mut() {
+                view.games_loading = false;
+                view.games_error = format!(
+                    "{} {}",
+                    t(
+                        "Position search needs the AIX extension, which is not available on this platform."
+                    ),
+                    self.databases
+                        .service
+                        .extension_error
+                        .clone()
+                        .unwrap_or_default()
+                );
+            }
+            cx.notify();
+            return;
+        }
         let previous_selected = self
             .databases
             .view
@@ -4408,6 +4984,11 @@ impl Workspace {
     }
 
     fn start_player_info(&mut self, name: String, cx: &mut Context<Self>) {
+        self.player_card_start_fide_match(
+            crate::player_card::PlayerCardSource::Database,
+            name.clone(),
+            cx,
+        );
         let Some(view) = self.databases.view.as_ref() else {
             return;
         };
@@ -7817,6 +8398,253 @@ fn chip_button(id: &'static str, label: String, active: bool) -> Stateful<Div> {
         .child(label)
 }
 
+fn mini_button(label: String, debug: String, active: bool, danger: bool) -> Stateful<Div> {
+    let id = debug.clone();
+    let selector = debug;
+    div()
+        .id(id)
+        .debug_selector(move || selector.clone())
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .aria_selected(active)
+        .tab_index(0)
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(4.))
+        .h(px(26.))
+        .px(px(7.))
+        .rounded(px(theme::RADIUS_SM))
+        .border_1()
+        .border_color(if active {
+            theme::primary()
+        } else if danger {
+            theme::danger().opacity(0.6)
+        } else {
+            theme::border()
+        })
+        .bg(if active {
+            theme::primary_light()
+        } else {
+            theme::surface()
+        })
+        .cursor_pointer()
+        .focus(|s| s.border_color(theme::focus_ring()))
+        .hover(|s| s.bg(theme::surface_hover()))
+        .text_size(px(theme::FONT_XS))
+        .text_color(if active {
+            theme::primary_light_text()
+        } else if danger {
+            theme::danger()
+        } else {
+            theme::text_bright()
+        })
+        .child(label)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fen_editor_widget(
+    piece_set: theme::PieceSet,
+    fen: &str,
+    selected: Option<char>,
+    prefix: &'static str,
+    square_action: impl Fn(&mut Workspace, usize, &mut Context<Workspace>) + Clone + 'static,
+    select_action: impl Fn(&mut Workspace, Option<char>, &mut Context<Workspace>) + Clone + 'static,
+    start_action: impl Fn(&mut Workspace, &mut Context<Workspace>) + Clone + 'static,
+    empty_action: impl Fn(&mut Workspace, &mut Context<Workspace>) + Clone + 'static,
+    cx: &mut Context<Workspace>,
+) -> Div {
+    let board = fen_editor::board_from_fen(fen);
+    let mut board_view = div()
+        .flex()
+        .flex_col()
+        .gap(px(1.))
+        .p(px(2.))
+        .rounded(px(theme::RADIUS_SM))
+        .border_1()
+        .border_color(theme::border())
+        .bg(theme::background())
+        .flex_none();
+    for rank in 0..8usize {
+        let mut row = div().flex().gap(px(1.));
+        for file in 0..8usize {
+            let square = rank * 8 + file;
+            let piece = board[square];
+            let light = (rank + file) % 2 == 0;
+            let debug = format!("{prefix}-square-{square}");
+            let action = square_action.clone();
+            let mut cell = div()
+                .id(format!("{prefix}-square-{square}"))
+                .debug_selector(move || debug.clone())
+                .role(Role::Button)
+                .aria_label(crate::board::square(square))
+                .tab_index(0)
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(28.))
+                .cursor_pointer()
+                .bg(if light {
+                    theme::surface_hover()
+                } else {
+                    theme::surface_deep()
+                })
+                .hover(|s| s.border_1().border_color(theme::primary_5()))
+                .on_click(cx.listener(move |view, _, _, cx| action(view, square, cx)));
+            if let Some(piece) = piece {
+                cell = cell.child(
+                    img(piece_path(
+                        piece_set,
+                        if piece.is_ascii_uppercase() {
+                            piece.to_ascii_uppercase()
+                        } else {
+                            piece.to_ascii_lowercase()
+                        },
+                    ))
+                    .size(px(26.)),
+                );
+            }
+            row = row.child(cell);
+        }
+        board_view = board_view.child(row);
+    }
+
+    let mut palette = div().flex().flex_col().gap(px(4.));
+    for white in [false, true] {
+        let mut row = div().flex().items_center().gap(px(3.));
+        for piece in PIECES {
+            let ch = if white {
+                piece.role.to_ascii_uppercase()
+            } else {
+                piece.role.to_ascii_lowercase()
+            };
+            let active = selected == Some(ch);
+            let debug = format!("{prefix}-piece-{ch}");
+            let select = select_action.clone();
+            row = row.child(
+                div()
+                    .id(format!("{prefix}-piece-{ch}"))
+                    .debug_selector(move || debug.clone())
+                    .role(Role::Button)
+                    .aria_label(piece.label)
+                    .aria_selected(active)
+                    .tab_index(0)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(px(28.))
+                    .rounded(px(theme::RADIUS_SM))
+                    .border_1()
+                    .border_color(if active {
+                        theme::primary()
+                    } else {
+                        theme::border()
+                    })
+                    .bg(if active {
+                        theme::primary_light()
+                    } else {
+                        theme::surface()
+                    })
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme::surface_hover()))
+                    .child(img(piece_path(piece_set, ch)).size(px(24.)))
+                    .on_click(cx.listener(move |view, _, _, cx| select(view, Some(ch), cx))),
+            );
+        }
+        palette = palette.child(row);
+    }
+    let erase_active = selected.is_none();
+    let select_erase = select_action.clone();
+    let controls = div()
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .child(
+            div()
+                .id(format!("{prefix}-erase"))
+                .debug_selector({
+                    let debug = format!("{prefix}-erase");
+                    move || debug.clone()
+                })
+                .role(Role::Button)
+                .aria_label(t("Erase"))
+                .aria_selected(erase_active)
+                .tab_index(0)
+                .flex()
+                .items_center()
+                .justify_center()
+                .h(px(26.))
+                .px(px(7.))
+                .rounded(px(theme::RADIUS_SM))
+                .border_1()
+                .border_color(if erase_active {
+                    theme::primary()
+                } else {
+                    theme::border()
+                })
+                .bg(if erase_active {
+                    theme::primary_light()
+                } else {
+                    theme::surface()
+                })
+                .cursor_pointer()
+                .hover(|s| s.bg(theme::surface_hover()))
+                .child(icon("eraser", 14., theme::text()))
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_XS))
+                        .text_color(theme::text_bright())
+                        .child(t("Erase")),
+                )
+                .on_click(cx.listener(move |view, _, _, cx| select_erase(view, None, cx))),
+        )
+        .child(
+            mini_button(
+                t("Start").to_string(),
+                format!("{prefix}-start"),
+                false,
+                false,
+            )
+            .on_click(cx.listener(move |view, _, _, cx| start_action(view, cx))),
+        )
+        .child(
+            mini_button(
+                t("Empty").to_string(),
+                format!("{prefix}-empty"),
+                false,
+                false,
+            )
+            .on_click(cx.listener(move |view, _, _, cx| empty_action(view, cx))),
+        );
+
+    let invalid = {
+        let candidate = fen.split_whitespace().next().unwrap_or("");
+        !candidate.is_empty() && !fen_editor::placement_is_valid(candidate)
+    };
+    let mut column = div()
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .child(palette)
+        .child(controls);
+    if invalid {
+        column = column.child(
+            div()
+                .text_size(px(theme::FONT_XS))
+                .text_color(theme::danger())
+                .child(t(
+                    "Invalid board pattern. Editing starts from an empty board.",
+                )),
+        );
+    }
+    div()
+        .flex()
+        .items_start()
+        .gap(px(10.))
+        .child(board_view)
+        .child(column)
+}
+
 impl Workspace {
     pub(crate) fn database_view_page(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let mut page = div()
@@ -8295,74 +9123,1162 @@ impl Workspace {
                 );
             page = page.child(dialog);
         }
+        if let Some(overlay) =
+            self.player_card_overlay(crate::player_card::PlayerCardSource::Database, cx)
+        {
+            page = page.child(overlay);
+        }
+        if let Some(overlay) = self.scoutfish_modal_overlay(cx) {
+            page = page.child(overlay);
+        }
         page
+    }
+
+    fn position_editor_panel(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let fen = self.databases.game_filter_fields.position.read(cx).text();
+        let selected = self.databases.position_editor.selected_piece;
+        let widget = fen_editor_widget(
+            self.piece_set(),
+            &fen,
+            selected,
+            "db-position",
+            |view, square, cx| view.database_position_square(square, cx),
+            |view, piece, cx| view.database_position_select_piece(piece, cx),
+            |view, cx| view.database_position_set_fen(fen_editor::set_start(), cx),
+            |view, cx| view.database_position_set_fen(fen_editor::clear_board(), cx),
+            cx,
+        );
+        div()
+            .id("db-position-editor")
+            .debug_selector(|| "db-position-editor".into())
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .p(px(8.))
+            .rounded(px(theme::RADIUS_SM))
+            .border_1()
+            .border_color(theme::border())
+            .bg(theme::surface())
+            .child(
+                div()
+                    .text_size(px(theme::FONT_XS))
+                    .font_weight(theme::WEIGHT_SEMIBOLD)
+                    .text_color(theme::dimmed())
+                    .child(t("Position")),
+            )
+            .child(widget)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn scoutfish_rule_editor(
+        &self,
+        condition_index: usize,
+        rule_index: usize,
+        condition: &ScoutfishCondition,
+        rule: &ConditionRule,
+        duplicate: bool,
+        available: &[ConditionRuleType],
+        can_remove: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let modal = self.databases.scoutfish.as_ref().expect("scoutfish modal");
+        let key = format!("{}:{}", condition.id, rule_index);
+        let debug_type = format!("scoutfish-rule-type-{condition_index}-{rule_index}");
+        let mut type_button =
+            mini_button(rule.rule_type.label().to_string(), debug_type, false, false)
+                .border_color(if duplicate {
+                    theme::danger()
+                } else {
+                    theme::border()
+                })
+                .child(icon("chevron-down", 12., theme::dimmed()))
+                .on_click(cx.listener({
+                    let condition_id = condition.id.clone();
+                    move |view, _, _, cx| {
+                        view.scoutfish_toggle_rule_type_menu(&condition_id, rule_index, cx);
+                    }
+                }));
+        if duplicate {
+            type_button = type_button.text_color(theme::danger());
+        }
+        let mut row = div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .p(px(6.))
+            .border_b_1()
+            .border_color(theme::border_subtle())
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(type_button)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(if duplicate {
+                                theme::danger()
+                            } else {
+                                theme::dimmed()
+                            })
+                            .when(duplicate, |d| d.child(t("Duplicate rule type"))),
+                    )
+                    .when(can_remove, |d| {
+                        d.child(
+                            icon_button(
+                                format!("scoutfish-remove-rule-{condition_index}-{rule_index}"),
+                                "trash",
+                                "Remove rule",
+                                false,
+                                24.,
+                            )
+                            .debug_selector({
+                                let debug =
+                                    format!("scoutfish-remove-rule-{condition_index}-{rule_index}");
+                                move || debug.clone()
+                            })
+                            .on_click(cx.listener(
+                                move |view, _, _, cx| {
+                                    view.scoutfish_remove_rule(condition_index, rule_index, cx);
+                                },
+                            )),
+                        )
+                    }),
+            );
+        let menu_key = (condition.id.clone(), rule_index);
+        if modal.rule_type_open.as_ref() == Some(&menu_key) {
+            let mut menu = div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .p(px(4.))
+                .rounded(px(theme::RADIUS_SM))
+                .border_1()
+                .border_color(theme::border())
+                .bg(theme::surface_deep());
+            for (type_index, rule_type) in ConditionRuleType::ALL.into_iter().enumerate() {
+                let allowed = rule_type == rule.rule_type || available.contains(&rule_type);
+                let active = rule_type == rule.rule_type;
+                let debug = format!(
+                    "scoutfish-type-option-{condition_index}-{rule_index}-{}",
+                    rule_type.as_str()
+                );
+                let id =
+                    format!("scoutfish-type-option-{condition_index}-{rule_index}-{type_index}");
+                let option = div()
+                    .id(id)
+                    .debug_selector({
+                        let debug = debug.clone();
+                        move || debug.clone()
+                    })
+                    .role(Role::Button)
+                    .aria_label(rule_type.label())
+                    .aria_selected(active)
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .px(px(8.))
+                    .py(px(4.))
+                    .rounded(px(theme::RADIUS_XS))
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(if allowed {
+                        theme::text_bright()
+                    } else {
+                        theme::placeholder()
+                    })
+                    .when(active, |d| d.bg(theme::primary_light()))
+                    .when(allowed, |d| {
+                        d.cursor_pointer().hover(|s| s.bg(theme::surface_hover()))
+                    })
+                    .child(rule_type.label());
+                menu = menu.child(if allowed {
+                    option
+                        .on_click(cx.listener(move |view, _, _, cx| {
+                            view.scoutfish_set_rule_type(
+                                condition_index,
+                                rule_index,
+                                rule_type,
+                                cx,
+                            );
+                        }))
+                        .into_any_element()
+                } else {
+                    option.into_any_element()
+                });
+            }
+            row = row.child(menu);
+        }
+
+        let value_editor: AnyElement = match rule.rule_type {
+            ConditionRuleType::Pass => div()
+                .text_size(px(theme::FONT_SM))
+                .text_color(theme::dimmed())
+                .italic()
+                .child(t("Matches any position"))
+                .into_any_element(),
+            ConditionRuleType::SubFen => {
+                let field = self.scoutfish_rule_field(
+                    cx,
+                    key.clone(),
+                    "Type a sub-FEN pattern and press Enter",
+                    rule.values.join(", "),
+                );
+                let board_open = modal
+                    .open_boards
+                    .contains(&(condition.id.clone(), rule_index));
+                let mut wrapper = div().flex().flex_col().gap(px(4.)).child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(div().flex_1().min_w_0().child(field))
+                        .child(
+                            mini_button(
+                                if board_open {
+                                    t("Hide board").to_string()
+                                } else {
+                                    t("Edit board").to_string()
+                                },
+                                format!("scoutfish-board-toggle-{condition_index}-{rule_index}"),
+                                board_open,
+                                false,
+                            )
+                            .on_click(cx.listener({
+                                let condition_id = condition.id.clone();
+                                move |view, _, _, cx| {
+                                    view.scoutfish_toggle_board(&condition_id, rule_index, cx);
+                                }
+                            })),
+                        ),
+                );
+                if board_open {
+                    let fen = rule.values.first().cloned().unwrap_or_default();
+                    let selected = modal.selected_piece;
+                    let widget = fen_editor_widget(
+                        self.piece_set(),
+                        &fen,
+                        selected,
+                        "scoutfish-subfen",
+                        move |view, square, cx| {
+                            view.scoutfish_board_square(condition_index, rule_index, square, cx);
+                        },
+                        |view, piece, cx| view.scoutfish_select_piece(piece, cx),
+                        move |view, cx| {
+                            let mut values = vec![fen_editor::set_start()];
+                            values.extend(
+                                view.databases
+                                    .scoutfish
+                                    .as_ref()
+                                    .and_then(|modal| {
+                                        modal
+                                            .state
+                                            .conditions
+                                            .get(condition_index)
+                                            .and_then(|c| c.rules.get(rule_index))
+                                            .map(|r| {
+                                                r.values.iter().skip(1).cloned().collect::<Vec<_>>()
+                                            })
+                                    })
+                                    .unwrap_or_default(),
+                            );
+                            view.scoutfish_set_values(condition_index, rule_index, values, cx);
+                        },
+                        move |view, cx| {
+                            let mut values = vec![fen_editor::clear_board()];
+                            values.extend(
+                                view.databases
+                                    .scoutfish
+                                    .as_ref()
+                                    .and_then(|modal| {
+                                        modal
+                                            .state
+                                            .conditions
+                                            .get(condition_index)
+                                            .and_then(|c| c.rules.get(rule_index))
+                                            .map(|r| {
+                                                r.values.iter().skip(1).cloned().collect::<Vec<_>>()
+                                            })
+                                    })
+                                    .unwrap_or_default(),
+                            );
+                            view.scoutfish_set_values(condition_index, rule_index, values, cx);
+                        },
+                        cx,
+                    );
+                    wrapper = wrapper.child(widget);
+                }
+                wrapper.into_any_element()
+            }
+            ConditionRuleType::Material | ConditionRuleType::Imbalance => {
+                let value = rule.values.first().cloned().unwrap_or_default();
+                let (white_counts, black_counts) = if rule.rule_type == ConditionRuleType::Material
+                {
+                    parse_material(&value)
+                } else {
+                    parse_imbalance(&value)
+                };
+                let mut editor = div().flex().flex_col().gap(px(4.));
+                for (white, counts) in [(true, white_counts), (false, black_counts)] {
+                    let side_label = if white { t("White") } else { t("Black") };
+                    let mut side = div().flex().items_center().gap(px(6.)).child(
+                        div()
+                            .w(px(42.))
+                            .text_size(px(theme::FONT_XS))
+                            .font_weight(theme::WEIGHT_SEMIBOLD)
+                            .text_color(theme::text())
+                            .child(side_label),
+                    );
+                    for (piece_index, piece) in PIECES.iter().enumerate() {
+                        if piece.role == 'K' {
+                            continue;
+                        }
+                        let count = counts[piece_index];
+                        let side_key = if white { "white" } else { "black" };
+                        let minus_debug = format!(
+                            "scoutfish-count-{condition_index}-{rule_index}-{side_key}-{}-minus",
+                            piece.role
+                        );
+                        let plus_debug = format!(
+                            "scoutfish-count-{condition_index}-{rule_index}-{side_key}-{}-plus",
+                            piece.role
+                        );
+                        let role = piece.role;
+                        side = side.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(2.))
+                                .child(
+                                    div()
+                                        .w(px(30.))
+                                        .text_size(px(10.))
+                                        .text_color(theme::dimmed())
+                                        .child(piece.label),
+                                )
+                                .child(
+                                    mini_button("−".into(), minus_debug, false, false)
+                                        .h(px(22.))
+                                        .px(px(5.))
+                                        .on_click(cx.listener(move |view, _, _, cx| {
+                                            view.scoutfish_adjust_piece_count(
+                                                condition_index,
+                                                rule_index,
+                                                white,
+                                                role,
+                                                -1,
+                                                cx,
+                                            );
+                                        })),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(18.))
+                                        .text_size(px(theme::FONT_XS))
+                                        .text_color(if count > 0 {
+                                            theme::text_bright()
+                                        } else {
+                                            theme::dimmed()
+                                        })
+                                        .text_align(gpui::TextAlign::Center)
+                                        .child(count.to_string()),
+                                )
+                                .child(
+                                    mini_button("+".into(), plus_debug, false, false)
+                                        .h(px(22.))
+                                        .px(px(5.))
+                                        .on_click(cx.listener(move |view, _, _, cx| {
+                                            view.scoutfish_adjust_piece_count(
+                                                condition_index,
+                                                rule_index,
+                                                white,
+                                                role,
+                                                1,
+                                                cx,
+                                            );
+                                        })),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(14.))
+                                        .text_color(theme::dimmed())
+                                        .child(piece.symbol),
+                                ),
+                        );
+                    }
+                    editor = editor.child(side);
+                }
+                editor
+                    .child(
+                        div().flex().justify_end().child(
+                            mini_button(
+                                t("Clear").to_string(),
+                                format!("scoutfish-count-clear-{condition_index}-{rule_index}"),
+                                false,
+                                false,
+                            )
+                            .when(value.is_empty(), |d| d.opacity(0.4))
+                            .on_click(cx.listener(
+                                move |view, _, _, cx| {
+                                    view.scoutfish_set_values(
+                                        condition_index,
+                                        rule_index,
+                                        Vec::new(),
+                                        cx,
+                                    );
+                                },
+                            )),
+                        ),
+                    )
+                    .into_any_element()
+            }
+            ConditionRuleType::Moved | ConditionRuleType::Captured => {
+                let exclude_king = rule.rule_type == ConditionRuleType::Captured;
+                let value = rule.values.first().cloned().unwrap_or_default();
+                let counts = parse_piece_counts(&value);
+                let mut toggles = div().flex().items_center().gap(px(4.)).flex_wrap();
+                for (piece_index, piece) in PIECES.iter().enumerate() {
+                    if exclude_king && piece.role == 'K' {
+                        continue;
+                    }
+                    let selected = counts[piece_index] > 0;
+                    let role = piece.role;
+                    toggles = toggles.child(
+                        mini_button(
+                            format!("{} {}", piece.symbol, piece.label),
+                            format!("scoutfish-toggle-{condition_index}-{rule_index}-{}", role),
+                            selected,
+                            false,
+                        )
+                        .on_click(cx.listener(move |view, _, _, cx| {
+                            view.scoutfish_toggle_moved_piece(
+                                condition_index,
+                                rule_index,
+                                role,
+                                cx,
+                            );
+                        })),
+                    );
+                }
+                toggles = toggles.child(
+                    mini_button(
+                        t("Clear").to_string(),
+                        format!("scoutfish-toggle-clear-{condition_index}-{rule_index}"),
+                        false,
+                        false,
+                    )
+                    .when(value.is_empty(), |d| d.opacity(0.4))
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        view.scoutfish_set_values(
+                            condition_index,
+                            rule_index,
+                            vec![String::new()],
+                            cx,
+                        );
+                    })),
+                );
+                let mut column = div().flex().flex_col().gap(px(4.)).child(toggles);
+                if exclude_king && value.is_empty() {
+                    column = column.child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(t("Quiet move")),
+                    );
+                }
+                column.into_any_element()
+            }
+            ConditionRuleType::WhiteMove | ConditionRuleType::BlackMove => {
+                let placeholder = if rule.rule_type == ConditionRuleType::WhiteMove {
+                    "e.g. e8=Q, O-O — press Enter to add"
+                } else {
+                    "e.g. O-O-O, Rac1 — press Enter to add"
+                };
+                let field =
+                    self.scoutfish_rule_field(cx, key.clone(), placeholder, rule.values.join(", "));
+                div().child(field).into_any_element()
+            }
+            ConditionRuleType::Stm => {
+                let current = rule.values.first().cloned().unwrap_or_default();
+                let mut row = div().flex().items_center().gap(px(6.));
+                for (value, label) in STM_OPTIONS {
+                    let active = current == value;
+                    row = row.child(
+                        mini_button(
+                            t(label).to_string(),
+                            format!("scoutfish-stm-{condition_index}-{rule_index}-{value}"),
+                            active,
+                            false,
+                        )
+                        .on_click(cx.listener(move |view, _, _, cx| {
+                            view.scoutfish_set_values(
+                                condition_index,
+                                rule_index,
+                                vec![value.to_string()],
+                                cx,
+                            );
+                        })),
+                    );
+                }
+                row = row.child(
+                    mini_button(
+                        t("Clear").to_string(),
+                        format!("scoutfish-stm-clear-{condition_index}-{rule_index}"),
+                        false,
+                        false,
+                    )
+                    .when(current.is_empty(), |d| d.opacity(0.4))
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        view.scoutfish_set_values(condition_index, rule_index, Vec::new(), cx);
+                    })),
+                );
+                row.into_any_element()
+            }
+        };
+        row.child(value_editor)
+    }
+
+    fn scoutfish_condition_card(
+        &self,
+        condition_index: usize,
+        condition: &ScoutfishCondition,
+        step: Option<usize>,
+        is_only: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let modal = self.databases.scoutfish.as_ref().expect("scoutfish modal");
+        let is_step = step.is_some();
+        let collapsed = is_step && modal.collapsed.contains(&condition.id);
+        let available = get_available_rule_types(&condition.rules);
+        let duplicates = get_duplicate_rule_types(&condition.rules);
+        let summary = condition
+            .rules
+            .iter()
+            .map(|rule| {
+                let value = if rule.rule_type == ConditionRuleType::Captured
+                    && rule.values.first().is_none_or(|v| v.is_empty())
+                {
+                    t("Quiet move").to_string()
+                } else {
+                    rule.values.join(" / ")
+                };
+                if value.is_empty() {
+                    rule.rule_type.label().to_string()
+                } else {
+                    format!("{}: {value}", rule.rule_type.label())
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let mut header = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(6.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .min_w_0()
+                    .when_some(step, |d, step| {
+                        d.child(
+                            div()
+                                .px(px(6.))
+                                .py(px(2.))
+                                .rounded(px(theme::RADIUS_SM))
+                                .bg(theme::primary_light())
+                                .text_size(px(theme::FONT_XS))
+                                .font_weight(theme::WEIGHT_BOLD)
+                                .text_color(theme::primary_light_text())
+                                .child(format!("{} {}", t("Step"), step + 1)),
+                        )
+                    })
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(if collapsed {
+                                summary.clone()
+                            } else {
+                                let count = condition.rules.len();
+                                format!(
+                                    "{count} {}",
+                                    if count == 1 { t("rule") } else { t("rules") }
+                                )
+                            }),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .when(!collapsed, |d| {
+                        let add_disabled = available.is_empty();
+                        d.child(
+                            mini_button(
+                                format!("+ {}", t("Add rule")),
+                                format!("scoutfish-add-rule-{condition_index}"),
+                                false,
+                                false,
+                            )
+                            .when(add_disabled, |b| b.opacity(0.4))
+                            .when(!add_disabled, |b| {
+                                b.on_click(cx.listener(move |view, _, _, cx| {
+                                    view.scoutfish_add_rule(condition_index, cx);
+                                }))
+                            }),
+                        )
+                    })
+                    .when(is_step, |d| {
+                        let condition_id = condition.id.clone();
+                        let collapsed_icon = if collapsed {
+                            "chevron-right"
+                        } else {
+                            "chevron-down"
+                        };
+                        d.child(
+                            icon_button(
+                                format!("scoutfish-collapse-{condition_index}"),
+                                collapsed_icon,
+                                if collapsed { "Expand" } else { "Collapse" },
+                                false,
+                                24.,
+                            )
+                            .debug_selector({
+                                let debug = format!("scoutfish-collapse-{condition_index}");
+                                move || debug.clone()
+                            })
+                            .on_click(cx.listener(
+                                move |view, _, _, cx| {
+                                    view.scoutfish_toggle_collapse(&condition_id, cx);
+                                },
+                            )),
+                        )
+                    })
+                    .when(!is_only, |d| {
+                        d.child(
+                            icon_button(
+                                format!("scoutfish-remove-condition-{condition_index}"),
+                                "trash",
+                                "Remove condition",
+                                false,
+                                24.,
+                            )
+                            .debug_selector({
+                                let debug = format!("scoutfish-remove-condition-{condition_index}");
+                                move || debug.clone()
+                            })
+                            .on_click(cx.listener(
+                                move |view, _, _, cx| {
+                                    view.scoutfish_remove_condition(condition_index, cx);
+                                },
+                            )),
+                        )
+                    }),
+            );
+        if let Some(step) = step {
+            header = header.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(2.))
+                    .child(
+                        mini_button(
+                            "↑".into(),
+                            format!("scoutfish-step-up-{condition_index}"),
+                            false,
+                            false,
+                        )
+                        .when(step == 0, |b| b.opacity(0.4))
+                        .when(step > 0, |b| {
+                            b.on_click(cx.listener(move |view, _, _, cx| {
+                                view.scoutfish_move_condition(condition_index, -1, cx);
+                            }))
+                        }),
+                    )
+                    .child(
+                        mini_button(
+                            "↓".into(),
+                            format!("scoutfish-step-down-{condition_index}"),
+                            false,
+                            false,
+                        )
+                        .on_click(cx.listener(move |view, _, _, cx| {
+                            view.scoutfish_move_condition(condition_index, 1, cx);
+                        })),
+                    ),
+            );
+        }
+        let mut card_div = div()
+            .id(format!("scoutfish-condition-{condition_index}"))
+            .debug_selector({
+                let debug = format!("scoutfish-condition-{condition_index}");
+                move || debug.clone()
+            })
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .p(px(8.))
+            .rounded(px(theme::RADIUS_SM))
+            .border_1()
+            .border_color(if is_step {
+                theme::primary_5()
+            } else {
+                theme::success()
+            })
+            .bg(theme::surface())
+            .child(header);
+        if !collapsed {
+            for (rule_index, rule) in condition.rules.iter().enumerate() {
+                card_div = card_div.child(self.scoutfish_rule_editor(
+                    condition_index,
+                    rule_index,
+                    condition,
+                    rule,
+                    duplicates.contains(&rule.rule_type),
+                    &available,
+                    condition.rules.len() > 1,
+                    cx,
+                ));
+            }
+        }
+        card_div
+    }
+
+    fn scoutfish_modal_overlay(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let modal = self.databases.scoutfish.as_ref()?;
+        let json = build_scoutfish_json(&modal.state);
+        let valid = json.is_some();
+        let duplicates = has_duplicate_rules(&modal.state);
+        let ordered = modal.state.mode != ScoutfishMode::Simple;
+        let mut content = div()
+            .id("scoutfish-content")
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .p(px(theme::SPACE_MD));
+
+        let mut mode_row = div().flex().items_center().gap(px(10.)).flex_wrap().child(
+            div()
+                .text_size(px(theme::FONT_SM))
+                .font_weight(theme::WEIGHT_MEDIUM)
+                .text_color(theme::text())
+                .child(t("Query Mode")),
+        );
+        let mut segments = Vec::new();
+        for mode in [
+            ScoutfishMode::Simple,
+            ScoutfishMode::Sequence,
+            ScoutfishMode::Streak,
+        ] {
+            segments.push(
+                segment(
+                    format!("scoutfish-mode-{}", mode.as_str()),
+                    t(mode.label()),
+                    modal.state.mode == mode,
+                )
+                .debug_selector({
+                    let debug = format!("scoutfish-mode-{}", mode.as_str());
+                    move || debug.clone()
+                })
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.scoutfish_set_mode(mode, cx);
+                })),
+            );
+        }
+        mode_row = mode_row.child(segment_group(segments));
+        content = content
+            .child(mode_row)
+            .child(
+                div()
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::dimmed())
+                    .child(t(modal.state.mode.description())),
+            )
+            .child(div().h(px(1.)).w_full().bg(theme::border()));
+
+        if duplicates {
+            content = content.child(
+                div()
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::danger())
+                    .child(format!(
+                        "{} {}",
+                        t("Each rule type can appear only once."),
+                        if ordered {
+                            t("Per step, remove or change the highlighted duplicates.")
+                        } else {
+                            t("In Simple mode, remove or change the highlighted duplicates.")
+                        }
+                    )),
+            );
+        }
+
+        if ordered {
+            let total = modal.state.conditions.len();
+            for (index, condition) in modal.state.conditions.iter().enumerate() {
+                content = content.child(self.scoutfish_condition_card(
+                    index,
+                    condition,
+                    Some(index),
+                    total == 1,
+                    cx,
+                ));
+            }
+            content = content.child(
+                mini_button(
+                    format!("+ {}", t("Add Step")),
+                    "scoutfish-add-step".into(),
+                    false,
+                    false,
+                )
+                .on_click(cx.listener(|view, _, _, cx| view.scoutfish_add_condition(cx))),
+            );
+        } else if let Some(condition) = modal.state.conditions.first() {
+            content = content.child(self.scoutfish_condition_card(0, condition, None, true, cx));
+        }
+
+        content = content.child(div().h(px(1.)).w_full().bg(theme::border()));
+        if modal.show_json {
+            let title = if valid {
+                "Valid"
+            } else if duplicates {
+                "Duplicates"
+            } else {
+                "Empty"
+            };
+            let badge_color = if valid {
+                theme::success()
+            } else if duplicates {
+                theme::danger()
+            } else {
+                theme::dimmed()
+            };
+            let json_text = match &json {
+                Some(value) => serde_json::to_string_pretty(value).unwrap_or_default(),
+                None if duplicates => "// Resolve duplicate rule types above".to_string(),
+                None => "// Empty query — add rules above".to_string(),
+            };
+            content = content
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .font_weight(theme::WEIGHT_MEDIUM)
+                                .child(t("Query Preview")),
+                        )
+                        .child(
+                            div()
+                                .px(px(6.))
+                                .py(px(1.))
+                                .rounded(px(theme::RADIUS_SM))
+                                .bg(badge_color.opacity(0.15))
+                                .text_size(px(theme::FONT_XS))
+                                .text_color(badge_color)
+                                .child(title),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("scoutfish-json")
+                        .debug_selector(|| "scoutfish-json".into())
+                        .p(px(8.))
+                        .rounded(px(theme::RADIUS_SM))
+                        .bg(theme::background())
+                        .border_1()
+                        .border_color(theme::border())
+                        .font_family("monospace")
+                        .text_size(px(11.))
+                        .text_color(theme::text())
+                        .child(json_text),
+                );
+        }
+
+        let mut footer = div().flex().flex_col().gap(px(8.));
+        let mut left = div().flex().items_center().gap(px(6.));
+        left = left
+            .child(
+                mini_button(
+                    format!("{} {}", "🗑", t("Clear All")),
+                    "scoutfish-clear-all".into(),
+                    false,
+                    false,
+                )
+                .on_click(cx.listener(|view, _, _, cx| view.scoutfish_clear_all(cx))),
+            )
+            .child(
+                mini_button(
+                    if modal.show_json {
+                        t("Hide Query").to_string()
+                    } else {
+                        t("Show Query").to_string()
+                    },
+                    "scoutfish-toggle-json".into(),
+                    false,
+                    false,
+                )
+                .on_click(cx.listener(|view, _, _, cx| view.scoutfish_toggle_json(cx))),
+            );
+        let mut right = div().flex().items_center().gap(px(6.));
+        right = right
+            .child(
+                mini_button(
+                    t("Cancel").to_string(),
+                    "scoutfish-cancel".into(),
+                    false,
+                    false,
+                )
+                .on_click(cx.listener(|view, _, _, cx| {
+                    view.database_close_scoutfish_modal(cx);
+                })),
+            )
+            .child(
+                primary_button("scoutfish-apply", "Apply Search", "Apply Search")
+                    .debug_selector(|| "scoutfish-apply".into())
+                    .h(px(30.))
+                    .px(px(10.))
+                    .when(!valid, |b| b.opacity(0.5))
+                    .when(valid, |b| {
+                        b.on_click(cx.listener(|view, _, _, cx| view.scoutfish_apply(cx)))
+                    }),
+            );
+        footer = footer
+            .flex_none()
+            .p(px(theme::SPACE_MD))
+            .border_t_1()
+            .border_color(theme::border())
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.))
+                    .child(left)
+                    .child(right),
+            );
+
+        let header = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(8.))
+            .p(px(theme::SPACE_MD))
+            .border_b_1()
+            .border_color(theme::border())
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(icon("search", 18., theme::text()))
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_LG))
+                            .font_weight(theme::WEIGHT_BOLD)
+                            .text_color(theme::text_bright())
+                            .child(t("Advanced Search")),
+                    ),
+            )
+            .child(
+                icon_button("scoutfish-close", "x", "Close", false, 26.)
+                    .debug_selector(|| "scoutfish-close".into())
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.database_close_scoutfish_modal(cx);
+                    })),
+            );
+        Some(
+            div()
+                .id("scoutfish-modal")
+                .debug_selector(|| "scoutfish-modal".into())
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(theme::dim_black())
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|view, _, _, cx| view.database_close_scoutfish_modal(cx)),
+                )
+                .child(
+                    card()
+                        .w(px(900.))
+                        .max_w_full()
+                        .max_h(px(760.))
+                        .flex()
+                        .flex_col()
+                        .overflow_hidden()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .child(header)
+                        .child(
+                            div()
+                                .id("scoutfish-scroll")
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_h_0()
+                                .overflow_y_scroll()
+                                .child(content),
+                        )
+                        .child(footer),
+                ),
+        )
     }
 
     fn database_games_pane(&self, view: &DatabaseViewState, cx: &mut Context<Self>) -> Div {
         let fields = &self.databases.game_filter_fields;
         let sides_active = view.filter_sides != Sides::WhiteBlack;
         let outcome_active = view.filter_outcome.is_some();
-        let filters = card().flex_none().gap(px(6.)).p(px(8.)).child(
-            div()
-                .flex()
-                .flex_wrap()
-                .content_start()
-                .items_end()
-                .gap(px(6.))
-                .child(labeled_field("Player 1", fields.player1.clone(), 132.))
-                .child(labeled_field("Player 2", fields.player2.clone(), 132.))
-                .child(labeled_field("Elo 1 min", fields.elo1_min.clone(), 72.))
-                .child(labeled_field("Elo 1 max", fields.elo1_max.clone(), 72.))
-                .child(labeled_field("Elo 2 min", fields.elo2_min.clone(), 72.))
-                .child(labeled_field("Elo 2 max", fields.elo2_max.clone(), 72.))
-                .child(labeled_field("Event", fields.event.clone(), 136.))
-                .child(labeled_field("From", fields.from.clone(), 86.))
-                .child(labeled_field("To", fields.to.clone(), 86.))
-                .child(
-                    chip_button(
-                        "db-filter-sides",
-                        format!("{}: {}", t("Sides"), t(sides_label(&view.filter_sides))),
-                        sides_active,
-                    )
-                    .debug_selector(|| "db-filter-sides".into())
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        view.focus.focus(window, cx);
-                        view.database_cycle_sides(cx);
-                    })),
-                )
-                .child(
-                    chip_button(
-                        "db-filter-result",
-                        format!(
-                            "{}: {}",
-                            t("Result"),
-                            outcome_cycle_label(&view.filter_outcome)
-                        ),
-                        outcome_active,
-                    )
-                    .debug_selector(|| "db-filter-result".into())
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        view.focus.focus(window, cx);
-                        view.database_cycle_outcome(cx);
-                    })),
-                )
-                .child(
-                    button("Apply")
-                        .debug_selector(|| "db-apply-filters".into())
-                        .on_click(cx.listener(|view, _, window, cx| {
-                            view.focus.focus(window, cx);
-                            view.database_apply_filters(cx);
-                        })),
-                )
-                .child(
-                    button("Clear filters")
-                        .debug_selector(|| "db-clear-filters".into())
-                        .on_click(cx.listener(|view, _, window, cx| {
-                            view.focus.focus(window, cx);
-                            view.database_clear_filters(cx);
-                        })),
-                ),
+        let scoutfish_active = matches!(
+            self.databases.filter_position,
+            Some(PositionFilter::Scoutfish(_))
         );
+        let position_active = self.databases.filter_position.is_some();
+        let editor_open = self.databases.position_editor.open;
+        let filter_row = div()
+            .flex()
+            .flex_wrap()
+            .content_start()
+            .items_end()
+            .gap(px(6.))
+            .child(labeled_field("Player 1", fields.player1.clone(), 132.))
+            .child(labeled_field("Player 2", fields.player2.clone(), 132.))
+            .child(labeled_field("Elo 1 min", fields.elo1_min.clone(), 72.))
+            .child(labeled_field("Elo 1 max", fields.elo1_max.clone(), 72.))
+            .child(labeled_field("Elo 2 min", fields.elo2_min.clone(), 72.))
+            .child(labeled_field("Elo 2 max", fields.elo2_max.clone(), 72.))
+            .child(labeled_field("Event", fields.event.clone(), 136.))
+            .child(labeled_field("From", fields.from.clone(), 86.))
+            .child(labeled_field("To", fields.to.clone(), 86.))
+            .child(
+                chip_button(
+                    "db-filter-sides",
+                    format!("{}: {}", t("Sides"), t(sides_label(&view.filter_sides))),
+                    sides_active,
+                )
+                .debug_selector(|| "db-filter-sides".into())
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    view.database_cycle_sides(cx);
+                })),
+            )
+            .child(
+                chip_button(
+                    "db-filter-result",
+                    format!(
+                        "{}: {}",
+                        t("Result"),
+                        outcome_cycle_label(&view.filter_outcome)
+                    ),
+                    outcome_active,
+                )
+                .debug_selector(|| "db-filter-result".into())
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    view.database_cycle_outcome(cx);
+                })),
+            )
+            .child(
+                button("Apply")
+                    .debug_selector(|| "db-apply-filters".into())
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        view.database_apply_filters(cx);
+                    })),
+            )
+            .child(
+                button("Clear filters")
+                    .debug_selector(|| "db-clear-filters".into())
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        view.database_clear_filters(cx);
+                    })),
+            );
+        let position_row = div()
+            .flex()
+            .flex_none()
+            .items_end()
+            .gap(px(6.))
+            .flex_wrap()
+            .content_start()
+            .child(labeled_field("Position FEN", fields.position.clone(), 490.))
+            .child(
+                chip_button(
+                    "db-position-editor-toggle",
+                    if editor_open {
+                        t("Hide board").to_string()
+                    } else {
+                        t("Edit board").to_string()
+                    },
+                    editor_open,
+                )
+                .debug_selector(|| "db-position-editor-toggle".into())
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    view.database_toggle_position_editor(cx);
+                })),
+            )
+            .child(
+                chip_button(
+                    if scoutfish_active {
+                        "db-scoutfish-active"
+                    } else {
+                        "db-advanced-search"
+                    },
+                    if scoutfish_active {
+                        t("Advanced search active").to_string()
+                    } else {
+                        t("Advanced Search").to_string()
+                    },
+                    scoutfish_active,
+                )
+                .debug_selector(|| {
+                    if scoutfish_active {
+                        "db-scoutfish-active".into()
+                    } else {
+                        "db-advanced-search".into()
+                    }
+                })
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    view.database_open_scoutfish_modal(cx);
+                })),
+            )
+            .when(position_active, |d| {
+                d.child(
+                    mini_button(
+                        t("Clear position").to_string(),
+                        "db-clear-position".into(),
+                        false,
+                        true,
+                    )
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.database_clear_position_filter(cx);
+                    })),
+                )
+            });
+        let mut filters = card()
+            .flex_none()
+            .gap(px(6.))
+            .p(px(8.))
+            .child(filter_row)
+            .child(position_row);
+        if editor_open {
+            filters = filters.child(self.position_editor_panel(cx));
+        }
         let count = view.games_count.unwrap_or(view.games.len() as i32);
         let selected_count = view.games_selection.ids.len();
         let mut count_row = div()
@@ -9178,7 +11094,6 @@ impl Workspace {
     }
 
     fn database_player_preview(&self, view: &DatabaseViewState, cx: &mut Context<Self>) -> Div {
-        let _ = cx;
         let container = card().flex_1().min_h_0().overflow_hidden();
         let Some(name) = view.selected_player_name.clone() else {
             return container.child(
@@ -9200,14 +11115,7 @@ impl Workspace {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .p(px(theme::SPACE_SM))
-            .child(
-                div()
-                    .text_size(px(theme::FONT_LG))
-                    .font_weight(theme::WEIGHT_BOLD)
-                    .text_color(theme::text_bright())
-                    .child(name),
-            );
+            .p(px(theme::SPACE_SM));
         if view.player_info_loading {
             let fraction = view.player_progress.unwrap_or(0.) as f32 / 100.;
             body = body
@@ -9225,69 +11133,33 @@ impl Workspace {
                 Some("alert-triangle"),
             ));
         } else if let Some(info) = &view.player_info {
-            let (games, wins, draws, losses, sites) = player_summary(info);
-            if games == 0 {
-                body = body.child(
-                    div()
-                        .text_size(px(theme::FONT_SM))
-                        .text_color(theme::dimmed())
-                        .child(t("No games found")),
-                );
-            } else {
+            if info.site_stats_data.is_empty() {
                 body = body
                     .child(
                         div()
-                            .flex()
-                            .items_center()
-                            .gap(px(4.))
-                            .child(stat_tile("Games", format_number(games as i32)))
-                            .child(stat_tile("Wins", format_number(wins as i32)))
-                            .child(stat_tile("Draws", format_number(draws as i32)))
-                            .child(stat_tile("Losses", format_number(losses as i32))),
+                            .text_size(px(theme::FONT_LG))
+                            .font_weight(theme::WEIGHT_BOLD)
+                            .text_color(theme::text_bright())
+                            .child(name.clone()),
                     )
-                    .child(divider_label("Sites"));
-                let mut list = div()
-                    .id("db-player-sites")
-                    .flex()
-                    .flex_col()
-                    .gap(px(3.))
-                    .max_h(px(260.))
-                    .overflow_y_scroll();
-                for (site, count, peak) in sites {
-                    list = list.child(
+                    .child(
                         div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap(px(8.))
-                            .px(px(6.))
-                            .py(px(4.))
-                            .rounded(px(theme::RADIUS_SM))
-                            .bg(theme::background())
-                            .text_size(px(theme::FONT_XS))
-                            .child(ellipsis_text(site, theme::FONT_XS, theme::text()))
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(8.))
-                                    .text_color(theme::dimmed())
-                                    .child(format!(
-                                        "{} {}",
-                                        format_number(count as i32),
-                                        t("games")
-                                    ))
-                                    .when(peak.is_some(), |d| {
-                                        d.child(format!(
-                                            "{} {}",
-                                            t("Peak"),
-                                            peak.unwrap_or_default()
-                                        ))
-                                    }),
-                            ),
+                            .text_size(px(theme::FONT_SM))
+                            .text_color(theme::dimmed())
+                            .child(t("No games found")),
                     );
-                }
-                body = body.child(list);
+            } else {
+                body = body.child(self.player_card_panel(
+                    crate::player_card::PlayerCardSource::Database,
+                    crate::player_card::PlayerCardData {
+                        name: &name,
+                        sites: &info.site_stats_data,
+                        is_database: true,
+                        websites: Vec::new(),
+                        opening_file: Some(view.path.clone()),
+                    },
+                    cx,
+                ));
             }
         }
         container.child(body)
@@ -11415,8 +13287,43 @@ mod tests {
     use super::*;
     use crate::bind_keys;
     use crate::catalog::test_support::{MockReply, TestHttp};
+    use crate::player_card::PlayerCardSource;
+    use async_trait::async_trait;
+    use ec_accounts::{HttpError, HttpRequest, HttpResponse};
     use gpui::{Entity, TestAppContext, VisualTestContext};
     use std::path::Path;
+
+    struct FideHttp;
+
+    #[async_trait]
+    impl ec_accounts::HttpClient for FideHttp {
+        async fn send(
+            &self,
+            _request: HttpRequest,
+            _cancel: &ec_accounts::CancelToken,
+        ) -> Result<HttpResponse, HttpError> {
+            Ok(HttpResponse {
+                status: 200,
+                status_text: "OK".into(),
+                url: "https://lichess.org/api/fide/player".into(),
+                headers: Default::default(),
+                body: br#"[{"id":123,"name":"Carlsen","federation":"NOR","title":"GM","year":1990,"standard":2837,"rapid":2818,"blitz":2854}]"#.to_vec(),
+            })
+        }
+    }
+
+    struct FideOffline;
+
+    #[async_trait]
+    impl ec_accounts::HttpClient for FideOffline {
+        async fn send(
+            &self,
+            _request: HttpRequest,
+            _cancel: &ec_accounts::CancelToken,
+        ) -> Result<HttpResponse, HttpError> {
+            Err(HttpError::Transport("fide lookup disabled in tests".into()))
+        }
+    }
 
     const FIXTURE_PGN: &str = r#"[Event "Alpha"]
 [Site "Lisboa"]
@@ -11466,6 +13373,7 @@ mod tests {
         cx.add_window_view(|window, cx| {
             let mut view = Workspace::new(cx);
             view.load_database_state_from_dir(profile.to_path_buf(), cx);
+            view.fide_http = Arc::new(FideOffline);
             view.focus.focus(window, cx);
             view
         })
@@ -11492,6 +13400,15 @@ mod tests {
             );
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    #[track_caller]
+    fn click_id(cx: &mut VisualTestContext, id: &'static str) {
+        let Some(bounds) = cx.debug_bounds(id) else {
+            panic!("missing debug bounds for {id}");
+        };
+        cx.simulate_click(bounds.center(), Default::default());
+        cx.run_until_parked();
     }
 
     fn start_import_and_wait(
@@ -11595,6 +13512,272 @@ mod tests {
             };
             field.update(cx, |field, cx| field.set_text(value.to_string(), cx));
             view.database_apply_filters(cx);
+        });
+    }
+
+    #[gpui::test]
+    fn database_player_profile_tabs_openings_and_fide_dialog(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let pgn = write_fixture(scratch.path());
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        let db_path = start_import_and_wait(&workspace, cx, &pgn, "Profile DB", "");
+        workspace.update(cx, |view, cx| {
+            view.fide_http = Arc::new(FideHttp);
+            view.database_open_view(db_path.clone(), cx)
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 3)
+        });
+        click_id(cx, "db-tab-players");
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.view.as_ref().is_some_and(|view| {
+                view.tab == DbTab::Players && !view.players_loading && !view.players.is_empty()
+            })
+        });
+        click_id(cx, "db-player-row-0");
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.view.as_ref().is_some_and(|view| {
+                view.player_info
+                    .as_ref()
+                    .is_some_and(|info| !info.site_stats_data.is_empty())
+                    && !view.player_info_loading
+            }) && view
+                .player_card_state(PlayerCardSource::Database)
+                .fide_match
+                .is_some()
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("db-player-card").is_some());
+        assert!(cx.debug_bounds("db-player-fide-info").is_some());
+        assert!(cx.debug_bounds("db-player-tab-overview").is_some());
+        assert!(cx.debug_bounds("db-player-tab-ratings").is_some());
+        assert!(cx.debug_bounds("db-player-tab-openings").is_some());
+        workspace.read_with(cx, |view, _| {
+            let state = view.player_card_state(PlayerCardSource::Database);
+            let fide = state.fide_match.as_ref().unwrap();
+            assert_eq!(fide.name, "Carlsen");
+            assert_eq!(fide.title.as_deref(), Some("GM"));
+            assert_eq!(fide.year, Some(1990));
+        });
+
+        // Shared FIDE info dialog opens via the header button.
+        click_id(cx, "db-player-fide-info");
+        wait_until(cx, &workspace, |view, _| {
+            matches!(
+                view.player_card_state(PlayerCardSource::Database)
+                    .fide_dialog
+                    .as_ref()
+                    .map(|dialog| &dialog.lookup),
+                Some(crate::fide::FideLookup::Loaded(_))
+            )
+        });
+        assert!(cx.debug_bounds("fide-dialog").is_some());
+        assert!(cx.debug_bounds("fide-loaded").is_some());
+        click_id(cx, "fide-close");
+        assert!(cx.debug_bounds("fide-dialog").is_none());
+
+        // Ratings tab date-range and time-control controls update state.
+        click_id(cx, "db-player-tab-ratings");
+        assert!(cx.debug_bounds("db-player-date-30d").is_some());
+        click_id(cx, "db-player-date-30d");
+        click_id(cx, "db-player-ratings-tc-blitz");
+        workspace.read_with(cx, |view, _| {
+            let state = view.player_card_state(PlayerCardSource::Database);
+            assert_eq!(state.tab, crate::player_card::PlayerTab::Ratings);
+            assert_eq!(
+                state.date_range,
+                crate::player_card::RatingDateRange::Days30
+            );
+            assert_eq!(state.ratings_time_control, "blitz");
+        });
+
+        // Openings tab opens an analysis tab with the Database panel filtered
+        // to the player's Black games.
+        click_id(cx, "db-player-tab-openings");
+        click_id(cx, "db-player-openings-color-black");
+        click_id(cx, "db-player-open-in-analysis");
+        workspace.read_with(cx, |view, cx| {
+            assert_eq!(view.page, Page::Board);
+            assert_eq!(view.panel_tab, PanelTab::Database);
+            assert_eq!(view.databases.panel.source, DbPanelSource::Local);
+            assert_eq!(view.databases.panel.local.player2, "Carlsen");
+            assert_eq!(view.databases.panel.local.player1, "");
+            assert!(
+                view.documents[view.game]
+                    .read(cx)
+                    .title(cx)
+                    .contains("Black Database")
+            );
+            assert!(view.databases.reference.as_ref() == Some(&db_path));
+        });
+    }
+
+    #[gpui::test]
+    fn database_position_filter_piece_editor_and_scoutfish_modal(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let pgn = write_fixture(scratch.path());
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        let db_path = start_import_and_wait(&workspace, cx, &pgn, "Filter DB", "");
+        workspace.update(cx, |view, cx| view.database_open_view(db_path.clone(), cx));
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 3)
+        });
+
+        // Invalid FEN is rejected with an error and leaves the filter clear.
+        workspace.update(cx, |view, cx| {
+            view.databases
+                .game_filter_fields
+                .position
+                .update(cx, |field, cx| {
+                    field.set_text("not a fen".into(), cx);
+                });
+        });
+        cx.run_until_parked();
+        click_id(cx, "db-apply-filters");
+        workspace.read_with(cx, |view, _| {
+            assert!(view.databases.filter_position.is_none());
+            assert!(
+                view.databases
+                    .view
+                    .as_ref()
+                    .unwrap()
+                    .games_error
+                    .contains("Invalid FEN")
+            );
+        });
+
+        // The piece editor writes a FEN into the field and applying stores an
+        // exact position query.
+        click_id(cx, "db-position-editor-toggle");
+        assert!(cx.debug_bounds("db-position-editor").is_some());
+        click_id(cx, "db-position-empty");
+        workspace.read_with(cx, |view, app| {
+            assert_eq!(
+                view.databases.game_filter_fields.position.read(app).text(),
+                "8/8/8/8/8/8/8/8"
+            );
+        });
+        click_id(cx, "db-position-piece-K");
+        click_id(cx, "db-position-square-60");
+        click_id(cx, "db-position-piece-k");
+        click_id(cx, "db-position-square-62");
+        click_id(cx, "db-position-piece-Q");
+        click_id(cx, "db-position-square-0");
+        let edited_fen = workspace.read_with(cx, |view, app| {
+            view.databases.game_filter_fields.position.read(app).text()
+        });
+        assert_eq!(edited_fen, "Q7/8/8/8/8/8/8/4K1k1 w - - 0 1");
+        click_id(cx, "db-apply-filters");
+        workspace.read_with(cx, |view, app| {
+            assert_eq!(
+                view.databases.filter_position,
+                Some(PositionFilter::Fen("Q7/8/8/8/8/8/8/4K1k1 w - - 0 1".into()))
+            );
+            let query = view.database_game_query(app).unwrap();
+            let position = query.position.unwrap();
+            assert_eq!(position.type_, "exact");
+            assert_eq!(position.fen, "Q7/8/8/8/8/8/8/4K1k1 w - - 0 1");
+        });
+        // The DB query itself may fail without the AIX extension, but the
+        // filter state and the query sent are correct.
+        assert!(cx.debug_bounds("db-clear-position").is_some());
+        click_id(cx, "db-clear-position");
+        workspace.read_with(cx, |view, app| {
+            assert!(view.databases.filter_position.is_none());
+            assert!(
+                view.databases
+                    .game_filter_fields
+                    .position
+                    .read(app)
+                    .text()
+                    .is_empty()
+            );
+        });
+
+        // Scoutfish Advanced Search modal builds and applies a JSON query.
+        click_id(cx, "db-advanced-search");
+        assert!(cx.debug_bounds("scoutfish-modal").is_some());
+        assert!(cx.debug_bounds("scoutfish-mode-simple").is_some());
+        assert!(cx.debug_bounds("scoutfish-json").is_none());
+        click_id(cx, "scoutfish-rule-type-0-0");
+        click_id(cx, "scoutfish-type-option-0-0-stm");
+        click_id(cx, "scoutfish-stm-0-0-white");
+        click_id(cx, "scoutfish-toggle-json");
+        assert!(cx.debug_bounds("scoutfish-json").is_some());
+        click_id(cx, "scoutfish-apply");
+        assert!(cx.debug_bounds("scoutfish-modal").is_none());
+        workspace.read_with(cx, |view, app| {
+            assert_eq!(
+                view.databases.filter_position,
+                Some(PositionFilter::Scoutfish(r#"{"stm":"white"}"#.into()))
+            );
+            let query = view.database_game_query(app).unwrap();
+            let position = query.position.unwrap();
+            assert_eq!(position.type_, "scoutfish");
+            assert_eq!(position.fen, r#"{"stm":"white"}"#);
+        });
+        assert!(cx.debug_bounds("db-scoutfish-active").is_some());
+        assert!(cx.debug_bounds("db-clear-position").is_some());
+
+        // Sequence mode adds steps, duplicates block applying, and sub-FEN
+        // board editing writes the placement.
+        click_id(cx, "db-scoutfish-active");
+        click_id(cx, "scoutfish-mode-sequence");
+        assert!(cx.debug_bounds("scoutfish-add-step").is_some());
+        click_id(cx, "scoutfish-add-step");
+        assert!(cx.debug_bounds("scoutfish-condition-1").is_some());
+        // Second step: change its material rule to sub-fen and edit the board.
+        click_id(cx, "scoutfish-rule-type-1-0");
+        click_id(cx, "scoutfish-type-option-1-0-sub-fen");
+        click_id(cx, "scoutfish-board-toggle-1-0");
+        assert!(cx.debug_bounds("scoutfish-subfen-square-0").is_some());
+        click_id(cx, "scoutfish-subfen-piece-K");
+        click_id(cx, "scoutfish-subfen-square-0");
+        workspace.read_with(cx, |view, _| {
+            let modal = view.databases.scoutfish.as_ref().unwrap();
+            let rule = &modal.state.conditions[1].rules[0];
+            assert_eq!(rule.rule_type, ConditionRuleType::SubFen);
+            assert_eq!(rule.values[0], "K7/8/8/8/8/8/8/8 w - - 0 1");
+        });
+        click_id(cx, "scoutfish-apply");
+        workspace.read_with(cx, |view, _| match &view.databases.filter_position {
+            Some(PositionFilter::Scoutfish(json)) => {
+                let value: serde_json::Value = serde_json::from_str(json).unwrap();
+                assert_eq!(
+                    value,
+                    serde_json::json!({"sequence": [{"sub-fen": "K7/8/8/8/8/8/8/8 w - - 0 1"}]})
+                );
+            }
+            other => panic!("unexpected filter: {other:?}"),
+        });
+
+        // Clear filters removes the position filter and resets the editor.
+        click_id(cx, "db-clear-filters");
+        workspace.read_with(cx, |view, app| {
+            assert!(view.databases.filter_position.is_none());
+            assert!(
+                view.databases
+                    .game_filter_fields
+                    .position
+                    .read(app)
+                    .text()
+                    .is_empty()
+            );
+            assert!(!view.databases.position_editor.open);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 3)
         });
     }
 

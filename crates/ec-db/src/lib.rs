@@ -36,6 +36,7 @@ mod players;
 mod pool;
 pub mod progress;
 mod schema;
+pub mod scoutfish;
 mod search;
 mod service;
 #[cfg(test)]

@@ -1,0 +1,41 @@
+2D board background images
+==========================
+
+Author: the lila authors and pirouetti
+License: AGPL-3.0-or-later
+Source: https://github.com/lichess-org/lila/tree/master/public/images/board
+
+These 27 textures are copied unmodified from Tauri's bundled `public/board/`
+assets (Lichess Lila `public/images/board`, listed as an AGPL-3.0-or-later
+exception/asset in Lila's COPYING.md). The React app uses them as board
+backgrounds; this preview renders the selected texture behind the analysis
+board while keeping the palette for highlights and fallbacks.
+
+Files:
+- blue-marble.jpg
+- blue.png
+- blue2.jpg
+- blue3.jpg
+- blue4.svg
+- brown.png
+- canvas2.jpg
+- gray.svg
+- green-plastic.png
+- green.png
+- grey.jpg
+- horsey.jpg
+- ic.png
+- leather.jpg
+- maple.jpg
+- maple2.jpg
+- marble.jpg
+- metal.jpg
+- newspaper.svg
+- olive.jpg
+- pink-pyramid.png
+- purple-diag.png
+- purple.png
+- wood.jpg
+- wood2.jpg
+- wood3.jpg
+- wood4.jpg

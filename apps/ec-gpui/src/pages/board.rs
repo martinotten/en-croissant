@@ -146,6 +146,7 @@ impl Workspace {
         let piece_set = self.piece_set();
         let move_method = self.preferences.move_method.clone();
         let show_coordinates = self.preferences.show_coordinates.clone();
+        let board_image = crate::board_images::background_path(&self.preferences.board_image);
         let engine_arrows = if eval_open && self.preferences.show_arrows {
             self.analysis_arrows()
         } else {
@@ -192,6 +193,9 @@ impl Workspace {
                     cx,
                 );
             }));
+        if let Some(path) = board_image {
+            board = board.child(img(path).absolute().inset_0().size_full());
+        }
         for rank in 0..8 {
             let mut row = div().flex().h(side);
             for file in 0..8 {
@@ -205,6 +209,7 @@ impl Workspace {
                     && selected.is_some_and(|from| {
                         legal.iter().any(|m| m.starts_with(&(square(from) + &name)))
                     });
+                let has_shape = shapes.iter().any(|s| s.from == i && s.to == i);
                 let color =
                     if let Some(mark) = shapes.iter().rev().find(|s| s.from == i && s.to == i) {
                         mark.color
@@ -215,6 +220,7 @@ impl Workspace {
                     } else {
                         base
                     };
+                let highlighted = has_shape || is_selected || is_last;
                 let drag = Dragged {
                     from: i,
                     piece,
@@ -227,7 +233,13 @@ impl Workspace {
                     .debug_selector(|| name.clone())
                     .relative()
                     .size(side)
-                    .bg(rgb(color))
+                    .when(board_image.is_none() || highlighted, |tile| {
+                        tile.bg(if board_image.is_some() {
+                            rgb(color).opacity(0.55)
+                        } else {
+                            rgb(color)
+                        })
+                    })
                     .cursor_pointer()
                     .on_mouse_down(
                         MouseButton::Right,

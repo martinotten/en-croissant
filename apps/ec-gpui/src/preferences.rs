@@ -74,7 +74,7 @@ const DEFAULT_TELEMETRY_ENABLED: bool = true;
 pub(crate) const SUPPORTED_THEMES: &[&str] =
     &["gray", "sage", "walnut", "blue", "light", "dark", "system"];
 pub(crate) const SUPPORTED_LANGUAGES: &[&str] = ec_i18n::SUPPORTED_LANGUAGE_BASES;
-pub(crate) const SUPPORTED_PIECE_SETS: &[&str] = &["staunty", "cburnett"];
+pub(crate) const SUPPORTED_PIECE_SETS: &[&str] = crate::pieces::SUPPORTED_PIECE_SETS;
 pub(crate) const SUPPORTED_NOTATION: &[&str] = &["symbols", "letters", "lan"];
 pub(crate) const SUPPORTED_COORDINATES: &[&str] = &["no", "edge", "all"];
 pub(crate) const SUPPORTED_MOVE_METHODS: &[&str] = &["drag", "select", "both"];
@@ -86,35 +86,8 @@ pub(crate) const SUPPORTED_ACCENT_COLORS: &[&str] = &[
     "dark", "gray", "red", "pink", "grape", "violet", "indigo", "blue", "cyan", "teal", "green",
     "lime", "yellow", "orange",
 ];
-pub(crate) const BOARD_IMAGES_2D: &[&str] = &[
-    "blue.png",
-    "blue2.jpg",
-    "blue3.jpg",
-    "blue4.svg",
-    "blue-marble.jpg",
-    "canvas2.jpg",
-    "wood.jpg",
-    "wood2.jpg",
-    "wood3.jpg",
-    "wood4.jpg",
-    "maple.jpg",
-    "maple2.jpg",
-    "leather.jpg",
-    "green.png",
-    "brown.png",
-    "pink-pyramid.png",
-    "marble.jpg",
-    "green-plastic.png",
-    "grey.jpg",
-    "metal.jpg",
-    "olive.jpg",
-    "newspaper.svg",
-    "purple.png",
-    "purple-diag.png",
-    "ic.png",
-    "horsey.jpg",
-    "gray.svg",
-];
+pub(crate) const BOARD_IMAGES_2D: &[&str] = crate::board_images::BOARD_IMAGES;
+
 pub(crate) const BOARD_IMAGES_3D: &[&str] = &[
     "Black-White-Aluminium.png",
     "Brushed-Aluminium.png",

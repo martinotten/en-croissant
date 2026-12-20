@@ -9,102 +9,12 @@ use crate::pages::home::{
     recent_age, recent_display_name, recent_due_count, recent_file_type, recent_icon,
 };
 use crate::theme;
-use crate::ui::{activate_with_key, card, icon, tooltip_owned};
+use crate::ui::{activate_with_key, card, icon, start_card, tooltip_owned};
 use gpui::{Context, Div, Stateful, Window, div, prelude::*, px};
 use std::path::Path;
 use std::rc::Rc;
 
 type Activation = Rc<dyn Fn(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
-
-#[allow(clippy::too_many_arguments)]
-fn new_tab_card(
-    id: &'static str,
-    icon_name: &'static str,
-    title: &'static str,
-    description: &'static str,
-    action_label: &'static str,
-    cx: &mut Context<Workspace>,
-    on_activate: impl Fn(&mut Workspace, &mut Window, &mut Context<Workspace>) + 'static,
-) -> Stateful<Div> {
-    let activate: Activation = Rc::new(on_activate);
-    let click = Rc::clone(&activate);
-    let key = Rc::clone(&activate);
-    let label = t(title);
-    let element = div()
-        .id(id)
-        .debug_selector(move || id.into())
-        .role(gpui::Role::Button)
-        .aria_label(label)
-        .tab_index(0)
-        .focus(|style| style.border_color(theme::focus_ring()))
-        .flex()
-        .flex_col()
-        .items_center()
-        .px(px(14.))
-        .py(px(theme::SPACE_MD))
-        .min_h(px(192.))
-        .h_full()
-        .w_full()
-        .min_w_0()
-        .rounded(px(theme::RADIUS_MD))
-        .border_1()
-        .border_color(theme::border())
-        .bg(theme::surface())
-        .cursor_pointer()
-        .hover(|style| style.border_color(theme::border_subtle()))
-        .tooltip(tooltip_owned(format!("{} — {}", t(title), t(description))))
-        .child(icon(icon_name, 60., theme::text()))
-        .child(
-            div()
-                .mt(px(theme::SPACE_SM))
-                .flex()
-                .flex_col()
-                .items_center()
-                .gap(px(2.))
-                .w_full()
-                .min_w_0()
-                .child(
-                    div()
-                        .w_full()
-                        .min_w_0()
-                        .text_center()
-                        .text_size(px(theme::FONT_MD))
-                        .line_height(px(20.))
-                        .font_weight(theme::WEIGHT_MEDIUM)
-                        .text_color(theme::text_bright())
-                        .child(t(title)),
-                )
-                .child(
-                    div()
-                        .w_full()
-                        .min_w_0()
-                        .text_center()
-                        .text_size(px(theme::FONT_XS))
-                        .line_height(px(16.))
-                        .text_color(theme::dimmed())
-                        .child(t(description)),
-                ),
-        )
-        .child(div().flex_1().min_h(px(8.)))
-        .child(
-            div()
-                .debug_selector(move || format!("{id}-action"))
-                .flex()
-                .items_center()
-                .justify_center()
-                .w_full()
-                .h(px(theme::CONTROL_HEIGHT))
-                .px(px(theme::SPACE_MD))
-                .rounded(px(theme::RADIUS_MD))
-                .bg(theme::primary_light())
-                .text_size(px(theme::FONT_SM))
-                .font_weight(theme::WEIGHT_MEDIUM)
-                .text_color(theme::primary_light_text())
-                .child(t(action_label)),
-        )
-        .on_click(cx.listener(move |view, _, window, cx| click(view, window, cx)));
-    activate_with_key(element, cx, move |view, window, cx| key(view, window, cx))
-}
 
 fn recent_file_row(
     index: usize,
@@ -170,7 +80,7 @@ fn recent_file_row(
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .font_weight(theme::WEIGHT_MEDIUM)
                         .child(label),
                 )
@@ -186,7 +96,7 @@ fn recent_file_row(
                             .h(px(18.))
                             .rounded(px(theme::RADIUS_XS))
                             .bg(theme::warning().opacity(0.16))
-                            .text_size(px(10.))
+                            .text_size(px(theme::scaled_font(10.)))
                             .text_color(theme::warning())
                             .child(icon("target", 10., theme::warning()))
                             .child(format!("{due} due")),
@@ -203,7 +113,7 @@ fn recent_file_row(
                 .child(
                     div()
                         .debug_selector(move || format!("newtab-recent-age-{index}"))
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(age),
                 ),
@@ -214,7 +124,7 @@ fn recent_file_row(
 
 impl Workspace {
     pub(crate) fn new_tab_page(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let play = new_tab_card(
+        let play = start_card(
             "newtab-play",
             "chess",
             "Play Chess",
@@ -226,7 +136,7 @@ impl Workspace {
                 view.open_play_tab(cx);
             },
         );
-        let analysis = new_tab_card(
+        let analysis = start_card(
             "newtab-analysis",
             "chessboard",
             "Analysis Board",
@@ -238,7 +148,7 @@ impl Workspace {
                 view.convert_new_tab_to_analysis(Some("Analysis Board"), cx);
             },
         );
-        let repertoire = new_tab_card(
+        let repertoire = start_card(
             "newtab-repertoire",
             "target-arrow",
             "New Repertoire",
@@ -250,7 +160,7 @@ impl Workspace {
                 view.open_home_repertoire(window, cx);
             },
         );
-        let import = new_tab_card(
+        let import = start_card(
             "newtab-import",
             "file-import",
             "Import Game",
@@ -262,7 +172,7 @@ impl Workspace {
                 view.home_import_open(cx);
             },
         );
-        let puzzles = new_tab_card(
+        let puzzles = start_card(
             "newtab-puzzles",
             "puzzle",
             "Puzzles",
@@ -345,7 +255,7 @@ impl Workspace {
             .gap(px(theme::SPACE_XS))
             .child(
                 div()
-                    .text_size(px(theme::FONT_LG))
+                    .text_size(px(theme::scaled_font(theme::FONT_LG)))
                     .font_weight(theme::WEIGHT_SEMIBOLD)
                     .text_color(theme::text_bright())
                     .child(t("Recent Files")),
@@ -363,7 +273,7 @@ impl Workspace {
                     .child(icon("clock", 48., theme::text().opacity(0.3)))
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::dimmed())
                             .child(t("No files open recently")),
                     ),

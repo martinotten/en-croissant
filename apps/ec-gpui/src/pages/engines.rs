@@ -1306,11 +1306,11 @@ impl Workspace {
         cx.notify();
     }
 
-    fn engine_dir(&self) -> Option<PathBuf> {
+    pub(crate) fn engine_dir(&self) -> Option<PathBuf> {
         self.engines_page
             .profile_dir
             .as_ref()
-            .map(|dir| dir.join("engines"))
+            .map(|dir| crate::files::directory_path(Some(dir), crate::files::ENGINES_DIR_KEY))
     }
 
     fn engine_fetch_catalog(&mut self, cx: &mut Context<Self>) {
@@ -3551,5 +3551,28 @@ done
         workspace.update(cx, |view, cx| view.engine_install_catalog(0, cx));
         cx.run_until_parked();
         assert_eq!(http.request_count(), before);
+    }
+    #[gpui::test]
+    fn configured_engines_directory_is_used(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let custom = tempfile::tempdir().unwrap();
+        crate::files::set_directory(profile.path(), crate::files::ENGINES_DIR_KEY, custom.path())
+            .unwrap();
+        cx.update(bind_keys);
+        let profile_dir = profile.path().to_path_buf();
+        let (workspace, _cx) = cx.add_window_view(move |window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            view.load_engine_state_from_dir(profile_dir.clone(), cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        _cx.run_until_parked();
+        workspace.read_with(_cx, |view, _| {
+            assert_eq!(view.engine_dir(), Some(custom.path().to_path_buf()));
+            assert_eq!(
+                view.engines_page.profile_dir.as_deref(),
+                Some(profile.path())
+            );
+        });
     }
 }

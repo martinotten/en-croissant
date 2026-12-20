@@ -9,12 +9,14 @@ macro_rules! shortcut {
 }
 
 mod board;
+mod board_images;
 mod catalog;
 mod collection;
 mod comment;
 mod data;
 mod diagram;
 mod document;
+mod fide;
 mod files;
 mod fonts;
 mod i18n;
@@ -29,6 +31,9 @@ mod migration;
 mod navigation;
 mod notation;
 mod pages;
+mod perf;
+mod pieces;
+mod player_card;
 mod preferences;
 mod profile;
 mod report;
@@ -1603,9 +1608,11 @@ fn bind_keys(cx: &mut App) {
     menus::init(cx);
     comment::init(cx);
     text_input::init(cx);
+    pages::accounts::init_import_keys(cx);
 }
 
 fn main() {
+    perf::init_process();
     let raw_args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     let cwd = std::env::current_dir().unwrap_or_default();
     let initial_actions = launch::parse_launch_args(&raw_args, &cwd);
@@ -1652,6 +1659,11 @@ fn main() {
     app.run(move |cx: &mut App| {
         let _instance_server = server;
         fonts::register(cx);
+        cx.on_app_quit(|_| {
+            perf::finish();
+            async {}
+        })
+        .detach();
         bind_keys(cx);
         let displays: Vec<window_state::DisplayRect> = cx
             .displays()
@@ -1703,6 +1715,7 @@ fn main() {
                     let mut view = Workspace::new(cx);
                     view.attach_window_state(window, cx);
                     let weak = cx.weak_entity();
+                    perf::attach(window, cx, weak.clone());
                     window.on_window_should_close(cx, move |window, cx| {
                         weak.update(cx, |view, cx| view.request_close(true, window, cx))
                             .unwrap_or(true)

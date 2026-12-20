@@ -113,7 +113,7 @@ const ICONS: &[(&str, &[u8])] = asset_files!(
 /// keyed `icons/chess.svg`.
 pub struct Pieces(HashMap<String, Vec<u8>>);
 
-fn parse_piece_css(css: &str, name: &str, out: &mut HashMap<String, Vec<u8>>) {
+pub(crate) fn parse_piece_css(css: &str, name: &str, out: &mut HashMap<String, Vec<u8>>) {
     for line in css.lines().filter(|s| !s.is_empty()) {
         let Some((selector, data)) = line.split_once("base64,") else {
             continue;
@@ -141,16 +141,8 @@ fn parse_piece_css(css: &str, name: &str, out: &mut HashMap<String, Vec<u8>>) {
 impl Pieces {
     pub fn load_theme() -> Self {
         let mut files = HashMap::new();
-        parse_piece_css(
-            include_str!("../../../public/pieces/staunty.css"),
-            "staunty",
-            &mut files,
-        );
-        parse_piece_css(
-            include_str!("../../../public/pieces/cburnett.css"),
-            "cburnett",
-            &mut files,
-        );
+        crate::pieces::load_piece_sets(&mut files);
+        crate::board_images::load_board_images(&mut files);
         for (name, bytes) in ICONS {
             files.insert(format!("icons/{name}"), bytes.to_vec());
         }

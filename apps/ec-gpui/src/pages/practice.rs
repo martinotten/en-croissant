@@ -7,22 +7,93 @@
 use crate::document::Document;
 use crate::i18n::text as t;
 use crate::theme;
-use crate::ui::{activate_with_key, button, card, danger_button, icon, icon_button};
+use crate::ui::{activate_with_key, button, card, danger_button, icon, icon_button, tooltip_owned};
 use crate::{PanelTab, Workspace};
+use ec_db::{CancelToken, GameQuery, PositionQueryJs, PositionStats};
 use ec_domain::Tree;
 use ec_practice::{
-    AutoAdvanceOutcome, Color, DeckStats, MoveOutcome, PracticeAutoDifficulty, PracticeData,
-    PracticePhase, PracticeSession, SessionMode, SyncEvent,
+    AutoAdvanceOutcome, Color, CoverageError, CoverageMaps, DeckStats, MoveOutcome, Opening,
+    PositionMove, PracticeAutoDifficulty, PracticeData, PracticePhase, PracticeSession,
+    RepertoireNode, SessionMode, SyncEvent,
 };
 use ec_puzzles::Grade;
 use gpui::{Context, Div, Role, Stateful, div, prelude::*, px, relative};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PracticeTab {
     Train,
     Build,
+}
+
+#[derive(Clone, PartialEq)]
+struct BuildCoverageKey {
+    reference: PathBuf,
+    tree: Tree,
+    color: Color,
+    start: Vec<usize>,
+    min_games: i64,
+}
+
+struct CoverageOutcome {
+    result: Result<CoverageMaps, CoverageError>,
+    error: Option<String>,
+}
+
+pub(crate) struct BuildUi {
+    openings_key: Option<(PathBuf, String)>,
+    openings_generation: u64,
+    openings: Vec<Opening>,
+    openings_loading: bool,
+    openings_error: Option<String>,
+    coverage_key: Option<BuildCoverageKey>,
+    coverage_generation: u64,
+    coverage: CoverageMaps,
+    coverage_loading: bool,
+    coverage_error: Option<String>,
+    coverage_cancel: Arc<AtomicBool>,
+    pub(crate) show_rare: bool,
+}
+
+impl Default for BuildUi {
+    fn default() -> Self {
+        Self {
+            openings_key: None,
+            openings_generation: 0,
+            openings: Vec::new(),
+            openings_loading: false,
+            openings_error: None,
+            coverage_key: None,
+            coverage_generation: 0,
+            coverage: CoverageMaps::default(),
+            coverage_loading: false,
+            coverage_error: None,
+            coverage_cancel: Arc::new(AtomicBool::new(false)),
+            show_rare: false,
+        }
+    }
+}
+
+impl BuildUi {
+    fn reset(&mut self) {
+        self.coverage_cancel.store(true, Ordering::Relaxed);
+        self.openings_generation += 1;
+        self.coverage_generation += 1;
+        self.openings_key = None;
+        self.openings.clear();
+        self.openings_loading = false;
+        self.openings_error = None;
+        self.coverage_key = None;
+        self.coverage = CoverageMaps::default();
+        self.coverage_loading = false;
+        self.coverage_error = None;
+        self.coverage_cancel = Arc::new(AtomicBool::new(false));
+        self.show_rare = false;
+    }
 }
 
 pub(crate) struct PracticeUi {
@@ -32,6 +103,7 @@ pub(crate) struct PracticeUi {
     pub(crate) logs_open: bool,
     pub(crate) sync_alert: Option<SyncEvent>,
     pub(crate) error: Option<String>,
+    pub(crate) build: BuildUi,
 }
 
 impl Default for PracticeUi {
@@ -43,6 +115,7 @@ impl Default for PracticeUi {
             logs_open: false,
             sync_alert: None,
             error: None,
+            build: BuildUi::default(),
         }
     }
 }
@@ -90,6 +163,125 @@ pub(crate) fn node_index_at_path(tree: &Tree, path: &[usize]) -> usize {
         node = child;
     }
     node
+}
+
+/// `makeMoves` from the React tree store: plays each SAN move in order and
+/// stops at the first rejected token. Existing children are reused.
+pub(crate) fn make_moves(tree: &mut Tree, moves: &[&str]) {
+    for san in moves {
+        if tree.play(san).is_err() {
+            break;
+        }
+    }
+}
+
+pub(crate) fn set_start(tree: &mut Tree, path: &[usize]) {
+    if let Ok(value) = serde_json::to_string(path) {
+        let _ = tree.set_tag("Start", &value);
+    }
+}
+
+pub(crate) const WHITE_PRESETS: &[(&str, &[&str])] = &[
+    ("Italian Game", &["e4", "e5", "Nf3", "Nc6", "Bc4"]),
+    ("Ruy Lopez", &["e4", "e5", "Nf3", "Nc6", "Bb5"]),
+    ("Catalan", &["d4", "Nf6", "c4", "e6", "g3"]),
+];
+
+pub(crate) const BLACK_PRESETS: &[(&str, &[&str])] = &[
+    ("French Defense", &["e4", "e6", "d4", "d5"]),
+    ("King's Indian", &["d4", "Nf6", "c4", "g6"]),
+    (
+        "Najdorf",
+        &[
+            "e4", "c5", "Nf3", "d6", "d4", "cxd4", "Nxd4", "Nf6", "Nc3", "a6",
+        ],
+    ),
+];
+
+pub(crate) fn preset_start_path(moves: &[&str]) -> Vec<usize> {
+    vec![0; moves.len()]
+}
+
+pub(crate) fn openings_from_stats(stats: &[PositionStats]) -> Vec<Opening> {
+    stats
+        .iter()
+        .map(|stat| {
+            Opening::new(
+                stat.move_.clone(),
+                stat.total.max(0) as f64,
+                stat.white.max(0) as f64,
+                stat.draw.max(0) as f64,
+                stat.black.max(0) as f64,
+            )
+        })
+        .collect()
+}
+
+pub(crate) fn exact_position_query(fen: &str) -> GameQuery {
+    GameQuery {
+        position: Some(PositionQueryJs {
+            fen: fen.to_string(),
+            type_: "exact".into(),
+        }),
+        ..Default::default()
+    }
+}
+
+pub(crate) fn format_games(games: f64) -> String {
+    if games <= 0.0 {
+        return "—".into();
+    }
+    crate::catalog::format_count(games.round().max(0.0) as u64)
+}
+
+/// `roundKeepSum` from `src/utils/format.ts`.
+pub(crate) fn round_keep_sum(numbers: [f64; 3], target: f64) -> [i64; 3] {
+    if numbers.iter().all(|value| *value == 0.0) {
+        return [0; 3];
+    }
+    let mut mapped: Vec<(usize, f64, i64)> = numbers
+        .iter()
+        .enumerate()
+        .map(|(index, value)| {
+            let floored = value.floor();
+            (index, value - floored, floored as i64)
+        })
+        .collect();
+    let current_sum: i64 = mapped.iter().map(|(_, _, value)| *value).sum();
+    let remainder = (target - current_sum as f64).round() as i64;
+    mapped.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    let mut result = [0i64; 3];
+    for (position, (index, _, value)) in mapped.into_iter().enumerate() {
+        let add = if (position as i64) < remainder { 1 } else { 0 };
+        result[index] = value + add;
+    }
+    result
+}
+
+fn poll_background<T: Send + 'static>(
+    cx: &mut Context<Workspace>,
+    slot: Arc<Mutex<Option<T>>>,
+    handler: impl FnOnce(&mut Workspace, T, &mut Context<Workspace>) + 'static,
+) {
+    let executor = cx.background_executor().clone();
+    cx.spawn(async move |this, cx| {
+        loop {
+            let value = slot.lock().ok().and_then(|mut slot| slot.take());
+            if let Some(value) = value {
+                this.update(cx, |view, cx| {
+                    handler(view, value, cx);
+                    cx.notify();
+                })
+                .ok();
+                return;
+            }
+            executor.timer(Duration::from_millis(10)).await;
+            if this.update(cx, |_, _| ()).is_err() {
+                return;
+            }
+        }
+    })
+    .detach();
 }
 
 impl Workspace {
@@ -229,6 +421,213 @@ impl Workspace {
         if changed {
             self.practice_persist_active(cx);
         }
+        self.practice_sync_build(cx);
+    }
+
+    /// Keeps the Build tab's reference-database data (current-position openings
+    /// and whole-tree coverage) in sync with the active tab, selected position
+    /// and reference database.
+    pub(crate) fn practice_sync_build(&mut self, cx: &mut Context<Self>) {
+        if self.documents.is_empty()
+            || self.page != crate::Page::Board
+            || self.panel_tab != PanelTab::Practice
+            || self.practice_ui.tab != PracticeTab::Build
+            || self.documents[self.game].read(cx).is_play()
+            || self.documents[self.game].read(cx).practice.is_none()
+        {
+            return;
+        }
+        let reference = self.databases.reference.clone().filter(|path| {
+            self.databases
+                .entries
+                .iter()
+                .any(|entry| entry.path == *path && entry.ready().is_some())
+        });
+        let Some(reference) = reference else {
+            if self.practice_ui.build.openings_key.is_some()
+                || self.practice_ui.build.coverage_key.is_some()
+            {
+                self.practice_ui.build.reset();
+            }
+            return;
+        };
+        if self.databases.service.db.extension_path().is_none() {
+            if self.practice_ui.build.openings_key.is_some()
+                || self.practice_ui.build.coverage_key.is_some()
+                || self.practice_ui.build.coverage_loading
+                || self.practice_ui.build.openings_loading
+            {
+                self.practice_ui.build.reset();
+            }
+            return;
+        }
+        let (tree, fen) = {
+            let doc = self.documents[self.game].read(cx);
+            (doc.tree.clone(), doc.tree.fen())
+        };
+        let openings_key = (reference.clone(), fen.clone());
+        if self.practice_ui.build.openings_key.as_ref() != Some(&openings_key) {
+            self.start_build_openings_query(reference.clone(), fen.clone(), cx);
+        }
+        let color = tree_color(&tree);
+        let start = tree_start(&tree);
+        let min_games = self.practice_settings.coverage_min_games;
+        let coverage_key = BuildCoverageKey {
+            reference: reference.clone(),
+            tree: tree.clone(),
+            color,
+            start,
+            min_games,
+        };
+        if self.practice_ui.build.coverage_key.as_ref() != Some(&coverage_key) {
+            self.start_build_coverage_query(coverage_key, tree, color, cx);
+        }
+    }
+
+    fn start_build_openings_query(
+        &mut self,
+        reference: PathBuf,
+        fen: String,
+        cx: &mut Context<Self>,
+    ) {
+        let generation = {
+            let build = &mut self.practice_ui.build;
+            build.openings_generation += 1;
+            build.openings_key = Some((reference.clone(), fen.clone()));
+            build.openings_loading = true;
+            build.openings_error = None;
+            build.openings.clear();
+            build.show_rare = false;
+            build.openings_generation
+        };
+        let db = self.databases.service.db.clone();
+        let handle = self.databases.service.runtime.handle().clone();
+        let slot = Arc::new(Mutex::new(None::<Result<Vec<Opening>, String>>));
+        let worker_slot = Arc::clone(&slot);
+        let query = exact_position_query(&fen);
+        std::thread::spawn(move || {
+            let result = handle.block_on(async move {
+                db.search_position(reference, query, CancelToken::new())
+                    .await
+            });
+            let value = match result {
+                Ok((stats, _)) => Ok(openings_from_stats(&stats)),
+                Err(error) => Err(error.to_string()),
+            };
+            if let Ok(mut slot) = worker_slot.lock() {
+                *slot = Some(value);
+            }
+        });
+        poll_background(cx, slot, move |view, value, cx| {
+            let build = &mut view.practice_ui.build;
+            if build.openings_generation != generation {
+                return;
+            }
+            build.openings_loading = false;
+            match value {
+                Ok(openings) => {
+                    build.openings = openings
+                        .into_iter()
+                        .filter(|opening| opening.move_san != "*")
+                        .collect();
+                    build.openings_error = None;
+                }
+                Err(error) => {
+                    build.openings.clear();
+                    build.openings_error = Some(error);
+                }
+            }
+            let _ = cx;
+        });
+    }
+
+    fn start_build_coverage_query(
+        &mut self,
+        key: BuildCoverageKey,
+        tree: Tree,
+        color: Color,
+        cx: &mut Context<Self>,
+    ) {
+        self.practice_ui
+            .build
+            .coverage_cancel
+            .store(true, Ordering::Relaxed);
+        let cancel = Arc::new(AtomicBool::new(false));
+        let generation = {
+            let build = &mut self.practice_ui.build;
+            build.coverage_generation += 1;
+            build.coverage_key = Some(key.clone());
+            build.coverage = CoverageMaps::default();
+            build.coverage_loading = true;
+            build.coverage_error = None;
+            build.coverage_cancel = Arc::clone(&cancel);
+            build.coverage_generation
+        };
+        let db = self.databases.service.db.clone();
+        let handle = self.databases.service.runtime.handle().clone();
+        let slot = Arc::new(Mutex::new(None::<CoverageOutcome>));
+        let worker_slot = Arc::clone(&slot);
+        let reference = key.reference.clone();
+        let start = key.start.clone();
+        let min_games = key.min_games as f64;
+        let cancel_flag = Arc::clone(&cancel);
+        std::thread::spawn(move || {
+            let mut first_error: Option<String> = None;
+            let tree_node = RepertoireNode::from_ec_tree(&tree);
+            let aborted = Arc::clone(&cancel_flag);
+            let mut query = |fen: &str| -> Result<Vec<Opening>, ()> {
+                if aborted.load(Ordering::Relaxed) {
+                    return Err(());
+                }
+                let db = db.clone();
+                let reference = reference.clone();
+                let query = exact_position_query(fen);
+                let result = handle.block_on(async move {
+                    db.search_position(reference, query, CancelToken::new())
+                        .await
+                });
+                match result {
+                    Ok((stats, _)) => Ok(openings_from_stats(&stats)),
+                    Err(error) => {
+                        if first_error.is_none() {
+                            first_error = Some(error.to_string());
+                        }
+                        Err(())
+                    }
+                }
+            };
+            let should_abort = || cancel_flag.load(Ordering::Relaxed);
+            let result = ec_practice::compute_tree_coverage(
+                &tree_node,
+                color,
+                min_games,
+                &start,
+                &should_abort,
+                &mut query,
+            );
+            drop(query);
+            if let Ok(mut slot) = worker_slot.lock() {
+                *slot = Some(CoverageOutcome {
+                    result,
+                    error: first_error,
+                });
+            }
+        });
+        poll_background(cx, slot, move |view, outcome, cx| {
+            let build = &mut view.practice_ui.build;
+            if build.coverage_generation != generation {
+                return;
+            }
+            build.coverage_loading = false;
+            match outcome.result {
+                Ok(maps) => {
+                    build.coverage = maps;
+                    build.coverage_error = outcome.error.filter(|error| !error.is_empty());
+                }
+                Err(CoverageError::Aborted) => {}
+            }
+            let _ = cx;
+        });
     }
 
     pub(crate) fn practice_persist_active(&mut self, cx: &mut Context<Self>) {
@@ -270,11 +669,15 @@ impl Workspace {
     pub(crate) fn practice_set_coverage_min_games(&mut self, value: i64, cx: &mut Context<Self>) {
         self.practice_settings.coverage_min_games = value.clamp(1, 10_000);
         self.practice_settings_changed();
+        self.practice_sync_build(cx);
         cx.notify();
     }
 
     pub(crate) fn practice_set_tab(&mut self, tab: PracticeTab, cx: &mut Context<Self>) {
         self.practice_ui.tab = tab;
+        if tab == PracticeTab::Build {
+            self.practice_sync_build(cx);
+        }
         cx.notify();
     }
 
@@ -639,8 +1042,7 @@ impl Workspace {
                     ))
                     .child(t(key))
                     .on_click(cx.listener(move |view, _, _, cx| {
-                        view.practice_ui.tab = tab;
-                        cx.notify();
+                        view.practice_set_tab(tab, cx);
                     })),
             );
         }
@@ -1412,6 +1814,156 @@ impl Workspace {
         button
     }
 
+    fn practice_build_go_to(&mut self, path: Vec<usize>, cx: &mut Context<Self>) {
+        self.navigate(|tree| select_path(tree, &path), cx);
+    }
+
+    fn practice_build_play_san(&mut self, san: String, cx: &mut Context<Self>) {
+        if self.documents[self.game].read(cx).is_play() || !self.remember_note(cx) {
+            return;
+        }
+        let result = self.documents[self.game].update(cx, |doc, _| {
+            doc.edit(|tree| tree.play(&san))
+                .map_err(|error| error.to_string())
+        });
+        match result {
+            Ok(()) => {
+                self.play_san_sound(&san);
+                self.refresh(true, cx);
+            }
+            Err(error) => {
+                self.message = error;
+                cx.notify();
+            }
+        }
+    }
+
+    fn practice_toggle_rare(&mut self, cx: &mut Context<Self>) {
+        self.practice_ui.build.show_rare = !self.practice_ui.build.show_rare;
+        cx.notify();
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn practice_build_row<A>(
+        &self,
+        cx: &mut Context<Self>,
+        index: usize,
+        debug_prefix: &'static str,
+        notation: String,
+        half_moves: i64,
+        games: f64,
+        total_games: f64,
+        frequency: f64,
+        white: f64,
+        draw: f64,
+        black: f64,
+        in_repertoire: bool,
+        coverage: f64,
+        dimmed: bool,
+        show_coverage: bool,
+        min_games: f64,
+        action: A,
+    ) -> Stateful<Div>
+    where
+        A: Fn(&mut Workspace, &mut Context<Workspace>) + Clone + 'static,
+    {
+        let _ = half_moves;
+        let pct = if frequency > 0.0 {
+            format!("{:.0}%", frequency * 100.0)
+        } else {
+            "—".to_string()
+        };
+        let games_text = format_games(games);
+        let [w_pct, d_pct, b_pct] =
+            round_keep_sum([white * 100.0, draw * 100.0, black * 100.0], 100.0);
+        let tooltip_text = format!("{w_pct}% / {d_pct}% / {b_pct}%");
+        let debug = format!("{debug_prefix}-{index}");
+        let _ = total_games;
+
+        let mut row = div()
+            .id(("practice-build-row", index))
+            .debug_selector(move || debug.clone())
+            .role(Role::Button)
+            .aria_label(notation.clone())
+            .tab_index(0)
+            .focus(|style| style.border_1().border_color(theme::focus_ring()))
+            .flex()
+            .items_center()
+            .justify_between()
+            .flex_none()
+            .px(px(8.))
+            .py(px(8.))
+            .border_b_1()
+            .border_color(theme::border_subtle())
+            .cursor_pointer()
+            .opacity(if dimmed { 0.45 } else { 1.0 })
+            .hover(|style| style.bg(theme::surface_hover()))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .font_weight(theme::WEIGHT_BOLD)
+                            .text_size(px(theme::FONT_SM))
+                            .text_color(theme::text_bright())
+                            .truncate()
+                            .child(notation.clone()),
+                    )
+                    .when(in_repertoire, |d| {
+                        d.child(icon("circle-check", 12., theme::success()))
+                    }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .flex_none()
+                    .child(
+                        div()
+                            .w(px(50.))
+                            .flex()
+                            .justify_center()
+                            .text_size(px(theme::FONT_SM))
+                            .text_color(theme::dimmed())
+                            .child(pct),
+                    )
+                    .child(
+                        div()
+                            .w(px(70.))
+                            .flex()
+                            .justify_center()
+                            .text_size(px(theme::FONT_SM))
+                            .text_color(theme::dimmed())
+                            .child(games_text),
+                    )
+                    .child(
+                        div()
+                            .id(("practice-result-tip", index))
+                            .w(px(100.))
+                            .flex()
+                            .justify_center()
+                            .tooltip(tooltip_owned(tooltip_text))
+                            .child(result_progress_bar(w_pct, d_pct, b_pct)),
+                    )
+                    .when(show_coverage, |d| {
+                        d.child(build_coverage_cell(
+                            index,
+                            coverage,
+                            in_repertoire,
+                            dimmed || games < min_games,
+                        ))
+                    }),
+            );
+        let on_key = action.clone();
+        row = activate_with_key(row, cx, move |view, _, cx| on_key(view, cx));
+        row.on_click(cx.listener(move |view, _, _, cx| action(view, cx)))
+    }
+
     fn practice_build_body(
         &self,
         decor: Option<(Tree, PracticeSession, DeckStats)>,
@@ -1426,94 +1978,48 @@ impl Workspace {
             .min_w_0();
         let tree = decor.map(|(tree, _, _)| tree).unwrap_or_default();
         let stats = ec_practice::tree_stats(&tree);
-        let start = tree_start(&tree);
+        let start_path = tree_start(&tree);
         let color = tree_color(&tree);
-        let mut stat_row = div().grid().grid_cols(3).gap(px(6.)).w_full();
-        for (label, value) in [
-            (t("Total moves"), stats.total.to_string()),
-            (t("Leaf nodes"), stats.leafs.to_string()),
-            (t("Max depth"), stats.depth.to_string()),
-        ] {
-            stat_row = stat_row.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .p(px(8.))
-                    .rounded(px(theme::RADIUS_SM))
-                    .border_1()
-                    .border_color(theme::border())
-                    .bg(theme::surface())
-                    .child(
-                        div()
-                            .text_size(px(10.))
-                            .font_weight(theme::WEIGHT_SEMIBOLD)
-                            .text_color(theme::dimmed())
-                            .child(label.to_uppercase()),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(theme::FONT_SM))
-                            .font_weight(theme::WEIGHT_BOLD)
-                            .text_color(theme::text_bright())
-                            .child(value),
-                    ),
-            );
-        }
-        body = body.child(stat_row).child(
-            div()
-                .text_size(px(theme::FONT_XS))
-                .text_color(theme::dimmed())
-                .child(format!(
-                    "{} {}",
-                    t("Practice side:"),
-                    match color {
-                        Color::White => t("White"),
-                        Color::Black => t("Black"),
-                    }
-                )),
-        );
-        if !start.is_empty() {
-            body = body.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_size(px(theme::FONT_XS))
-                            .text_color(theme::dimmed())
-                            .child(format!(
-                                "{} {}",
-                                t("Start move path:"),
-                                start
-                                    .iter()
-                                    .map(usize::to_string)
-                                    .collect::<Vec<_>>()
-                                    .join(".")
-                            )),
-                    )
-                    .child(
-                        button("Go to Start position")
-                            .debug_selector(|| "practice-go-start".into())
-                            .on_click(cx.listener(move |view, _, _, cx| {
-                                let path = start.clone();
-                                view.navigate(|tree| select_path(tree, &path), cx);
-                            })),
-                    ),
-            );
-        } else {
-            body = body.child(
-                div()
-                    .text_size(px(theme::FONT_XS))
-                    .text_color(theme::dimmed())
-                    .child(t("Play some moves and mark as Start when you reach the starting position of the desired opening.")),
-            );
-        }
+        let root_half = ec_practice::root_half_moves(&tree);
+        let current_index = tree.current();
+        let current_path = ec_practice::node_path(&tree, current_index);
+        let current_half = ec_practice::half_moves_at(root_half, &current_path);
+        let current_node = tree.nodes().get(current_index).cloned();
+        let current_children: Vec<(String, i64)> = current_node
+            .as_ref()
+            .map(|node| {
+                node.children
+                    .iter()
+                    .enumerate()
+                    .map(|(index, &child)| {
+                        let child_node = &tree.nodes()[child];
+                        let mut path = current_path.clone();
+                        path.push(index);
+                        (
+                            child_node.san.clone(),
+                            ec_practice::half_moves_at(root_half, &path),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let has_responses = !current_children.is_empty();
+        let is_user_turn = current_half.rem_euclid(2) == color.parity();
+        let has_start = !start_path.is_empty();
+        let is_before_start = ec_practice::is_before_start(&current_path, &start_path);
+        let is_empty_tree = tree
+            .nodes()
+            .first()
+            .is_some_and(|root| root.children.is_empty());
+        let min_games = self.practice_settings.coverage_min_games as f64;
+
+        // Reference database check (React `RepertoireInfo`).
         if self.databases.reference.is_none() {
+            body = body.child(tree_stats_bar(stats));
             body = body.child(
                 div()
+                    .id("practice-build-no-ref-db")
+                    .debug_selector(|| "practice-build-no-ref-db".into())
                     .flex()
                     .items_center()
                     .gap(px(8.))
@@ -1525,93 +2031,581 @@ impl Workspace {
                     .child(icon("info-circle", 16., theme::dimmed()))
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
-                            .text_color(theme::dimmed())
+                            .text_size(px(theme::FONT_SM))
+                            .text_color(theme::text())
                             .child(t("Select a reference database to use the Build view.")),
                     ),
             );
-        } else {
-            body = body.child(
-                div()
-                    .text_size(px(theme::FONT_XS))
-                    .text_color(theme::dimmed())
-                    .child(t("Reference database selected")),
-            );
+            body = body.child(self.practice_build_settings_card(cx));
+            return body;
         }
 
-        // Current position moves in the repertoire.
-        let current = tree.current();
-        let current_node = tree.nodes().get(current);
-        if let Some(node) = current_node {
-            let mut moves = div().flex().flex_col().gap(px(2.));
-            for (index, &child) in node.children.iter().enumerate() {
-                if let Some(child_node) = tree.nodes().get(child) {
-                    let san = child_node.san.clone();
-                    moves = moves.child(
-                        div()
-                            .id(("practice-move", index))
-                            .role(Role::Button)
-                            .aria_label(san.clone())
-                            .tab_index(0)
-                            .focus(|style| style.border_1().border_color(theme::focus_ring()))
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .px(px(8.))
-                            .py(px(4.))
-                            .rounded(px(theme::RADIUS_SM))
-                            .cursor_pointer()
-                            .hover(|style| style.bg(theme::surface_hover()))
-                            .child(div().text_size(px(theme::FONT_SM)).child(san.clone()))
-                            .child(icon("arrow-right", 14., theme::dimmed()))
-                            .on_click(cx.listener(move |view, _, _, cx| {
-                                view.navigate(
-                                    |tree| {
-                                        let node = tree.current();
-                                        let Some(&child) = tree.nodes()[node].children.get(index)
-                                        else {
-                                            return;
-                                        };
-                                        tree.select(child);
-                                    },
-                                    cx,
-                                );
-                            })),
-                    );
-                }
-            }
+        if is_before_start {
             body = body.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.))
-                    .p(px(8.))
-                    .rounded(px(theme::RADIUS_SM))
-                    .border_1()
-                    .border_color(theme::border())
-                    .bg(theme::surface())
+                build_paper()
                     .child(
                         div()
                             .text_size(px(theme::FONT_XS))
-                            .font_weight(theme::WEIGHT_SEMIBOLD)
                             .text_color(theme::dimmed())
-                            .child(t("Moves at this position")),
+                            .child(t("This position is before your Start position")),
                     )
-                    .child(if node.children.is_empty() {
+                    .child(
+                        light_icon_button(
+                            "practice-go-start",
+                            "Go to Start position",
+                            "player-play",
+                        )
+                        .debug_selector(|| "practice-go-start".into())
+                        .on_click(cx.listener({
+                            let start_path = start_path.clone();
+                            move |view, _, _, cx| {
+                                view.practice_build_go_to(start_path.clone(), cx);
+                            }
+                        })),
+                    ),
+            );
+        }
+
+        if !has_start && !is_empty_tree {
+            body = body.child(
+                build_paper()
+                    .child(
                         div()
                             .text_size(px(theme::FONT_XS))
                             .text_color(theme::dimmed())
                             .child(t(
-                                "No moves found in the reference database for this position.",
-                            ))
-                            .into_any_element()
-                    } else {
-                        moves.into_any_element()
-                    }),
+                                "Play some moves and mark as Start when you reach the starting position of the desired opening.",
+                            )),
+                    )
+                    .child(
+                        light_icon_button("practice-set-start", "Set as Start", "flag")
+                            .debug_selector(|| "practice-set-start".into())
+                            .on_click(cx.listener({
+                                let current_path = current_path.clone();
+                                move |view, _, _, cx| {
+                                    let path = current_path.clone();
+                                    view.navigate(|tree| set_start(tree, &path), cx);
+                                }
+                            })),
+                    ),
             );
         }
 
-        // Practice settings persisted in practice/settings.json.
+        if is_empty_tree && current_path.is_empty() {
+            let presets = if color == Color::White {
+                WHITE_PRESETS
+            } else {
+                BLACK_PRESETS
+            };
+            let mut preset_list = div().flex().flex_col().gap(px(4.));
+            for (preset_index, (name, moves)) in presets.iter().enumerate() {
+                let moves = *moves;
+                let debug = format!("practice-preset-{preset_index}");
+                let preset_id = *name;
+                preset_list = preset_list.child(
+                    div()
+                        .id(("practice-preset", preset_index))
+                        .debug_selector(move || debug.clone())
+                        .role(Role::Button)
+                        .aria_label(*name)
+                        .tab_index(0)
+                        .focus(|style| style.border_1().border_color(theme::focus_ring()))
+                        .flex()
+                        .items_center()
+                        .justify_start()
+                        .h(px(30.))
+                        .px(px(10.))
+                        .rounded(px(theme::RADIUS_SM))
+                        .border_1()
+                        .border_color(theme::border())
+                        .bg(theme::surface())
+                        .text_size(px(theme::FONT_XS))
+                        .text_color(theme::text_bright())
+                        .cursor_pointer()
+                        .hover(|style| style.bg(theme::surface_hover()))
+                        .child(preset_id)
+                        .on_click(cx.listener(move |view, _, _, cx| {
+                            let start = preset_start_path(moves);
+                            view.navigate(
+                                |tree| {
+                                    make_moves(tree, moves);
+                                    set_start(tree, &start);
+                                },
+                                cx,
+                            );
+                        })),
+                );
+            }
+            body = body.child(
+                build_paper()
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_SM))
+                            .font_weight(theme::WEIGHT_SEMIBOLD)
+                            .text_color(theme::text_bright())
+                            .child(t("Quick start")),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(t(
+                                "Choose one of these presets to begin, or start making moves on the board.",
+                            )),
+                    )
+                    .child(preset_list),
+            );
+        }
+
+        let build = &self.practice_ui.build;
+        let raw_openings = build.openings.clone();
+        let coverage = build.coverage.clone();
+        let coverage_loading = build.coverage_loading;
+        let openings_loading = build.openings_loading;
+        let openings_error = build.openings_error.clone();
+        let coverage_error = build.coverage_error.clone();
+        let show_rare = build.show_rare;
+        let extension_available = self.databases.service.db.extension_path().is_some();
+
+        if !extension_available {
+            body = body.child(
+                div()
+                    .id("practice-build-no-extension")
+                    .debug_selector(|| "practice-build-no-extension".into())
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .p(px(8.))
+                    .rounded(px(theme::RADIUS_SM))
+                    .border_1()
+                    .border_color(theme::warning().opacity(0.6))
+                    .bg(theme::warning().opacity(0.12))
+                    .child(icon("alert-triangle", 16., theme::warning()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::text())
+                            .child(t(
+                                "Position search needs the AIX extension, which is not available on this platform.",
+                            )),
+                    ),
+            );
+        }
+        if let Some(error) = openings_error.or(coverage_error) {
+            body = body.child(
+                div()
+                    .rounded(px(theme::RADIUS_SM))
+                    .border_1()
+                    .border_color(theme::danger().opacity(0.6))
+                    .bg(theme::danger().opacity(0.12))
+                    .px(px(10.))
+                    .py(px(8.))
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::danger())
+                    .child(error),
+            );
+        }
+
+        if openings_loading {
+            body = body.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(8.))
+                    .py(px(24.))
+                    .child(icon("loader", 18., theme::dimmed()))
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_SM))
+                            .text_color(theme::dimmed())
+                            .child(t("Loading position data...")),
+                    ),
+            );
+            body = body.child(self.practice_build_settings_card(cx));
+            return body;
+        }
+
+        let children_sans: Vec<Option<String>> = current_children
+            .iter()
+            .map(|(san, _)| (!san.is_empty()).then(|| san.clone()))
+            .collect();
+        let children_info: Vec<ec_practice::ChildNodeInfo> = current_children
+            .iter()
+            .map(|(san, half_moves)| ec_practice::ChildNodeInfo {
+                san: (!san.is_empty()).then(|| san.clone()),
+                half_moves: *half_moves,
+            })
+            .collect();
+        let position_moves = ec_practice::build_position_moves(
+            &raw_openings,
+            &children_sans,
+            &current_path,
+            &coverage.coverage_map,
+        );
+        let responses = ec_practice::build_responses(
+            &children_info,
+            &position_moves,
+            &current_path,
+            &coverage.coverage_map,
+            is_user_turn,
+            has_responses,
+        );
+        let (relevant_moves, rare_moves) =
+            ec_practice::split_relevant_rare(&position_moves, min_games, is_user_turn);
+        let next_gap = ec_practice::find_next_gap(
+            &tree,
+            &current_path,
+            color,
+            &coverage.coverage_map,
+            &coverage.games_map,
+            min_games,
+        );
+        let biggest_gap = ec_practice::find_biggest_gap(
+            &tree,
+            color,
+            &coverage.coverage_map,
+            &coverage.games_map,
+            &coverage.missing_games_map,
+            min_games,
+            &start_path,
+        );
+        let next_gap_label = ec_practice::gap_label(&tree, next_gap.as_deref());
+        let biggest_gap_label = ec_practice::gap_label(&tree, biggest_gap.as_deref());
+        let row_half_moves = current_half + 1;
+        let has_position_moves = !position_moves.is_empty();
+        let has_relevant_moves = !relevant_moves.is_empty();
+        let title = if is_user_turn {
+            t("Your response")
+        } else {
+            t("Opponent's moves")
+        };
+
+        let mut moves_view = div().flex().flex_col().gap(px(12.)).flex_none().min_w_0();
+
+        if position_moves.is_empty() && !has_responses {
+            moves_view = moves_view.child(
+                div()
+                    .id("practice-no-moves")
+                    .debug_selector(|| "practice-no-moves".into())
+                    .flex()
+                    .justify_center()
+                    .py(px(20.))
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_SM))
+                            .text_color(theme::dimmed())
+                            .child(t(
+                                "No moves found in the reference database for this position.",
+                            )),
+                    ),
+            );
+        } else {
+            let mut header = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.))
+                .mb(px(4.))
+                .px(px(8.));
+            header = header
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(px(theme::FONT_XS))
+                        .font_weight(theme::WEIGHT_SEMIBOLD)
+                        .text_color(theme::text_bright())
+                        .child(title),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .flex_none()
+                        .child(header_cell("%", 50.))
+                        .child(header_cell(t("Games"), 70.))
+                        .child(header_cell(t("Results"), 100.))
+                        .when(has_responses, |d| {
+                            d.child(
+                                div()
+                                    .w(px(100.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .gap(px(4.))
+                                    .child(header_cell(t("Your coverage"), 0.))
+                                    .when(coverage_loading, |d| {
+                                        d.child(icon("loader", 10., theme::dimmed()))
+                                    }),
+                            )
+                        }),
+                );
+            let mut rows = div().flex().flex_col().min_w_0();
+            let mut row_index = 0usize;
+            if is_user_turn {
+                if has_responses {
+                    for response in responses {
+                        let action_path = response.child_path.clone();
+                        rows = rows.child(self.practice_build_row(
+                            cx,
+                            row_index,
+                            "practice-response",
+                            ec_practice::format_move_notation(response.half_moves, &response.san),
+                            response.half_moves,
+                            response.db_games,
+                            0.0,
+                            response.db_frequency,
+                            response.white,
+                            response.draw,
+                            response.black,
+                            true,
+                            response.coverage,
+                            false,
+                            true,
+                            min_games,
+                            move |view, cx| view.practice_build_go_to(action_path.clone(), cx),
+                        ));
+                        row_index += 1;
+                    }
+                } else {
+                    for pm in &position_moves {
+                        let action = build_move_action(&current_path, pm);
+                        let notation = ec_practice::format_move_notation(row_half_moves, &pm.san);
+                        rows = rows.child(self.practice_build_row(
+                            cx,
+                            row_index,
+                            "practice-move",
+                            notation,
+                            row_half_moves,
+                            pm.games,
+                            pm.total_games,
+                            pm.frequency,
+                            pm.white,
+                            pm.draw,
+                            pm.black,
+                            pm.in_repertoire,
+                            pm.coverage,
+                            false,
+                            false,
+                            min_games,
+                            move |view, cx| view.practice_apply_build_action(action.clone(), cx),
+                        ));
+                        row_index += 1;
+                    }
+                }
+            } else {
+                for pm in &relevant_moves {
+                    let action = build_move_action(&current_path, pm);
+                    let notation = ec_practice::format_move_notation(row_half_moves, &pm.san);
+                    rows = rows.child(self.practice_build_row(
+                        cx,
+                        row_index,
+                        "practice-move",
+                        notation,
+                        row_half_moves,
+                        pm.games,
+                        pm.total_games,
+                        pm.frequency,
+                        pm.white,
+                        pm.draw,
+                        pm.black,
+                        pm.in_repertoire,
+                        pm.coverage,
+                        false,
+                        true,
+                        min_games,
+                        move |view, cx| view.practice_apply_build_action(action.clone(), cx),
+                    ));
+                    row_index += 1;
+                }
+                if !rare_moves.is_empty() && has_relevant_moves {
+                    let debug = "practice-rare-toggle".to_string();
+                    rows = rows.child(
+                        div()
+                            .id("practice-rare-toggle")
+                            .debug_selector(move || debug.clone())
+                            .role(Role::Button)
+                            .aria_label(t("Rare moves"))
+                            .tab_index(0)
+                            .focus(|style| style.border_1().border_color(theme::focus_ring()))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .gap(px(8.))
+                            .w_full()
+                            .px(px(8.))
+                            .py(px(6.))
+                            .cursor_pointer()
+                            .hover(|style| style.bg(theme::surface_hover()))
+                            .child(div().flex_1().h(px(1.)).bg(theme::border_subtle()))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(4.))
+                                    .child(icon(
+                                        if show_rare {
+                                            "chevron-down"
+                                        } else {
+                                            "chevron-right"
+                                        },
+                                        12.,
+                                        theme::dimmed(),
+                                    ))
+                                    .child(
+                                        div()
+                                            .text_size(px(theme::FONT_XS))
+                                            .text_color(theme::dimmed())
+                                            .child(t("Rare moves")),
+                                    ),
+                            )
+                            .child(div().flex_1().h(px(1.)).bg(theme::border_subtle()))
+                            .on_click(cx.listener(|view, _, _, cx| view.practice_toggle_rare(cx))),
+                    );
+                }
+                if show_rare || !has_relevant_moves {
+                    for pm in &rare_moves {
+                        let action = build_move_action(&current_path, pm);
+                        let notation = ec_practice::format_move_notation(row_half_moves, &pm.san);
+                        rows = rows.child(self.practice_build_row(
+                            cx,
+                            row_index,
+                            "practice-move",
+                            notation,
+                            row_half_moves,
+                            pm.games,
+                            pm.total_games,
+                            pm.frequency,
+                            pm.white,
+                            pm.draw,
+                            pm.black,
+                            pm.in_repertoire,
+                            pm.coverage,
+                            true,
+                            true,
+                            min_games,
+                            move |view, cx| view.practice_apply_build_action(action.clone(), cx),
+                        ));
+                        row_index += 1;
+                    }
+                }
+            }
+            moves_view = moves_view.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(0.))
+                    .child(header)
+                    .child(rows),
+            );
+        }
+
+        // Gap panel.
+        let show_success = next_gap.is_none()
+            && biggest_gap.is_none()
+            && (if is_user_turn {
+                has_responses
+            } else {
+                has_position_moves
+            });
+        if coverage_loading {
+            moves_view = moves_view
+                .child(div().h(px(1.)).w_full().bg(theme::border_subtle()))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(8.))
+                        .py(px(12.))
+                        .child(icon("loader", 12., theme::dimmed()))
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_XS))
+                                .text_color(theme::dimmed())
+                                .child(t("Loading position data...")),
+                        ),
+                );
+        } else {
+            if let Some(next_gap) = &next_gap {
+                let path = next_gap.clone();
+                moves_view = moves_view.child(
+                    gap_button(
+                        "practice-next-gap",
+                        t("Go to your next gap"),
+                        next_gap_label,
+                    )
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        view.practice_build_go_to(path.clone(), cx);
+                    })),
+                );
+            }
+            if let Some(biggest_gap) = &biggest_gap {
+                let path = biggest_gap.clone();
+                moves_view = moves_view.child(
+                    gap_button(
+                        "practice-biggest-gap",
+                        t("Go to your biggest gap"),
+                        biggest_gap_label,
+                    )
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        view.practice_build_go_to(path.clone(), cx);
+                    })),
+                );
+            }
+            if show_success {
+                moves_view = moves_view
+                    .child(div().h(px(1.)).w_full().bg(theme::border_subtle()))
+                    .child(
+                        div()
+                            .id("practice-no-gaps")
+                            .debug_selector(|| "practice-no-gaps".into())
+                            .m(px(8.))
+                            .p(px(8.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .gap(px(8.))
+                            .rounded(px(theme::RADIUS_SM))
+                            .border_1()
+                            .border_color(theme::border())
+                            .child(icon("circle-check", 14., theme::success()))
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_SM))
+                                    .font_weight(theme::WEIGHT_MEDIUM)
+                                    .text_color(theme::success())
+                                    .child(t("No gaps found — your repertoire is complete!")),
+                            ),
+                    );
+            }
+        }
+        body = body.child(moves_view);
+        body = body.child(
+            div()
+                .h(px(1.))
+                .w_full()
+                .bg(theme::border_subtle())
+                .mb(px(8.)),
+        );
+        body = body.child(tree_stats_bar(stats));
+        body = body.child(self.practice_build_settings_card(cx));
+        body
+    }
+
+    fn practice_apply_build_action(&mut self, action: BuildMoveAction, cx: &mut Context<Self>) {
+        match action {
+            BuildMoveAction::GoTo(path) => self.practice_build_go_to(path, cx),
+            BuildMoveAction::Play(san) => self.practice_build_play_san(san, cx),
+        }
+    }
+
+    fn practice_build_settings_card(&self, cx: &mut Context<Self>) -> Div {
         let mut auto_row = div().flex().items_center().gap(px(4.)).flex_wrap();
         for (value, label, key) in [
             ("none", "None", "practice-auto-diff-none"),
@@ -1661,7 +2655,7 @@ impl Workspace {
                     })),
             );
         }
-        let settings_card = div()
+        div()
             .flex()
             .flex_col()
             .gap(px(8.))
@@ -1711,7 +2705,9 @@ impl Workspace {
                                 div()
                                     .text_size(px(10.))
                                     .text_color(theme::dimmed())
-                                    .child(t("Minimum number of games for a move to be considered relevant")),
+                                    .child(t(
+                                        "Minimum number of games for a move to be considered relevant",
+                                    )),
                             ),
                     )
                     .child(
@@ -1727,7 +2723,8 @@ impl Workspace {
                                     .h(px(26.))
                                     .px(px(0.))
                                     .on_click(cx.listener(|view, _, _, cx| {
-                                        let next = view.practice_settings.coverage_min_games - 5;
+                                        let next =
+                                            view.practice_settings.coverage_min_games - 5;
                                         view.practice_set_coverage_min_games(next, cx);
                                     })),
                             )
@@ -1747,14 +2744,13 @@ impl Workspace {
                                     .h(px(26.))
                                     .px(px(0.))
                                     .on_click(cx.listener(|view, _, _, cx| {
-                                        let next = view.practice_settings.coverage_min_games + 5;
+                                        let next =
+                                            view.practice_settings.coverage_min_games + 5;
                                         view.practice_set_coverage_min_games(next, cx);
                                     })),
                             ),
                     ),
-            );
-        body = body.child(settings_card);
-        body
+            )
     }
 
     fn practice_positions_modal(
@@ -2050,6 +3046,242 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (year, month as u32, day as u32)
 }
 
+#[derive(Clone)]
+enum BuildMoveAction {
+    GoTo(Vec<usize>),
+    Play(String),
+}
+
+fn build_move_action(position: &[usize], mv: &PositionMove) -> BuildMoveAction {
+    if mv.child_index >= 0 {
+        let mut path = position.to_vec();
+        path.push(mv.child_index as usize);
+        BuildMoveAction::GoTo(path)
+    } else {
+        BuildMoveAction::Play(mv.san.clone())
+    }
+}
+
+fn build_paper() -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .p(px(8.))
+        .my(px(4.))
+        .rounded(px(theme::RADIUS_SM))
+        .border_1()
+        .border_color(theme::border())
+        .bg(theme::surface())
+}
+
+fn light_icon_button(
+    id: &'static str,
+    label: &'static str,
+    icon_name: &'static str,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(t(label))
+        .tab_index(0)
+        .focus(|style| style.border_1().border_color(theme::focus_ring()))
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(6.))
+        .w_full()
+        .h(px(30.))
+        .px(px(10.))
+        .rounded(px(theme::RADIUS_SM))
+        .bg(theme::primary_light())
+        .text_size(px(theme::FONT_XS))
+        .font_weight(theme::WEIGHT_MEDIUM)
+        .text_color(theme::primary_light_text())
+        .cursor_pointer()
+        .hover(|style| style.bg(theme::primary_light_hover()))
+        .child(icon(icon_name, 16., theme::primary_light_text()))
+        .child(t(label))
+}
+
+fn header_cell(label: &str, width: f32) -> Div {
+    let mut cell = div()
+        .text_size(px(theme::FONT_XS))
+        .text_color(theme::dimmed())
+        .child(label.to_string());
+    if width > 0.0 {
+        cell = cell.w(px(width)).flex().justify_center();
+    }
+    cell
+}
+
+fn tree_stats_bar(stats: ec_practice::TreeStats) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .flex_wrap()
+        .child(
+            div()
+                .text_size(px(theme::FONT_XS))
+                .text_color(theme::dimmed())
+                .child(format!("{}: {}", t("Variations"), stats.leafs)),
+        )
+        .child(
+            div()
+                .text_size(px(theme::FONT_XS))
+                .text_color(theme::dimmed())
+                .child(format!("{}: {}", t("Max Depth"), stats.depth)),
+        )
+        .child(
+            div()
+                .text_size(px(theme::FONT_XS))
+                .text_color(theme::dimmed())
+                .child(format!("{}: {}", t("Total moves"), stats.total)),
+        )
+}
+
+fn coverage_bar_color(coverage: f64) -> gpui::Rgba {
+    match ec_practice::get_coverage_color(coverage) {
+        "red" => gpui::rgb(theme::RED_4),
+        "yellow" => gpui::rgb(theme::YELLOW_4),
+        "green" => gpui::rgb(theme::GREEN_4),
+        _ => theme::placeholder(),
+    }
+}
+
+fn result_progress_bar(white: i64, draw: i64, black: i64) -> Div {
+    let white_color = gpui::rgb(theme::WHITE);
+    let draw_color = gpui::rgb(theme::DARK_2);
+    let black_color = gpui::rgb(theme::DARK_8);
+    let label_dark = gpui::rgb(0x000000);
+    let label_light = gpui::rgb(theme::WHITE);
+    let segment = |value: i64, background: gpui::Rgba, label_color: gpui::Rgba| {
+        div()
+            .h_full()
+            .w(px(value as f32))
+            .bg(background)
+            .flex()
+            .items_center()
+            .justify_center()
+            .when(value > 20, |element| {
+                element.child(
+                    div()
+                        .text_size(px(10.))
+                        .text_color(label_color)
+                        .child(value.to_string()),
+                )
+            })
+    };
+    div()
+        .w(px(100.))
+        .h(px(12.))
+        .rounded(px(theme::RADIUS_SM))
+        .overflow_hidden()
+        .flex()
+        .border_1()
+        .border_color(theme::border_subtle())
+        .bg(theme::surface_deep())
+        .child(segment(white, white_color, label_dark))
+        .child(segment(draw, draw_color, label_light))
+        .child(segment(black, black_color, label_light))
+}
+
+fn build_coverage_cell(
+    index: usize,
+    coverage: f64,
+    in_repertoire: bool,
+    unavailable: bool,
+) -> Stateful<Div> {
+    let mut cell = div()
+        .id(("practice-coverage", index))
+        .w(px(100.))
+        .flex()
+        .items_center()
+        .justify_center();
+    if unavailable {
+        cell = cell
+            .tooltip(tooltip_owned(
+                t("Too few games to require preparation").to_string(),
+            ))
+            .child(
+                div()
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::dimmed())
+                    .child("N/A"),
+            );
+    } else {
+        let fraction = if in_repertoire {
+            (coverage * 100.0).clamp(3.0, 100.0) / 100.0
+        } else {
+            0.0
+        };
+        let color = coverage_bar_color(coverage);
+        cell = cell.child(
+            div()
+                .w_full()
+                .h(px(8.))
+                .rounded_full()
+                .bg(theme::switch_off())
+                .overflow_hidden()
+                .when(in_repertoire && fraction > 0.0, |bar| {
+                    bar.child(
+                        div()
+                            .h_full()
+                            .w(relative(fraction as f32))
+                            .rounded_full()
+                            .bg(color),
+                    )
+                }),
+        );
+    }
+    cell
+}
+
+fn gap_button(id: &'static str, label: &'static str, detail: Option<String>) -> Stateful<Div> {
+    div()
+        .id(id)
+        .debug_selector(move || id.into())
+        .role(Role::Button)
+        .aria_label(t(label))
+        .tab_index(0)
+        .focus(|style| style.border_1().border_color(theme::focus_ring()))
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(8.))
+        .w_full()
+        .px(px(8.))
+        .py(px(10.))
+        .border_b_1()
+        .border_color(theme::border_subtle())
+        .cursor_pointer()
+        .hover(|style| style.bg(theme::surface_hover()))
+        .child(
+            div()
+                .text_size(px(theme::FONT_SM))
+                .font_weight(theme::WEIGHT_MEDIUM)
+                .text_color(theme::text_bright())
+                .child(t(label)),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .flex_none()
+                .when(detail.is_some(), |d| {
+                    d.child(
+                        div()
+                            .text_size(px(theme::FONT_SM))
+                            .text_color(theme::dimmed())
+                            .child(detail.unwrap_or_default()),
+                    )
+                })
+                .child(icon("chevron-right", 16., theme::dimmed())),
+        )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2270,6 +3502,327 @@ mod tests {
     fn datetime_formatting_is_utc_calendar_time() {
         assert_eq!(format_datetime(0), "1970-01-01 00:00");
         assert_eq!(format_datetime(1_767_225_600_000), "2026-01-01 00:00");
+    }
+
+    fn click_debug(cx: &mut VisualTestContext, id: &'static str) {
+        let bounds = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing bounds for {id}"))
+            .center();
+        cx.simulate_click(bounds, Default::default());
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn build_view_presets_mark_start_and_before_start_paper(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let docs = tempfile::tempdir().unwrap();
+        let preset_pgn = create_repertoire(
+            docs.path(),
+            "build-presets",
+            "[Event \"Repertoire\"]\n\n*\n",
+        );
+        let (workspace, cx, _) = open_practice(cx, profile.path(), false);
+        open_repertoire(&workspace, cx, &preset_pgn);
+        click_debug(cx, "practice-subtab-build");
+        assert!(cx.debug_bounds("practice-panel").is_some());
+        assert!(cx.debug_bounds("practice-build-no-ref-db").is_some());
+        assert!(cx.debug_bounds("practice-preset-0").is_none());
+        // With a reference database selected the empty tree shows presets and
+        // no Mark-as-Start (the AIX extension is unavailable in tests).
+        workspace.update(cx, |view, cx| {
+            view.databases.reference = Some(std::path::PathBuf::from("/missing/reference.duckdb"));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("practice-build-no-extension").is_some());
+        assert!(cx.debug_bounds("practice-set-start").is_none());
+        assert!(cx.debug_bounds("practice-go-start").is_none());
+        assert!(cx.debug_bounds("practice-preset-0").is_some());
+        assert!(cx.debug_bounds("practice-preset-1").is_some());
+        assert!(cx.debug_bounds("practice-preset-2").is_some());
+
+        // Choosing a preset plays its moves from the root and marks the start.
+        click_debug(cx, "practice-preset-0");
+        let start_value = workspace.read_with(cx, |view, app| {
+            let tree = &view.documents[view.game].read(app).tree;
+            assert_eq!(tree.nodes().len(), 6);
+            let start = tree_start(tree);
+            assert_eq!(start, vec![0, 0, 0, 0, 0]);
+            assert_eq!(tree.current(), 5);
+            tree.tags()
+                .iter()
+                .find(|(name, _)| name == "Start")
+                .map(|(_, value)| value.clone())
+        });
+        assert_eq!(start_value.as_deref(), Some("[0,0,0,0,0]"));
+        assert!(cx.debug_bounds("practice-preset-0").is_none());
+
+        // Navigating above the start shows the before-start paper.
+        workspace.update(cx, |view, cx| {
+            view.navigate(|tree| tree.select(0), cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("practice-go-start").is_some());
+        click_debug(cx, "practice-go-start");
+        workspace.read_with(cx, |view, app| {
+            let tree = &view.documents[view.game].read(app).tree;
+            assert_eq!(tree.current(), 5);
+        });
+
+        // A non-empty tree without a Start tag shows Mark as Start.
+        let second = create_repertoire(
+            docs.path(),
+            "build-start",
+            "[Event \"Repertoire\"]\n\n1. e4 e5 *\n",
+        );
+        workspace.update(cx, |view, cx| {
+            view.load_game(Some(second.clone()), 0, cx);
+        });
+        cx.run_until_parked();
+        click_debug(cx, "practice-subtab-build");
+        workspace.update(cx, |view, cx| {
+            view.navigate(|tree| select_path(tree, &[0]), cx);
+        });
+        cx.run_until_parked();
+        click_debug(cx, "practice-set-start");
+        workspace.read_with(cx, |view, app| {
+            let tree = &view.documents[view.game].read(app).tree;
+            let start = tree_start(tree);
+            assert_eq!(start, vec![0]);
+            assert_eq!(tree.nodes().len(), 3);
+        });
+        // The preset paper is not shown for a non-empty tree, and Mark as Start
+        // disappears once a start is set.
+        assert!(cx.debug_bounds("practice-preset-0").is_none());
+        assert!(cx.debug_bounds("practice-set-start").is_none());
+        assert!(cx.debug_bounds("practice-go-start").is_none());
+    }
+
+    #[gpui::test]
+    fn build_rows_rare_toggle_gaps_and_move_clicks(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let docs = tempfile::tempdir().unwrap();
+        let pgn = create_repertoire(
+            docs.path(),
+            "build-rows",
+            "[Event \"Repertoire\"]\n\n1. e4 e5 2. Nf3 (2. Bc4 Nc6) *\n",
+        );
+        let (workspace, cx, _) = open_practice(cx, profile.path(), false);
+        open_repertoire(&workspace, cx, &pgn);
+        click_debug(cx, "practice-subtab-build");
+
+        // Navigate to the position after 1.e4 (opponent's turn) before
+        // injecting reference-database results.
+        workspace.update(cx, |view, cx| {
+            view.navigate(|tree| select_path(tree, &[0]), cx);
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            view.databases.reference = Some(std::path::PathBuf::from("/missing/reference.duckdb"));
+            view.practice_settings.coverage_min_games = 10;
+            view.practice_ui.build.openings = vec![
+                ec_practice::Opening::new("e5", 90.0, 45.0, 25.0, 20.0),
+                ec_practice::Opening::new("c5", 40.0, 20.0, 10.0, 10.0),
+                ec_practice::Opening::new("a6", 2.0, 1.0, 1.0, 0.0),
+            ];
+            let mut coverage = ec_practice::CoverageMaps::default();
+            for (key, cov, games, missing) in [
+                ("", 0.8, 500.0, 0.0),
+                ("0", 0.4, 132.0, 60.0),
+                ("0,0", 0.5, 80.0, 40.0),
+                ("0,0,0", 0.5, 50.0, 20.0),
+                ("0,0,1", 0.5, 30.0, 10.0),
+            ] {
+                coverage.coverage_map.insert(key.into(), cov);
+                coverage.games_map.insert(key.into(), games);
+                coverage.missing_games_map.insert(key.into(), missing);
+            }
+            view.practice_ui.build.coverage = coverage;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("practice-build-no-extension").is_some());
+        assert!(cx.debug_bounds("practice-move-0").is_some());
+        assert!(cx.debug_bounds("practice-move-1").is_some());
+        // Rare move hidden until toggled.
+        assert!(cx.debug_bounds("practice-move-2").is_none());
+        assert!(cx.debug_bounds("practice-rare-toggle").is_some());
+        assert!(cx.debug_bounds("practice-next-gap").is_some());
+        assert!(cx.debug_bounds("practice-biggest-gap").is_some());
+        assert!(cx.debug_bounds("practice-no-gaps").is_none());
+        click_debug(cx, "practice-rare-toggle");
+        assert!(cx.debug_bounds("practice-move-2").is_some());
+        workspace.read_with(cx, |view, _| {
+            assert!(view.practice_ui.build.show_rare);
+        });
+
+        // Clicking an in-repertoire move navigates into the existing child.
+        let before_nodes = workspace.read_with(cx, |view, app| {
+            view.documents[view.game].read(app).tree.nodes().len()
+        });
+        click_debug(cx, "practice-move-0");
+        workspace.read_with(cx, |view, app| {
+            let tree = &view.documents[view.game].read(app).tree;
+            assert_eq!(tree.nodes().len(), before_nodes);
+            assert_eq!(ec_practice::node_path(tree, tree.current()), vec![0, 0]);
+        });
+
+        // Fully covered position shows the success state and a move outside the
+        // repertoire is played from the current node.
+        workspace.update(cx, |view, cx| {
+            view.databases.reference = Some(std::path::PathBuf::from("/missing/reference.duckdb"));
+            view.practice_settings.coverage_min_games = 10;
+            view.practice_ui.build.openings =
+                vec![ec_practice::Opening::new("Bc4", 100.0, 50.0, 30.0, 20.0)];
+            let mut coverage = ec_practice::CoverageMaps::default();
+            for key in ["0", "0,0"] {
+                coverage.coverage_map.insert(key.into(), 1.0);
+                coverage.games_map.insert(key.into(), 200.0);
+            }
+            view.practice_ui.build.coverage = coverage;
+            view.practice_ui.build.coverage_loading = false;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("practice-next-gap").is_none());
+        assert!(cx.debug_bounds("practice-biggest-gap").is_none());
+        assert!(cx.debug_bounds("practice-no-gaps").is_some());
+        assert!(cx.debug_bounds("practice-response-0").is_some());
+
+        // At a user-turn leaf without responses, database moves are listed and
+        // clicking one plays it from the current node.
+        workspace.update(cx, |view, cx| {
+            view.navigate(|tree| select_path(tree, &[0, 0, 1, 0]), cx);
+        });
+        cx.run_until_parked();
+        let before_nodes = workspace.read_with(cx, |view, app| {
+            view.documents[view.game].read(app).tree.nodes().len()
+        });
+        workspace.update(cx, |view, cx| {
+            view.databases.reference = Some(std::path::PathBuf::from("/missing/reference.duckdb"));
+            view.practice_settings.coverage_min_games = 10;
+            view.practice_ui.build.openings =
+                vec![ec_practice::Opening::new("d3", 100.0, 50.0, 30.0, 20.0)];
+            view.practice_ui.build.coverage = ec_practice::CoverageMaps::default();
+            view.practice_ui.build.coverage_loading = false;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("practice-move-0").is_some());
+        click_debug(cx, "practice-move-0");
+        workspace.read_with(cx, |view, app| {
+            let tree = &view.documents[view.game].read(app).tree;
+            assert_eq!(tree.nodes().len(), before_nodes + 1);
+            assert_eq!(
+                ec_practice::node_path(tree, tree.current()),
+                vec![0, 0, 1, 0, 0]
+            );
+            assert_eq!(tree.nodes()[tree.current()].san, "d3");
+        });
+    }
+
+    #[gpui::test]
+    fn build_response_rows_and_no_moves_state(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let docs = tempfile::tempdir().unwrap();
+        let pgn = create_repertoire(
+            docs.path(),
+            "build-responses",
+            "[Event \"Repertoire\"]\n\n1. e4 *\n",
+        );
+        let (workspace, cx, _) = open_practice(cx, profile.path(), false);
+        open_repertoire(&workspace, cx, &pgn);
+        click_debug(cx, "practice-subtab-build");
+
+        // Root is White's turn with one response (1.e4).
+        workspace.update(cx, |view, cx| {
+            view.navigate(|tree| tree.select(0), cx);
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            view.databases.reference = Some(std::path::PathBuf::from("/missing/reference.duckdb"));
+            view.practice_ui.build.openings = vec![
+                ec_practice::Opening::new("e4", 500.0, 250.0, 150.0, 100.0),
+                ec_practice::Opening::new("d4", 300.0, 150.0, 100.0, 50.0),
+            ];
+            let mut coverage = ec_practice::CoverageMaps::default();
+            coverage.coverage_map.insert("0".into(), 0.5);
+            coverage.games_map.insert("0".into(), 400.0);
+            view.practice_ui.build.coverage = coverage;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        // User turn with responses renders only the response rows.
+        assert!(cx.debug_bounds("practice-response-0").is_some());
+        assert!(cx.debug_bounds("practice-move-0").is_none());
+
+        // No database moves and no children shows the empty moves state.
+        let empty = create_repertoire(
+            docs.path(),
+            "build-empty-moves",
+            "[Event \"Repertoire\"]\n\n*\n",
+        );
+        workspace.update(cx, |view, cx| {
+            view.load_game(Some(empty.clone()), 0, cx);
+        });
+        cx.run_until_parked();
+        click_debug(cx, "practice-subtab-build");
+        workspace.update(cx, |view, cx| {
+            view.databases.reference = Some(std::path::PathBuf::from("/missing/reference.duckdb"));
+            view.practice_ui.build.openings.clear();
+            view.practice_ui.build.coverage = ec_practice::CoverageMaps::default();
+            view.practice_ui.build.coverage_loading = false;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("practice-no-moves").is_some());
+        assert!(cx.debug_bounds("practice-response-0").is_none());
+    }
+
+    #[test]
+    fn build_helpers_format_presets_and_round_results() {
+        assert_eq!(format_games(0.0), "—");
+        assert_eq!(format_games(1234.0), "1,234");
+        assert_eq!(format_games(999.6), "1,000");
+        assert_eq!(round_keep_sum([60.3, 20.3, 19.4], 100.0), [60, 20, 20]);
+        assert_eq!(round_keep_sum([0.0, 0.0, 0.0], 100.0), [0, 0, 0]);
+        assert_eq!(
+            round_keep_sum([33.333, 33.333, 33.333], 100.0),
+            [34, 33, 33]
+        );
+        assert_eq!(preset_start_path(&["e4", "e5", "Nf3"]), vec![0, 0, 0]);
+
+        let mut tree = Tree::parse("1. e4 *").unwrap();
+        make_moves(&mut tree, &["e4", "e5", "Nf3"]);
+        assert_eq!(tree.nodes().len(), 4);
+        assert_eq!(ec_practice::node_path(&tree, tree.current()), vec![0, 0, 0]);
+        // A rejected SAN stops the sequence.
+        let mut tree = Tree::default();
+        make_moves(&mut tree, &["e4", "Zz9", "e5"]);
+        assert_eq!(tree.nodes().len(), 2);
+        set_start(&mut tree, &[0]);
+
+        let stats = vec![PositionStats {
+            move_: "e4".into(),
+            total: 10,
+            white: 5,
+            draw: 3,
+            black: 2,
+        }];
+        let openings = openings_from_stats(&stats);
+        assert_eq!(openings.len(), 1);
+        assert_eq!(openings[0].move_san, "e4");
+        assert_eq!(openings[0].total, 10.0);
+        assert_eq!(exact_position_query("fen").position.unwrap().type_, "exact");
+        // Both preset tables produce valid move sequences.
+        assert_eq!(WHITE_PRESETS.len(), 3);
+        assert_eq!(BLACK_PRESETS.len(), 3);
+        for (_, moves) in WHITE_PRESETS.iter().chain(BLACK_PRESETS.iter()) {
+            let mut tree = Tree::default();
+            make_moves(&mut tree, moves);
+            assert_eq!(tree.nodes().len(), moves.len() + 1);
+        }
     }
 
     // Keep Page imported for explicit navigation assertions in future tests.

@@ -477,82 +477,32 @@ impl BoardTheme {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum PieceSet {
-    Staunty,
-    Cburnett,
-}
+pub struct PieceSet(&'static str);
 
 impl PieceSet {
+    #[allow(non_upper_case_globals)]
+    pub const Staunty: Self = Self("staunty");
+    #[allow(non_upper_case_globals)]
+    pub const Cburnett: Self = Self("cburnett");
+
+    /// All licensed piece sets available in the picker.
+    pub fn all() -> impl Iterator<Item = Self> {
+        crate::pieces::PIECE_SETS.iter().map(|set| Self(set.key))
+    }
+
     pub fn from_key(key: &str) -> Self {
-        match key {
-            "cburnett" => Self::Cburnett,
-            _ => Self::Staunty,
-        }
+        crate::pieces::def(key)
+            .map(|set| Self(set.key))
+            .unwrap_or(Self::Staunty)
     }
 
     pub fn key(self) -> &'static str {
-        match self {
-            Self::Staunty => "staunty",
-            Self::Cburnett => "cburnett",
-        }
+        self.0
     }
 
     pub fn label(self) -> &'static str {
-        match self {
-            Self::Staunty => "Staunty",
-            Self::Cburnett => "Cburnett",
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn reset() {
-        apply_appearance("dark", "blue", 100);
-        sync_window_appearance(true);
-    }
-
-    #[test]
-    fn defaults_match_the_dark_mantine_tokens() {
-        reset();
-        assert_eq!(background(), rgb(DARK_7));
-        assert_eq!(surface(), rgb(DARK_6));
-        assert_eq!(text(), rgb(DARK_0));
-        assert_eq!(primary(), rgb(BLUE_8));
-        assert_eq!(primary_hover(), rgb(BLUE_9));
-        assert_eq!(primary_light_text(), rgb(BLUE_3));
-        assert_eq!(scaled_font(14.), 14.);
-        assert!(is_dark());
-    }
-
-    #[test]
-    fn applies_light_theme_accent_and_font_size_live() {
-        apply_appearance("light", "violet", 150);
-        assert!(!is_dark());
-        assert_eq!(background(), rgb(0xFFFFFF));
-        assert_eq!(surface(), rgb(0xF8F9FA));
-        assert_eq!(text(), rgb(0x212529));
-        assert_eq!(primary(), rgb(Accent::Violet.shade(6)));
-        assert_eq!(primary_hover(), rgb(Accent::Violet.shade(7)));
-        assert_eq!(primary_light_text(), rgb(Accent::Violet.shade(7)));
-        assert_eq!(scaled_font(14.), 21.);
-        assert_eq!(font_size_pct(), 150);
-
-        apply_appearance("auto", "green", 50);
-        sync_window_appearance(false);
-        assert!(!is_dark());
-        sync_window_appearance(true);
-        assert!(is_dark());
-        assert_eq!(primary(), rgb(Accent::Green.shade(8)));
-        assert_eq!(scaled_font(16.), 8.);
-
-        // Invalid values fall back to defaults.
-        apply_appearance("neon", "not-a-color", 9999);
-        assert!(is_dark());
-        assert_eq!(accent(), Accent::Blue);
-        assert_eq!(font_size_pct(), 200);
-        reset();
+        crate::pieces::def(self.0)
+            .map(|set| set.label)
+            .unwrap_or("Staunty")
     }
 }

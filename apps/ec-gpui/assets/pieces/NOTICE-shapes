@@ -1,0 +1,11 @@
+Shapes chess piece set (shapes)
+===============================
+
+Author: flugsio
+License: CC BY-SA 4.0
+Source: https://github.com/flugsio/chess_shapes
+
+Embedded unmodified from the Tauri app's bundled stylesheet
+`public/pieces/shapes.css` (data URIs decoded at startup from base64).
+Retain this notice and the licence terms when redistributing the native
+preview.

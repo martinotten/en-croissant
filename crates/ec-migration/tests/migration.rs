@@ -1440,3 +1440,45 @@ fn board_input_appearance_and_privacy_preferences_are_mapped() {
     let plan = plan_import_value(&snapshot).unwrap();
     assert_eq!(plan.preferences.notation.as_deref(), Some("lan"));
 }
+
+#[test]
+fn licensed_piece_sets_are_imported_and_unlicensed_ones_reported() {
+    for piece_set in [
+        "anarcandy",
+        "fantasy",
+        "governor",
+        "kiwen-suwi",
+        "kosal",
+        "libra",
+        "spatial",
+    ] {
+        let mut snapshot = snapshot_value(MINIMAL);
+        set_local(&mut snapshot, "piece-set", &format!("\"{piece_set}\""));
+        let plan = plan_import_value(&snapshot).unwrap();
+        assert_eq!(
+            plan.preferences.piece_set.as_deref(),
+            Some(piece_set),
+            "{piece_set}"
+        );
+    }
+    for piece_set in [
+        "alpha",
+        "chess7",
+        "companion",
+        "leipzig",
+        "reillycraig",
+        "riohacha",
+    ] {
+        let mut snapshot = snapshot_value(MINIMAL);
+        set_local(&mut snapshot, "piece-set", &format!("\"{piece_set}\""));
+        let plan = plan_import_value(&snapshot).unwrap();
+        assert_eq!(plan.preferences.piece_set, None, "{piece_set}");
+        assert!(
+            plan.report
+                .unsupported
+                .iter()
+                .any(|item| item.key == "localStorage.piece-set"),
+            "{piece_set} should be reported unsupported"
+        );
+    }
+}
