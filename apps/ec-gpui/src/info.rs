@@ -2188,6 +2188,37 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Mutex;
 
+    fn scroll_into_view(
+        cx: &mut gpui::VisualTestContext,
+        container: &'static str,
+        target: &'static str,
+    ) {
+        for _ in 0..30 {
+            let Some(area) = cx.debug_bounds(container) else {
+                return;
+            };
+            let Some(bounds) = cx.debug_bounds(target) else {
+                return;
+            };
+            if bounds.center().y >= area.top() && bounds.center().y <= area.bottom() {
+                return;
+            }
+            let delta = if bounds.center().y > area.bottom() {
+                -1.
+            } else {
+                1.
+            };
+            cx.simulate_event(gpui::ScrollEvent {
+                position: area.center(),
+                delta: gpui::ScrollDelta::Lines(gpui::point(0., delta)),
+                modifiers: Default::default(),
+                touch_phase: Default::default(),
+                source: Default::default(),
+            });
+            cx.run_until_parked();
+        }
+    }
+
     #[test]
     fn date_formats_are_normalized_and_validated() {
         assert_eq!(
@@ -2523,6 +2554,7 @@ mod tests {
             });
         });
         cx.run_until_parked();
+        scroll_into_view(cx, "top-panel-body", "info-pgn-update");
         let update = cx.debug_bounds("info-pgn-update").unwrap().center();
         cx.simulate_click(update, Default::default());
         cx.run_until_parked();
@@ -2555,6 +2587,7 @@ mod tests {
             });
         });
         cx.run_until_parked();
+        scroll_into_view(cx, "top-panel-body", "info-pgn-update");
         let update = cx.debug_bounds("info-pgn-update").unwrap().center();
         cx.simulate_click(update, Default::default());
         cx.run_until_parked();
@@ -2821,7 +2854,7 @@ mod tests {
                     .unwrap();
                 doc.tree = tree;
             });
-            view.preferences.board_split_ratio = 0.99;
+            view.preferences.board_split_ratio = 0.74;
             view.panel_tab = PanelTab::Info;
             view.refresh(true, cx);
         });

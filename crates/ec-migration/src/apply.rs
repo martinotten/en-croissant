@@ -87,6 +87,8 @@ pub struct ReferenceProfile {
     #[serde(default)]
     pub active_tab: Option<String>,
     #[serde(default)]
+    pub layout: crate::layout::LayoutPlan,
+    #[serde(default)]
     pub puzzles: PuzzleSettings,
     #[serde(default)]
     pub databases: DatabasesProfile,
@@ -105,6 +107,7 @@ impl Default for ReferenceProfile {
             preferences: GpuiPreferences::default(),
             tabs: Vec::new(),
             active_tab: None,
+            layout: crate::layout::LayoutPlan::default(),
             puzzles: PuzzleSettings::default(),
             databases: DatabasesProfile::default(),
             database_panel: DatabasePanelProfile::default(),
@@ -138,6 +141,17 @@ impl ReferenceProfile {
         for key in self.practice.decks.keys() {
             if parse_deck_storage_key(key).is_none() {
                 return Err(format!("invalid practice deck key `{key}`"));
+            }
+        }
+        for state in [
+            self.layout.windows_state.as_ref(),
+            self.layout.compact_windows_state.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if let Some(node) = &state.current_node {
+                node.validate()?;
             }
         }
         Ok(())
@@ -235,6 +249,12 @@ pub fn merge_plan(profile: &mut ReferenceProfile, plan: &ImportPlan) -> Result<(
         if profile.tabs.iter().any(|tab| &tab.id == active) {
             profile.active_tab = Some(active.clone());
         }
+    }
+    if let Some(layout) = &plan.layout.windows_state {
+        profile.layout.windows_state = Some(layout.clone());
+    }
+    if let Some(layout) = &plan.layout.compact_windows_state {
+        profile.layout.compact_windows_state = Some(layout.clone());
     }
 
     plan.puzzles

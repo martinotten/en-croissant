@@ -1589,7 +1589,21 @@ impl Workspace {
         )
     }
 
-    pub(crate) fn puzzle_page(&self, width: f32, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+    pub(crate) fn puzzle_page(
+        &self,
+        content_width: f32,
+        content_height: f32,
+        compact: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
+        let node = self.current_layout_node(compact);
+        let inner_width = (content_width - 24.).max(1.);
+        let sizes = crate::layout::pane_sizes(&node, inner_width, content_height);
+        let (left_width, left_height) = sizes
+            .get(&ec_migration::layout::PaneId::Left)
+            .copied()
+            .unwrap_or((inner_width, content_height));
+        let width = left_width.min((left_height - 25.).max(140.)).max(220.);
         let puzzles = &self.puzzles;
         let piece_set = self.piece_set();
         let board_image = crate::board_images::background_path(&self.preferences.board_image);
@@ -2614,7 +2628,17 @@ impl Workspace {
             );
         }
         history_card = history_card.child(history);
-        right = right.child(history_card);
+        let mut bottom = div()
+            .id("puzzles-bottom")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .gap(px(8.))
+            .overflow_y_scroll()
+            .pr(px(4.));
+        bottom = bottom.child(history_card);
 
         // Notation.
         let tokens = crate::pages::board::inline_moves_with(&puzzles.tree, symbols);
@@ -2648,8 +2672,41 @@ impl Workspace {
             );
         }
         notation = notation.child(move_list);
-        right = right.child(notation);
+        bottom = bottom.child(notation);
 
+        let left = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .size_full()
+            .min_h_0()
+            .min_w_0()
+            .child(board_column)
+            .into_any_element();
+        let top_right = div()
+            .id("puzzles-top-scroll")
+            .debug_selector(|| "puzzles-top-scroll".into())
+            .flex()
+            .flex_col()
+            .size_full()
+            .min_h_0()
+            .min_w_0()
+            .overflow_y_scroll()
+            .child(right)
+            .into_any_element();
+        let bottom_right = div()
+            .id("puzzles-bottom-scroll")
+            .debug_selector(|| "puzzles-bottom-scroll".into())
+            .flex()
+            .flex_col()
+            .size_full()
+            .min_h_0()
+            .min_w_0()
+            .overflow_hidden()
+            .child(bottom)
+            .into_any_element();
+        let panes = crate::layout::LayoutPanes::new(left, top_right, bottom_right);
+        let tree = self.render_layout_tree(&node, compact, panes, cx);
         let mut page = div()
             .id("puzzles-page")
             .debug_selector(|| "puzzles-page".into())
@@ -2661,9 +2718,7 @@ impl Workspace {
             .h_full()
             .px(px(12.))
             .pt(px(8.))
-            .child(board_column)
-            .child(div().w(px(12.)).flex_none())
-            .child(right);
+            .child(tree);
 
         if let Some(path) = &puzzles.deleting {
             let name = path

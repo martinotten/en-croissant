@@ -25,6 +25,7 @@ fn panel_key(tab: PanelTab) -> &'static str {
         PanelTab::Info => "info",
         PanelTab::Practice => "practice",
         PanelTab::Database => "database",
+        PanelTab::Moves => "moves",
     }
 }
 
@@ -35,6 +36,7 @@ fn panel_from_key(key: &str) -> Option<PanelTab> {
         "info" => PanelTab::Info,
         "practice" => PanelTab::Practice,
         "database" => PanelTab::Database,
+        "moves" => PanelTab::Moves,
         _ => return None,
     })
 }
@@ -111,6 +113,12 @@ impl Workspace {
             if let Some(panel) = store.panel.as_deref().and_then(panel_from_key) {
                 self.panel_tab = panel;
             }
+            if let Some(layout) = store.windows_state.clone() {
+                self.wide_layout = layout;
+            }
+            if let Some(layout) = store.compact_windows_state.clone() {
+                self.compact_layout = layout;
+            }
             return;
         }
         let mut documents = Vec::new();
@@ -159,6 +167,12 @@ impl Workspace {
         self.game = active_index.min(self.documents.len() - 1);
         if let Some(panel) = store.panel.as_deref().and_then(panel_from_key) {
             self.panel_tab = panel;
+        }
+        if let Some(layout) = store.windows_state.clone() {
+            self.wide_layout = layout;
+        }
+        if let Some(layout) = store.compact_windows_state.clone() {
+            self.compact_layout = layout;
         }
         self.refresh(true, cx);
         self.schedule_auto_save(cx);
@@ -327,10 +341,12 @@ impl Workspace {
         }
         let active = active_id.or_else(|| tabs.first().map(|tab| tab.id.clone()));
         SavedTabs {
-            version: 1,
+            version: crate::migration::TABS_SCHEMA_VERSION,
             tabs,
             active,
             panel: Some(panel_key(self.panel_tab).to_string()),
+            windows_state: Some(self.wide_layout.clone()),
+            compact_windows_state: Some(self.compact_layout.clone()),
         }
     }
 
@@ -713,6 +729,8 @@ mod tests {
             }],
             active: Some("tab-old".into()),
             panel: None,
+            windows_state: None,
+            compact_windows_state: None,
         };
         migration::write_saved_tabs(profile.path(), &stored).unwrap();
         let (workspace, cx1) = open_profile_workspace(cx, profile.path().to_path_buf());
@@ -755,6 +773,8 @@ mod tests {
             }],
             active: Some("tab-clean".into()),
             panel: None,
+            windows_state: None,
+            compact_windows_state: None,
         };
         migration::write_saved_tabs(profile2.path(), &stored2).unwrap();
         let (clean, cx2) = open_profile_workspace(cx1, profile2.path().to_path_buf());

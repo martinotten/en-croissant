@@ -22,6 +22,7 @@ const UNKNOWN_VERSION: &str = include_str!("../fixtures/snapshot-v1-unknown-vers
 const WRONG_FORMAT: &str = include_str!("../fixtures/snapshot-wrong-format.json");
 const LANGUAGE_UNSUPPORTED: &str =
     include_str!("../fixtures/snapshot-v1-language-unsupported.json");
+const LAYOUT: &str = include_str!("../fixtures/snapshot-v1-layout.json");
 const TREE_FIXTURE: &str = include_str!("../fixtures/tree-session-v0.json");
 const LEGACY_SHAPE: &str = include_str!("../fixtures/legacy-shape-a0.json");
 
@@ -578,6 +579,135 @@ fn session_snapshot_imports_tabs_and_ec_domain_trees() {
         reason,
         SkipReason::UnsupportedTreeVersion(9)
     )));
+}
+
+#[test]
+fn layout_fixture_maps_wide_and_compact_mosaic_state_to_migrated_tabs() {
+    let plan = plan_import_json(LAYOUT).unwrap();
+    assert_eq!(plan.tabs.tabs.len(), 2);
+    assert_eq!(plan.tabs.active.as_deref(), Some("layout-tab-1"));
+
+    let wide = plan.layout.windows_state.as_ref().expect("wide layout");
+    let wide_node = wide.current_node.as_ref().expect("wide node");
+    assert_eq!(wide_node.split_at("").map(|(_, pct)| pct), Some(42.0));
+    assert_eq!(wide_node.split_at("second").map(|(_, pct)| pct), Some(65.0));
+    assert_eq!(
+        wide_node.leaves(),
+        vec![
+            ec_migration::PaneId::Left,
+            ec_migration::PaneId::TopRight,
+            ec_migration::PaneId::BottomRight,
+        ]
+    );
+    let compact = plan
+        .layout
+        .compact_windows_state
+        .as_ref()
+        .expect("compact layout");
+    let compact_node = compact.current_node.as_ref().expect("compact node");
+    assert_eq!(compact_node.split_at("").map(|(_, pct)| pct), Some(55.0));
+    assert_eq!(
+        compact_node.leaves(),
+        vec![ec_migration::PaneId::Left, ec_migration::PaneId::TopRight]
+    );
+    let imported = plan
+        .report
+        .imported
+        .iter()
+        .find(|item| item.key == "localStorage.windowsState")
+        .expect("wide layout imported");
+    assert!(imported.detail.contains("layout-tab-1"));
+    assert!(imported.detail.contains("layout-tab-2"));
+    assert!(plan
+        .report
+        .imported
+        .iter()
+        .any(|item| item.key == "localStorage.compactWindowsState"));
+    assert!(!plan
+        .report
+        .unsupported
+        .iter()
+        .any(|item| item.key.starts_with("localStorage.windowsState")
+            || item.key.starts_with("localStorage.compactWindowsState")));
+
+    // The reference writer persists the layouts and validates the trees.
+    let root = TempDir::new("layout");
+    let mut writer = FileProfileWriter::new(root.path());
+    writer.apply(&plan).unwrap();
+    let profile = writer.load().unwrap();
+    assert_eq!(profile.layout, plan.layout);
+    assert_eq!(profile.tabs.len(), 2);
+}
+
+#[test]
+fn layout_requires_session_tabs_and_skips_invalid_or_orphan_values() {
+    // The full fixture has windowsState/compactWindowsState but no session
+    // snapshot, so the layouts are skipped with an explicit reason.
+    let full = plan_import_json(FULL).unwrap();
+    assert!(full.layout.is_empty());
+    for key in [
+        "localStorage.windowsState",
+        "localStorage.compactWindowsState",
+    ] {
+        assert!(
+            skipped_has(&full, key, |reason| matches!(
+                reason,
+                SkipReason::NoSessionTabs
+            )),
+            "expected NoSessionTabs for {key}; got {:#?}",
+            full.report.skipped
+        );
+        assert!(!full.report.imported.iter().any(|item| item.key == key));
+        assert!(!full.report.unsupported.iter().any(|item| item.key == key));
+    }
+
+    let snapshot = snapshot_value(LAYOUT);
+    for (key, raw) in [
+        ("windowsState", r#"{"currentNode":"unknown"}"#),
+        (
+            "windowsState",
+            r#"{"currentNode":{"direction":"row","first":"left","second":"left"}}"#,
+        ),
+        (
+            "windowsState",
+            r#"{"currentNode":{"direction":"row","first":"left","second":"topRight","splitPercentage":150}}"#,
+        ),
+        ("windowsState", r#"{"direction":"row"}"#),
+        ("compactWindowsState", r#"{"currentNode":[1,2]}"#),
+    ] {
+        let mut value = snapshot.clone();
+        set_local(&mut value, key, raw);
+        let plan = plan_import_value(&value).unwrap();
+        assert!(
+            skipped_has(&plan, &format!("localStorage.{key}"), |reason| matches!(
+                reason,
+                SkipReason::InvalidValue(_)
+            )),
+            "expected InvalidValue for {key} = {raw}; got {:#?}",
+            plan.report.skipped
+        );
+    }
+
+    // `currentNode: null` is a valid React reset to the default layout.
+    let mut value = snapshot.clone();
+    set_local(&mut value, "compactWindowsState", r#"{"currentNode":null}"#);
+    let plan = plan_import_value(&value).unwrap();
+    assert_eq!(
+        plan.layout.compact_windows_state,
+        Some(ec_migration::LayoutState::new(None))
+    );
+
+    // Missing session tabs also skips layouts when the session key is present
+    // but empty.
+    let mut value = snapshot;
+    value["sessionStorage"]["tabs"] = Value::String("[]".into());
+    let plan = plan_import_value(&value).unwrap();
+    assert!(plan.layout.is_empty());
+    assert!(skipped_has(
+        &plan,
+        "localStorage.windowsState",
+        |reason| matches!(reason, SkipReason::NoSessionTabs)
+    ));
 }
 
 #[test]

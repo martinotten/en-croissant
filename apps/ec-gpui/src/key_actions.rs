@@ -119,9 +119,15 @@ impl Workspace {
     pub(super) fn go_branch_start(
         &mut self,
         _: &crate::GoBranchStart,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some((compact, path, direction)) = self.focused_layout_split(window)
+            && self.adjust_layout_split_key(compact, &path, direction, "up", cx)
+        {
+            cx.stop_propagation();
+            return;
+        }
         if self.page != Page::Board {
             cx.propagate();
             return;
@@ -133,9 +139,15 @@ impl Workspace {
     pub(super) fn go_branch_end(
         &mut self,
         _: &crate::GoBranchEnd,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some((compact, path, direction)) = self.focused_layout_split(window)
+            && self.adjust_layout_split_key(compact, &path, direction, "down", cx)
+        {
+            cx.stop_propagation();
+            return;
+        }
         if self.page != Page::Board {
             cx.propagate();
             return;

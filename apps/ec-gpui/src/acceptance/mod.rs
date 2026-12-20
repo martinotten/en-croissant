@@ -65,6 +65,37 @@ pub(crate) fn click(cx: &mut VisualTestContext, id: &'static str) {
     cx.run_until_parked();
 }
 
+pub(crate) fn scroll_into_view(
+    cx: &mut VisualTestContext,
+    container: &'static str,
+    target: &'static str,
+) {
+    for _ in 0..30 {
+        let Some(area) = cx.debug_bounds(container) else {
+            return;
+        };
+        let Some(bounds) = cx.debug_bounds(target) else {
+            return;
+        };
+        if bounds.center().y >= area.top() && bounds.center().y <= area.bottom() {
+            return;
+        }
+        let delta = if bounds.center().y > area.bottom() {
+            -1.
+        } else {
+            1.
+        };
+        cx.simulate_event(gpui::ScrollEvent {
+            position: area.center(),
+            delta: gpui::ScrollDelta::Lines(gpui::point(0., delta)),
+            modifiers: Default::default(),
+            touch_phase: Default::default(),
+            source: Default::default(),
+        });
+        cx.run_until_parked();
+    }
+}
+
 pub(crate) fn open_workspace<'a>(
     cx: &'a mut TestAppContext,
     profile: &Path,

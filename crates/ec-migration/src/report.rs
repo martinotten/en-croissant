@@ -42,6 +42,7 @@ pub enum SkipReason {
     UnknownAction(String),
     UnknownTab(String),
     ActiveTabNotFound(String),
+    NoSessionTabs,
     Duplicate,
     EmptyValue,
 }
@@ -72,6 +73,10 @@ impl fmt::Display for SkipReason {
             SkipReason::ActiveTabNotFound(tab) => {
                 write!(f, "selected tab `{tab}` is not among the open tabs")
             }
+            SkipReason::NoSessionTabs => write!(
+                f,
+                "session layout skipped: no open tabs in the migration snapshot"
+            ),
             SkipReason::Duplicate => write!(f, "duplicate entry"),
             SkipReason::EmptyValue => write!(f, "empty or unset value"),
         }

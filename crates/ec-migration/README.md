@@ -85,8 +85,8 @@ keys are dropped and reported (key paths only, never values).
 | `lichess-master-options` | **Mapped** → `ImportPlan.database_panel.masters` → GPUI `database-panel.json` `masters` (validated against React `masterOptionsSchema`; dates/counts; invalid values skipped) |
 | `detached-engine` | **Not yet supported** |
 | `report-settings` | **Mapped** → `GpuiPreferencesPatch.report` (`ReportSettings`): React `{novelty, reversed, variations, goMode: {t, c}, engine}` → typed camelCase model (`goMode`, `goValue`, `engine`). Missing/garbage fields fall back to dialog defaults (all toggles `true`, `time` 500); `goValue` is clamped to `1..=u32::MAX`; invalid/overlong engine ids fall back to `""`; non-object JSON is skipped |
-| `windowsState` | **Not yet supported** (Tauri Mosaic layout not persisted by GPUI) |
-| `compactWindowsState` | **Not yet supported** (Tauri Mosaic compact layout) |
+| `windowsState` | **Mapped** → `ImportPlan.layout.windows_state` → GPUI `tabs.json` wide Mosaic layout. Validates fixed pane ids (`left`/`topRight`/`bottomRight`), unique leaves and `splitPercentage` `0..=100` (missing defaults to 50; `null` uses the default layout). Applies only when the snapshot includes migrated open tabs; otherwise skipped with `NoSessionTabs`. |
+| `compactWindowsState` | **Mapped** → `ImportPlan.layout.compact_windows_state` → GPUI `tabs.json` compact Mosaic layout, with the same validation/session rule as `windowsState`. |
 
 ### Session snapshot shapes (`includeSessionSnapshot: true`)
 
