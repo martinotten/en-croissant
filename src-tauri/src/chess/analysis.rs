@@ -746,4 +746,36 @@ mod tests {
             .engine_registry
             .has_cancel_flag("a1"));
     }
+
+    /// The phase-1 shared service is linked into the Tauri binary and works
+    /// against the same scripted engine, without changing Tauri's bindings or
+    /// the existing multi-position analysis command.
+    #[cfg(unix)]
+    #[test]
+    fn shared_ec_services_analysis_streams_updates_and_terminates() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, _log) = analysis_engine_script(dir.path());
+        let mut analysis = ec_services::Analysis::start(script, START_FEN.to_string()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut lines = Vec::new();
+        loop {
+            while let Some(event) = analysis.try_recv() {
+                lines.push(event.expect("scripted engine should not fail"));
+            }
+            if lines.iter().any(|line| line.starts_with("bestmove")) {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "shared analysis timed out; got {lines:?}"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        // Keep the latest primary line at the deepest completed depth.
+        assert!(
+            lines.ends_with(&["+0.34 e4".into(), "bestmove e2e4".into()]),
+            "{lines:?}"
+        );
+        analysis.shutdown();
+    }
 }

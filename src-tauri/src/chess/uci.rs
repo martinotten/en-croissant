@@ -1,21 +1,18 @@
-use shakmaty::{fen::Fen, san::SanPlus, uci::UciMove, Color, Position};
-use vampirc_uci::{
-    uci::{Score, ScoreValue},
-    UciInfoAttribute,
-};
+use ec_services::uci::{parse_uci_attrs as parse_shared_uci_attrs, UciParseError};
+use shakmaty::fen::Fen;
+use vampirc_uci::UciInfoAttribute;
 
-use crate::{chess::types::BestMoves, engine::parse_fen_and_apply_moves, error::Error};
+use crate::{chess::types::BestMoves, error::Error};
 
-fn invert_score(score: Score) -> Score {
-    let new_value = match score.value {
-        ScoreValue::Cp(x) => ScoreValue::Cp(-x),
-        ScoreValue::Mate(x) => ScoreValue::Mate(-x),
-    };
-    let new_wdl = score.wdl.map(|(w, d, l)| (l, d, w));
-    Score {
-        value: new_value,
-        wdl: new_wdl,
-        ..score
+impl From<UciParseError> for Error {
+    fn from(value: UciParseError) -> Self {
+        match value {
+            UciParseError::Fen(error) => Self::Fen(Box::new(error)),
+            UciParseError::ChessPosition(error) => Self::ChessPosition(Box::new(error)),
+            UciParseError::IllegalUciMove(error) => Self::IllegalUciMove(Box::new(error)),
+            UciParseError::ParseUciMove(error) => Self::ParseUciMove(Box::new(error)),
+            UciParseError::NoMoves => Self::NoMovesFound,
+        }
     }
 }
 
@@ -24,54 +21,21 @@ pub(super) fn parse_uci_attrs(
     fen: &Fen,
     moves: &[String],
 ) -> Result<BestMoves, Error> {
-    let mut best_moves = BestMoves::default();
-
-    let mut pos = parse_fen_and_apply_moves(&fen.to_string(), moves)?;
-    let turn = pos.turn();
-
-    for a in attrs {
-        match a {
-            UciInfoAttribute::Pv(m) => {
-                for mv in m {
-                    let uci: UciMove = mv.to_string().parse()?;
-                    let m = uci.to_move(&pos)?;
-                    let san = SanPlus::from_move_and_play_unchecked(&mut pos, m);
-                    best_moves.san_moves.push(san.to_string());
-                    best_moves.uci_moves.push(uci.to_string());
-                }
-            }
-            UciInfoAttribute::Nps(nps) => {
-                best_moves.nps = nps as u32;
-            }
-            UciInfoAttribute::Nodes(nodes) => {
-                best_moves.nodes = nodes as u32;
-            }
-            UciInfoAttribute::Depth(depth) => {
-                best_moves.depth = depth;
-            }
-            UciInfoAttribute::MultiPv(multipv) => {
-                best_moves.multipv = multipv;
-            }
-            UciInfoAttribute::Score(score) => {
-                best_moves.score = score;
-            }
-            _ => (),
-        }
-    }
-
-    if best_moves.san_moves.is_empty() {
-        return Err(Error::NoMovesFound);
-    }
-
-    if turn == Color::Black {
-        best_moves.score = invert_score(best_moves.score);
-    }
-
-    Ok(best_moves)
+    let parsed = parse_shared_uci_attrs(attrs, fen, moves)?;
+    Ok(BestMoves {
+        nodes: parsed.nodes,
+        depth: parsed.depth,
+        score: parsed.score,
+        uci_moves: parsed.uci_moves,
+        san_moves: parsed.san_moves,
+        multipv: parsed.multipv,
+        nps: parsed.nps,
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use ec_services::uci::invert_score;
     use shakmaty::fen::Fen;
     use vampirc_uci::{
         uci::{Score, ScoreValue},
