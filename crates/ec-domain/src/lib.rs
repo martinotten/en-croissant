@@ -564,6 +564,24 @@ impl Tree {
     }
 }
 
+/// The readable part of a PGN comment: command markup such as
+/// `[%eval 0.25]`, `[%clk 0:01:00]` or `[%cal Ge2e4]` removed and whitespace
+/// collapsed. Editors show this; [`Tree::set_comment`] keeps the markup.
+pub fn comment_text(comment: &str) -> String {
+    let mut text = String::with_capacity(comment.len());
+    let mut rest = comment;
+    while let Some(start) = rest.find("[%") {
+        let Some(relative_end) = rest[start + 2..].find(']') else {
+            break;
+        };
+        text.push_str(&rest[..start]);
+        text.push(' ');
+        rest = &rest[start + 2 + relative_end + 1..];
+    }
+    text.push_str(rest);
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 fn extract_comment_markup(comment: &str) -> Vec<String> {
     let mut markups = Vec::new();
     let mut rest = comment;
@@ -869,6 +887,26 @@ pub fn is_move_quality_nag(nag: u8) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn comment_text_hides_command_markup() {
+        assert_eq!(super::comment_text("[%eval 0.25]"), "");
+        assert_eq!(
+            super::comment_text("[%eval 0.25] strong move [%clk 0:01:00]  here"),
+            "strong move here"
+        );
+        assert_eq!(super::comment_text("unclosed [%eval"), "unclosed [%eval");
+    }
+
+    #[test]
+    fn editing_the_text_keeps_engine_evaluations() {
+        let mut tree = Tree::parse("1. e4 { [%eval 0.25] } *").unwrap();
+        tree.select(1);
+        tree.set_comment("my note".into()).unwrap();
+        assert_eq!(tree.nodes()[1].comments, ["[%eval 0.25] my note"]);
+        tree.set_comment(String::new()).unwrap();
+        assert_eq!(tree.nodes()[1].comments, ["[%eval 0.25]"]);
+    }
+
     #[test]
     fn nag_glyphs_match_the_react_notation() {
         let expected = [

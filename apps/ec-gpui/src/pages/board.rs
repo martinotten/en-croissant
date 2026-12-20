@@ -418,7 +418,12 @@ fn emit_move_sequence(
         .iter()
         .copied()
         .find(|nag| ec_domain::is_move_quality_nag(*nag));
-    if !node.comments.is_empty() || !node.starting_comments.is_empty() {
+    if node
+        .comments
+        .iter()
+        .chain(&node.starting_comments)
+        .any(|comment| !ec_domain::comment_text(comment).is_empty())
+    {
         text.push_str("  •");
         aria.push_str("  •");
     }
@@ -1119,7 +1124,8 @@ impl Workspace {
         let (tokens, current, result, starting_comments) = {
             let tree = self.tree(cx);
             let current = tree.current();
-            let comments = tree.nodes()[current].starting_comments.join(" ");
+            let comments =
+                ec_domain::comment_text(&tree.nodes()[current].starting_comments.join(" "));
             (
                 inline_moves_with(tree, self.notation_symbols()),
                 current,

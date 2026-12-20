@@ -1531,7 +1531,10 @@ mod tests {
         cx.simulate_mouse_up(to, MouseButton::Right, Default::default());
         cx.run_until_parked();
         workspace.update(cx, |view, cx| {
-            assert_eq!(view.editor.read(cx).text(), "[%cal Ge2e4]")
+            // The arrow is stored as markup but hidden from the comment editor.
+            let tree = view.tree(cx);
+            assert_eq!(tree.nodes()[tree.current()].comments, ["[%cal Ge2e4]"]);
+            assert_eq!(view.editor.read(cx).text(), "");
         });
         cx.simulate_keystrokes(shortcut!("z"));
         workspace.update(cx, |view, cx| assert!(!view.dirty(0, cx)));
@@ -1958,6 +1961,11 @@ mod tests {
         assert_eq!(tokens[0].text, "1. e4?? ± $99");
         assert_eq!(tokens[0].quality, Some(4));
         assert!(tokens[0].aria.contains("Blunder"), "{}", tokens[0].aria);
+        // Engine evaluations are markup, not a comment worth flagging.
+        let evaluated = Tree::parse("1. e4 { [%eval 0.25] } e5 { [%eval 0.3] good } *").unwrap();
+        let tokens = inline_moves(&evaluated);
+        assert_eq!(tokens[0].text, "1. e4");
+        assert_eq!(tokens[1].text, "e5  •");
         assert!(!tokens[0].aria.contains("??"));
         assert!(theme::annotation_color(4).is_some());
     }

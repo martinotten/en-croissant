@@ -115,7 +115,9 @@ impl Document {
     }
 
     pub fn note(&self) -> String {
-        self.tree.nodes()[self.tree.current()].comments.join(" ")
+        // Engine evaluations and other [%...] markup stay hidden from the
+        // editor; set_comment keeps them when the text is changed.
+        ec_domain::comment_text(&self.tree.nodes()[self.tree.current()].comments.join(" "))
     }
 
     pub fn dirty(&self) -> bool {

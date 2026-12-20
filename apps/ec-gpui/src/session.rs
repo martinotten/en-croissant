@@ -232,7 +232,9 @@ impl Workspace {
             };
             if index == active_index {
                 let note = self.editor.read(cx).text();
-                if tree.nodes()[tree.current()].comments.join(" ") != note {
+                let current =
+                    ec_domain::comment_text(&tree.nodes()[tree.current()].comments.join(" "));
+                if current != note {
                     let _ = tree.set_comment(note);
                 }
             }
