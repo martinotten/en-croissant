@@ -631,6 +631,9 @@ impl Workspace {
             let split = self.comparison.is_some();
             let new_tab = self.documents[self.game].read(cx).new_tab;
             t(match self.page {
+                Page::Setup if self.setup_board.in_place_target.is_some() => {
+                    "Edit the current position · Apply replaces the game · Esc cancels"
+                }
                 Page::Setup => "Choose a piece and click a square · Apply opens a new tab · Esc cancels",
                 Page::Play if self.preferences.move_input => {
                     "Play: click or drag a piece, type a move (e2e4) and press Enter · Esc cancels"

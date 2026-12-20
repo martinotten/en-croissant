@@ -9,16 +9,28 @@ impl Workspace {
     ) {
         self.focus.focus(window, cx);
         if self.page == Page::Setup {
+            self.setup_board.in_place_target = None;
             self.page = Page::Board;
         } else {
             let fen = self.tree(cx).fen();
             let flipped = self.documents[self.game].read(cx).flipped;
+            // Edit Position on an analysis tab edits that tab's current node
+            // in place; a New Tab chooser or other entry keeps the separate
+            // Setup flow that opens a new tab on Apply.
+            let in_place_target = (self.page == Page::Board)
+                .then(|| self.documents.get(self.game).cloned())
+                .flatten()
+                .filter(|document| {
+                    let doc = document.read(cx);
+                    !doc.new_tab && !doc.is_play()
+                });
             let mut board = setup::Setup::new(&fen);
             board.attach_inputs(cx);
             board.set_appearance(
                 crate::board_images::background_path(&self.preferences.board_image),
                 flipped,
             );
+            board.in_place_target = in_place_target;
             self.setup_board = board;
             self.page = Page::Setup;
         }

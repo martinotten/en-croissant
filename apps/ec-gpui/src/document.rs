@@ -252,6 +252,26 @@ impl Document {
         self.practice_path = None;
     }
 
+    /// Replaces the whole tree as one undoable edit (Edit Position in place).
+    /// The new tree is already rooted at the edited FEN, so the current node
+    /// resets to its root. Returns whether the tree actually changed.
+    pub fn replace_tree_undoable(&mut self, tree: Tree) -> bool {
+        if tree == self.tree {
+            return false;
+        }
+        self.next_revision += 1;
+        let previous = self.swap(Snapshot {
+            tree,
+            revision: self.next_revision,
+        });
+        if self.undo.len() == 64 {
+            self.undo.pop_front();
+        }
+        self.undo.push_back(previous);
+        self.redo.clear();
+        true
+    }
+
     // Keep selection with each edit, but don't add history for navigation
     // (including playing a move that is already in the tree).
     pub fn edit(
