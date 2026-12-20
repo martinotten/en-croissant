@@ -176,6 +176,23 @@ missing rows as zero.
 }
 ```
 
+## Recorded runs
+
+Raw reports come from `apps/ec-gpui/scripts/perf-mac.sh` (`EC_GPUI_PERF`
+recorder, see `apps/ec-gpui/README.md` → "Measuring performance") and stay in
+the git-ignored `perf-results/` folder. Frame intervals are measured between
+GPUI next-frame callbacks on presented frames.
+
+| Date       | Commit     | Platform / GPU                      | Display          | Mode        | Drag + analysis p95 / p99 / max (ms) | n   | Analysis-only p95 | First board | Peak RSS | Gate |
+| ---------- | ---------- | ----------------------------------- | ---------------- | ----------- | ------------------------------------ | --- | ----------------- | ----------- | -------- | ---- |
+| 2026-12-20 | `e063c98f` | macOS 27.2.1, Apple M4 Max (aarch64) | 120 Hz, scale 2.0 | manual drag | 8.38 / 8.42 / 8.51                   | 321 | 8.38 ms           | 267 ms      | 180 MB   | PASS (single run) |
+
+Notes: the first manual run held a frame every 8.33 ms (120 Hz) throughout
+dragging with Stockfish streaming. 3 of 6343 frames exceeded 16.7 ms, all
+outside dragging (the first frame at startup, 55 ms). The full protocol
+(scripted loop ×10, 60 Hz and 100% scale, Windows/Linux, Tauri baseline)
+is still outstanding.
+
 ## Acceptance and reporting
 
 - Proposed phase 1 gate: p95 drag frame time **≤ 16.7 ms at 60 Hz under active
