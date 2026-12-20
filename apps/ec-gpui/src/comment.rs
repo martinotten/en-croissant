@@ -1898,6 +1898,7 @@ pub struct Comment {
     redo_stack: Vec<CommentSnapshot>,
     last_edit: Option<EditGroup>,
     source_mode: bool,
+    brace_hint: bool,
 }
 
 impl Comment {
@@ -1915,6 +1916,7 @@ impl Comment {
             redo_stack: Vec::new(),
             last_edit: None,
             source_mode: false,
+            brace_hint: false,
         }
     }
 
@@ -1928,6 +1930,7 @@ impl Comment {
         self.undo_stack.clear();
         self.redo_stack.clear();
         self.last_edit = None;
+        self.brace_hint = false;
         cx.notify();
     }
 
@@ -1950,6 +1953,7 @@ impl Comment {
         self.selection_reversed = snapshot.selection_reversed;
         self.marked_range = None;
         self.last_edit = None;
+        self.brace_hint = false;
         window.notify_text_input_changed(&self.focus_handle);
         window.notify_text_selection_changed(&self.focus_handle);
         cx.notify();
@@ -2103,6 +2107,12 @@ impl Comment {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if text.contains('}') {
+            self.brace_hint = true;
+            cx.notify();
+            return;
+        }
+        self.brace_hint = false;
         self.record_undo(None);
         self.content = text.into();
         self.selected_range = selection;
@@ -2472,6 +2482,7 @@ impl Comment {
         self.marked_range = None;
         self.selection_reversed = false;
         self.selected_range = self.content.len()..self.content.len();
+        self.brace_hint = false;
         window.notify_text_input_changed(&self.focus_handle);
         window.notify_text_selection_changed(&self.focus_handle);
         cx.notify();
@@ -2851,7 +2862,19 @@ impl EntityInputHandler for Comment {
             .map(|range_utf16| self.range_from_utf16(range_utf16))
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
-        let new_text = normalize_newlines(new_text);
+        let normalized = normalize_newlines(new_text);
+        let blocked_brace = normalized.contains('}');
+        let new_text = if blocked_brace {
+            normalized.replace('}', "")
+        } else {
+            normalized
+        };
+        if blocked_brace && new_text.is_empty() {
+            self.brace_hint = true;
+            cx.notify();
+            return;
+        }
+        self.brace_hint = blocked_brace;
         let group = if self.marked_range.is_some() {
             Some(EditGroup::Ime)
         } else if new_text.is_empty() {
@@ -2887,7 +2910,19 @@ impl EntityInputHandler for Comment {
             .map(|range_utf16| self.range_from_utf16(range_utf16))
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
-        let new_text = normalize_newlines(new_text);
+        let normalized = normalize_newlines(new_text);
+        let blocked_brace = normalized.contains('}');
+        let new_text = if blocked_brace {
+            normalized.replace('}', "")
+        } else {
+            normalized
+        };
+        if blocked_brace && new_text.is_empty() {
+            self.brace_hint = true;
+            cx.notify();
+            return;
+        }
+        self.brace_hint = blocked_brace;
         self.record_undo(Some(EditGroup::Ime));
 
         self.content =
@@ -3619,6 +3654,18 @@ impl Render for Comment {
             .line_height(px(theme::scaled_font(22.)))
             .child(toolbar)
             .child(body)
+            .when(self.brace_hint, |field| {
+                field.child(
+                    div()
+                        .debug_selector(|| "comment-brace-hint".into())
+                        .px(px(6.))
+                        .pb(px(4.))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                        .line_height(px(theme::scaled_font(16.)))
+                        .text_color(theme::danger())
+                        .child(t("Comments can't contain }")),
+                )
+            })
     }
 }
 
@@ -4024,6 +4071,10 @@ mod tests {
         for (input, expected) in fixtures {
             let output = serialize_markdown(input);
             assert_eq!(output, expected, "fixture input: {input:?}");
+            assert!(
+                !output.contains('}'),
+                "serializer emitted brace: {output:?}"
+            );
             assert_eq!(
                 serialize_markdown(&output),
                 expected,
@@ -4261,6 +4312,59 @@ mod tests {
                 "missing toolbar control {id}"
             );
         }
+    }
+
+    #[gpui::test]
+    fn closing_brace_is_blocked_with_inline_hint(cx: &mut gpui::TestAppContext) {
+        cx.update(init);
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let view = Comment::new(cx);
+            view.focus(window, cx);
+            view
+        });
+        cx.simulate_input("hello}");
+        view.update(cx, |view, _| {
+            assert_eq!(view.text(), "hello");
+            assert!(view.brace_hint);
+        });
+        assert!(cx.debug_bounds("comment-brace-hint").is_some());
+        cx.simulate_input("!");
+        view.update(cx, |view, _| {
+            assert_eq!(view.text(), "hello!");
+            assert!(!view.brace_hint);
+        });
+        assert!(cx.debug_bounds("comment-brace-hint").is_none());
+
+        // Pasting mixed text drops closing braces and keeps the rest.
+        cx.write_to_clipboard(ClipboardItem::new_string("a}b".into()));
+        cx.simulate_keystrokes(shortcut!("v"));
+        view.update(cx, |view, _| {
+            assert_eq!(view.text(), "hello!ab");
+            assert!(view.brace_hint);
+        });
+        // Pasting only a closing brace leaves the content unchanged.
+        cx.write_to_clipboard(ClipboardItem::new_string("}".into()));
+        cx.simulate_keystrokes(shortcut!("v"));
+        view.update(cx, |view, _| assert_eq!(view.text(), "hello!ab"));
+        // Toolbar link insertion rejects a clipboard URL containing a brace.
+        cx.write_to_clipboard(ClipboardItem::new_string("https://example.test/}".into()));
+        cx.simulate_keystrokes(shortcut!("a"));
+        cx.simulate_keystrokes(shortcut!("k"));
+        view.update(cx, |view, _| {
+            assert_eq!(view.text(), "hello!ab");
+            assert!(view.brace_hint);
+        });
+        // Source mode blocks braces too.
+        view.update_in(cx, |view, window, cx| {
+            view.toggle_source_mode(&ToggleSourceMode, window, cx);
+            assert!(view.source_mode);
+            assert!(!view.brace_hint);
+        });
+        cx.simulate_input("xy}");
+        view.update(cx, |view, _| {
+            assert_eq!(view.text(), "hello!abxy");
+            assert!(view.brace_hint);
+        });
     }
 
     #[gpui::test]
