@@ -6,7 +6,7 @@ use crate::preferences::{
 };
 use crate::report::ImportReport;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct ImportPlan {
     pub exported_at: Option<String>,
     pub preferences: GpuiPreferencesPatch,

@@ -7,6 +7,9 @@ use serde_json::Value;
 pub const SNAPSHOT_FORMAT: &str = "encroissant-migration";
 pub const SNAPSHOT_VERSION: u32 = 1;
 
+/// Dynamic localStorage key prefixes exported by v1 (`deck-<file>-<game>`).
+pub const LOCAL_STORAGE_ALLOWLIST_PREFIXES: &[&str] = &[ec_practice::DECK_STORAGE_KEY_PREFIX];
+
 /// Keys safe to move to the native app. Keep this explicit and sorted in the
 /// same grouped order as the TypeScript exporter.
 pub const LOCAL_STORAGE_ALLOWLIST: &[&str] = &[
@@ -79,6 +82,8 @@ pub const LOCAL_STORAGE_ALLOWLIST: &[&str] = &[
     "databases-dir",
     "engines-dir",
     "puzzles-dir",
+    // Interface language.
+    "i18nextLng",
 ];
 
 pub const SESSION_STORAGE_ALLOWLIST: &[&str] = &["tabs", "activeTab"];
@@ -138,6 +143,7 @@ pub fn local_key_metadata(key: &str) -> Option<KeyMetadata> {
         "puzzle-ratings" => mapped("GPUI puzzles.json min_rating/max_rating"),
         "puzzle-theme" => mapped("GPUI puzzles.json theme"),
         "reference-database" => mapped("GPUI databases.json reference"),
+        "i18nextLng" => mapped("GPUI preferences.locale (en, de, fr)"),
         "keybinds" => mapped("GPUI preferences.shortcuts"),
         "recent-files" => mapped("GPUI preferences.recent"),
         "document-dir" => mapped("GPUI custom document directory"),

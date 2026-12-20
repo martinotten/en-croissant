@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use ec_domain::Tree;
-use ec_practice::PracticeAutoDifficulty;
+use ec_practice::{PracticeAutoDifficulty, PracticeData};
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_THEME: &str = "gray";
@@ -352,6 +352,52 @@ pub(crate) fn validate_locale(locale: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Maps an exported interface language tag (for example `de-DE`, `en_US`,
+/// `fr-FR`) to a GPUI-supported base locale (`en`, `de`, `fr`).
+///
+/// Returns `Ok(None)` for a syntactically valid tag whose language GPUI does
+/// not support (the caller reports it as unsupported), and `Err` for a
+/// malformed tag.
+pub fn map_imported_locale(value: &str) -> Result<Option<&'static str>, String> {
+    if value.is_empty() || value.len() > 35 {
+        return Err("language tag must be non-empty and at most 35 bytes".into());
+    }
+    let mut parts = value.split(['-', '_']);
+    let base = parts.next().unwrap_or_default();
+    if base.is_empty() || base.len() > 8 || !base.bytes().all(|byte| byte.is_ascii_alphabetic()) {
+        return Err(format!("invalid language tag `{value}`"));
+    }
+    for part in parts {
+        if part.is_empty()
+            || part.len() > 8
+            || !part.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        {
+            return Err(format!("invalid language tag `{value}`"));
+        }
+    }
+    Ok(match base.to_ascii_lowercase().as_str() {
+        "en" => Some("en"),
+        "de" => Some("de"),
+        "fr" => Some("fr"),
+        _ => None,
+    })
+}
+
+/// Parses a dynamic practice deck key `deck-<file>-<game>` into its file and
+/// game number (the inverse of `ec_practice::deck_storage_key`).
+pub fn parse_deck_storage_key(key: &str) -> Option<(String, i64)> {
+    let rest = key.strip_prefix(ec_practice::DECK_STORAGE_KEY_PREFIX)?;
+    let (file, game) = rest.rsplit_once('-')?;
+    let game: i64 = game.parse().ok()?;
+    if game < 0 {
+        return None;
+    }
+    if ec_practice::deck_storage_key(file, game) != key {
+        return None;
+    }
+    Some((file.to_string(), game))
+}
+
 pub(crate) fn validate_action(action: &str) -> Result<(), String> {
     if action.is_empty() || action.len() > MAX_ACTION_BYTES {
         return Err(format!(
@@ -520,18 +566,23 @@ impl DatabasesPatch {
 
 /// Practice/repertoire fields exported by v1 plus practice paths carried in
 /// tree sessions (parsed with `ec-practice` persistence types).
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct PracticeImport {
     pub coverage_min_games: Option<i64>,
     pub auto_difficulty: Option<PracticeAutoDifficulty>,
+    /// Exported `deck-<file>-<game>` practice decks keyed by `(file, game)`.
+    pub decks: BTreeMap<(String, i64), PracticeData>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReferencePractice {
     #[serde(default = "default_coverage_min_games")]
     pub coverage_min_games: i64,
     #[serde(default)]
     pub auto_difficulty: PracticeAutoDifficulty,
+    /// Canonical `deck-<file>-<game>` key to validated deck data.
+    #[serde(default)]
+    pub decks: BTreeMap<String, PracticeData>,
 }
 
 fn default_coverage_min_games() -> i64 {
@@ -543,6 +594,7 @@ impl Default for ReferencePractice {
         Self {
             coverage_min_games: ec_practice::COVERAGE_MIN_GAMES_DEFAULT,
             auto_difficulty: PracticeAutoDifficulty::None,
+            decks: BTreeMap::new(),
         }
     }
 }
@@ -554,6 +606,10 @@ impl PracticeImport {
         }
         if let Some(auto_difficulty) = self.auto_difficulty {
             practice.auto_difficulty = auto_difficulty;
+        }
+        for ((file, game), data) in &self.decks {
+            let key = ec_practice::deck_storage_key(file, *game);
+            practice.decks.insert(key, data.clone());
         }
     }
 }

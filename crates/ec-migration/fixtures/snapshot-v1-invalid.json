@@ -7,6 +7,7 @@
     "coverage-min-games": "\"many\"",
     "databases-dir": "42",
     "document-dir": "\"\"",
+    "i18nextLng": "\"fr-FR\"",
     "keybinds": "{\"NEW_TAB\":{\"keys\":\"mod+t\"},\"BROKEN\":{\"keys\":42},\"SAVE_FILE\":{\"keys\":\"bad key\"}}",
     "mantine-color-scheme": "\"purple\"",
     "move-highlight": "false",
@@ -18,6 +19,8 @@
     "recent-files": "[{\"name\":\"bad\",\"path\":\"\",\"type\":\"game\",\"lastOpened\":1},{\"name\":\"wrong-type\",\"path\":\"/tmp/x.pgn\",\"type\":\"not-a-type\",\"lastOpened\":2},42]",
     "show-dests": "\"yes\"",
     "sound-volume": "2.5",
-    "windowsState": "[1,2]"
+    "windowsState": "[1,2]",
+    "deck-/games/badkey.pgn-not-a-game": "{\"positions\":[],\"logs\":[]}",
+    "deck-/games/broken.pgn-0": "{\"positions\":[],\"missingLogs\":true}"
   }
 }

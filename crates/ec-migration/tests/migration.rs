@@ -9,7 +9,7 @@ use ec_migration::{
     DirectoryKey, FileProfileWriter, ImportPlan, MigrationError, ProfileWriter, RecentFileKind,
     SkipReason, UnsupportedKind, LOCAL_STORAGE_ALLOWLIST,
 };
-use ec_practice::PracticeAutoDifficulty;
+use ec_practice::{deck_storage_key, PracticeAutoDifficulty, PracticeData};
 use serde_json::Value;
 
 const FULL: &str = include_str!("../fixtures/snapshot-v1-full.json");
@@ -19,6 +19,8 @@ const INVALID: &str = include_str!("../fixtures/snapshot-v1-invalid.json");
 const TOKEN: &str = include_str!("../fixtures/snapshot-v1-token.json");
 const UNKNOWN_VERSION: &str = include_str!("../fixtures/snapshot-v1-unknown-version.json");
 const WRONG_FORMAT: &str = include_str!("../fixtures/snapshot-wrong-format.json");
+const LANGUAGE_UNSUPPORTED: &str =
+    include_str!("../fixtures/snapshot-v1-language-unsupported.json");
 const TREE_FIXTURE: &str = include_str!("../fixtures/tree-session-v0.json");
 const LEGACY_SHAPE: &str = include_str!("../fixtures/legacy-shape-a0.json");
 
@@ -93,7 +95,7 @@ fn full_snapshot_maps_allowlisted_preferences_and_reports_gaps() {
     assert_eq!(plan.preferences.notation.as_deref(), Some("letters"));
     assert_eq!(plan.preferences.show_dests, Some(false));
     assert_eq!(plan.preferences.move_highlight, Some(false));
-    assert_eq!(plan.preferences.locale, None);
+    assert_eq!(plan.preferences.locale.as_deref(), Some("de"));
 
     let shortcuts = plan.preferences.shortcuts.as_ref().unwrap();
     let expected = [
@@ -199,6 +201,7 @@ fn full_snapshot_maps_allowlisted_preferences_and_reports_gaps() {
     assert_eq!(resolved.theme, "walnut");
     assert_eq!(resolved.piece_set, "cburnett");
     assert_eq!(resolved.notation, "letters");
+    assert_eq!(resolved.locale, "de");
     assert!(!resolved.show_dests);
     assert!(!resolved.move_highlight);
     resolved.validate().unwrap();
@@ -220,8 +223,10 @@ fn invalid_values_are_skipped_individually_without_aborting() {
     assert_eq!(plan.preferences.notation, None);
     assert_eq!(plan.preferences.show_dests, None);
     assert_eq!(plan.preferences.theme, None);
+    assert_eq!(plan.preferences.locale.as_deref(), Some("fr"));
     assert_eq!(plan.puzzles.theme, Some(Some("fork".to_string())));
     assert_eq!(plan.puzzles.min_rating, None);
+    assert!(plan.practice.decks.is_empty());
 
     assert_eq!(
         plan.preferences
@@ -251,6 +256,8 @@ fn invalid_values_are_skipped_individually_without_aborting() {
         "localStorage.recent-files[2]",
         "localStorage.keybinds.BROKEN",
         "localStorage.keybinds.SAVE_FILE",
+        "localStorage.deck-/games/broken.pgn-0",
+        "localStorage.deck-/games/badkey.pgn-not-a-game",
     ] {
         assert!(
             plan.report.skipped.iter().any(|item| item.key == key),
@@ -321,11 +328,17 @@ fn access_tokens_and_secret_fields_are_dropped_and_reported() {
         Some("cmd-t")
     );
     assert!(plan.tabs.tabs.is_empty());
+    assert_eq!(plan.practice.decks.len(), 1);
+    assert!(plan
+        .practice
+        .decks
+        .contains_key(&("/games/ok.pgn".to_string(), 0)));
 
     for key in [
         "localStorage.sessions",
         "localStorage.access-token",
         "localStorage.keybinds.LEAK",
+        "localStorage.deck-/games/leak.pgn-0",
         "sessionStorage.sessionToken",
         "trees.tab-1",
         "topLevel.accessToken",
@@ -581,8 +594,26 @@ fn apply_is_idempotent_and_merges_recent_engines_tabs_and_directories() {
     let first = writer.load().unwrap();
     assert_eq!(first.preferences.theme, "walnut");
     assert_eq!(first.preferences.piece_set, "cburnett");
+    assert_eq!(first.preferences.locale, "de");
     assert_eq!(first.preferences.recent, vec![recent_file.clone()]);
     assert_eq!(first.directories.len(), 4);
+    assert_eq!(first.practice.decks.len(), 3);
+    let deck = first
+        .practice
+        .decks
+        .get("deck-/games/repertoire.pgn-0")
+        .unwrap();
+    assert_eq!(deck.positions.len(), 1);
+    assert_eq!(deck.positions[0].answer, "Nf3");
+    let stored: Value = serde_json::to_value(&first).unwrap();
+    assert_eq!(
+        stored["practice"]["decks"]["deck-/games/repertoire.pgn-0"]["positions"][0]["answer"],
+        Value::String("Nf3".into())
+    );
+    assert_eq!(
+        stored["practice"]["decks"]["deck-/games/repertoire.pgn-0"]["positions"][0]["card"]["due"],
+        Value::String("2026-01-15T12:00:00.000Z".into())
+    );
     assert_eq!(
         first.directories.get("document-dir"),
         Some(&existing_doc.path().to_path_buf())
@@ -603,6 +634,7 @@ fn apply_is_idempotent_and_merges_recent_engines_tabs_and_directories() {
         with_tabs.practice.auto_difficulty,
         PracticeAutoDifficulty::Good
     );
+    assert_eq!(with_tabs.practice.decks.len(), 3);
 
     writer.apply(&session_plan).unwrap();
     assert_eq!(writer.load().unwrap(), with_tabs);
@@ -840,6 +872,166 @@ fn exporter_v1_serde_shape_roundtrips_all_snapshot_shapes() {
     let roundtrip: ec_migration::MigrationExportV1 =
         serde_json::from_str(&serde_json::to_string(&session).unwrap()).unwrap();
     assert_eq!(roundtrip, session);
+}
+
+#[test]
+fn language_maps_supported_tags_and_reports_unsupported() {
+    let plan = plan_import_json(FULL).unwrap();
+    assert_eq!(plan.preferences.locale.as_deref(), Some("de"));
+    assert!(plan
+        .report
+        .imported
+        .iter()
+        .any(|item| item.key == "localStorage.i18nextLng" && item.detail.contains("de")));
+
+    for (tag, expected) in [
+        ("en-US", "en"),
+        ("en_GB", "en"),
+        ("de-DE", "de"),
+        ("fr-FR", "fr"),
+        ("FR", "fr"),
+    ] {
+        let mut value = snapshot_value(MINIMAL);
+        set_local(&mut value, "i18nextLng", tag);
+        let plan = plan_import_value(&value).unwrap();
+        assert_eq!(
+            plan.preferences.locale.as_deref(),
+            Some(expected),
+            "language tag {tag}"
+        );
+    }
+
+    // JSON-quoted values are accepted too.
+    let mut quoted = snapshot_value(MINIMAL);
+    set_local(&mut quoted, "i18nextLng", "\"fr-FR\"");
+    assert_eq!(
+        plan_import_value(&quoted)
+            .unwrap()
+            .preferences
+            .locale
+            .as_deref(),
+        Some("fr")
+    );
+
+    let unsupported = plan_import_json(LANGUAGE_UNSUPPORTED).unwrap();
+    assert_eq!(unsupported.preferences.locale, None);
+    let item = unsupported
+        .report
+        .unsupported
+        .iter()
+        .find(|item| item.key == "localStorage.i18nextLng")
+        .unwrap();
+    assert_eq!(item.kind, UnsupportedKind::NotYetSupported);
+    assert!(item.reason.contains("es-ES"), "{}", item.reason);
+    assert_eq!(
+        unsupported.preferences.piece_set.as_deref(),
+        Some("staunty")
+    );
+    assert_eq!(
+        unsupported.resolve_preferences(&Default::default()).locale,
+        "en"
+    );
+
+    let mut invalid = snapshot_value(MINIMAL);
+    set_local(&mut invalid, "i18nextLng", "not a language");
+    let plan = plan_import_value(&invalid).unwrap();
+    assert_eq!(plan.preferences.locale, None);
+    assert!(skipped_has(&plan, "localStorage.i18nextLng", |reason| {
+        matches!(reason, SkipReason::InvalidValue(_))
+    }));
+}
+
+#[test]
+fn practice_decks_roundtrip_and_malformed_decks_are_skipped() {
+    let plan = plan_import_json(FULL).unwrap();
+    assert_eq!(plan.practice.decks.len(), 3);
+    let deck = plan
+        .practice
+        .decks
+        .get(&("/games/repertoire.pgn".to_string(), 0))
+        .unwrap();
+    assert_eq!(deck.positions.len(), 1);
+    assert_eq!(deck.positions[0].answer, "Nf3");
+    assert!(plan
+        .practice
+        .decks
+        .contains_key(&("/games/my-repertoire.pgn".to_string(), 3)));
+    assert!(plan.practice.decks.contains_key(&(String::new(), 0)));
+
+    assert_eq!(
+        deck_storage_key("/games/repertoire.pgn", 0),
+        "deck-/games/repertoire.pgn-0"
+    );
+    assert_eq!(
+        ec_migration::parse_deck_storage_key("deck-/games/repertoire.pgn-0"),
+        Some(("/games/repertoire.pgn".to_string(), 0))
+    );
+    assert_eq!(
+        ec_migration::parse_deck_storage_key("deck--0"),
+        Some((String::new(), 0))
+    );
+    assert_eq!(
+        ec_migration::parse_deck_storage_key("deck-a-b-7"),
+        Some(("a-b".to_string(), 7))
+    );
+    assert_eq!(ec_migration::parse_deck_storage_key("deck-no-game"), None);
+    assert!(plan.report.imported.iter().any(|item| {
+        item.key == "localStorage.deck-/games/repertoire.pgn-0"
+            && item.detail.contains("1 positions")
+    }));
+
+    // ec-practice persistence round-trip.
+    let raw = deck.to_storage_json().unwrap();
+    assert_eq!(PracticeData::from_storage_json(&raw).unwrap(), *deck);
+
+    // FileProfileWriter writes validated decks idempotently and round-trips
+    // through disk.
+    let dir = TempDir::new("decks");
+    let mut writer = FileProfileWriter::new(dir.path());
+    writer.apply(&plan).unwrap();
+    let profile = writer.load().unwrap();
+    assert_eq!(profile.practice.decks.len(), 3);
+    let stored_deck = profile
+        .practice
+        .decks
+        .get("deck-/games/repertoire.pgn-0")
+        .unwrap();
+    assert_eq!(stored_deck, deck);
+    assert_eq!(
+        PracticeData::from_storage_json(&serde_json::to_string(stored_deck).unwrap()).unwrap(),
+        *stored_deck
+    );
+    writer.apply(&plan).unwrap();
+    assert_eq!(writer.load().unwrap(), profile);
+    assert_eq!(
+        ec_migration::ReferenceProfile::load_from_dir(dir.path()).unwrap(),
+        profile
+    );
+
+    // Malformed decks in the real exporter fixture are skipped individually.
+    let invalid = plan_import_json(INVALID).unwrap();
+    assert!(invalid.practice.decks.is_empty());
+    assert!(skipped_has(
+        &invalid,
+        "localStorage.deck-/games/broken.pgn-0",
+        |reason| matches!(reason, SkipReason::InvalidValue(message) if message.contains("invalid practice deck"))
+    ));
+    assert!(skipped_has(
+        &invalid,
+        "localStorage.deck-/games/badkey.pgn-not-a-game",
+        |reason| matches!(reason, SkipReason::InvalidValue(_))
+    ));
+
+    // Non-string deck values are invalid per key, not fatal.
+    let mut value = snapshot_value(MINIMAL);
+    value["localStorage"]["deck-a.pgn-1"] = Value::from(42);
+    let plan = plan_import_value(&value).unwrap();
+    assert!(plan.practice.decks.is_empty());
+    assert!(skipped_has(
+        &plan,
+        "localStorage.deck-a.pgn-1",
+        |reason| matches!(reason, SkipReason::InvalidValue(_))
+    ));
 }
 
 #[test]

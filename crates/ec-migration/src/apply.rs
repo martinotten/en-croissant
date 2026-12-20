@@ -22,8 +22,8 @@ use serde::{Deserialize, Serialize};
 use crate::error::{ApplyFault, MigrationError};
 use crate::plan::ImportPlan;
 use crate::preferences::{
-    merge_paths_front, DatabasesProfile, GpuiPreferences, PuzzleSettings, TabKind, MAX_ENGINES,
-    MAX_RECENT,
+    merge_paths_front, parse_deck_storage_key, DatabasesProfile, GpuiPreferences, PuzzleSettings,
+    TabKind, MAX_ENGINES, MAX_RECENT,
 };
 use crate::report::UnsupportedKind;
 
@@ -68,7 +68,7 @@ fn default_schema_version() -> u32 {
 
 /// Serializable reference profile combining GPUI preferences with the extra
 /// imported collections for assertions and manual-save hosts.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReferenceProfile {
     #[serde(default = "default_schema_version")]
     pub version: u32,
@@ -122,6 +122,11 @@ impl ReferenceProfile {
         for tab in &self.tabs {
             if tab.id.is_empty() || !tab_ids.insert(tab.id.clone()) {
                 return Err(format!("duplicate or empty tab id `{}`", tab.id));
+            }
+        }
+        for key in self.practice.decks.keys() {
+            if parse_deck_storage_key(key).is_none() {
+                return Err(format!("invalid practice deck key `{key}`"));
             }
         }
         Ok(())

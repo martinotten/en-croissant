@@ -6,7 +6,9 @@
     "piece-set": "\"staunty\"",
     "sessions": "[{\"lichess\":{\"accessToken\":\"token-secret\"}}]",
     "access-token": "token-secret",
-    "keybinds": "{\"NEW_TAB\":{\"keys\":\"mod+t\"},\"LEAK\":{\"keys\":\"mod+l\",\"accessToken\":\"token-secret\"}}"
+    "keybinds": "{\"NEW_TAB\":{\"keys\":\"mod+t\"},\"LEAK\":{\"keys\":\"mod+l\",\"accessToken\":\"token-secret\"}}",
+    "deck-/games/ok.pgn-0": "{\"positions\":[],\"logs\":[]}",
+    "deck-/games/leak.pgn-0": "{\"positions\":[],\"logs\":[],\"accessToken\":\"token-secret\"}"
   },
   "accessToken": "token-secret",
   "sessionStorage": {

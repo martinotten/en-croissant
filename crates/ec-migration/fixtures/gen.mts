@@ -19,13 +19,26 @@ import {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const NOW = new Date("2026-12-19T12:34:56.000Z");
 
+function makeStorage(map) {
+    return {
+        get length() {
+            return map.size;
+        },
+        key: (index) => {
+            const keys = [...map.keys()];
+            return index >= 0 && index < keys.length ? keys[index] : null;
+        },
+        getItem: (key) => map.get(key) ?? null,
+    };
+}
+
 function source({ local = {}, session = {}, trees = {} } = {}) {
     const localMap = new Map(Object.entries(local));
     const sessionMap = new Map(Object.entries(session));
     const treeMap = new Map(Object.entries(trees));
     return {
-        localStorage: { getItem: (key) => localMap.get(key) ?? null },
-        sessionStorage: { getItem: (key) => sessionMap.get(key) ?? null },
+        localStorage: makeStorage(localMap),
+        sessionStorage: makeStorage(sessionMap),
         trees: { getItem: (key) => treeMap.get(key) ?? null },
     };
 }
@@ -35,6 +48,27 @@ function write(name, data) {
 }
 
 const json = (value) => JSON.stringify(value);
+
+const practiceDeck = {
+    positions: [
+        {
+            fen: "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+            answer: "Nf3",
+            card: {
+                due: "2026-01-15T12:00:00.000Z",
+                stability: 0,
+                difficulty: 0,
+                elapsed_days: 0,
+                scheduled_days: 0,
+                reps: 0,
+                lapses: 0,
+                state: 0,
+            },
+        },
+    ],
+    logs: [],
+};
+const emptyDeck = { positions: [], logs: [] };
 
 const fullLocal = {
     "mantine-color-scheme": "dark",
@@ -143,6 +177,10 @@ const fullLocal = {
     "databases-dir": json("/nonexistent/databases"),
     "engines-dir": json("/nonexistent/engines"),
     "puzzles-dir": json("/nonexistent/puzzles"),
+    i18nextLng: "de-DE",
+    "deck-/games/repertoire.pgn-0": json(practiceDeck),
+    "deck-/games/my-repertoire.pgn-3": json(emptyDeck),
+    "deck--0": json(emptyDeck),
 };
 
 write(
@@ -214,6 +252,9 @@ const invalidLocal = {
     windowsState: json([1, 2]),
     "move-highlight": "false",
     "puzzle-theme": json("fork"),
+    "i18nextLng": json("fr-FR"),
+    "deck-/games/broken.pgn-0": json({ positions: [], missingLogs: true }),
+    "deck-/games/badkey.pgn-not-a-game": json(emptyDeck),
 };
 write(
     "snapshot-v1-invalid.json",
@@ -236,6 +277,12 @@ tokenBase.localStorage["access-token"] = "token-secret";
 tokenBase.localStorage.keybinds = json({
     NEW_TAB: { keys: "mod+t" },
     LEAK: { keys: "mod+l", accessToken: "token-secret" },
+});
+tokenBase.localStorage["deck-/games/ok.pgn-0"] = json(emptyDeck);
+tokenBase.localStorage["deck-/games/leak.pgn-0"] = json({
+    positions: [],
+    logs: [],
+    accessToken: "token-secret",
 });
 tokenBase.accessToken = "token-secret";
 tokenBase.sessionStorage = {
@@ -274,3 +321,11 @@ write("snapshot-wrong-format.json", {
     exportedAt: NOW.toISOString(),
     localStorage: {},
 });
+
+write(
+    "snapshot-v1-language-unsupported.json",
+    createMigrationExport(
+        source({ local: { i18nextLng: "es-ES", "piece-set": json("staunty") } }),
+        { now: NOW },
+    ),
+);

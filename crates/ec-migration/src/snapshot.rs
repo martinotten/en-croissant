@@ -27,9 +27,9 @@ use crate::keys::{
 };
 use crate::plan::ImportPlan;
 use crate::preferences::{
-    path_from_str, DirectoryKey, ImportedFileMetadata, ImportedFileType, ImportedGameOrigin,
-    ImportedTab, RecentFile, RecentFileKind, TabKind, DEFAULT_NOTATION, DEFAULT_PIECE_SET,
-    DEFAULT_THEME, MAX_DEPTH, MAX_LINES, MIN_DEPTH, MIN_LINES,
+    map_imported_locale, parse_deck_storage_key, path_from_str, DirectoryKey, ImportedFileMetadata,
+    ImportedFileType, ImportedGameOrigin, ImportedTab, RecentFile, RecentFileKind, TabKind,
+    DEFAULT_NOTATION, DEFAULT_PIECE_SET, DEFAULT_THEME, MAX_DEPTH, MAX_LINES, MIN_DEPTH, MIN_LINES,
 };
 use crate::report::{ImportReport, SkipReason, UnsupportedKind};
 use crate::tree::{plan_tree_session, StoredTree, TREE_SESSION_VERSION};
@@ -456,6 +456,21 @@ fn plan_mapped_local_key(
             }
             Err(error) => invalid(error),
         },
+        "i18nextLng" => match parse_raw_or_json_string(raw) {
+            Ok(value) => match map_imported_locale(&value) {
+                Ok(Some(locale)) => {
+                    plan.preferences.locale = Some(locale.to_string());
+                    MappedOutcome::Imported(format!(
+                        "language `{value}` -> preferences.locale = {locale}"
+                    ))
+                }
+                Ok(None) => unsupported(format!(
+                    "interface language `{value}` is not supported by GPUI (en, de, fr); default locale kept"
+                )),
+                Err(error) => invalid(error),
+            },
+            Err(error) => invalid(error),
+        },
         _ => invalid("unhandled mapped key"),
     }
 }
@@ -483,6 +498,50 @@ fn plan_custom_directory(raw: &str, key: DirectoryKey, plan: &mut ImportPlan) ->
         MappedOutcome::Imported(format!("custom directory {} = {}", key, path.display()))
     } else {
         MappedOutcome::Skipped(SkipReason::MissingDirectory(path))
+    }
+}
+
+fn plan_deck_entry(
+    key: &str,
+    value: &Value,
+    base: &str,
+    plan: &mut ImportPlan,
+    report: &mut ImportReport,
+) {
+    let Some((file, game)) = parse_deck_storage_key(key) else {
+        report.push_skipped(
+            base,
+            SkipReason::InvalidValue(
+                "practice deck key must have the form `deck-<file>-<game>`".into(),
+            ),
+        );
+        return;
+    };
+    let Some(raw) = value.as_str() else {
+        report.push_skipped(
+            base,
+            SkipReason::InvalidValue("localStorage values must be strings".into()),
+        );
+        return;
+    };
+    if find_credential_in_raw(raw, "$").is_some() {
+        report.push_skipped(base, SkipReason::CredentialRejected);
+        return;
+    }
+    match ec_practice::PracticeData::from_storage_json(raw) {
+        Ok(data) => {
+            let positions = data.positions.len();
+            let logs = data.logs.len();
+            plan.practice.decks.insert((file.clone(), game), data);
+            report.push_imported(
+                base,
+                format!("practice.deck[{file}, {game}] = {positions} positions, {logs} logs"),
+            );
+        }
+        Err(error) => report.push_skipped(
+            base,
+            SkipReason::InvalidValue(format!("invalid practice deck: {error}")),
+        ),
     }
 }
 
@@ -1137,6 +1196,10 @@ pub fn plan_import_value(root: &Value) -> Result<ImportPlan, MigrationError> {
 
     for (key, value) in local_object {
         let base = format!("localStorage.{key}");
+        if key.starts_with(ec_practice::DECK_STORAGE_KEY_PREFIX) {
+            plan_deck_entry(key, value, &base, &mut plan, &mut report);
+            continue;
+        }
         let Some(metadata) = local_key_metadata(key) else {
             let has_credential = is_credential_key(key)
                 || value
@@ -1209,6 +1272,9 @@ pub fn plan_import_value(root: &Value) -> Result<ImportPlan, MigrationError> {
     debug_assert!(LOCAL_STORAGE_ALLOWLIST
         .iter()
         .all(|key| local_key_metadata(key).is_some()));
+    debug_assert!(crate::keys::LOCAL_STORAGE_ALLOWLIST_PREFIXES
+        .iter()
+        .any(|prefix| prefix == &ec_practice::DECK_STORAGE_KEY_PREFIX));
 
     plan.report = report;
     Ok(plan)

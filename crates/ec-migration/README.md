@@ -43,6 +43,8 @@ keys are dropped and reported (key paths only, never values).
 | `databases-dir` | **Mapped** → `ImportPlan.custom_directories` (`DirectoryKey::Databases`); missing directories detected and reported |
 | `engines-dir` | **Mapped** → `ImportPlan.custom_directories` (`DirectoryKey::Engines`); missing directories detected and reported |
 | `puzzles-dir` | **Mapped** → `ImportPlan.custom_directories` (`DirectoryKey::Puzzles`); missing directories detected and reported |
+| `i18nextLng` | **Mapped** → `GpuiPreferencesPatch.locale`: `en-*`→`en`, `de-*`→`de`, `fr-*`→`fr` (case/underscore variants accepted); other valid languages reported unsupported with the value and leave the default locale |
+| `deck-<file>-<game>` (`deck-` prefix) | **Mapped** → `ImportPlan.practice.decks` keyed by `(file, game)` after `ec_practice::PracticeData::from_storage_json` validation; key format parsed with `ec_practice::deck_storage_key` semantics (file may contain `-`, empty file is `deck--0`). Malformed decks/keys and credential-bearing values are skipped individually and reported. |
 | `native-bar` | **Obsolete** (Tauri window chrome; GPUI draws its own) |
 | `mantine-color-scheme` | **Not yet supported** (GPUI has fixed dark chrome) |
 | `mantine-primary-color` | **Not yet supported** (GPUI fixed blue accent) |
@@ -152,16 +154,20 @@ database and **cannot be read from disk**; these are reported as skipped with
 manual configuration. Missing engine/database/puzzle paths are reported, not
 fatal.
 
+### Practice decks
+
+`deck-*` keys are exported via `MIGRATION_LOCAL_STORAGE_PREFIXES`. The key is
+`deck-<file>-<game>` (parsed by splitting at the last `-` and verified against
+`ec_practice::deck_storage_key`), and the value is the ts-fsrs `PracticeData`
+JSON `{ positions, logs }`. Valid decks are stored in
+`ImportPlan.practice.decks: BTreeMap<(String, i64), PracticeData>` and merged
+by canonical key into `ReferenceProfile.practice.decks` so repeat imports are
+idempotent. `PracticeData::from_storage_json` validates dates/states/cards/logs;
+one malformed deck or key is skipped and reported without affecting other
+decks or the rest of the snapshot.
+
 ### Known non-exported data
 
-- Language: Tauri stores `i18nextLng` in localStorage, but it is not in the
-  v1 allowlist, so `GpuiPreferencesPatch.locale` stays `None` (wizard should
-  ask the user; GPUI supports `en`, `de`, `fr`).
-- Practice decks (`deck-${file}-${game}`) are not in the v1 allowlist; only
-  practice preference keys and tree-session `practicePath` are imported. The
-  crate uses `ec-practice` persistence types and reads these if a future
-  exporter version includes them (the version must be bumped and supported
-  explicitly).
 - Engines are not embedded in the snapshot; use the folder reader or GPUI's
   engine settings.
 - Custom directories are planned with missing-directory detection; GPUI's
@@ -202,7 +208,11 @@ Key types:
   databases: DatabasesPatch, practice: PracticeImport, report }`.
 - `GpuiPreferences` mirrors `apps/ec-gpui/src/preferences.rs` (defaults,
   supported sets and validation); `GpuiPreferencesPatch::apply_to` updates only
-  present fields and resolves shortcut conflicts.
+  present fields and resolves shortcut conflicts. `map_imported_locale`
+  normalizes exported language tags to GPUI's `en`/`de`/`fr`.
+- `PracticeImport { coverage_min_games, auto_difficulty, decks }` carries
+  exported practice preferences and decks keyed by `(file, game)`;
+  `parse_deck_storage_key` parses/inverts `deck-<file>-<game>` keys.
 - `ImportReport { imported, skipped, unsupported }` with `SkipReason` values
   (`InvalidValue`, `UnknownKey`, `CredentialRejected`,
   `UnsupportedTreeVersion`, `InvalidTree`, `MissingTree`, `MissingPath`,
@@ -228,9 +238,11 @@ Key types:
   copied from the repository fixtures.
 - `fixtures/gen.mts` calls the real exporter
   (`src/application/migration/exportMigration.ts`) on representative in-memory
-  storage, like its unit tests, and writes the `snapshot-v1-*.json` fixtures
-  (full, session, minimal, invalid values, token leak, unknown version, wrong
-  format). Regenerate from the repository root with:
+  storage (including Web Storage-like `length`/`key(i)` enumeration so
+  prefixed deck keys are exported), and writes the `snapshot-v1-*.json`
+  fixtures (full with language + decks, session, minimal, invalid values
+  including malformed decks, token leak, unsupported language, unknown
+  version, wrong format). Regenerate from the repository root with:
 
   ```sh
   /tmp/opencode/tsx/node_modules/.bin/tsx crates/ec-migration/fixtures/gen.mts
@@ -239,7 +251,9 @@ Key types:
 - Integration tests (`tests/migration.rs`) cover the full allowlist matrix,
   invalid values skipped individually, unknown version/format rejection,
   credential stripping (report and plan never contain the token), tree-session
-  and legacy `a0` shape fixtures, practice/puzzle/database mapping, keybind
+  and legacy `a0` shape fixtures, language mapping (including unsupported
+  languages), practice deck parsing/round-trip and malformed deck skipping,
+  puzzle/database mapping, keybind
   conversion/conflicts, missing directories/recent files, repeat imports,
   simulated interrupted writes (old/new consistent), and manual Tauri
   app-data folder import.

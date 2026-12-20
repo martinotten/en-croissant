@@ -26,15 +26,15 @@ pub use apply::{FileProfileWriter, ProfileWriter, ReferenceProfile};
 pub use error::{ApplyFault, MigrationError};
 pub use folder::plan_tauri_app_data_dir;
 pub use keys::{
-    EXCLUDED_CREDENTIAL_KEYS, LOCAL_STORAGE_ALLOWLIST, SESSION_STORAGE_ALLOWLIST, SNAPSHOT_FORMAT,
-    SNAPSHOT_VERSION,
+    EXCLUDED_CREDENTIAL_KEYS, LOCAL_STORAGE_ALLOWLIST, LOCAL_STORAGE_ALLOWLIST_PREFIXES,
+    SESSION_STORAGE_ALLOWLIST, SNAPSHOT_FORMAT, SNAPSHOT_VERSION,
 };
 pub use plan::ImportPlan;
 pub use preferences::{
-    CustomDirectory, DatabasesPatch, DirectoryKey, EngineEntry, GpuiPreferences,
-    GpuiPreferencesPatch, ImportedFileMetadata, ImportedFileType, ImportedGameOrigin, ImportedTab,
-    ImportedTree, PracticeImport, PuzzleSettings, PuzzleSettingsPatch, RecentFile, RecentFileKind,
-    TabKind, TabPlan,
+    map_imported_locale, parse_deck_storage_key, CustomDirectory, DatabasesPatch, DirectoryKey,
+    EngineEntry, GpuiPreferences, GpuiPreferencesPatch, ImportedFileMetadata, ImportedFileType,
+    ImportedGameOrigin, ImportedTab, ImportedTree, PracticeImport, PuzzleSettings,
+    PuzzleSettingsPatch, RecentFile, RecentFileKind, TabKind, TabPlan,
 };
 pub use report::{
     ImportReport, ImportReportSummary, ReportItem, SkipReason, SkippedItem, UnsupportedItem,
