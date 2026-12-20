@@ -4,14 +4,14 @@
 use crate::Workspace;
 use crate::fide::FideDialog;
 use crate::i18n::text as t;
-use crate::pages::databases::fen_editor::FenSearchState;
+use crate::pages::databases::fen_editor::{self, FenSearchState};
 use crate::text_input::TextField;
 use crate::theme;
 use crate::ui::{activate_with_key, button, card, checkbox, icon_button, tooltip_owned};
 use ec_db::opening::OutOpening;
 use ec_domain::Tree;
 use gpui::{
-    Context, Div, Entity, PathPromptOptions, Stateful, TextAlign, WeakEntity, Window, div,
+    Context, Div, Entity, PathPromptOptions, Stateful, TextAlign, WeakEntity, Window, canvas, div,
     prelude::*, px,
 };
 use std::path::PathBuf;
@@ -1001,11 +1001,15 @@ impl Workspace {
 
     pub(crate) fn info_fen_escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.info.fen_search.open {
-            self.info.fen_search.close();
-            cx.notify();
+            self.close_info_fen(cx);
         } else {
             self.reset_info_fen(window, cx);
         }
+    }
+
+    pub(crate) fn close_info_fen(&mut self, cx: &mut Context<Self>) {
+        self.info.fen_search.close();
+        cx.notify();
     }
 
     pub(crate) fn reset_info_fen(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
@@ -1336,6 +1340,10 @@ impl Workspace {
         let round_field = self.info.field("Round").unwrap();
         let site_field = self.info.field("Site").unwrap();
         let date_field = self.info.field("Date").unwrap();
+        let event_text = display_value(&tree_snapshot, "Event");
+        let site_text = display_value(&tree_snapshot, "Site");
+        let round_text = display_value(&tree_snapshot, "Round");
+        let date_text = display_value(&tree_snapshot, "Date");
 
         let left_col = div()
             .flex()
@@ -1372,50 +1380,41 @@ impl Workspace {
             .child(black_name)
             .child(black_elo);
 
-        let mut event_row = div()
-            .min_h(px(theme::scaled_font(18.)))
+        // The centre column keeps Event and Site on their own flexible lines
+        // so long names ellipsize (with a tooltip) rather than collide with
+        // Round or Date, even in a narrow split panel.
+        let event_row = div().w_full().min_w_0().flex().child(
+            div()
+                .id("info-event-wrap")
+                .flex_1()
+                .min_w_0()
+                .when(!event_text.is_empty(), |d| {
+                    d.tooltip(tooltip_owned(event_text.clone()))
+                })
+                .child(event_field),
+        );
+        let round_row = div()
             .flex()
-            .flex_wrap()
             .items_center()
-            .justify_center()
-            .gap(px(6.))
-            .min_w_0();
-        if has_round {
-            event_row = event_row
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(theme::scaled_font(110.)))
-                        .child(event_field),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .flex_none()
-                        .gap(px(3.))
-                        .child(
-                            div()
-                                .flex_none()
-                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
-                                .text_color(theme::dimmed())
-                                .child(t("Round")),
-                        )
-                        .child(
-                            div()
-                                .w(px(theme::scaled_font(34.)))
-                                .flex_none()
-                                .child(round_field),
-                        ),
-                );
-        } else {
-            event_row = event_row.child(
+            .justify_end()
+            .gap(px(4.))
+            .min_w_0()
+            .child(
                 div()
-                    .flex_1()
-                    .min_w(px(theme::scaled_font(110.)))
-                    .child(event_field),
+                    .flex_none()
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                    .text_color(theme::dimmed())
+                    .child(t("Round")),
             );
-        }
+        let round_input = div()
+            .id("info-round-wrap")
+            .w(px(theme::scaled_font(44.)))
+            .flex_none()
+            .when(!round_text.is_empty(), |d| {
+                d.tooltip(tooltip_owned(round_text.clone()))
+            })
+            .child(round_field);
+        let round_row = round_row.child(round_input);
 
         let site_date_row = div()
             .flex()
@@ -1426,14 +1425,22 @@ impl Workspace {
             .min_w_0()
             .child(
                 div()
-                    .w(px(theme::scaled_font(112.)))
-                    .flex_none()
+                    .id("info-site-wrap")
+                    .flex_1()
+                    .min_w(px(theme::scaled_font(90.)))
+                    .when(!site_text.is_empty(), |d| {
+                        d.tooltip(tooltip_owned(site_text.clone()))
+                    })
                     .child(site_field),
             )
             .child(
                 div()
-                    .w(px(theme::scaled_font(82.)))
+                    .id("info-date-wrap")
+                    .w(px(theme::scaled_font(90.)))
                     .flex_none()
+                    .when(!date_text.is_empty(), |d| {
+                        d.tooltip(tooltip_owned(date_text.clone()))
+                    })
                     .child(date_field),
             );
 
@@ -1476,6 +1483,7 @@ impl Workspace {
             .flex_basis(px(0.))
             .min_w_0()
             .child(event_row)
+            .when(has_round, |d| d.child(round_row))
             .child(site_date_row)
             .child(result_trigger);
         if result_open {
@@ -1682,7 +1690,9 @@ impl Workspace {
 
         // FEN field with opening-name autocomplete and image import button,
         // matching React's FenSearch.
+        let fen_anchor = self.info.fen_search.anchor_store();
         let fen_box = div()
+            .relative()
             .flex()
             .items_center()
             .gap(px(4.))
@@ -1697,6 +1707,16 @@ impl Workspace {
                 theme::border()
             })
             .bg(theme::surface())
+            .child(
+                canvas(
+                    move |bounds, _, _| {
+                        fen_anchor.set(Some(bounds));
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0(),
+            )
             .child(
                 div()
                     .flex_1()
@@ -1717,82 +1737,7 @@ impl Workspace {
                     view.prompt_info_image(cx);
                 })),
             );
-        let mut fen_area = div().flex().flex_col().gap(px(4.)).min_w_0().child(fen_box);
-        if self.info.fen_search.open {
-            let results = self.info.fen_search.results.clone();
-            let selected = self.info.fen_search.selected;
-            let loading = self.info.fen_search.loading;
-            let mut list = div()
-                .id("info-fen-options")
-                .debug_selector(|| "info-fen-options".into())
-                .role(gpui::Role::Menu)
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .p(px(4.))
-                .rounded(px(theme::RADIUS_SM))
-                .border_1()
-                .border_color(theme::border())
-                .bg(theme::surface())
-                .max_h(px(210.))
-                .overflow_y_scroll();
-            if results.is_empty() {
-                if !loading {
-                    list = list.child(
-                        div()
-                            .px(px(6.))
-                            .py(px(4.))
-                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
-                            .text_color(theme::dimmed())
-                            .child(t("No matching openings")),
-                    );
-                }
-            } else {
-                for (index, opening) in results.into_iter().enumerate() {
-                    let is_selected = selected == Some(index);
-                    let name = opening.name.clone();
-                    let fen = opening.fen.clone();
-                    list = list.child(
-                        div()
-                            .id(("info-fen-option", index))
-                            .debug_selector(move || format!("info-fen-option-{index}"))
-                            .role(gpui::Role::MenuItem)
-                            .aria_label(name.clone())
-                            .aria_selected(is_selected)
-                            .tab_index(0)
-                            .focus(|s| s.bg(theme::surface_hover()))
-                            .flex()
-                            .flex_col()
-                            .gap(px(1.))
-                            .min_w_0()
-                            .px(px(6.))
-                            .py(px(4.))
-                            .rounded(px(theme::RADIUS_XS))
-                            .cursor_pointer()
-                            .when(is_selected, |d| d.bg(theme::primary_light()))
-                            .hover(|s| s.bg(theme::surface_hover()))
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
-                                    .text_color(theme::text())
-                                    .child(name),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
-                                    .text_color(theme::dimmed())
-                                    .child(fen),
-                            )
-                            .on_click(cx.listener(move |view, _, _, cx| {
-                                view.info_fen_select(index, cx);
-                            })),
-                    );
-                }
-            }
-            fen_area = fen_area.child(list);
-        }
+        let fen_area = div().flex().flex_col().gap(px(4.)).min_w_0().child(fen_box);
         panel = panel.child(fen_area);
 
         // PGN export options and read-only preview.
@@ -1938,6 +1883,15 @@ impl Workspace {
                     .child(format!("{}: {}", t("Max Depth"), stats.depth))
                     .child(format!("{}: {}", t("Total Moves"), stats.total)),
             );
+        if let Some(overlay) = fen_editor::fen_autocomplete_popover(
+            "info",
+            &self.info.fen_search,
+            cx,
+            |view, index, cx| view.info_fen_select(index, cx),
+            |view, cx| view.close_info_fen(cx),
+        ) {
+            panel = panel.child(overlay);
+        }
         panel
     }
 }
@@ -2352,7 +2306,14 @@ mod tests {
             );
             view.info.fen_search.results[0].fen.clone()
         });
-        assert!(cx.debug_bounds("info-fen-options").is_some());
+        let options_bounds = cx
+            .debug_bounds("info-fen-options")
+            .expect("floating autocomplete popover");
+        let field_bounds = cx.debug_bounds("info-fen-input").unwrap();
+        assert!(
+            options_bounds.origin.y >= field_bounds.bottom() - px(1.),
+            "popover should anchor below the FEN field: {options_bounds:?} vs {field_bounds:?}"
+        );
         assert!(cx.debug_bounds("info-fen-option-0").is_some());
 
         // ArrowDown highlights the first result and Enter loads its position.
@@ -2399,6 +2360,36 @@ mod tests {
             assert_eq!(view.tree(cx).fen(), expected);
         });
 
+        // Clicking outside the floating popover closes it.
+        let field = cx.debug_bounds("info-fen-input").unwrap().center();
+        cx.simulate_click(field, Default::default());
+        cx.simulate_keystrokes(shortcut!("a"));
+        cx.simulate_input("bongcloud");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(25));
+            cx.run_until_parked();
+            let done = workspace.read_with(cx, |view, _| {
+                !view.info.fen_search.loading && !view.info.fen_search.results.is_empty()
+            });
+            if done {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "opening search timed out"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let custom_key = cx.debug_bounds("info-custom-key").unwrap().center();
+        cx.simulate_click(custom_key, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert!(!view.info.fen_search.open);
+            assert_eq!(view.tree(cx).fen(), expected);
+        });
+
         // Typing a FEN directly and pressing Enter applies it without a
         // selection; invalid FENs are rejected and the field reverts.
         let field = cx.debug_bounds("info-fen-input").unwrap().center();
@@ -2422,6 +2413,60 @@ mod tests {
             assert_eq!(view.info.fen.read(cx).text(), custom);
             assert!(!view.message.is_empty());
         });
+    }
+
+    #[gpui::test]
+    fn info_header_wraps_round_and_ellipsizes_long_event_site_in_narrow_150(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        cx.update(crate::bind_keys);
+        theme::apply_appearance("dark", "blue", 150);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| {
+            view.documents[view.game].update(cx, |doc, _| {
+                doc.new_tab = false;
+                let mut tree = doc.tree.clone();
+                tree.set_tag("Event", "World Corporate Chess Championship 2026 Finals")
+                    .unwrap();
+                tree.set_tag("Site", "Some Extremely Long Tournament Venue Name Hall B")
+                    .unwrap();
+                tree.set_tag("Date", "2024.05.??").unwrap();
+                tree.set_tag("Round", "12").unwrap();
+                tree.set_tag("White", "Alexandra Longname-Player").unwrap();
+                tree.set_tag("Black", "Bartholomew Longname-Player")
+                    .unwrap();
+                doc.tree = tree;
+            });
+            view.preferences.board_split_ratio = 0.99;
+            view.panel_tab = PanelTab::Info;
+            view.refresh(true, cx);
+        });
+        cx.run_until_parked();
+        let trigger = cx
+            .debug_bounds("info-result-trigger")
+            .expect("result trigger");
+        let event = cx.debug_bounds("info-event").expect("event field");
+        let round = cx.debug_bounds("info-round").expect("round field");
+        let site = cx.debug_bounds("info-site").expect("site field");
+        let date = cx.debug_bounds("info-date").expect("date field");
+        // Round sits on its own line below the event field.
+        assert!(
+            round.origin.y >= event.bottom() - px(1.),
+            "round should not collide with event: {round:?} vs {event:?}"
+        );
+        // Event and site fields fit inside the centre column and do not
+        // overlap adjacent controls.
+        assert!(event.left() >= trigger.left() && event.right() <= trigger.right());
+        assert!(site.left() >= trigger.left() && site.right() <= trigger.right());
+        assert!(date.left() >= trigger.left() && date.right() <= trigger.right());
+        let overlap =
+            site.right() > date.left() && site.bottom() > date.top() && date.bottom() > site.top();
+        assert!(!overlap, "site and date overlap: {site:?} {date:?}");
+        theme::apply_appearance("dark", "blue", 100);
     }
 
     #[gpui::test]

@@ -953,6 +953,7 @@ impl Render for TextField {
             .h(px(theme::scaled_font(height)))
             .overflow_hidden()
             .whitespace_nowrap()
+            .text_ellipsis()
             .rounded(px(theme::RADIUS_SM))
             .border_1()
             .border_color(if inline {

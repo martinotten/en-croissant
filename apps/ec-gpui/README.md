@@ -527,93 +527,175 @@ full metadata normalization and parity for malformed input remain open.
 ## Measuring performance
 
 The release gate measures p95 drag frame time under engine analysis (target
-≤16.7 ms at 60 Hz). The GPUI preview has an opt-in recorder that is compiled
-into release builds but does nothing unless `EC_GPUI_PERF` is set: startup
-timing, per-frame intervals/CPU time, drag/analysis tagging, peak RSS and
-environment metadata are collected only when the variable is present.
+≤16.7 ms at 60 Hz), and the remaining protocol metrics are cold/warm launch,
+large-PGN open, database scrolling and peak memory. The GPUI preview has an
+opt-in recorder that is compiled into release builds but does nothing unless
+`EC_GPUI_PERF` is set: startup timing, per-frame intervals/CPU time,
+drag/analysis/scroll tagging, peak RSS and environment metadata are collected
+only when the variable is present. Reports use `schema_version: 2` with a
+`scenario` field and per-scenario summaries; the v1 `startup`, `memory`,
+`summary` and `frames` fields are retained.
 
 ### On macOS (Apple Silicon, Metal)
 
+Every scenario is a hands-off run that writes a JSON report and quits by
+itself. The script builds the release binary (`cargo build --release --locked
+--manifest-path apps/ec-gpui/Cargo.toml`), creates an isolated temporary
+profile per run, and writes to `perf-results/gpui-<date>-<host-hash>.json`
+(ignored by git). Pass `--results-dir /tmp/...` to keep exploratory or CI runs
+out of the real `perf-results/` folder.
+
 ```sh
-apps/ec-gpui/scripts/perf-mac.sh                 # finds stockfish via PATH
+# 1. Drag under analysis (default scenario; manual drag, or hands-off)
 apps/ec-gpui/scripts/perf-mac.sh /opt/homebrew/bin/stockfish
+EC_GPUI_PERF_AUTODRAG=1 apps/ec-gpui/scripts/perf-mac.sh /opt/homebrew/bin/stockfish
+
+# 2. Large PGN open: generates perf-results/large-pgn-10000.pgn if missing
+apps/ec-gpui/scripts/perf-mac.sh --scenario large-pgn
+
+# 3. Database games-table scroll: imports that PGN into a disposable DuckDB
+apps/ec-gpui/scripts/perf-mac.sh --scenario db-scroll
+# ... or scroll an existing database instead of importing
+apps/ec-gpui/scripts/perf-mac.sh --scenario db-scroll --db /path/to/library.duckdb
+
+# 4. Memory: launch, large PGN, then 30 s of analysis including engine RSS
+apps/ec-gpui/scripts/perf-mac.sh --scenario memory
+
+# 5. Cold/warm launch: N fresh processes/profiles, median/p95 first_frame/first_board
+apps/ec-gpui/scripts/perf-mac.sh --scenario launch --runs 10
+# (with --runs > 1 and no --scenario, launch is used automatically)
 ```
 
-The script builds the release binary (`cargo build --release --locked
---manifest-path apps/ec-gpui/Cargo.toml`), creates an isolated temporary
-profile (`EC_GPUI_PROFILE`) seeded with the engine (Threads=1, Hash=64,
-MultiPV=1) and the bundled `apps/ec-gpui/scripts/perf-sample.pgn`, opens the
-sample, records to `perf-results/gpui-<date>-<host-hash>.json` (ignored by git)
-and prints step-by-step instructions: wait for the board, press A to open the
-Analysis panel and click the play button on the Stockfish card to start
-analysis (Cmd+A pauses/resumes analysis for the tab), drag pieces continuously
-for ~30 s, scroll the notation, then quit with Cmd+Q or close the window so the
-JSON is written. The summary is
-printed after exit, including the dragging + analysing p95 and a PASS/FAIL line
-against 16.7 ms. If `/Applications/En Croissant.app` exists and is not already
-running, the script also reports a best-effort Tauri cold start (`open -a` +
-window poll; may need Accessibility permission) and sampled peak RSS (`ps -o
-rss`), clearly labelled as informational.
+The positional Stockfish path is required for `drag-analysis` and `memory`
+and optional for the other scenarios (it defaults to `which stockfish` or
+`$EC_UCI_ENGINE`). The script options are `--scenario
+drag-analysis|large-pgn|db-scroll|memory|launch`, `--runs N`, `--db <path>`,
+`--results-dir <dir>` and `--help`. `EC_GPUI_PERF_BIN=<path>` skips the release
+build and uses an existing binary (useful for testing the script under Xvfb).
 
-For a reproducible synthetic run set `EC_GPUI_PERF_AUTODRAG=1` before invoking
-the script (or run the binary directly). GPUI's public
-`Window::dispatch_event` accepts `PlatformInput` mouse events, so the recorder
-drives a scripted drag loop: press a legal piece, move it across the board in
-`MouseMove` steps (24 frames), release off the board so the position does not
-change, wait 6 frames, repeat. Because the variable is an explicit opt-in, the
-recorder also enables the first loaded engine for the open tab (the same as
-pressing its play button), starts dragging only once analysis is streaming, and
-quits after `EC_GPUI_PERF_SECONDS` (default 30) seconds of drag-under-analysis
-so the report is written without manual steps. The drag targets come from the
-board's real on-screen bounds (an invisible probe inside the board surface,
-present only while recording). Synthetic dragging tags frames exactly like a
-human drag (`dragging=true`).
+- **Drag-analysis**: seeds Stockfish (Threads=1, Hash=64, MultiPV=1) and the
+  bundled `apps/ec-gpui/scripts/perf-sample.pgn`. Without `AUTODRAG=1` the
+  script prints manual steps (press A, start Stockfish, drag ~30 s, scroll
+  notation, quit with Cmd+Q). With `EC_GPUI_PERF_AUTODRAG=1` the recorder
+  enables the first engine itself, drives a scripted drag with synthetic
+  `PlatformInput` mouse events only while analysis is streaming, and quits
+  after `EC_GPUI_PERF_SECONDS` (default 30) seconds of drag-under-analysis.
+  The script prints raw and jitter-tolerant p95, missed-frame estimates and
+  the gate verdict with the criterion that decided it.
+- **Large PGN**: opens the deterministic 10,000-game PGN passed on the
+  command line, records `t_board` (first frame with the board probe and game 1
+  notation loaded), `t_indexed` (game count ready from the collection index),
+  the game count, file size, SHA-256 and peak RSS, then quits. The generator
+  is `apps/ec-gpui/scripts/gen-large-pgn.py` (derived from the repository
+  `perf-sample.pgn` fixture; no randomness, so the SHA-256 is reproducible:
+  `1326a48e88d048fc8249000c5cdd536b6ee440c7e33a65205b2aa32b0c05d635` for the
+  default 10,000 games). The script generates
+  `perf-results/large-pgn-10000.pgn` when it is missing.
+- **Database scroll**: imports that PGN into a disposable DuckDB database in
+  the temporary profile (or opens `--db <path>` read-only), opens the Database
+  → Games table with page size 50, waits for the list layout, then dispatches
+  a fixed sequence of 20 synthetic wheel events (10 page-down steps and 10
+  page-up steps, one every two frames). Frames during the sequence are tagged
+  `scrolling`; the report gives the scroll frame p50/p95/p99/max, missed-frame
+  estimate and peak RSS, then quits. Import time is recorded separately and
+  is not part of the scroll metric.
+- **Memory**: records checkpoints after launch, after opening the large PGN,
+  and during `EC_GPUI_PERF_SECONDS` (default 30) of engine analysis. Engine
+  child RSS is sampled every 200 ms with `ps -o rss= -p <pid>` on macOS (or
+  `/proc/<pid>/status` on Linux); the report includes app peak RSS
+  (`getrusage`), engine peak RSS, total peak RSS including the engine, engine
+  PIDs and sample count. The script seeds the large PGN via
+  `EC_GPUI_PERF_PGN` so the launch checkpoint is measured before the file is
+  opened.
+- **Cold/warm launch**: each run is a fresh process and fresh temporary
+  profile. With `/Applications/En Croissant.app` installed the script
+  alternates launch order between GPUI and Tauri per run and reports the
+  median/p95 of GPUI `first_frame_ms` and `first_board_ms` plus the Tauri
+  window-start time; the combined summary is written to
+  `<report-prefix>-runs.json`. Reboot (or `sudo purge` and a fresh boot) before
+  the first run for a cold series; repeated runs are warm.
+
+If `/Applications/En Croissant.app` exists and is not already running, a
+single non-repeat run also reports the best-effort Tauri cold start (`open -a`
++ window poll; may need Accessibility permission) and sampled peak RSS (`ps -o
+rss`), clearly labelled as informational.
 
 ### Direct invocation
 
 ```sh
 EC_GPUI_PROFILE="$(mktemp -d)" \
 EC_GPUI_PERF="$PWD/perf-results/gpui.json" \
+EC_GPUI_PERF_SCENARIO=drag-analysis \
 EC_GPUI_PERF_AUTODRAG=1 \
 cargo run --locked --release --manifest-path apps/ec-gpui/Cargo.toml -- apps/ec-gpui/scripts/perf-sample.pgn
 ```
 
-Other environment variables: `EC_GPUI_PERF_GPU` overrides the recorded GPU name
-(on macOS the recorder also probes `system_profiler` best-effort at quit);
-`EC_GPUI_GIT_COMMIT` embeds a commit at build time (otherwise the recorder runs
-`git rev-parse HEAD` in the manifest directory at quit, else `"unknown"`).
+Scenario environment variables: `EC_GPUI_PERF_SCENARIO` is
+`drag-analysis` (default), `large-pgn`, `db-scroll`, `memory` or `launch`;
+`EC_GPUI_PERF_PGN` supplies the PGN for `db-scroll`/`memory` (large-pgn reads
+the command-line path or this variable); `EC_GPUI_PERF_DB` supplies an
+existing DuckDB file for `db-scroll`; `EC_GPUI_PERF_SECONDS` sets the
+drag-under-analysis or memory-analysis duration (default 30); `EC_GPUI_PERF_GPU`
+overrides the recorded GPU name; `EC_GPUI_GIT_COMMIT` embeds a commit at build
+time (otherwise the recorder runs `git rev-parse HEAD` in the manifest
+directory at quit, else `"unknown"`).
 
 ### What is measured and JSON schema
 
+- `schema_version` is `2`; `scenario` is the selected scenario name.
 - `startup`: `first_frame_ms` is `main` entry → first frame callback (just
   before the first draw); `first_board_ms` is `main` entry → first frame
   callback where the board page is active; `first_board_frame` is the callback
   index.
-- `frames[]`: one entry per frame after the first callback.
-  `t_ms` (ms since `main` entry), `interval_ms` (time since previous frame
-  callback), `cpu_ms` (UI-thread CPU time consumed since the previous callback,
-  via `clock_gettime(CLOCK_THREAD_CPUTIME_ID)` — an approximation of
+- `frames[]`: one entry per frame after the first callback. `t_ms` (ms since
+  `main` entry), `interval_ms` (time since previous frame callback), `cpu_ms`
+  (UI-thread CPU time consumed since the previous callback, via
+  `clock_gettime(CLOCK_THREAD_CPUTIME_ID)` — an approximation of
   layout/prepaint/paint/present plus event dispatch), `dragging` (GPUI has an
-  active drag, i.e. a piece or tab drag), `analysing` (at least one engine run
-  has a live `Analysis`).
+  active drag), `analysing` (at least one engine run has a live `Analysis`),
+  and `scrolling` (scripted database scroll sequence).
 - `summary`: `count`, `mean_ms`, `p50_ms`, `p95_ms`, `p99_ms`, `max_ms`,
-  `pct_over_16_7` and CPU-time equivalents (`cpu_mean_ms`, `cpu_p50_ms`,
-  `cpu_p95_ms`, `cpu_p99_ms`, `cpu_max_ms`) for mutually exclusive categories:
-  `dragging_and_analysing`, `dragging` (no analysis), `analysing` (no drag),
-  `idle` (neither), plus `all`. Percentiles use linear interpolation; the
-  >16.7 ms percentage is strictly greater than 16.7. Empty categories report
-  `count: 0` and zeroes.
+  `pct_over_16_7`, CPU-time equivalents (`cpu_mean_ms`, `cpu_p50_ms`,
+  `cpu_p95_ms`, `cpu_p99_ms`, `cpu_max_ms`), plus pacing fields:
+  `refresh_interval_ms` (from the display), `expected_frames` =
+  `sum(interval_ms) / refresh_interval_ms`, `missed_frames` =
+  `max(0, round(expected_frames - count))`, `missed_pct`, and
+  `p95_paced_ms`. Categories are `dragging_and_analysing`, `dragging` (no
+  analysis), `analysing` (no drag), `idle` (neither), `scrolling` and `all`.
+  Percentiles use linear interpolation; the >16.7 ms percentage is strictly
+  greater than 16.7. Empty categories report `count: 0` and zeroes (pacing
+  fields are `null` when the display refresh interval is unknown).
+- **Jitter-tolerant pacing rule**: an interval is *late* when it is longer
+  than one refresh period but shorter than two periods minus 1.5 ms; it is
+  merged with the immediately following *fast* interval (shorter than one
+  refresh period) when their sum is within ±1.5 ms of an integer multiple `k`
+  of the refresh period. The pair contributes one paced interval of `sum / k`
+  (for 60 Hz jitter pairs like 22 + 11.3 ms this is 16.67 ms). Genuine
+  multi-refresh drops (for example 33 ms at 60 Hz) are not merged and remain
+  in the paced sequence and `missed_frames`. The release gate is **PASS** if
+  raw `p95_ms ≤ 16.7 ms`, or if `missed_frames == 0` and `p95_paced_ms ≤
+  refresh_interval_ms + 0.5 ms`; otherwise **FAIL**. The summary prints both
+  raw and paced p95 and which criterion decided.
+- `scenario_summary` contains the per-scenario block: `drag_analysis`
+  (`dragging_and_analysing_p95_ms`, count, `gate_pass`, `gate_criterion`);
+  `launch`; `large_pgn` (`pgn_path`, `pgn_sha256`, `pgn_bytes`, `games`,
+  `t_board_ms`, `t_indexed_ms`, peak RSS); `db_scroll` (database path,
+  `imported`, `import_ms`, `games`, `page_size`, `wheel_events`, scroll
+  `CategoryStats`, peak RSS); or `memory` (`after_launch`,
+  `after_large_pgn`, `analysis` with app/engine/total peak RSS, engine PIDs,
+  samples and duration).
 - `display`: `scale_factor`, `refresh_hz`/`refresh_interval_ms` (from
   `Window::refresh_interval`), viewport size.
-- `memory`: `peak_rss_bytes`/`peak_rss_mb` from `getrusage(RUSAGE_SELF)`
-  (`ru_maxrss` is bytes on macOS, kilobytes on Linux).
-- Top level: `schema_version`, `app_version`, `git_commit`, `os`,
+- `memory`: overall `peak_rss_bytes`/`peak_rss_mb` from
+  `getrusage(RUSAGE_SELF)` (`ru_maxrss` is bytes on macOS, kilobytes on Linux).
+- Top level: `schema_version`, `scenario`, `app_version`, `git_commit`, `os`,
   `os_version`, `arch`, `gpu`, `started_at`, `duration_ms`,
   `synthetic_autodrag`.
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
+  "scenario": "drag-analysis",
   "app_version": "0.1.0",
   "git_commit": "…",
   "os": "macos",
@@ -641,15 +723,26 @@ Other environment variables: `EC_GPUI_PERF_GPU` overrides the recorded GPU name
       "count": 1800, "mean_ms": 9.4, "p50_ms": 8.4, "p95_ms": 15.2,
       "p99_ms": 17.1, "max_ms": 22.0, "pct_over_16_7": 4.2,
       "cpu_mean_ms": 2.1, "cpu_p50_ms": 1.9, "cpu_p95_ms": 4.0,
-      "cpu_p99_ms": 5.5, "cpu_max_ms": 9.0
+      "cpu_p99_ms": 5.5, "cpu_max_ms": 9.0,
+      "refresh_interval_ms": 8.333, "expected_frames": 1800.0,
+      "missed_frames": 0, "missed_pct": 0.0, "p95_paced_ms": 8.4
     },
     "dragging": { "…": "…" },
     "analysing": { "…": "…" },
     "idle": { "…": "…" },
+    "scrolling": { "…": "…" },
     "all": { "…": "…" }
   },
+  "scenario_summary": {
+    "drag_analysis": {
+      "dragging_and_analysing_p95_ms": 15.2,
+      "dragging_and_analysing_count": 1800,
+      "gate_pass": true,
+      "gate_criterion": "raw p95 <= 16.7 ms"
+    }
+  },
   "frames": [
-    { "t_ms": 412.3, "interval_ms": 16.7, "cpu_ms": 1.2, "dragging": false, "analysing": false }
+    { "t_ms": 412.3, "interval_ms": 16.7, "cpu_ms": 1.2, "dragging": false, "analysing": false, "scrolling": false }
   ]
 }
 ```
@@ -661,14 +754,21 @@ Other environment variables: `EC_GPUI_PERF_GPU` overrides the recorded GPU name
   next-frame callback keeps the window waking at the display refresh rate while
   recording, so idle numbers include that wake-up cost; this mode is for
   measurement, not production.
+- Callback intervals include phase jitter: a slow callback can be followed by a
+  short catch-up callback without missing a presentation. Use `p95_paced_ms`
+  and `missed_frames` together with raw `p95_ms`; the gate accepts either
+  criterion as documented above.
 - `cpu_ms` is UI-thread CPU between frame callbacks, not a GPU present-time
   breakdown; GPU/vsync stalls appear in `interval_ms`.
 - On Linux/X11 under Xvfb/software Vulkan the numbers are not representative;
-  they only prove the recorder writes the JSON and tags drag/analysis frames
-  (e.g. with `xdotool` dragging a piece and clicking the Analysis panel's
-  engine play button).
-- Only a clean quit (Cmd+Q, close window, Ctrl/Cmd+Q) writes the report; a
-  killed process writes nothing.
+  they only prove every scenario writes its JSON and quits by itself (display
+  refresh is unknown, so pacing fields are `null` there).
+- Only a clean quit (Cmd+Q, close window, automatic scenario quit) writes the
+  report; a killed process writes nothing.
+- `large-pgn` and `db-scroll` use a disposable temp profile and a copy/fixture
+  database; `memory` samples the engine child PID via `ps`/`proc`. The
+  generator is deterministic; record its SHA-256 from the report in the
+  environment block.
 
 ## Decision record
 
