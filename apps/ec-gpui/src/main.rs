@@ -284,6 +284,7 @@ struct Workspace {
     session_save: Option<Task<()>>,
     auto_save_generation: u64,
     auto_save_task: Option<Task<()>>,
+    auto_save_flush_active: bool,
     session_tab_counter: u64,
     about_open: bool,
     home_rep_open: bool,
@@ -363,7 +364,7 @@ impl Workspace {
         let mut initial = Document::new_tab_home();
         initial.lines = preferences.lines.clamp(1, 5);
         cx.on_app_quit(|view, cx| {
-            view.flush_auto_save_on_quit(cx);
+            view.cancel_auto_save();
             view.finish_analysis();
             view.shutdown_play_games();
             view.shutdown_databases();
@@ -550,6 +551,7 @@ impl Workspace {
             session_save: None,
             auto_save_generation: 0,
             auto_save_task: None,
+            auto_save_flush_active: false,
             session_tab_counter: 0,
             about_open: false,
             home_rep_open: false,

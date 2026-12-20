@@ -277,7 +277,7 @@ impl Workspace {
     pub(super) fn previous_game(
         &mut self,
         _: &crate::PreviousGame,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.page != Page::Board {
@@ -285,13 +285,13 @@ impl Workspace {
             return;
         }
         cx.stop_propagation();
-        self.step_game(-1, cx);
+        self.step_game(-1, window, cx);
     }
 
     pub(super) fn next_game(
         &mut self,
         _: &crate::NextGame,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.page != Page::Board {
@@ -299,10 +299,10 @@ impl Workspace {
             return;
         }
         cx.stop_propagation();
-        self.step_game(1, cx);
+        self.step_game(1, window, cx);
     }
 
-    fn step_game(&mut self, delta: i8, cx: &mut Context<Self>) {
+    fn step_game(&mut self, delta: i8, window: &mut Window, cx: &mut Context<Self>) {
         let doc = self.documents[self.game].read(cx);
         let Some(source) = &doc.source else {
             return;
@@ -315,7 +315,7 @@ impl Workspace {
         let target = (current + i64::from(delta)).clamp(0, len as i64 - 1) as usize;
         let index = self.game;
         if target != doc.index {
-            self.request_switch_game_at(index, target, cx);
+            self.request_switch_game_at(index, target, window, cx);
         }
     }
 

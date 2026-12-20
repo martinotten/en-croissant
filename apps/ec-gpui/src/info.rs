@@ -1490,9 +1490,9 @@ impl Workspace {
                         .hover(|d| d.bg(theme::surface_hover()))
                         .when(index == active_game, |d| d.bg(theme::primary_light()))
                         .child(label)
-                        .on_click(cx.listener(move |view, _, _, cx| {
+                        .on_click(cx.listener(move |view, _, window, cx| {
                             let tab = view.game;
-                            view.request_switch_game_at(tab, index, cx);
+                            view.request_switch_game_at(tab, index, window, cx);
                         })),
                 );
             }

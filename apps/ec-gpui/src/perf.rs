@@ -27,8 +27,8 @@
 //!
 //! `EC_GPUI_PERF_SCENARIO` selects one of the hands-off protocol scenarios:
 //! `drag-analysis` (default, manual drag unless autodrag is enabled),
-//! `large-pgn`, `db-scroll`, `memory` and `launch`. The scenario summary is
-//! written under `scenario_summary` in schema version 2 reports.
+//! `large-pgn`, `db-scroll`, `memory`, `autosave` and `launch`. The scenario
+//! summary is written under `scenario_summary` in schema version 2 reports.
 
 use gpui::{
     App, Bounds, Context, IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -69,6 +69,10 @@ const MEMORY_SETTLE_LAUNCH_MS: f64 = 1000.0;
 const MEMORY_SETTLE_PGN_MS: f64 = 500.0;
 const MEMORY_SAMPLE_INTERVAL_MS: f64 = 200.0;
 const MEMORY_ENGINE_START_TIMEOUT_MS: f64 = 15_000.0;
+const AUTOSAVE_EDIT_INTERVAL_MS: f64 = 2000.0;
+const AUTOSAVE_DEFAULT_SECONDS: f64 = 20.0;
+const AUTOSAVE_TARGET_MAX_MS: f64 = 50.0;
+const AUTOSAVE_TIMEOUT_MS: f64 = 120_000.0;
 const SCENARIO_FINISH_FRAMES: u32 = 2;
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -347,6 +351,9 @@ pub(crate) struct Summary {
     pub idle: CategoryStats,
     /// Frames recorded during the scripted database scroll sequence.
     pub scrolling: CategoryStats,
+    /// Frames recorded while an auto-save was in flight.
+    #[serde(default)]
+    pub saving: CategoryStats,
 }
 
 impl Summary {
@@ -381,6 +388,10 @@ impl Summary {
                 frames.iter().filter(|f| f.scrolling),
                 refresh_interval_ms,
             ),
+            saving: CategoryStats::from_frames(
+                frames.iter().filter(|f| f.saving),
+                refresh_interval_ms,
+            ),
         }
     }
 }
@@ -403,6 +414,9 @@ pub(crate) struct FrameSample {
     /// True during the scripted database games-table scroll sequence.
     #[serde(default)]
     pub scrolling: bool,
+    /// True while a background auto-save was in flight.
+    #[serde(default)]
+    pub saving: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -504,6 +518,21 @@ pub(crate) struct MemoryScenarioSummary {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct AutosaveSummary {
+    pub pgn_path: Option<String>,
+    pub pgn_bytes: Option<u64>,
+    pub games: Option<usize>,
+    pub edits: usize,
+    pub duration_ms: f64,
+    pub saving: CategoryStats,
+    pub target_max_ms: f64,
+    pub target_pass: Option<bool>,
+    pub peak_rss_bytes: Option<u64>,
+    pub peak_rss_mb: Option<f64>,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ScenarioSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drag_analysis: Option<DragAnalysisSummary>,
@@ -515,6 +544,8 @@ pub(crate) struct ScenarioSummary {
     pub db_scroll: Option<DbScrollSummary>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory: Option<MemoryScenarioSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub autosave: Option<AutosaveSummary>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -850,6 +881,7 @@ pub(crate) enum Scenario {
     LargePgn,
     DbScroll,
     Memory,
+    Autosave,
     Launch,
 }
 
@@ -860,6 +892,7 @@ impl Scenario {
             "large-pgn" => Some(Self::LargePgn),
             "db-scroll" => Some(Self::DbScroll),
             "memory" => Some(Self::Memory),
+            "autosave" => Some(Self::Autosave),
             "launch" => Some(Self::Launch),
             _ => None,
         }
@@ -871,6 +904,7 @@ impl Scenario {
             Self::LargePgn => "large-pgn",
             Self::DbScroll => "db-scroll",
             Self::Memory => "memory",
+            Self::Autosave => "autosave",
             Self::Launch => "launch",
         }
     }
@@ -1215,6 +1249,9 @@ struct Observation {
     db_error: String,
     db_games: Option<(bool, usize, usize, String)>,
     scroll_center: Option<Point<Pixels>>,
+    saving: bool,
+    dirty: bool,
+    auto_save: bool,
 }
 
 #[derive(Default)]
@@ -1227,6 +1264,8 @@ struct Directive {
     start_engine: bool,
     scroll_event: Option<PlatformInput>,
     scrolling: bool,
+    synthetic_move: bool,
+    set_autosave_panel: bool,
     quit: bool,
     quit_reason: Option<&'static str>,
 }
@@ -1280,6 +1319,9 @@ fn observe(
         db_error: view.perf_database_error(),
         db_games: view.perf_games_state(),
         scroll_center: probed_scroll_center(),
+        saving: view.documents.iter().any(|doc| doc.read(cx).saving),
+        dirty: view.dirty(view.game, cx),
+        auto_save: view.preferences.auto_save,
     }
 }
 
@@ -1353,12 +1395,29 @@ struct MemoryState {
     finish_frames: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AutosavePhase {
+    Opening,
+    Editing,
+    Finish,
+}
+
+struct AutosaveState {
+    phase: AutosavePhase,
+    phase_started: Instant,
+    target: Option<PathBuf>,
+    next_edit_ms: f64,
+    edits: usize,
+    finish_frames: u32,
+}
+
 enum ScenarioState {
     DragAnalysis,
     Launch(LaunchState),
     LargePgn(LargePgnState),
     DbScroll(DbScrollState),
     Memory(MemoryState),
+    Autosave(AutosaveState),
 }
 
 // ---------------------------------------------------------------------------
@@ -1400,7 +1459,7 @@ impl Recorder {
                 Some(scenario) => scenario,
                 None => {
                     eprintln!(
-                        "perf: unknown scenario `{}` (expected drag-analysis, large-pgn, db-scroll, memory or launch); using drag-analysis",
+                        "perf: unknown scenario `{}` (expected drag-analysis, large-pgn, db-scroll, memory, autosave or launch); using drag-analysis",
                         raw.trim()
                     );
                     Scenario::DragAnalysis
@@ -1418,7 +1477,11 @@ impl Recorder {
             .ok()
             .and_then(|value| value.trim().parse::<f64>().ok())
             .filter(|value| *value > 0.0)
-            .unwrap_or(DEFAULT_AUTO_SECONDS);
+            .unwrap_or(if scenario == Scenario::Autosave {
+                AUTOSAVE_DEFAULT_SECONDS
+            } else {
+                DEFAULT_AUTO_SECONDS
+            });
         let mut scenario_summary = ScenarioSummary::default();
         let scenario_state = match scenario {
             Scenario::DragAnalysis => ScenarioState::DragAnalysis,
@@ -1477,6 +1540,29 @@ impl Recorder {
                     finish_frames: 0,
                 })
             }
+            Scenario::Autosave => {
+                let mut summary = AutosaveSummary {
+                    target_max_ms: AUTOSAVE_TARGET_MAX_MS,
+                    ..Default::default()
+                };
+                if let Some(target) = &pgn_path {
+                    summary.pgn_path = Some(target.display().to_string());
+                } else {
+                    summary.error = Some(
+                        "no large PGN path provided (pass it on the command line or set EC_GPUI_PERF_PGN)"
+                            .to_string(),
+                    );
+                }
+                scenario_summary.autosave = Some(summary);
+                ScenarioState::Autosave(AutosaveState {
+                    phase: AutosavePhase::Opening,
+                    phase_started: process_start,
+                    target: pgn_path.clone(),
+                    next_edit_ms: 0.0,
+                    edits: 0,
+                    finish_frames: 0,
+                })
+            }
         };
         Self {
             path,
@@ -1504,6 +1590,7 @@ impl Recorder {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn record(
         &mut self,
         now: Instant,
@@ -1512,6 +1599,7 @@ impl Recorder {
         analysing: bool,
         board_present: bool,
         scrolling: bool,
+        saving: bool,
     ) {
         let elapsed_ms = now.duration_since(self.process_start).as_secs_f64() * 1000.0;
         if self.first_frame_ms.is_none() {
@@ -1531,6 +1619,7 @@ impl Recorder {
                 dragging,
                 analysing,
                 scrolling,
+                saving,
             }
         });
         self.last_frame = Some((now, cpu_ns));
@@ -1562,6 +1651,11 @@ impl Recorder {
             }
             Scenario::Memory => {
                 if let Some(summary) = self.scenario_summary.memory.as_mut() {
+                    summary.error = Some(message);
+                }
+            }
+            Scenario::Autosave => {
+                if let Some(summary) = self.scenario_summary.autosave.as_mut() {
                     summary.error = Some(message);
                 }
             }
@@ -1848,6 +1942,90 @@ impl Recorder {
                 }
                 self.scenario_state = ScenarioState::DbScroll(db);
             }
+            ScenarioState::Autosave(mut auto) => {
+                let Some(target) = auto.target.clone() else {
+                    auto.finish_frames += 1;
+                    if auto.finish_frames >= SCENARIO_FINISH_FRAMES {
+                        directive.quit = true;
+                        directive.quit_reason = Some("autosave missing path");
+                    }
+                    self.scenario_state = ScenarioState::Autosave(auto);
+                    return directive;
+                };
+                match auto.phase {
+                    AutosavePhase::Opening => {
+                        let path_matches = obs
+                            .active_path
+                            .as_ref()
+                            .is_some_and(|path| same_path(path, &target));
+                        let loaded = path_matches
+                            && obs.source_games.is_some_and(|games| games > 0)
+                            && obs.tree_nodes > 1
+                            && obs.board_present
+                            && obs.board_probe;
+                        if loaded {
+                            if !obs.auto_save {
+                                self.fail_scenario("auto-save is disabled");
+                                directive.quit = true;
+                                directive.quit_reason = Some("autosave disabled");
+                            } else {
+                                directive.set_autosave_panel = true;
+                                if let Some(summary) = self.scenario_summary.autosave.as_mut() {
+                                    summary.games = obs.source_games;
+                                    if summary.pgn_bytes.is_none()
+                                        && let Ok(metadata) = fs::metadata(&target)
+                                    {
+                                        summary.pgn_bytes = Some(metadata.len());
+                                    }
+                                }
+                                auto.phase = AutosavePhase::Editing;
+                                auto.phase_started = now;
+                                auto.next_edit_ms = 0.0;
+                                auto.edits = 0;
+                            }
+                        } else if elapsed_ms >= LARGE_PGN_TIMEOUT_MS {
+                            self.fail_scenario("timed out waiting for the large PGN board");
+                            directive.quit = true;
+                            directive.quit_reason = Some("autosave timeout");
+                        }
+                    }
+                    AutosavePhase::Editing => {
+                        let elapsed = now.duration_since(auto.phase_started).as_secs_f64() * 1000.0;
+                        let duration_ms = self.auto_seconds * 1000.0;
+                        let target_edits =
+                            ((duration_ms / AUTOSAVE_EDIT_INTERVAL_MS).floor().max(1.0)) as usize;
+                        if auto.edits < target_edits && elapsed >= auto.next_edit_ms {
+                            directive.synthetic_move = true;
+                            auto.edits += 1;
+                            auto.next_edit_ms += AUTOSAVE_EDIT_INTERVAL_MS;
+                        }
+                        if elapsed >= duration_ms
+                            && auto.edits >= target_edits
+                            && !obs.saving
+                            && !obs.dirty
+                        {
+                            auto.phase = AutosavePhase::Finish;
+                            auto.finish_frames = 0;
+                        } else if elapsed >= duration_ms + AUTOSAVE_TIMEOUT_MS {
+                            self.fail_scenario("timed out waiting for auto-save edits to settle");
+                            directive.quit = true;
+                            directive.quit_reason = Some("autosave settle timeout");
+                        }
+                        if let Some(summary) = self.scenario_summary.autosave.as_mut() {
+                            summary.edits = auto.edits;
+                            summary.duration_ms = round3(elapsed.min(duration_ms));
+                        }
+                    }
+                    AutosavePhase::Finish => {
+                        auto.finish_frames += 1;
+                        if auto.finish_frames >= SCENARIO_FINISH_FRAMES {
+                            directive.quit = true;
+                            directive.quit_reason = Some("autosave finished");
+                        }
+                    }
+                }
+                self.scenario_state = ScenarioState::Autosave(auto);
+            }
             ScenarioState::Memory(mut memory) => {
                 let phase = std::mem::replace(&mut memory.phase, MemoryPhase::Finish);
                 match phase {
@@ -2074,6 +2252,25 @@ impl Recorder {
                     }
                 }
             }
+            Scenario::Autosave => {
+                if let Some(summary) = self.scenario_summary.autosave.as_mut() {
+                    summary.saving = frame_summary.saving.clone();
+                    summary.target_max_ms = AUTOSAVE_TARGET_MAX_MS;
+                    summary.target_pass = (summary.saving.count > 0)
+                        .then_some(summary.saving.max_ms <= AUTOSAVE_TARGET_MAX_MS);
+                    summary.peak_rss_bytes = peak;
+                    summary.peak_rss_mb = peak.map(rss_mb);
+                    if summary.pgn_bytes.is_none()
+                        && let Some(path) = &self.pgn_path
+                        && let Ok(metadata) = fs::metadata(path)
+                    {
+                        summary.pgn_bytes = Some(metadata.len());
+                    }
+                    if summary.error.is_none() {
+                        summary.error = self.scenario_error.clone();
+                    }
+                }
+            }
         }
     }
 }
@@ -2227,6 +2424,34 @@ fn frame_tick(window: &mut Window, cx: &mut App) {
     if let Some(event) = directive.scroll_event {
         let _ = window.dispatch_event(event, cx);
     }
+    if directive.synthetic_move
+        && let Some(weak) = weak.as_ref()
+    {
+        let _ = weak.update(cx, |view, cx| {
+            let tree = view.tree(cx).clone();
+            let legal = tree.legal_moves();
+            // Choose a legal move that adds a new child so every synthetic
+            // move changes the document revision and triggers auto-save.
+            let mv = legal.into_iter().find(|mv| {
+                let mut probe = tree.clone();
+                probe.play(mv).is_ok() && probe.nodes().len() > tree.nodes().len()
+            });
+            if let Some(mv) = mv {
+                view.play(&mv, cx);
+            }
+        });
+    }
+    if directive.set_autosave_panel
+        && let Some(weak) = weak.as_ref()
+    {
+        let _ = weak.update(cx, |view, cx| {
+            if view.panel_tab != crate::PanelTab::Annotate {
+                view.panel_tab = crate::PanelTab::Annotate;
+                view.sync_database_panel(cx);
+                cx.notify();
+            }
+        });
+    }
     let auto_event = match recorder.lock() {
         Ok(mut recorder) => recorder.auto_drag.as_mut().and_then(|auto| {
             auto.next_event(observation.geometry, observation.legal_move, viewport)
@@ -2246,6 +2471,7 @@ fn frame_tick(window: &mut Window, cx: &mut App) {
                 observation.analysing,
                 observation.board_present,
                 directive.scrolling,
+                observation.saving,
             );
             let auto_due = recorder.auto_drag.is_some()
                 && !recorder.auto_quit_requested
@@ -2425,6 +2651,7 @@ mod tests {
             dragging,
             analysing,
             scrolling: false,
+            saving: false,
         }
     }
 
@@ -2436,6 +2663,19 @@ mod tests {
             dragging: false,
             analysing: false,
             scrolling: true,
+            saving: false,
+        }
+    }
+
+    fn saving_sample(interval_ms: f64, cpu_ms: f64) -> FrameSample {
+        FrameSample {
+            t_ms: 0.0,
+            interval_ms,
+            cpu_ms,
+            dragging: false,
+            analysing: false,
+            scrolling: false,
+            saving: true,
         }
     }
 
@@ -2517,6 +2757,7 @@ mod tests {
         assert_eq!(summary.idle.cpu_max_ms, 6.0);
         assert_eq!(summary.idle.pct_over_16_7, 100.0);
         assert_eq!(summary.scrolling.count, 0);
+        assert_eq!(summary.saving.count, 0);
 
         let empty = Summary::from_frames(&[]);
         assert_eq!(empty.all.count, 0);
@@ -2525,6 +2766,7 @@ mod tests {
         assert_eq!(empty.analysing.count, 0);
         assert_eq!(empty.idle.count, 0);
         assert_eq!(empty.scrolling.count, 0);
+        assert_eq!(empty.saving.count, 0);
     }
 
     #[test]
@@ -2548,6 +2790,24 @@ mod tests {
         assert_eq!(summary.all.count, 6);
     }
 
+    #[test]
+    fn summary_saving_category_reports_percentiles() {
+        let frames = vec![
+            sample(50.0, 5.0, false, false),
+            saving_sample(10.0, 1.0),
+            saving_sample(20.0, 2.0),
+            saving_sample(30.0, 3.0),
+            saving_sample(40.0, 4.0),
+            sample(50.0, 5.0, false, false),
+        ];
+        let summary = Summary::from_frames(&frames);
+        assert_eq!(summary.saving.count, 4);
+        assert_eq!(summary.saving.p95_ms, 38.5);
+        assert_eq!(summary.saving.max_ms, 40.0);
+        assert_eq!(summary.saving.cpu_mean_ms, 2.5);
+        assert_eq!(summary.all.count, 6);
+    }
+
     fn timing_sequence(intervals: &[f64]) -> Vec<FrameSample> {
         intervals
             .iter()
@@ -2558,6 +2818,7 @@ mod tests {
                 dragging: true,
                 analysing: true,
                 scrolling: false,
+                saving: false,
             })
             .collect()
     }
@@ -2691,11 +2952,16 @@ mod tests {
         assert_eq!(Scenario::parse("large-pgn"), Some(Scenario::LargePgn));
         assert_eq!(Scenario::parse("db-scroll"), Some(Scenario::DbScroll));
         assert_eq!(Scenario::parse("memory"), Some(Scenario::Memory));
+        assert_eq!(Scenario::parse("autosave"), Some(Scenario::Autosave));
         assert_eq!(Scenario::parse("launch"), Some(Scenario::Launch));
         assert_eq!(Scenario::parse("nope"), None);
         assert_eq!(
             serde_json::to_string(&Scenario::LargePgn).unwrap(),
             "\"large-pgn\""
+        );
+        assert_eq!(
+            serde_json::to_string(&Scenario::Autosave).unwrap(),
+            "\"autosave\""
         );
     }
 
@@ -2785,6 +3051,33 @@ mod tests {
         let value = serde_json::to_value(&memory).unwrap();
         assert_eq!(value["memory"]["analysis"]["engine_pids"][0], 4242);
         assert_eq!(value["memory"]["analysis"]["total_peak_rss_mb"], 290.0);
+
+        let autosave = ScenarioSummary {
+            autosave: Some(AutosaveSummary {
+                pgn_path: Some("/tmp/large.pgn".into()),
+                pgn_bytes: Some(12_000_000),
+                games: Some(10_000),
+                edits: 10,
+                duration_ms: 20_000.0,
+                saving: CategoryStats::from_frames(
+                    [saving_sample(18.0, 2.0), saving_sample(42.0, 3.0)].iter(),
+                    Some(1000.0 / 60.0),
+                ),
+                target_max_ms: AUTOSAVE_TARGET_MAX_MS,
+                target_pass: Some(true),
+                peak_rss_bytes: Some(200 * 1024 * 1024),
+                peak_rss_mb: Some(200.0),
+                error: None,
+            }),
+            ..Default::default()
+        };
+        let value = serde_json::to_value(&autosave).unwrap();
+        assert_eq!(value["autosave"]["edits"], 10);
+        assert_eq!(value["autosave"]["saving"]["max_ms"], 42.0);
+        assert_eq!(value["autosave"]["saving"]["p95_ms"], 40.8);
+        assert_eq!(value["autosave"]["target_pass"], true);
+        let parsed: ScenarioSummary = serde_json::from_value(value).unwrap();
+        assert_eq!(parsed, autosave);
     }
 
     #[test]
@@ -2794,6 +3087,7 @@ mod tests {
         assert_eq!(value["cpu_ms"], 2.5);
         assert_eq!(value["dragging"], true);
         assert_eq!(value["analysing"], false);
+        assert_eq!(value["saving"], false);
     }
 
     #[test]
@@ -2852,6 +3146,7 @@ mod tests {
         assert!(value["scenario_summary"]["drag_analysis"]["gate_pass"].is_boolean());
         assert!(value["startup"]["first_board_ms"].is_number());
         assert_eq!(value["frames"][0]["scrolling"], false);
+        assert_eq!(value["frames"][0]["saving"], false);
     }
 
     #[test]
