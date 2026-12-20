@@ -19,11 +19,19 @@ impl Workspace {
         // Chain writes so they land in order; each runs off the UI thread.
         let previous = self.writes.take();
         let snapshot = self.preferences.clone();
+        let dir = self.profile_dir.clone();
         self.writes = Some(cx.spawn(async move |this, cx| {
             if let Some(previous) = previous {
                 previous.await;
             }
-            let result = cx.background_spawn(async move { snapshot.save() }).await;
+            let result = cx
+                .background_spawn(async move {
+                    match dir {
+                        Some(dir) => preferences::save_to_dir(&dir, &snapshot),
+                        None => snapshot.save(),
+                    }
+                })
+                .await;
             if let Err(error) = result {
                 this.update(cx, |view, cx| {
                     view.profile_error = Some(error);

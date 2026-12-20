@@ -35,6 +35,7 @@ fn section_info(section: SettingsSection) -> (&'static str, &'static str, &'stat
         ),
         SettingsSection::Language => ("Language", "language", "Choose the interface language"),
         SettingsSection::Keybinds => ("Keybinds", "keyboard", "View and change keyboard shortcuts"),
+        SettingsSection::Data => ("Data", "database-off", "Logs, About and saved data"),
         SettingsSection::Import => (
             "Import from En Croissant (Tauri)",
             "file-import",
@@ -50,6 +51,7 @@ const SECTIONS: &[SettingsSection] = &[
     SettingsSection::Language,
     SettingsSection::Keybinds,
     SettingsSection::Import,
+    SettingsSection::Data,
 ];
 
 impl Workspace {
@@ -235,6 +237,46 @@ impl Workspace {
             description: "Interface language for this window",
             control: self.languages(cx).into_any_element(),
         });
+        entries.push(Entry {
+            section: SettingsSection::Data,
+            title: "Open logs",
+            description: "Open the app log file",
+            control: button("Open logs")
+                .debug_selector(|| "settings-open-logs".into())
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    view.open_logs(cx);
+                }))
+                .into_any_element(),
+        });
+        entries.push(Entry {
+            section: SettingsSection::Data,
+            title: "About En Croissant",
+            description: "Version and operating system information",
+            control: button("About")
+                .debug_selector(|| "settings-about".into())
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    view.open_about(cx);
+                }))
+                .into_any_element(),
+        });
+        entries.push(Entry {
+            section: SettingsSection::Data,
+            title: "Clear saved data",
+            description: "Remove saved preferences, tabs and engine settings",
+            control: crate::ui::danger_button(
+                "settings-clear-data",
+                "Clear saved data",
+                "Clear saved data",
+            )
+            .debug_selector(|| "settings-clear-data".into())
+            .on_click(cx.listener(|view, _, window, cx| {
+                view.focus.focus(window, cx);
+                view.request_clear_data(cx);
+            }))
+            .into_any_element(),
+        });
         entries
     }
 
@@ -262,6 +304,7 @@ impl Workspace {
                 SettingsSection::Sound => "settings-section-sound",
                 SettingsSection::Language => "settings-section-language",
                 SettingsSection::Keybinds => "settings-section-keybinds",
+                SettingsSection::Data => "settings-section-data",
                 SettingsSection::Import => "settings-section-import",
             };
             list = list.child(

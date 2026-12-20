@@ -38,6 +38,8 @@ const DEFAULT_PIECE_SET: &str = "staunty";
 const DEFAULT_NOTATION: &str = "symbols";
 const DEFAULT_MOVE_HIGHLIGHT: bool = true;
 const DEFAULT_SHOW_DESTS: bool = true;
+const DEFAULT_SHOW_SIDEBAR: bool = true;
+const DEFAULT_SHOW_TAB_BAR: bool = true;
 const DEFAULT_SOUND_COLLECTION: &str = ec_sound::DEFAULT_COLLECTION;
 const DEFAULT_SOUND_VOLUME: f32 = ec_sound::DEFAULT_VOLUME;
 
@@ -76,6 +78,8 @@ pub struct Preferences {
     pub notation: String,
     pub move_highlight: bool,
     pub show_dests: bool,
+    pub show_sidebar: bool,
+    pub show_tab_bar: bool,
     pub sound_collection: String,
     pub sound_volume: f32,
 }
@@ -94,6 +98,8 @@ impl Default for Preferences {
             notation: DEFAULT_NOTATION.to_string(),
             move_highlight: DEFAULT_MOVE_HIGHLIGHT,
             show_dests: DEFAULT_SHOW_DESTS,
+            show_sidebar: DEFAULT_SHOW_SIDEBAR,
+            show_tab_bar: DEFAULT_SHOW_TAB_BAR,
             sound_collection: DEFAULT_SOUND_COLLECTION.to_string(),
             sound_volume: DEFAULT_SOUND_VOLUME,
         }
@@ -114,6 +120,8 @@ struct StoredPreferencesRef<'a> {
     notation: &'a str,
     move_highlight: bool,
     show_dests: bool,
+    show_sidebar: bool,
+    show_tab_bar: bool,
     sound_collection: &'a str,
     sound_volume: f32,
 }
@@ -150,6 +158,14 @@ fn default_show_dests() -> bool {
     DEFAULT_SHOW_DESTS
 }
 
+fn default_show_sidebar() -> bool {
+    DEFAULT_SHOW_SIDEBAR
+}
+
+fn default_show_tab_bar() -> bool {
+    DEFAULT_SHOW_TAB_BAR
+}
+
 fn default_sound_collection() -> String {
     DEFAULT_SOUND_COLLECTION.to_string()
 }
@@ -184,6 +200,10 @@ struct StoredPreferences {
     move_highlight: bool,
     #[serde(default = "default_show_dests")]
     show_dests: bool,
+    #[serde(default = "default_show_sidebar")]
+    show_sidebar: bool,
+    #[serde(default = "default_show_tab_bar")]
+    show_tab_bar: bool,
     #[serde(default = "default_sound_collection")]
     sound_collection: String,
     #[serde(default = "default_sound_volume")]
@@ -204,6 +224,8 @@ impl From<StoredPreferences> for Preferences {
             notation: stored.notation,
             move_highlight: stored.move_highlight,
             show_dests: stored.show_dests,
+            show_sidebar: stored.show_sidebar,
+            show_tab_bar: stored.show_tab_bar,
             sound_collection: stored.sound_collection,
             sound_volume: stored.sound_volume,
         }
@@ -433,6 +455,8 @@ fn serialize_preferences(preferences: &Preferences) -> Result<Vec<u8>, String> {
         notation: &preferences.notation,
         move_highlight: preferences.move_highlight,
         show_dests: preferences.show_dests,
+        show_sidebar: preferences.show_sidebar,
+        show_tab_bar: preferences.show_tab_bar,
         sound_collection: &preferences.sound_collection,
         sound_volume: preferences.sound_volume,
     };
@@ -725,6 +749,8 @@ mod tests {
             notation: "letters".to_string(),
             move_highlight: false,
             show_dests: false,
+            show_sidebar: false,
+            show_tab_bar: false,
             sound_collection: "piano".to_string(),
             sound_volume: 0.35,
         }
@@ -751,6 +777,8 @@ mod tests {
         assert_eq!(preferences.notation, "symbols");
         assert!(preferences.move_highlight);
         assert!(preferences.show_dests);
+        assert!(preferences.show_sidebar);
+        assert!(preferences.show_tab_bar);
         assert_eq!(preferences.sound_collection, "standard");
         assert_eq!(preferences.sound_volume, 0.8);
     }
@@ -787,6 +815,8 @@ mod tests {
         assert_eq!(value["notation"], "letters");
         assert_eq!(value["move_highlight"], false);
         assert_eq!(value["show_dests"], false);
+        assert_eq!(value["show_sidebar"], false);
+        assert_eq!(value["show_tab_bar"], false);
         assert_eq!(value["sound_collection"], "piano");
         assert_eq!(value["sound_volume"], 0.35);
         assert_eq!(load_file(&path).unwrap(), preferences);

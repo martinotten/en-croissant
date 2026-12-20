@@ -45,12 +45,12 @@ const ACTIONS: &[ActionSpec] = &[
     ActionSpec {
         id: "go-start",
         label: "Go to start",
-        defaults: &["home"],
+        defaults: &["home", "shift-up"],
     },
     ActionSpec {
         id: "go-end",
         label: "Go to end",
-        defaults: &["end"],
+        defaults: &["end", "shift-down"],
     },
     ActionSpec {
         id: "cycle-focus",
@@ -60,12 +60,12 @@ const ACTIONS: &[ActionSpec] = &[
     ActionSpec {
         id: "board-setup",
         label: "Board setup",
-        defaults: &[shortcut!("shift-b")],
+        defaults: &[shortcut!("shift-e")],
     },
     ActionSpec {
         id: "report",
         label: "Game report",
-        defaults: &[shortcut!("shift-r")],
+        defaults: &["f12", shortcut!("shift-r")],
     },
     ActionSpec {
         id: "compare",
@@ -84,12 +84,12 @@ const ACTIONS: &[ActionSpec] = &[
     },
     ActionSpec {
         id: "new",
-        label: "New game",
-        defaults: &[shortcut!("n")],
+        label: "New tab",
+        defaults: &[shortcut!("t"), shortcut!("n")],
     },
     ActionSpec {
         id: "save",
-        label: "Save As",
+        label: "Save File",
         defaults: &[shortcut!("s"), shortcut!("shift-s")],
     },
     ActionSpec {
@@ -114,12 +114,12 @@ const ACTIONS: &[ActionSpec] = &[
     },
     ActionSpec {
         id: "next-tab",
-        label: "Next tab",
+        label: "Cycle tabs",
         defaults: &["ctrl-tab"],
     },
     ActionSpec {
         id: "previous-tab",
-        label: "Previous tab",
+        label: "Reverse cycle tabs",
         defaults: &["ctrl-shift-tab"],
     },
     ActionSpec {
@@ -138,6 +138,16 @@ const ACTIONS: &[ActionSpec] = &[
         defaults: &[shortcut!("shift-c")],
     },
     ActionSpec {
+        id: "copy-pgn",
+        label: "Copy PGN",
+        defaults: &[shortcut!("k")],
+    },
+    ActionSpec {
+        id: "clear-shapes",
+        label: "Clear shapes",
+        defaults: &["ctrl-l"],
+    },
+    ActionSpec {
         id: "promote",
         label: "Promote variation",
         defaults: &[shortcut!("shift-p")],
@@ -145,7 +155,7 @@ const ACTIONS: &[ActionSpec] = &[
     ActionSpec {
         id: "delete-move",
         label: "Delete move",
-        defaults: &[shortcut!("shift-d")],
+        defaults: &["delete", shortcut!("shift-d")],
     },
     ActionSpec {
         id: "export-image",
@@ -154,10 +164,178 @@ const ACTIONS: &[ActionSpec] = &[
     },
     ActionSpec {
         id: "flip",
-        label: "Flip board",
-        defaults: &[shortcut!("f")],
+        label: "Swap orientation",
+        defaults: &["f"],
+    },
+    ActionSpec {
+        id: "go-branch-start",
+        label: "Go to start of branch",
+        defaults: &["up"],
+    },
+    ActionSpec {
+        id: "go-branch-end",
+        label: "Go to end of branch",
+        defaults: &["down"],
+    },
+    ActionSpec {
+        id: "next-branch",
+        label: "Next branch",
+        defaults: &["c"],
+    },
+    ActionSpec {
+        id: "previous-branch",
+        label: "Previous branch",
+        defaults: &["x"],
+    },
+    ActionSpec {
+        id: "next-branching",
+        label: "Next branching point",
+        defaults: &["shift-right"],
+    },
+    ActionSpec {
+        id: "previous-branching",
+        label: "Previous branching point",
+        defaults: &["shift-left"],
+    },
+    ActionSpec {
+        id: "toggle-eval-bar",
+        label: "Toggle Eval Bar and Arrows",
+        defaults: &["z"],
+    },
+    ActionSpec {
+        id: "toggle-all-engines",
+        label: "Toggle all engines",
+        defaults: &["ctrl-a"],
+    },
+    ActionSpec {
+        id: "toggle-blur",
+        label: "Toggle blur",
+        defaults: &["ctrl-b"],
+    },
+    ActionSpec {
+        id: "previous-game",
+        label: "Previous game",
+        defaults: &["pageup"],
+    },
+    ActionSpec {
+        id: "next-game",
+        label: "Next game",
+        defaults: &["pagedown"],
+    },
+    ActionSpec {
+        id: "toggle-sidebar",
+        label: "Toggle Sidebar",
+        defaults: &[shortcut!("shift-b")],
+    },
+    ActionSpec {
+        id: "toggle-tab-bar",
+        label: "Toggle Tab Bar",
+        defaults: &[shortcut!("shift-t")],
+    },
+    ActionSpec {
+        id: "practice-tab",
+        label: "Go to practice tab",
+        defaults: &["p"],
+    },
+    ActionSpec {
+        id: "analysis-tab",
+        label: "Go to analysis tab",
+        defaults: &["a"],
+    },
+    ActionSpec {
+        id: "database-tab",
+        label: "Go to database tab",
+        defaults: &["b"],
+    },
+    ActionSpec {
+        id: "annotate-tab",
+        label: "Go to annotate tab",
+        defaults: &["d"],
+    },
+    ActionSpec {
+        id: "info-tab",
+        label: "Go to info tab",
+        defaults: &["i"],
+    },
+    ActionSpec {
+        id: "annotation-brilliant",
+        label: "Toggle brilliant move annotation",
+        defaults: &["1"],
+    },
+    ActionSpec {
+        id: "annotation-good",
+        label: "Toggle good move annotation",
+        defaults: &["2"],
+    },
+    ActionSpec {
+        id: "annotation-interesting",
+        label: "Toggle interesting move annotation",
+        defaults: &["3"],
+    },
+    ActionSpec {
+        id: "annotation-dubious",
+        label: "Toggle dubious move annotation",
+        defaults: &["4"],
+    },
+    ActionSpec {
+        id: "annotation-mistake",
+        label: "Toggle mistake move annotation",
+        defaults: &["5"],
+    },
+    ActionSpec {
+        id: "annotation-blunder",
+        label: "Toggle blunder move annotation",
+        defaults: &["6"],
     },
 ];
+
+/// Tauri keymap action ids that map to the same GPUI action. Migration writes
+/// canonical ids, but accepting these aliases keeps hand-edited or older
+/// profiles working.
+fn tauri_alias(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "new" => "NEW_TAB",
+        "close" => "CLOSE_TAB",
+        "open" => "OPEN_FILE",
+        "save" => "SAVE_FILE",
+        "copy-pgn" => "COPY_PGN",
+        "flip" => "SWAP_ORIENTATION",
+        "clear-shapes" => "CLEAR_SHAPES",
+        "forward" => "NEXT_MOVE",
+        "back" => "PREVIOUS_MOVE",
+        "go-branch-start" => "GO_TO_BRANCH_START",
+        "go-branch-end" => "GO_TO_BRANCH_END",
+        "go-start" => "GO_TO_START",
+        "go-end" => "GO_TO_END",
+        "next-branch" => "NEXT_BRANCH",
+        "previous-branch" => "PREVIOUS_BRANCH",
+        "next-branching" => "NEXT_BRANCHING",
+        "previous-branching" => "PREVIOUS_BRANCHING",
+        "delete-move" => "DELETE_MOVE",
+        "next-tab" => "CYCLE_TABS",
+        "previous-tab" => "REVERSE_CYCLE_TABS",
+        "toggle-eval-bar" => "TOGGLE_EVAL_BAR",
+        "practice-tab" => "PRACTICE_TAB",
+        "analysis-tab" => "ANALYSIS_TAB",
+        "database-tab" => "DATABASE_TAB",
+        "annotate-tab" => "ANNOTATE_TAB",
+        "info-tab" => "INFO_TAB",
+        "annotation-brilliant" => "ANNOTATION_BRILLIANT",
+        "annotation-good" => "ANNOTATION_GOOD",
+        "annotation-interesting" => "ANNOTATION_INTERESTING",
+        "annotation-dubious" => "ANNOTATION_DUBIOUS",
+        "annotation-mistake" => "ANNOTATION_MISTAKE",
+        "annotation-blunder" => "ANNOTATION_BLUNDER",
+        "toggle-all-engines" => "TOGGLE_ALL_ENGINES",
+        "toggle-blur" => "TOGGLE_BLUR",
+        "report" => "GENERATE_REPORT",
+        "previous-game" => "PREVIOUS_GAME",
+        "next-game" => "NEXT_GAME",
+        "toggle-sidebar" => "TOGGLE_SIDEBAR",
+        "toggle-tab-bar" => "TOGGLE_TAB_BAR",
+        _ => return None,
+    })
+}
 
 /// A resolved action after validating overrides and removing conflicts.
 #[derive(Clone, Debug)]
@@ -212,10 +390,36 @@ fn action_for(id: &str) -> Option<Box<dyn gpui::Action>> {
         "settings" => Box::new(crate::Settings),
         "setup" => Box::new(crate::Setup),
         "copy-fen" => Box::new(crate::CopyFen),
+        "copy-pgn" => Box::new(crate::CopyPgn),
+        "clear-shapes" => Box::new(crate::ClearShapes),
         "promote" => Box::new(crate::Promote),
         "delete-move" => Box::new(crate::DeleteMove),
         "export-image" => Box::new(crate::ExportImage),
         "flip" => Box::new(crate::Flip),
+        "go-branch-start" => Box::new(crate::GoBranchStart),
+        "go-branch-end" => Box::new(crate::GoBranchEnd),
+        "next-branch" => Box::new(crate::NextBranch),
+        "previous-branch" => Box::new(crate::PreviousBranch),
+        "next-branching" => Box::new(crate::NextBranching),
+        "previous-branching" => Box::new(crate::PreviousBranching),
+        "toggle-eval-bar" => Box::new(crate::ToggleEvalBar),
+        "toggle-all-engines" => Box::new(crate::ToggleAllEngines),
+        "toggle-blur" => Box::new(crate::ToggleBlur),
+        "previous-game" => Box::new(crate::PreviousGame),
+        "next-game" => Box::new(crate::NextGame),
+        "toggle-sidebar" => Box::new(crate::ToggleSidebar),
+        "toggle-tab-bar" => Box::new(crate::ToggleTabBar),
+        "practice-tab" => Box::new(crate::PracticeTabAction),
+        "analysis-tab" => Box::new(crate::AnalysisTabAction),
+        "database-tab" => Box::new(crate::DatabaseTabAction),
+        "annotate-tab" => Box::new(crate::AnnotateTabAction),
+        "info-tab" => Box::new(crate::InfoTabAction),
+        "annotation-brilliant" => Box::new(crate::AnnotationBrilliant),
+        "annotation-good" => Box::new(crate::AnnotationGood),
+        "annotation-interesting" => Box::new(crate::AnnotationInteresting),
+        "annotation-dubious" => Box::new(crate::AnnotationDubious),
+        "annotation-mistake" => Box::new(crate::AnnotationMistake),
+        "annotation-blunder" => Box::new(crate::AnnotationBlunder),
         _ => return None,
     })
 }
@@ -233,17 +437,67 @@ pub fn init(cx: &mut App, prefs: &Preferences) {
     let context = KeyBindingContextPredicate::parse(KEY_CONTEXT)
         .ok()
         .map(Rc::new);
+    let text_input_context = KeyBindingContextPredicate::parse("TextInput")
+        .ok()
+        .map(Rc::new);
+    let comment_context = KeyBindingContextPredicate::parse("Comment")
+        .ok()
+        .map(Rc::new);
     let mut bindings = Vec::new();
+    let mut suppress = Vec::new();
     for item in resolve(prefs, os) {
         for binding in item.bindings {
             let Some(action) = action_for(item.spec.id) else {
                 continue;
             };
-            let Ok(binding) = KeyBinding::load(&binding, action, context.clone(), false, None, cx)
+            let Ok(key_binding) =
+                KeyBinding::load(&binding, action, context.clone(), false, None, cx)
             else {
                 continue;
             };
-            bindings.push(binding);
+            bindings.push(key_binding);
+            // Tab remains focus traversal inside text fields/comments.
+            if item.spec.id != "cycle-focus" {
+                suppress.push(binding);
+            }
+        }
+    }
+    // While a text field or the comment editor is focused, global single-key
+    // shortcuts must not fire; typing and text-input actions take precedence.
+    for binding in suppress {
+        for scope in [&text_input_context, &comment_context] {
+            if let Ok(no_action) = KeyBinding::load(
+                &binding,
+                Box::new(gpui::NoAction),
+                scope.clone(),
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(no_action);
+            }
+        }
+    }
+    if let Ok(f2) = KeyBinding::load(
+        "f2",
+        Box::new(crate::RenameTab),
+        context.clone(),
+        false,
+        None,
+        cx,
+    ) {
+        bindings.push(f2);
+        for scope in [&text_input_context, &comment_context] {
+            if let Ok(no_action) = KeyBinding::load(
+                "f2",
+                Box::new(gpui::NoAction),
+                scope.clone(),
+                false,
+                None,
+                cx,
+            ) {
+                bindings.push(no_action);
+            }
         }
     }
     cx.bind_keys(bindings);
@@ -266,7 +520,8 @@ pub fn panel(view: &Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful<gp
     for (index, item) in resolved.iter().enumerate() {
         let id = item.spec.id;
         let is_recording = recording.as_deref() == Some(id);
-        let has_override = view.preferences.shortcuts.contains_key(id);
+        let has_override = view.preferences.shortcuts.contains_key(id)
+            || tauri_alias(id).is_some_and(|alias| view.preferences.shortcuts.contains_key(alias));
         let binding_text = if is_recording {
             "Press shortcut…".to_string()
         } else if item.bindings.is_empty() {
@@ -295,7 +550,7 @@ pub fn panel(view: &Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful<gp
                     .hover(|style| style.bg(theme::danger().opacity(0.5)))
                     .cursor_pointer()
                     .text_sm()
-                    .child("Cancel")
+                    .child(crate::i18n::text("Cancel"))
                     .on_click(cx.listener(|_, _, _, cx| cancel_capture(cx))),
             );
         } else {
@@ -310,7 +565,7 @@ pub fn panel(view: &Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful<gp
                     .hover(|style| style.bg(theme::surface_hover()))
                     .cursor_pointer()
                     .text_sm()
-                    .child("Change")
+                    .child(crate::i18n::text("Change"))
                     .on_click(cx.listener(move |_, _, _, cx| begin_capture(cx, id))),
             );
         }
@@ -326,7 +581,7 @@ pub fn panel(view: &Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful<gp
                     .hover(|style| style.bg(theme::surface_hover()))
                     .cursor_pointer()
                     .text_sm()
-                    .child("Reset")
+                    .child(crate::i18n::text("Reset"))
                     .on_click(cx.listener(move |view, _, _, cx| reset_action(view, id, cx))),
             );
         }
@@ -373,7 +628,7 @@ pub fn panel(view: &Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful<gp
             div()
                 .text_size(px(theme::FONT_LG))
                 .font_weight(theme::WEIGHT_MEDIUM)
-                .child("Keyboard shortcuts"),
+                .child(crate::i18n::text("Keyboard shortcuts")),
         )
         .child(
             div()
@@ -394,7 +649,7 @@ pub fn panel(view: &Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful<gp
                         .on_click(cx.listener(|view, _, _, cx| reset_all(view, cx)))
                 })
                 .text_sm()
-                .child("Reset all"),
+                .child(crate::i18n::text("Reset all")),
         );
 
     div()
@@ -409,7 +664,7 @@ pub fn panel(view: &Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful<gp
             div()
                 .text_xs()
                 .text_color(theme::dimmed())
-                .child("Click Change, then press a key combination. Esc cancels capture. Shortcut changes apply after restarting."),
+                .child(crate::i18n::text("Click Change, then press a key combination. Esc cancels capture. Shortcut changes apply after restarting.")),
         )
         .when_some(notice, |panel, notice| {
             let color = match notice {
@@ -449,7 +704,11 @@ fn resolve(prefs: &Preferences, os: OperatingSystem) -> Vec<ResolvedAction> {
     let mut override_owner: BTreeMap<String, (usize, &'static str)> = BTreeMap::new();
     for index in 0..count {
         let spec = ACTIONS[index];
-        let Some(raw) = prefs.shortcuts.get(spec.id) else {
+        let Some(raw) = prefs
+            .shortcuts
+            .get(spec.id)
+            .or_else(|| tauri_alias(spec.id).and_then(|alias| prefs.shortcuts.get(alias)))
+        else {
             continue;
         };
         match canonical_binding(raw, os) {
@@ -728,7 +987,10 @@ fn save_capture(view: &mut Workspace, action_id: &str, binding: &str, cx: &mut C
 }
 
 fn reset_action(view: &mut Workspace, action_id: &str, cx: &mut Context<Workspace>) {
-    let changed = view.preferences.shortcuts.remove(action_id).is_some();
+    let mut changed = view.preferences.shortcuts.remove(action_id).is_some();
+    if let Some(alias) = tauri_alias(action_id) {
+        changed |= view.preferences.shortcuts.remove(alias).is_some();
+    }
     let ui = cx.default_global::<ShortcutUi>();
     if ui.recording.as_deref() == Some(action_id) {
         ui.recording = None;
@@ -832,8 +1094,33 @@ mod tests {
         }
         assert!(seen.contains(shortcut!("o")));
         assert!(seen.contains(shortcut!("shift-b")));
+        assert!(seen.contains(shortcut!("shift-t")));
         assert!(seen.contains("tab"));
         assert!(seen.contains("shift-tab"));
+        for expected in [
+            "ctrl-tab",
+            "ctrl-shift-tab",
+            "f12",
+            "pageup",
+            "pagedown",
+            "ctrl-l",
+            "ctrl-a",
+            "ctrl-b",
+            "up",
+            "down",
+            "c",
+            "x",
+            "shift-left",
+            "shift-right",
+        ] {
+            assert!(
+                seen.contains(expected),
+                "missing default binding {expected}"
+            );
+        }
+        for digit in ["1", "2", "3", "4", "5", "6"] {
+            assert!(seen.contains(digit), "missing annotation binding {digit}");
+        }
     }
 
     #[test]
@@ -852,7 +1139,7 @@ mod tests {
 
         let new = resolved.iter().find(|item| item.spec.id == "new").unwrap();
         assert!(!new.overridden);
-        assert_eq!(new.bindings, [shortcut!("n")]);
+        assert_eq!(new.bindings, [shortcut!("t"), shortcut!("n")]);
         assert!(
             new.warning
                 .as_deref()
@@ -892,7 +1179,7 @@ mod tests {
             open.warning
                 .as_deref()
                 .unwrap()
-                .contains("conflicts with New game")
+                .contains("conflicts with New tab")
         );
     }
 
@@ -912,7 +1199,7 @@ mod tests {
         assert!(!prefs.shortcuts.contains_key("new"));
 
         let error = set_override(&mut prefs, "new", "ctrl-tab", linux).unwrap_err();
-        assert!(error.contains("Next tab"));
+        assert!(error.contains("Cycle tabs"));
         assert!(!prefs.shortcuts.contains_key("new"));
 
         // Assigning the default removes the override instead of persisting it.
@@ -934,6 +1221,22 @@ mod tests {
     }
 
     #[test]
+    fn accepts_tauri_action_aliases_from_saved_profiles() {
+        let linux = OperatingSystem::Linux;
+        let mut prefs = Preferences::default();
+        prefs
+            .shortcuts
+            .insert("TOGGLE_SIDEBAR".into(), "ctrl-alt-b".into());
+        let resolved = resolve(&prefs, linux);
+        let sidebar = resolved
+            .iter()
+            .find(|item| item.spec.id == "toggle-sidebar")
+            .unwrap();
+        assert!(sidebar.overridden);
+        assert_eq!(sidebar.bindings, ["ctrl-alt-b"]);
+    }
+
+    #[test]
     fn reset_helpers_clear_overrides() {
         let linux = OperatingSystem::Linux;
         let mut prefs = Preferences::default();
@@ -946,5 +1249,60 @@ mod tests {
         assert!(prefs.shortcuts.is_empty());
         let resolved = resolve(&prefs, linux);
         assert!(resolved.iter().all(|item| !item.overridden));
+    }
+    #[gpui::test]
+    fn custom_preferences_override_defaults_and_text_inputs_suppress_shortcuts(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let mut prefs = Preferences::default();
+        prefs
+            .shortcuts
+            .insert("toggle-sidebar".into(), "ctrl-alt-b".into());
+        cx.update(|cx| {
+            init(cx, &prefs);
+            crate::comment::init(cx);
+            crate::text_input::init(cx);
+        });
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("sidebar-home").is_some());
+        cx.simulate_keystrokes("ctrl-alt-b");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert!(!view.preferences.show_sidebar));
+        assert!(cx.debug_bounds("sidebar-home").is_none());
+        // The old default binding is replaced by the configured one.
+        cx.simulate_keystrokes("ctrl-shift-b");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert!(!view.preferences.show_sidebar));
+        cx.simulate_keystrokes("ctrl-alt-b");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert!(view.preferences.show_sidebar));
+
+        // Focus a text field: global shortcuts must not fire while typing.
+        cx.simulate_keystrokes("ctrl-,");
+        cx.run_until_parked();
+        let search = cx.debug_bounds("settings-search").unwrap().center();
+        cx.simulate_click(search, Default::default());
+        cx.run_until_parked();
+        cx.simulate_input("z");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert!(view.settings_search.read(cx).text().contains('z'));
+            assert!(view.documents[view.game].read(cx).eval_open);
+            assert!(!view.documents[view.game].read(cx).notation_blurred);
+            assert!(view.tree(cx).nodes()[0].nags.is_empty());
+        });
+        cx.simulate_keystrokes("ctrl-b");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("1");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert!(!view.documents[view.game].read(cx).notation_blurred);
+            assert!(view.tree(cx).nodes()[0].nags.is_empty());
+        });
     }
 }

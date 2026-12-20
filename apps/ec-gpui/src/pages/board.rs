@@ -2,6 +2,7 @@
 
 use crate::board::{index, piece_path, position, square};
 use crate::i18n::text as t;
+use crate::report;
 use crate::shapes;
 use crate::theme::{self, PieceSet};
 use crate::ui::{button, icon, icon_button, panel};
@@ -11,8 +12,8 @@ use crate::{
 };
 use ec_domain::Tree;
 use gpui::{
-    Context, CursorStyle, Div, IntoElement, MouseButton, Render, Window, div, img, prelude::*, px,
-    rgb,
+    AnyElement, Context, CursorStyle, Div, IntoElement, MouseButton, Render, Window, div, img,
+    prelude::*, px, rgb,
 };
 
 impl Workspace {
@@ -772,7 +773,10 @@ impl Workspace {
                         .hover(|d| d.bg(theme::surface_hover()))
                         .when(i == active_game, |d| d.bg(theme::primary_light()))
                         .child(label)
-                        .on_click(cx.listener(move |view, _, _, cx| view.load_game(None, i, cx))),
+                        .on_click(cx.listener(move |view, _, _, cx| {
+                            let tab = view.game;
+                            view.request_switch_game_at(tab, i, cx);
+                        })),
                 );
             }
             panel = panel
@@ -1010,6 +1014,7 @@ impl Workspace {
                 comments,
             )
         };
+        let blurred = self.documents[self.game].read(cx).notation_blurred;
         let mut list = div()
             .id("move-list")
             .debug_selector(|| "move-list".into())
@@ -1060,15 +1065,22 @@ impl Workspace {
                 }
             }
         }
-        let mut notation = div().flex().flex_col().flex_1().min_h_0().min_w_0().child(
-            div()
-                .id("moves-scroll")
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .p(px(theme::SPACE_SM))
-                .child(list),
-        );
+        let mut notation = div()
+            .relative()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .child(
+                div()
+                    .id("moves-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .p(px(theme::SPACE_SM))
+                    .child(list),
+            );
         if !starting_comments.is_empty() {
             notation = notation.child(
                 div()
@@ -1108,6 +1120,20 @@ impl Workspace {
                 );
             }
             notation = notation.child(outcome_column);
+        }
+        if blurred {
+            notation = notation.child(
+                div()
+                    .id("moves-blur-overlay")
+                    .debug_selector(|| "moves-blur-overlay".into())
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(theme::background().opacity(0.78))
+                    .child(icon("eye", 20., theme::dimmed())),
+            );
         }
         panel()
             .id("moves-panel")
@@ -1185,10 +1211,39 @@ impl Workspace {
             )
     }
 
+    fn current_eval_score(&self, cx: &Context<Self>) -> Option<f32> {
+        for line in self.evaluation.lines() {
+            let Some(token) = line.split_whitespace().next() else {
+                continue;
+            };
+            if token.starts_with("[%") {
+                continue;
+            }
+            if let Some(score) = report::parse_eval_token(token) {
+                return Some(score);
+            }
+        }
+        let tree = self.tree(cx);
+        let node = &tree.nodes()[tree.current()];
+        let mut found = None;
+        for comment in &node.comments {
+            if let Some(value) = report::eval_from_comment(comment) {
+                found = Some(value);
+            }
+        }
+        found
+    }
+
     pub(crate) fn board_page_canvas(&self, width: f32, cx: &mut Context<Self>) -> Div {
+        let eval_open = self.documents[self.game].read(cx).eval_open;
+        let flipped = self.documents[self.game].read(cx).flipped;
+        let eval_score = if eval_open {
+            self.current_eval_score(cx)
+        } else {
+            None
+        };
         let (top_name, top_elo, bottom_name, bottom_elo) = {
             let tree = self.tree(cx);
-            let flipped = self.documents[self.game].read(cx).flipped;
             let (top, bottom) = if flipped {
                 ("White", "Black")
             } else {
@@ -1197,6 +1252,39 @@ impl Workspace {
             let (tn, te) = player_parts(tree, top);
             let (bn, be) = player_parts(tree, bottom);
             (tn, te, bn, be)
+        };
+        let bar_space = if eval_open { 33. } else { 0. };
+        let board_size = (width - bar_space).max(140.);
+        let eval_bar: AnyElement = if eval_open {
+            let cp = (eval_score.unwrap_or(0.0) * 100.0).clamp(-1000., 1000.);
+            let progress = if eval_score.is_some() {
+                let value = 50.0 + 50.0 * (2.0 / (1.0 + (-0.00368208 * cp).exp()) - 1.0);
+                value.clamp(0.0, 100.0)
+            } else {
+                50.0
+            };
+            let white_h = px(board_size * progress / 100.0);
+            let black_h = px(board_size * (1.0 - progress / 100.0));
+            let white = div().w_full().h(white_h).flex_none().bg(rgb(theme::DARK_0));
+            let black = div().w_full().h(black_h).flex_none().bg(rgb(theme::DARK_4));
+            div()
+                .id("eval-bar")
+                .debug_selector(|| "eval-bar".into())
+                .w(px(25.))
+                .h(px(board_size))
+                .flex_none()
+                .flex()
+                .flex_col()
+                .rounded(px(theme::RADIUS_XS))
+                .overflow_hidden()
+                .children(if flipped {
+                    [white, black]
+                } else {
+                    [black, white]
+                })
+                .into_any_element()
+        } else {
+            div().into_any_element()
         };
         let board_column = div()
             .flex()
@@ -1212,9 +1300,11 @@ impl Workspace {
                     .flex_1()
                     .items_center()
                     .justify_center()
+                    .gap(px(8.))
                     .min_h_0()
                     .w_full()
-                    .child(self.board(width, cx)),
+                    .when(eval_open, |row| row.child(eval_bar))
+                    .child(self.board(board_size, cx)),
             )
             .child(div().w_full().child(player_row(bottom_name, bottom_elo)));
         let divider = div()

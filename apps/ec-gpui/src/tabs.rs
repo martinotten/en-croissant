@@ -1,5 +1,49 @@
 use super::*;
-use gpui::{ClipboardItem, PromptLevel};
+use crate::text_input::TextField;
+use crate::theme;
+use crate::ui::{button, card, danger_button, icon_button, primary_button};
+use gpui::{ClipboardItem, Context, Entity, MouseButton, Stateful, Window, div, prelude::*, px};
+
+pub(crate) struct TabRename {
+    pub index: usize,
+    pub field: Entity<TextField>,
+    pub original: Option<String>,
+    pub last_text: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TabMenu {
+    pub index: usize,
+    pub x: f32,
+    pub y: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ConfirmKind {
+    CloseTab(usize),
+    CloseAll,
+    SwitchGame { tab: usize, target: usize },
+    ClearData,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct ConfirmState {
+    pub kind: ConfirmKind,
+    pub saving: bool,
+    pub error: Option<String>,
+}
+
+impl ConfirmState {
+    pub(crate) fn new(kind: ConfirmKind) -> Self {
+        Self {
+            kind,
+            saving: false,
+            error: None,
+        }
+    }
+}
+
+type SaveCallback = Box<dyn FnOnce(&mut Workspace, &mut Window, bool, &mut Context<Workspace>)>;
 
 impl Workspace {
     pub(super) fn recent_entry(entries: &mut Vec<PathBuf>, path: PathBuf) {
@@ -30,7 +74,9 @@ impl Workspace {
     }
 
     pub(super) fn dirty(&self, index: usize, cx: &App) -> bool {
-        let doc = self.documents[index].read(cx);
+        let Some(doc) = self.documents.get(index).map(|doc| doc.read(cx)) else {
+            return false;
+        };
         if doc.is_play() {
             return false;
         }
@@ -41,13 +87,17 @@ impl Workspace {
         self.add_tab(Document::new(Tree::default(), None, 0, None), cx);
     }
     pub(super) fn next(&mut self, _: &NextTab, _: &mut Window, cx: &mut Context<Self>) {
-        self.switch((self.game + 1) % self.documents.len(), cx);
+        if self.documents.len() > 1 {
+            self.switch((self.game + 1) % self.documents.len(), cx);
+        }
     }
     pub(super) fn previous(&mut self, _: &PreviousTab, _: &mut Window, cx: &mut Context<Self>) {
-        self.switch(
-            (self.game + self.documents.len() - 1) % self.documents.len(),
-            cx,
-        );
+        if self.documents.len() > 1 {
+            self.switch(
+                (self.game + self.documents.len() - 1) % self.documents.len(),
+                cx,
+            );
+        }
     }
     pub(super) fn reorder(&mut self, index: usize, cx: &mut Context<Self>) {
         if index >= self.documents.len() || index == self.game {
@@ -65,11 +115,165 @@ impl Workspace {
         self.reorder(self.game + 1, cx);
     }
 
-    fn discard(&mut self, index: usize, cx: &mut Context<Self>) {
+    /// Moves a tab to another position (drag reorder), keeping the active
+    /// document selected.
+    pub(crate) fn move_tab(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+        if from >= self.documents.len() || to >= self.documents.len() || from == to {
+            return;
+        }
+        let active = self.documents[self.game].clone();
+        let moved = self.documents.remove(from);
+        self.documents.insert(to, moved);
+        self.game = self
+            .documents
+            .iter()
+            .position(|doc| *doc == active)
+            .unwrap_or(0);
+        self.analyse(cx);
+        cx.notify();
+    }
+
+    /// Selects a tab by its 1-based position (9 selects the last tab), using
+    /// the same clamping as React's `selectTab`.
+    pub(crate) fn select_tab_ordinal(&mut self, digit: usize, cx: &mut Context<Self>) {
+        if !(1..=9).contains(&digit) || self.documents.is_empty() {
+            return;
+        }
+        let index = if digit == 9 {
+            self.documents.len() - 1
+        } else {
+            (digit - 1).min(self.documents.len() - 1)
+        };
+        self.switch(index, cx);
+    }
+
+    pub(crate) fn duplicate_tab(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index >= self.documents.len() || !self.remember_note(cx) {
+            return;
+        }
+        let copy = self.documents[index].read(cx).duplicate();
+        let Some(copy) = copy else {
+            self.message = t("Playing tabs can't be duplicated.").into();
+            cx.notify();
+            return;
+        };
+        let new_index = self.documents.len();
+        self.documents.push(cx.new(|_| copy));
+        self.game = new_index;
+        self.refresh(true, cx);
+    }
+
+    pub(crate) fn begin_rename_tab(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if index >= self.documents.len() {
+            return;
+        }
+        let (title, original) = {
+            let doc = self.documents[index].read(cx);
+            (doc.title(cx), doc.custom_title.clone())
+        };
+        let weak = cx.weak_entity();
+        let enter_weak = weak.clone();
+        let escape_weak = weak.clone();
+        let change_weak = weak;
+        let field = cx.new(|cx| {
+            TextField::new(cx, "")
+                .with_identity("tab-rename-input", "Rename tab")
+                .without_icon()
+                .with_on_enter(move |window, cx| {
+                    let weak = enter_weak.clone();
+                    window.defer(cx, move |window, cx| {
+                        let _ = weak.update(cx, |view, cx| {
+                            view.finish_rename_tab(true, window, cx);
+                        });
+                    });
+                })
+                .with_on_escape(move |window, cx| {
+                    let weak = escape_weak.clone();
+                    window.defer(cx, move |window, cx| {
+                        let _ = weak.update(cx, |view, cx| {
+                            view.finish_rename_tab(false, window, cx);
+                        });
+                    });
+                })
+                .with_on_change(move |text, cx| {
+                    let weak = change_weak.clone();
+                    cx.defer(move |cx| {
+                        let _ = weak.update(cx, |view, cx| {
+                            if let Some(rename) = view.tab_rename.as_mut() {
+                                rename.last_text = text.clone();
+                                let index = rename.index;
+                                if index < view.documents.len() {
+                                    view.documents[index]
+                                        .update(cx, |doc, _| doc.custom_title = Some(text));
+                                }
+                            }
+                            cx.notify();
+                        });
+                    });
+                })
+        });
+        self.tab_menu = None;
+        self.tab_rename = Some(TabRename {
+            index,
+            field: field.clone(),
+            original,
+            last_text: title.clone(),
+        });
+        field.update(cx, |field, cx| field.set_text(title, cx));
+        field.update(cx, |field, cx| field.focus_select_all(window, cx));
+        cx.notify();
+    }
+
+    pub(crate) fn finish_rename_tab(
+        &mut self,
+        commit: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(rename) = self.tab_rename.take() else {
+            return;
+        };
+        if !commit && rename.index < self.documents.len() {
+            self.documents[rename.index].update(cx, |doc, _| {
+                doc.custom_title = rename.original.clone();
+            });
+        } else if rename.index < self.documents.len() {
+            let trimmed = rename.last_text.trim().to_string();
+            let trimmed = trimmed.as_str();
+            if trimmed.is_empty() {
+                self.documents[rename.index].update(cx, |doc, _| {
+                    doc.custom_title = rename.original.clone();
+                });
+            } else {
+                self.documents[rename.index].update(cx, |doc, _| {
+                    doc.custom_title = Some(trimmed.to_string());
+                });
+            }
+        }
+        self.focus.focus(window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn discard(&mut self, index: usize, cx: &mut Context<Self>) {
         if index >= self.documents.len() {
             return;
         }
         self.load = None;
+        if self
+            .tab_rename
+            .as_ref()
+            .is_some_and(|rename| rename.index == index)
+        {
+            self.tab_rename = None;
+        }
+        if self.tab_menu.is_some_and(|menu| menu.index == index) {
+            self.tab_menu = None;
+        }
         if let Some(play) = self.documents[index].read(cx).play.clone() {
             play.update(cx, |tab, _| tab.shutdown());
         }
@@ -89,6 +293,14 @@ impl Workspace {
         if self.comparison.as_ref() == Some(&self.documents[self.game]) {
             self.comparison = None;
         }
+        // Repair an out-of-range rename/menu target after index shifts.
+        if let Some(rename) = &mut self.tab_rename {
+            if rename.index > index {
+                rename.index -= 1;
+            } else if rename.index >= self.documents.len() {
+                self.tab_rename = None;
+            }
+        }
         self.refresh(true, cx);
     }
 
@@ -104,13 +316,13 @@ impl Workspace {
         }
     }
 
-    fn request_close_tab(
+    pub(super) fn request_close_tab(
         &mut self,
         index: usize,
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.confirming || index >= self.documents.len() {
+        if self.confirm.is_some() || index >= self.documents.len() {
             return false;
         }
         if self.documents[index].read(cx).saving {
@@ -122,28 +334,8 @@ impl Workspace {
             self.discard(index, cx);
             return true;
         }
-        let target = self.documents[index].clone();
-        self.confirming = true;
-        let answer = window.prompt(
-            PromptLevel::Warning,
-            t("Discard unsaved changes to this game?"),
-            Some(t("Cancel to return to the board and use Save As.")),
-            &[t("Cancel"), t("Discard")],
-            cx,
-        );
-        cx.spawn_in(window, async move |view, cx| {
-            let discard = matches!(answer.await, Ok(1));
-            view.update_in(cx, |view, _, cx| {
-                view.confirming = false;
-                if discard
-                    && let Some(position) = view.documents.iter().position(|doc| *doc == target)
-                {
-                    view.discard(position, cx);
-                }
-            })
-            .ok();
-        })
-        .detach();
+        self.confirm = Some(ConfirmState::new(ConfirmKind::CloseTab(index)));
+        cx.notify();
         false
     }
 
@@ -158,7 +350,7 @@ impl Workspace {
             self.request_close_tab(self.game, window, cx);
             return false;
         }
-        if self.confirming {
+        if self.confirm.is_some() {
             return false;
         }
         if self.documents.iter().any(|d| d.read(cx).saving) {
@@ -172,41 +364,182 @@ impl Workspace {
         if count == 0 {
             return true;
         }
-        self.confirming = true;
-        let answer = window.prompt(
-            PromptLevel::Warning,
-            t("Close all games and discard unsaved changes?"),
-            Some(t("Cancel to return to the board and use Save As.")),
-            &[t("Cancel"), t("Discard")],
-            cx,
-        );
-        cx.spawn_in(window, async move |view, cx| {
-            let discard = matches!(answer.await, Ok(1));
-            view.update_in(cx, |view, window, _cx| {
-                view.confirming = false;
-                if discard {
-                    window.remove_window();
+        self.confirm = Some(ConfirmState::new(ConfirmKind::CloseAll));
+        cx.notify();
+        false
+    }
+
+    pub(crate) fn request_switch_game_at(
+        &mut self,
+        tab: usize,
+        target: usize,
+        cx: &mut Context<Self>,
+    ) {
+        if self.confirm.is_some() || tab >= self.documents.len() {
+            return;
+        }
+        if self.dirty(tab, cx) {
+            self.confirm = Some(ConfirmState::new(ConfirmKind::SwitchGame { tab, target }));
+            cx.notify();
+            return;
+        }
+        self.switch_game_in_tab(tab, target, cx);
+    }
+
+    pub(crate) fn switch_game_in_tab(&mut self, tab: usize, target: usize, cx: &mut Context<Self>) {
+        let Some(entity) = self.documents.get(tab).cloned() else {
+            return;
+        };
+        let source = entity.read(cx).source.clone();
+        let Some(source) = source else {
+            return;
+        };
+        if target >= source.len() {
+            return;
+        }
+        if tab == self.game && !self.remember_note(cx) {
+            return;
+        }
+        let parse = cx.background_spawn(async move { source.parse(target) });
+        cx.spawn(async move |this, cx| {
+            let result = parse.await;
+            this.update(cx, |view, cx| {
+                let Some(position) = view.documents.iter().position(|doc| *doc == entity) else {
+                    return;
+                };
+                match result {
+                    Ok(tree) => {
+                        entity.update(cx, |doc, _| doc.replace_game(tree, target));
+                        if view.game == position {
+                            view.practice_ui = pages::practice::PracticeUi::default();
+                            view.refresh(true, cx);
+                        } else {
+                            cx.notify();
+                        }
+                    }
+                    Err(error) => {
+                        view.message = error;
+                        cx.notify();
+                    }
                 }
             })
             .ok();
         })
         .detach();
-        false
     }
 
-    pub(super) fn save(&mut self, _: &SaveAs, _: &mut Window, cx: &mut Context<Self>) {
-        self.export(false, cx);
+    pub(crate) fn confirm_cancel(&mut self, cx: &mut Context<Self>) {
+        self.confirm = None;
+        cx.notify();
     }
-    pub(super) fn image(&mut self, _: &ExportImage, _: &mut Window, cx: &mut Context<Self>) {
-        self.export(true, cx);
+
+    pub(crate) fn confirm_discard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(state) = self.confirm.take() else {
+            return;
+        };
+        if state.saving {
+            self.confirm = Some(state);
+            return;
+        }
+        match state.kind {
+            ConfirmKind::CloseTab(index) => self.discard(index, cx),
+            ConfirmKind::CloseAll => window.remove_window(),
+            ConfirmKind::SwitchGame { tab, target } => self.switch_game_in_tab(tab, target, cx),
+            ConfirmKind::ClearData => self.clear_saved_data_now(cx),
+        }
     }
-    fn export(&mut self, image: bool, cx: &mut Context<Self>) {
-        if self.documents[self.game].read(cx).is_play() {
+
+    pub(crate) fn confirm_save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(state) = self.confirm.clone() else {
+            return;
+        };
+        if state.saving || matches!(state.kind, ConfirmKind::ClearData) {
+            return;
+        }
+        let index = match state.kind {
+            ConfirmKind::CloseTab(index) => index,
+            ConfirmKind::CloseAll => self.game,
+            ConfirmKind::SwitchGame { tab, .. } => tab,
+            ConfirmKind::ClearData => return,
+        };
+        if let Some(current) = &mut self.confirm {
+            current.saving = true;
+            current.error = None;
+        }
+        let kind = state.kind;
+        self.save_document(
+            index,
+            false,
+            window,
+            Some(Box::new(move |view, window, saved, cx| {
+                let Some(current) = view.confirm.as_mut() else {
+                    return;
+                };
+                current.saving = false;
+                if saved {
+                    view.confirm = None;
+                    match kind {
+                        ConfirmKind::CloseTab(index) => view.discard(index, cx),
+                        ConfirmKind::CloseAll => {
+                            let next =
+                                (0..view.documents.len()).find(|&index| view.dirty(index, cx));
+                            if let Some(next) = next {
+                                view.confirm = Some(ConfirmState::new(ConfirmKind::CloseTab(next)));
+                                cx.notify();
+                            } else {
+                                window.remove_window();
+                            }
+                        }
+                        ConfirmKind::SwitchGame { tab, target } => {
+                            view.switch_game_in_tab(tab, target, cx)
+                        }
+                        ConfirmKind::ClearData => {}
+                    }
+                } else {
+                    current.error = Some(t("Could not save changes. Please try again.").into());
+                    cx.notify();
+                }
+            })),
+            cx,
+        );
+    }
+
+    pub(super) fn save(&mut self, _: &SaveAs, window: &mut Window, cx: &mut Context<Self>) {
+        self.export(false, window, cx);
+    }
+    pub(super) fn image(&mut self, _: &ExportImage, window: &mut Window, cx: &mut Context<Self>) {
+        self.export(true, window, cx);
+    }
+    fn export(&mut self, image: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.save_document(self.game, image, window, None, cx);
+    }
+
+    fn save_document(
+        &mut self,
+        index: usize,
+        image: bool,
+        window: &mut Window,
+        on_done: Option<SaveCallback>,
+        cx: &mut Context<Self>,
+    ) {
+        if index >= self.documents.len() {
+            if let Some(callback) = on_done {
+                callback(self, window, false, cx);
+            }
+            return;
+        }
+        if self.documents[index].read(cx).is_play() {
+            if let Some(callback) = on_done {
+                callback(self, window, false, cx);
+            }
             return;
         }
         let colors = self.theme.colors();
-        let target = self.documents[self.game].clone();
-        if target.read(cx).saving || !self.remember_note(cx) {
+        let target = self.documents[index].clone();
+        if target.read(cx).saving || (index == self.game && !self.remember_note(cx)) {
+            if let Some(callback) = on_done {
+                callback(self, window, false, cx);
+            }
             return;
         }
         let doc = target.read(cx);
@@ -229,7 +562,7 @@ impl Workspace {
         });
         self.message = t("Choose a new file name…").into();
         cx.notify();
-        cx.spawn(async move |view, cx| {
+        cx.spawn_in(window, async move |view, cx| {
             let result = match prompt.await {
                 Ok(Ok(Some(path))) => {
                     cx.background_spawn(async move {
@@ -245,7 +578,8 @@ impl Workspace {
                 Ok(Err(err)) => Err(err.to_string()),
                 _ => Ok(None),
             };
-            view.update(cx, |view, cx| {
+            let saved = matches!(result, Ok(Some(_)));
+            view.update_in(cx, |view, window, cx| {
                 target.update(cx, |doc, _| {
                     doc.saving = false;
                     if !image && let Ok(Some(path)) = &result {
@@ -256,7 +590,7 @@ impl Workspace {
                         }
                     }
                 });
-                view.message = match result {
+                view.message = match &result {
                     Ok(Some(path)) => {
                         if !image {
                             Self::recent_entry(&mut view.recent, path.clone());
@@ -266,11 +600,43 @@ impl Workspace {
                     Ok(None) => String::new(),
                     Err(error) => format!("Export failed: {error}"),
                 };
+                if let Some(callback) = on_done {
+                    callback(view, window, saved && !image, cx);
+                }
                 cx.notify();
             })
             .ok();
         })
         .detach();
+    }
+
+    pub(crate) fn handle_dropped_paths(
+        &mut self,
+        paths: impl IntoIterator<Item = PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        let pgns: Vec<PathBuf> = paths
+            .into_iter()
+            .filter(|path| {
+                path.extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("pgn"))
+            })
+            .collect();
+        if pgns.is_empty() {
+            return;
+        }
+        self.page = Page::Board;
+        for path in pgns {
+            self.load_game(Some(path), 0, cx);
+        }
+    }
+
+    pub(crate) fn prune_recent(&mut self, cx: &mut Context<Self>) {
+        let before = self.recent.len();
+        self.recent.retain(|path| path.is_file());
+        if self.recent.len() != before {
+            self.persist(cx);
+        }
     }
 
     pub(crate) fn set_engine(&mut self, path: Option<PathBuf>, cx: &mut Context<Self>) {
@@ -296,6 +662,11 @@ impl Workspace {
         self.refresh(true, cx);
     }
     pub(super) fn promote(&mut self, _: &Promote, _: &mut Window, cx: &mut Context<Self>) {
+        if self.page != Page::Board {
+            cx.propagate();
+            return;
+        }
+        cx.stop_propagation();
         self.change(
             |tree| {
                 tree.promote();
@@ -304,6 +675,11 @@ impl Workspace {
         );
     }
     pub(super) fn delete_move(&mut self, _: &DeleteMove, _: &mut Window, cx: &mut Context<Self>) {
+        if self.page != Page::Board {
+            cx.propagate();
+            return;
+        }
+        cx.stop_propagation();
         self.change(
             |tree| {
                 tree.delete();
@@ -352,20 +728,27 @@ impl Workspace {
                 self.page = page;
                 self.files_refresh(cx);
             }
+            crate::Page::Home => {
+                self.prune_recent(cx);
+                self.page = page;
+                cx.notify();
+            }
             _ => {
                 self.page = page;
                 cx.notify();
             }
         }
+        self.tab_menu = None;
         self.sync_database_panel(cx);
     }
 
     pub(super) fn home(&mut self, _: &Home, _: &mut Window, cx: &mut Context<Self>) {
-        self.page = if self.page == Page::Home {
-            Page::Board
+        if self.page == Page::Home {
+            self.page = Page::Board;
         } else {
-            Page::Home
-        };
+            self.prune_recent(cx);
+            self.page = Page::Home;
+        }
         self.sync_database_panel(cx);
         cx.notify();
     }
@@ -377,5 +760,515 @@ impl Workspace {
         };
         self.sync_database_panel(cx);
         cx.notify();
+    }
+
+    pub(crate) fn open_tab_menu(&mut self, index: usize, x: f32, y: f32) {
+        if index < self.documents.len() {
+            self.tab_menu = Some(TabMenu { index, x, y });
+        }
+    }
+
+    pub(crate) fn close_tab_menu(&mut self, cx: &mut Context<Self>) {
+        if self.tab_menu.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn tab_menu_duplicate(&mut self, cx: &mut Context<Self>) {
+        if let Some(menu) = self.tab_menu.take() {
+            self.duplicate_tab(menu.index, cx);
+        }
+    }
+
+    pub(crate) fn tab_menu_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(menu) = self.tab_menu.take() {
+            self.begin_rename_tab(menu.index, window, cx);
+        }
+    }
+
+    pub(crate) fn tab_menu_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(menu) = self.tab_menu.take() {
+            self.request_close_tab(menu.index, window, cx);
+        }
+    }
+
+    pub(super) fn rename_active_tab(
+        &mut self,
+        _: &RenameTab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.stop_propagation();
+        if self.confirm.is_none() && self.tab_menu.is_none() {
+            self.begin_rename_tab(self.game, window, cx);
+        }
+    }
+
+    pub(crate) fn tab_menu_overlay(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let menu = self.tab_menu?;
+        if menu.index >= self.documents.len() {
+            return None;
+        }
+        let item = |id: &'static str, label: &'static str, danger: bool| {
+            div()
+                .id(id)
+                .debug_selector(move || id.into())
+                .role(gpui::Role::Button)
+                .aria_label(t(label))
+                .tab_index(0)
+                .focus(|s| s.bg(theme::surface_hover()))
+                .px(px(10.))
+                .py(px(6.))
+                .rounded(px(theme::RADIUS_XS))
+                .cursor_pointer()
+                .text_size(px(theme::FONT_SM))
+                .text_color(if danger {
+                    theme::danger()
+                } else {
+                    theme::text()
+                })
+                .hover(|s| s.bg(theme::surface_hover()))
+                .child(t(label))
+        };
+        Some(
+            div()
+                .id("tab-menu-layer")
+                .absolute()
+                .inset_0()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|view, _, _, cx| {
+                        cx.stop_propagation();
+                        view.close_tab_menu(cx);
+                    }),
+                )
+                .child(
+                    div()
+                        .id("tab-context-menu")
+                        .debug_selector(|| "tab-context-menu".into())
+                        .absolute()
+                        .left(px(menu.x))
+                        .top(px(menu.y))
+                        .w(px(180.))
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .p(px(4.))
+                        .rounded(px(theme::RADIUS_SM))
+                        .border_1()
+                        .border_color(theme::border())
+                        .bg(theme::overlay())
+                        .shadow_md()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .child(item("tab-menu-duplicate", "Duplicate Tab", false).on_click(
+                            cx.listener(|view, _, _, cx| {
+                                view.tab_menu_duplicate(cx);
+                            }),
+                        ))
+                        .child(
+                            item("tab-menu-rename", "Rename Tab", false).on_click(cx.listener(
+                                |view, _, window, cx| {
+                                    view.tab_menu_rename(window, cx);
+                                },
+                            )),
+                        )
+                        .child(
+                            item("tab-menu-close", "Close Tab", true).on_click(cx.listener(
+                                |view, _, window, cx| {
+                                    view.tab_menu_close(window, cx);
+                                },
+                            )),
+                        ),
+                ),
+        )
+    }
+
+    pub(crate) fn confirm_dialog(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let state = self.confirm.as_ref()?;
+        let (title, body, discard_label, save_label) = match state.kind {
+            ConfirmKind::CloseTab(_) | ConfirmKind::CloseAll => (
+                "Unsaved Changes",
+                "You have unsaved changes. Do you want to save them before closing?",
+                "Close Without Saving",
+                Some("Save and Close"),
+            ),
+            ConfirmKind::SwitchGame { .. } => (
+                "Unsaved Changes",
+                "You have unsaved changes. Do you want to save them before switching games?",
+                "Discard Changes",
+                Some("Save and Switch"),
+            ),
+            ConfirmKind::ClearData => (
+                "Clear data",
+                "Are you sure you want to clear all saved data?",
+                "Clear data",
+                None,
+            ),
+        };
+        let saving = state.saving;
+        let mut buttons = div().flex().items_center().justify_end().gap(px(8.));
+        buttons = buttons.child(
+            button("Cancel")
+                .debug_selector(|| "confirm-cancel".into())
+                .on_click(cx.listener(|view, _, window, cx| {
+                    if !view.confirm.as_ref().is_some_and(|state| state.saving) {
+                        view.confirm_cancel(cx);
+                        view.focus.focus(window, cx);
+                    }
+                })),
+        );
+        buttons = buttons.child(
+            danger_button("confirm-discard", discard_label, discard_label)
+                .debug_selector(|| "confirm-discard".into())
+                .when(saving, |b| b.opacity(0.6))
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.confirm_discard(window, cx);
+                    view.focus.focus(window, cx);
+                })),
+        );
+        if let Some(label) = save_label {
+            buttons = buttons.child(
+                primary_button("confirm-save", label, label)
+                    .debug_selector(|| "confirm-save".into())
+                    .h(px(32.))
+                    .when(saving, |b| b.opacity(0.6))
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.confirm_save(window, cx);
+                        view.focus.focus(window, cx);
+                    })),
+            );
+        }
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .p(px(theme::SPACE_MD))
+            .child(
+                div()
+                    .text_size(px(theme::FONT_SM))
+                    .text_color(theme::text())
+                    .child(t(body)),
+            );
+        if let Some(error) = &state.error {
+            body = body.child(
+                div()
+                    .debug_selector(|| "confirm-error".into())
+                    .text_size(px(theme::FONT_SM))
+                    .text_color(theme::danger())
+                    .child(error.clone()),
+            );
+        }
+        body = body.child(div().mt(px(6.)).child(buttons));
+        Some(
+            div()
+                .id("confirm-dialog")
+                .debug_selector(|| "confirm-dialog".into())
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(theme::dim_black())
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|view, _, _, cx| {
+                        if !view.confirm.as_ref().is_some_and(|state| state.saving) {
+                            view.confirm_cancel(cx);
+                        }
+                    }),
+                )
+                .child(
+                    card()
+                        .w(px(430.))
+                        .overflow_hidden()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .p(px(theme::SPACE_MD))
+                                .border_b_1()
+                                .border_color(theme::border())
+                                .child(
+                                    div()
+                                        .text_size(px(theme::FONT_MD))
+                                        .font_weight(theme::WEIGHT_BOLD)
+                                        .child(t(title)),
+                                )
+                                .child(
+                                    icon_button("confirm-close", "x", "Close", false, 26.)
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            if !view
+                                                .confirm
+                                                .as_ref()
+                                                .is_some_and(|state| state.saving)
+                                            {
+                                                view.confirm_cancel(cx);
+                                                view.focus.focus(window, cx);
+                                            }
+                                        })),
+                                ),
+                        )
+                        .child(body),
+                ),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bind_keys;
+    use gpui::{MouseButton, TestAppContext, VisualTestContext};
+
+    fn open(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext) {
+        cx.update(bind_keys);
+        cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        })
+    }
+
+    fn double_click(cx: &mut VisualTestContext, position: gpui::Point<gpui::Pixels>) {
+        cx.simulate_event(gpui::MouseDownEvent {
+            position,
+            button: MouseButton::Left,
+            click_count: 2,
+            ..Default::default()
+        });
+        cx.simulate_event(gpui::MouseUpEvent {
+            position,
+            button: MouseButton::Left,
+            click_count: 2,
+            ..Default::default()
+        });
+    }
+
+    fn aux_click(
+        cx: &mut VisualTestContext,
+        position: gpui::Point<gpui::Pixels>,
+        button: MouseButton,
+    ) {
+        cx.simulate_event(gpui::MouseDownEvent {
+            position,
+            button,
+            click_count: 1,
+            ..Default::default()
+        });
+        cx.simulate_event(gpui::MouseUpEvent {
+            position,
+            button,
+            click_count: 1,
+            ..Default::default()
+        });
+    }
+
+    #[gpui::test]
+    fn rename_tab_inline_f2_double_click_and_escape(cx: &mut TestAppContext) {
+        let (workspace, cx) = open(cx);
+        let _ = cx.debug_bounds("tab-0").unwrap().center();
+        cx.simulate_keystrokes("f2");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("tab-rename-input").is_some());
+        workspace.update(cx, |view, cx| {
+            let field = view.tab_rename.as_ref().unwrap().field.clone();
+            field.update(cx, |field, cx| field.set_text("Renamed".into(), cx));
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert!(view.tab_rename.is_none());
+            assert_eq!(view.documents[0].read(cx).title(cx), "Renamed");
+            assert_eq!(
+                view.documents[0].read(cx).custom_title.as_deref(),
+                Some("Renamed")
+            );
+        });
+
+        // Escape restores the previous title and stops editing.
+        cx.simulate_keystrokes("f2");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            let field = view.tab_rename.as_ref().unwrap().field.clone();
+            field.update(cx, |field, cx| field.set_text("Throw away".into(), cx));
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert!(view.tab_rename.is_none());
+            assert_eq!(view.documents[0].read(cx).title(cx), "Renamed");
+        });
+
+        // Double click starts editing too.
+        let tab = cx.debug_bounds("tab-0").unwrap().center();
+        double_click(cx, tab);
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("tab-rename-input").is_some());
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("tab-rename-input").is_none());
+
+        // Clicking outside commits the inline edit.
+        cx.simulate_keystrokes("f2");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            let field = view.tab_rename.as_ref().unwrap().field.clone();
+            field.update(cx, |field, cx| field.set_text("Outside".into(), cx));
+        });
+        cx.run_until_parked();
+        let board = cx.debug_bounds("e2").unwrap().center();
+        cx.simulate_click(board, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert!(view.tab_rename.is_none());
+            assert_eq!(view.documents[0].read(cx).title(cx), "Outside");
+        });
+    }
+
+    #[gpui::test]
+    fn duplicate_tab_clones_tree_title_and_origin(cx: &mut TestAppContext) {
+        let (workspace, cx) = open(cx);
+        workspace.update(cx, |view, cx| {
+            view.play("e4", cx);
+            view.play("e5", cx);
+            view.documents[0].update(cx, |doc, _| {
+                doc.custom_title = Some("Study".into());
+                doc.flipped = true;
+            });
+            view.duplicate_tab(0, cx);
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.documents.len(), 2);
+            assert_eq!(view.game, 1);
+            let copy = view.documents[1].read(cx);
+            assert_eq!(copy.tree, view.documents[0].read(cx).tree);
+            assert_eq!(copy.custom_title.as_deref(), Some("Study"));
+            assert!(copy.flipped);
+            assert!(copy.dirty());
+            assert!(view.dirty(1, cx));
+        });
+    }
+
+    #[gpui::test]
+    fn context_menu_and_middle_click_operate_on_tabs(cx: &mut TestAppContext) {
+        let (workspace, cx) = open(cx);
+        workspace.update(cx, |view, cx| view.play("e4", cx));
+        cx.simulate_keystrokes(shortcut!("n"));
+        cx.run_until_parked();
+        // Tab 0 is dirty (e4), tab 1 is a clean blank tab.
+        let tab0 = cx.debug_bounds("tab-0").unwrap().center();
+        aux_click(cx, tab0, MouseButton::Right);
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("tab-context-menu").is_some());
+        let duplicate = cx.debug_bounds("tab-menu-duplicate").unwrap().center();
+        cx.simulate_click(duplicate, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.documents.len(), 3);
+            assert_eq!(view.game, 2);
+            assert_eq!(view.tree(cx).nodes()[1].san, "e4");
+        });
+        // Right-click rename opens the inline field.
+        let tab2 = cx.debug_bounds("tab-2").unwrap().center();
+        aux_click(cx, tab2, MouseButton::Right);
+        cx.run_until_parked();
+        let rename = cx.debug_bounds("tab-menu-rename").unwrap().center();
+        cx.simulate_click(rename, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("tab-rename-input").is_some());
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        // Right-click close on a dirty tab asks for confirmation.
+        let tab0 = cx.debug_bounds("tab-0").unwrap().center();
+        aux_click(cx, tab0, MouseButton::Right);
+        cx.run_until_parked();
+        let close = cx.debug_bounds("tab-menu-close").unwrap().center();
+        cx.simulate_click(close, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("confirm-dialog").is_some());
+        let cancel = cx.debug_bounds("confirm-cancel").unwrap().center();
+        cx.simulate_click(cancel, Default::default());
+        cx.run_until_parked();
+        // Middle-click closes the clean tab immediately.
+        let clean = cx.debug_bounds("tab-1").unwrap().center();
+        aux_click(cx, clean, MouseButton::Middle);
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert_eq!(view.documents.len(), 2));
+        assert!(cx.debug_bounds("confirm-dialog").is_none());
+    }
+
+    #[gpui::test]
+    fn drag_reorder_tab_bar_sidebar_toggles(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let profile_dir = profile.path().to_path_buf();
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| view.play("e4", cx));
+        cx.simulate_keystrokes(shortcut!("n"));
+        cx.run_until_parked();
+        cx.simulate_keystrokes(shortcut!("n"));
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.documents.len(), 3);
+            assert_eq!(view.game, 2);
+            view.select_tab_ordinal(2, cx);
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert_eq!(view.game, 1));
+
+        // Drag the third tab to the first position.
+        let order_before: Vec<_> = workspace.read_with(cx, |view, _| view.documents.clone());
+        let from = cx.debug_bounds("tab-shell-2").unwrap().center();
+        let to = cx.debug_bounds("tab-shell-0").unwrap().center();
+        cx.simulate_mouse_down(from, MouseButton::Left, Default::default());
+        cx.simulate_mouse_move(
+            from + gpui::point(px(8.), px(0.)),
+            MouseButton::Left,
+            Default::default(),
+        );
+        cx.simulate_mouse_move(to, MouseButton::Left, Default::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, Default::default());
+        cx.run_until_parked();
+        let order_after: Vec<_> = workspace.read_with(cx, |view, _| view.documents.clone());
+        assert_ne!(
+            order_before, order_after,
+            "drag should reorder the tab strip"
+        );
+        assert_eq!(order_after[0], order_before[2]);
+        // Direct move keeps the active document selected.
+        workspace.update(cx, |view, cx| {
+            let active_before = view.documents[view.game].clone();
+            view.move_tab(0, 2, cx);
+            assert_eq!(view.documents[view.game], active_before);
+        });
+
+        // Tab bar and sidebar toggles persist in preferences.
+        assert!(cx.debug_bounds("tab-new").is_some());
+        cx.simulate_keystrokes(shortcut!("shift-t"));
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert!(!view.preferences.show_tab_bar));
+        assert!(cx.debug_bounds("tab-new").is_none());
+        cx.simulate_keystrokes(shortcut!("shift-t"));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("tab-new").is_some());
+
+        assert!(cx.debug_bounds("sidebar-home").is_some());
+        cx.simulate_keystrokes(shortcut!("shift-b"));
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert!(!view.preferences.show_sidebar));
+        assert!(cx.debug_bounds("sidebar-home").is_none());
+        cx.run_until_parked();
+        let saved = crate::preferences::load_from_dir(profile.path()).unwrap();
+        assert!(!saved.show_sidebar);
+        assert!(saved.show_tab_bar);
     }
 }

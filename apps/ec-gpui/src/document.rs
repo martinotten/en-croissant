@@ -33,6 +33,12 @@ pub struct Document {
     pub flipped: bool,
     pub engine: Option<PathBuf>,
     pub lines: u16,
+    /// Whether the evaluation bar (and engine arrows) are shown for this tab.
+    pub eval_open: bool,
+    /// Whether the move list is blurred/hidden for this tab.
+    pub notation_blurred: bool,
+    /// Whether the active analysis engine runs for this tab.
+    pub analysis_enabled: bool,
     pub revision: u64,
     pub saved: u64,
     pub saving: bool,
@@ -66,6 +72,9 @@ impl Document {
             index,
             path,
             lines: 1,
+            eval_open: true,
+            notation_blurred: false,
+            analysis_enabled: true,
             ..Default::default()
         }
     }
@@ -103,6 +112,49 @@ impl Document {
 
     pub fn dirty(&self) -> bool {
         self.saved != self.revision
+    }
+
+    /// Creates an independent copy of this document's editable state,
+    /// including unsaved edits, origin, title and view flags. Play tabs are
+    /// not cloneable because their live session is owned by `PlayTab`.
+    pub fn duplicate(&self) -> Option<Self> {
+        if self.is_play() {
+            return None;
+        }
+        let mut copy = Self::new(
+            self.tree.clone(),
+            self.source.clone(),
+            self.index,
+            self.path.clone(),
+        );
+        copy.database = self.database.clone();
+        copy.custom_title = self.custom_title.clone();
+        copy.saved_tab_id = self.saved_tab_id.clone();
+        copy.flipped = self.flipped;
+        copy.engine = self.engine.clone();
+        copy.lines = self.lines;
+        copy.eval_open = self.eval_open;
+        copy.notation_blurred = self.notation_blurred;
+        copy.analysis_enabled = self.analysis_enabled;
+        copy.practice_path = self.practice_path.clone();
+        copy.revision = 1;
+        copy.saved = if self.dirty() { 0 } else { 1 };
+        Some(copy)
+    }
+
+    /// Replaces the active game inside this tab while keeping its identity
+    /// (title, engine choice and view flags), mirroring React's `setPage`.
+    pub fn replace_game(&mut self, tree: Tree, index: usize) {
+        self.tree = tree;
+        self.index = index;
+        self.undo.clear();
+        self.redo.clear();
+        self.next_revision = 0;
+        self.revision = 0;
+        self.saved = 0;
+        self.saving = false;
+        self.practice = None;
+        self.practice_path = None;
     }
 
     // Keep selection with each edit, but don't add history for navigation

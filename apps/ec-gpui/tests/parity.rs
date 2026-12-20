@@ -167,3 +167,52 @@ fn typescript_fixture_subset() {
         }
     }
 }
+
+#[test]
+fn long_comments_escaped_tags_nags_shapes_and_malformed_input() {
+    // Mirrors the React lexer/parser/export tests: long comments survive,
+    // quoted tag escapes round-trip, symbolic and unknown NAGs are preserved,
+    // and edit operations keep metadata/shapes/export consistent.
+    let comment = "é".repeat(20_000);
+    let pgn = format!(
+        "[Annotator \"Ana \\\"Quoted\\\" \\\\ Name\"]\n[White \"Alice\"]\n[Black \"Bob\"]\n[Result \"1-0\"]\n[WhiteElo \"+1501\"]\n\n1. e4! {{[%cal Ge2e4] [%csl Rh8] [%eval 0.35] {comment}}} e5?! $99 1-0"
+    );
+    let mut tree = Tree::parse(&pgn).unwrap();
+    assert_eq!(tree.result(), "1-0");
+    let tags = tree.tags();
+    let annotator = tags.iter().find(|(k, _)| k == "Annotator").unwrap();
+    assert_eq!(annotator.1, "Ana \"Quoted\" \\ Name");
+    let nodes = tree.nodes();
+    let e4 = nodes[0].children[0];
+    assert_eq!(nodes[e4].nags, vec![1]);
+    assert!(nodes[e4].comments[0].contains(&comment));
+    assert!(nodes[e4].comments[0].contains("[%cal Ge2e4]"));
+    let e5 = nodes[e4].children[0];
+    assert_eq!(nodes[e5].nags, vec![6, 99]);
+    let exported = tree.to_pgn();
+    let reopened = Tree::parse(&exported).unwrap();
+    assert_eq!(reopened.result(), "1-0");
+    assert_eq!(reopened.tags(), tags);
+    assert_eq!(reopened.nodes()[e5].nags, vec![6, 99]);
+
+    // Edits: annotation replacement, shape clearing and FEN reset.
+    tree.select(e4);
+    tree.annotate(3);
+    assert_eq!(tree.nodes()[e4].nags, vec![3]);
+    tree.clear_shapes();
+    assert!(!tree.nodes()[e4].comments[0].contains("[%cal"));
+    assert!(!tree.nodes()[e4].comments[0].contains("[%csl"));
+    let setup = Tree::from_fen("4k3/8/8/8/8/8/8/4K3 w - - 0 1").unwrap();
+    assert!(
+        setup
+            .to_pgn()
+            .contains("[FEN \"4k3/8/8/8/8/8/8/4K3 w - - 0 1\"]")
+    );
+
+    // Malformed inputs: illegal SAN is skipped, empty PGN is an empty tree.
+    let illegal = Tree::parse("1. e4 Zz9 e5 *").unwrap();
+    assert_eq!(illegal.nodes().len(), 3);
+    assert_eq!(illegal.nodes()[1].san, "e4");
+    assert_eq!(illegal.nodes()[2].san, "e5");
+    assert_eq!(Tree::parse("").unwrap(), Tree::default());
+}

@@ -285,7 +285,7 @@ fn pgn_eval(node: &Node) -> Option<f32> {
     found
 }
 
-fn eval_from_comment(comment: &str) -> Option<f32> {
+pub(crate) fn eval_from_comment(comment: &str) -> Option<f32> {
     let marker = "[%eval";
     let mut found = None;
     let mut rest = comment;
@@ -302,7 +302,7 @@ fn eval_from_comment(comment: &str) -> Option<f32> {
     found
 }
 
-fn parse_eval_token(token: &str) -> Option<f32> {
+pub(crate) fn parse_eval_token(token: &str) -> Option<f32> {
     let token = token.split(',').next()?.trim();
     if let Ok(value) = token.parse::<f32>()
         && value.is_finite()

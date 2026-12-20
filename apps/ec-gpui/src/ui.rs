@@ -49,7 +49,10 @@ pub fn activate_with_key<V: 'static>(
 }
 
 pub fn tooltip(label: &'static str) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
-    let text = t(label).to_owned();
+    tooltip_owned(t(label).to_owned())
+}
+
+pub fn tooltip_owned(text: String) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     move |_, cx| {
         cx.new(|_| TooltipView {
             text: text.clone().into(),
@@ -306,6 +309,7 @@ pub fn home_card(
         .gap(px(theme::SPACE_MD))
         .p(px(theme::SPACE_LG))
         .min_h(px(240.))
+        .h_full()
         .child(icon(icon_name, 60., theme::text()))
         .child(
             div()

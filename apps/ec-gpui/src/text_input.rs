@@ -28,6 +28,7 @@ actions!(
         SelectAll,
         Home,
         End,
+        Enter,
         Paste,
         Cut,
         Copy,
@@ -36,6 +37,9 @@ actions!(
 );
 
 const KEY_CONTEXT: &str = "TextInput";
+
+type WindowCallback = std::rc::Rc<dyn Fn(&mut Window, &mut App)>;
+type ChangeCallback = std::rc::Rc<dyn Fn(String, &mut App)>;
 
 pub fn init(cx: &mut App) {
     let scope = Some(KEY_CONTEXT);
@@ -48,6 +52,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("shift-right", SelectRight, scope),
         KeyBinding::new("home", Home, scope),
         KeyBinding::new("end", End, scope),
+        KeyBinding::new("enter", Enter, scope),
         KeyBinding::new("escape", Escape, scope),
         KeyBinding::new(shortcut!("a"), SelectAll, scope),
         KeyBinding::new(shortcut!("v"), Paste, scope),
@@ -81,6 +86,9 @@ pub struct TextField {
     debug_selector: SharedString,
     aria_label: SharedString,
     search_icon: bool,
+    on_enter: Option<WindowCallback>,
+    on_escape: Option<WindowCallback>,
+    on_change: Option<ChangeCallback>,
 }
 
 impl TextField {
@@ -97,7 +105,25 @@ impl TextField {
             debug_selector: "settings-search".into(),
             aria_label: "Search settings".into(),
             search_icon: true,
+            on_enter: None,
+            on_escape: None,
+            on_change: None,
         }
+    }
+
+    pub fn with_on_change(mut self, callback: impl Fn(String, &mut App) + 'static) -> Self {
+        self.on_change = Some(std::rc::Rc::new(callback));
+        self
+    }
+
+    pub fn with_on_enter(mut self, callback: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_enter = Some(std::rc::Rc::new(callback));
+        self
+    }
+
+    pub fn with_on_escape(mut self, callback: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_escape = Some(std::rc::Rc::new(callback));
+        self
     }
 
     pub fn with_identity(
@@ -123,6 +149,9 @@ impl TextField {
         self.marked_range = None;
         self.last_layout = None;
         self.is_selecting = false;
+        if let Some(callback) = self.on_change.clone() {
+            callback(self.content.to_string(), cx);
+        }
         cx.notify();
     }
 
@@ -132,6 +161,15 @@ impl TextField {
 
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
         window.focus(&self.focus_handle, cx);
+    }
+
+    /// Focuses the field and selects all text (used by inline tab rename).
+    pub fn focus_select_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus_handle, cx);
+        self.selected_range = 0..self.content.len();
+        self.selection_reversed = false;
+        window.notify_text_selection_changed(&self.focus_handle);
+        cx.notify();
     }
 
     fn left(&mut self, _: &Left, window: &mut Window, cx: &mut Context<Self>) {
@@ -172,7 +210,17 @@ impl TextField {
         self.move_to(len, window, cx);
     }
 
+    fn enter(&mut self, _: &Enter, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(callback) = self.on_enter.clone() {
+            callback(window, cx);
+        }
+    }
+
     fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(callback) = self.on_escape.clone() {
+            callback(window, cx);
+            return;
+        }
         self.content = "".into();
         self.selected_range = 0..0;
         self.selection_reversed = false;
@@ -436,6 +484,9 @@ impl EntityInputHandler for TextField {
         self.selection_reversed = false;
         self.marked_range.take();
         window.notify_text_input_changed(&self.focus_handle);
+        if let Some(callback) = self.on_change.clone() {
+            callback(self.content.to_string(), cx);
+        }
         cx.notify();
     }
 
@@ -773,6 +824,7 @@ impl Render for TextField {
             .on_action(cx.listener(Self::select_all))
             .on_action(cx.listener(Self::home))
             .on_action(cx.listener(Self::end))
+            .on_action(cx.listener(Self::enter))
             .on_action(cx.listener(Self::escape))
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::cut))

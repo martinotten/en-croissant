@@ -11,14 +11,17 @@ macro_rules! shortcut {
 mod board;
 mod collection;
 mod comment;
+mod data;
 mod diagram;
 mod document;
 mod files;
 mod i18n;
 mod image_export;
 mod instance;
+mod key_actions;
 mod launch;
 mod migration;
+mod navigation;
 mod pages;
 mod preferences;
 mod profile;
@@ -36,6 +39,7 @@ mod tabs;
 mod text_input;
 mod theme;
 mod ui;
+mod window_state;
 
 #[cfg(test)]
 pub(crate) use pages::board::inline_moves;
@@ -60,7 +64,7 @@ enum Page {
     Report,
 }
 
-#[derive(PartialEq, Eq, Clone, Copy)]
+#[derive(PartialEq, Eq, Clone, Copy, Debug)]
 enum PanelTab {
     Analysis,
     Annotate,
@@ -76,6 +80,7 @@ enum SettingsSection {
     Sound,
     Language,
     Keybinds,
+    Data,
     Import,
 }
 
@@ -134,7 +139,34 @@ actions!(
         BoardSetup,
         ShowReport,
         Escape,
-        Quit
+        Quit,
+        CopyPgn,
+        ClearShapes,
+        GoBranchStart,
+        GoBranchEnd,
+        NextBranch,
+        PreviousBranch,
+        NextBranching,
+        PreviousBranching,
+        ToggleEvalBar,
+        ToggleAllEngines,
+        ToggleBlur,
+        PreviousGame,
+        NextGame,
+        ToggleSidebar,
+        ToggleTabBar,
+        PracticeTabAction,
+        AnalysisTabAction,
+        DatabaseTabAction,
+        AnnotateTabAction,
+        InfoTabAction,
+        AnnotationBrilliant,
+        AnnotationGood,
+        AnnotationInteresting,
+        AnnotationDubious,
+        AnnotationMistake,
+        AnnotationBlunder,
+        RenameTab
     ]
 );
 
@@ -188,6 +220,17 @@ struct Workspace {
     migration: migration::MigrationState,
     practice_settings: migration::PracticeSettingsStore,
     practice_ui: pages::practice::PracticeUi,
+    tab_rename: Option<tabs::TabRename>,
+    tab_menu: Option<tabs::TabMenu>,
+    confirm: Option<tabs::ConfirmState>,
+    about_open: bool,
+    home_rep_open: bool,
+    home_rep_name: Entity<text_input::TextField>,
+    home_rep_black: bool,
+    home_rep_error: String,
+    window_state: Option<window_state::StoredWindowState>,
+    _window_state_sub: Option<gpui::Subscription>,
+    window_save: Option<Task<()>>,
 }
 
 impl Drop for Workspace {
@@ -247,6 +290,10 @@ impl Workspace {
                     let _ = view.preferences.save();
                 }
             }
+            if let (Some(dir), Some(state)) = (&view.profile_dir, &view.window_state) {
+                view.window_save = None;
+                let _ = window_state::save_to_dir(dir, state);
+            }
             async {}
         })
         .detach();
@@ -282,6 +329,35 @@ impl Workspace {
             .as_ref()
             .and_then(|dir| migration::read_practice_settings(dir).ok())
             .unwrap_or_default();
+        let rep_weak = cx.weak_entity();
+        let rep_escape_weak = rep_weak.clone();
+        let rep_enter_weak = rep_weak;
+        let home_rep_name = cx.new(|cx| {
+            text_input::TextField::new(cx, t("Enter repertoire name"))
+                .with_identity("home-rep-name", "Repertoire name")
+                .without_icon()
+                .with_on_enter(move |window, cx| {
+                    let weak = rep_enter_weak.clone();
+                    window.defer(cx, move |_window, cx| {
+                        let _ = weak.update(cx, |view, cx| {
+                            if view.home_rep_open {
+                                view.home_repertoire_submit(cx);
+                            }
+                        });
+                    });
+                })
+                .with_on_escape(move |window, cx| {
+                    let weak = rep_escape_weak.clone();
+                    window.defer(cx, move |window, cx| {
+                        let _ = weak.update(cx, |view, cx| {
+                            if view.home_rep_open {
+                                view.close_home_repertoire(cx);
+                                view.focus.focus(window, cx);
+                            }
+                        });
+                    });
+                })
+        });
         let mut view = Self {
             comparison: None,
             setup_board: setup::Setup::new(&Tree::default().fen()),
@@ -332,6 +408,17 @@ impl Workspace {
             migration,
             practice_settings,
             practice_ui: pages::practice::PracticeUi::default(),
+            tab_rename: None,
+            tab_menu: None,
+            confirm: None,
+            about_open: false,
+            home_rep_open: false,
+            home_rep_name,
+            home_rep_black: false,
+            home_rep_error: String::new(),
+            window_state: None,
+            _window_state_sub: None,
+            window_save: None,
         };
         cx.observe(&view.files.search, |view, _, cx| {
             if view.page == Page::Files {
@@ -352,6 +439,12 @@ impl Workspace {
             })
             .detach();
         }
+        cx.observe(&view.home_rep_name, |view, _, cx| {
+            if view.page == Page::Home {
+                cx.notify();
+            }
+        })
+        .detach();
         let name_field = view.engines_page.name.clone();
         cx.observe(&name_field, |view, field, cx| {
             view.engine_field_edited(pages::engines::EngineField::Name, field.clone(), cx);
@@ -374,6 +467,7 @@ impl Workspace {
             view.load_account_state_from_dir(dir.clone(), cx);
             view.load_saved_tabs_from_dir(&dir, cx);
         }
+        view.log_startup();
         view
     }
 
@@ -545,6 +639,9 @@ impl Workspace {
         self.evaluation.clear();
         let doc = self.documents[self.game].read(cx);
         let lines = doc.lines;
+        if !doc.analysis_enabled {
+            return;
+        }
         let Some(engine) = doc.engine.clone() else {
             return;
         };
@@ -699,8 +796,23 @@ impl Workspace {
                         Self::recent_entry(&mut view.recent, path);
                         view.persist(cx);
                     }
+                    let is_repertoire = origin.as_ref().is_some_and(|path| {
+                        std::fs::read(path.with_extension("info"))
+                            .ok()
+                            .and_then(|bytes| {
+                                serde_json::from_slice::<files::FileInfoMetadata>(&bytes).ok()
+                            })
+                            .is_some_and(|metadata| metadata.kind == files::FileType::Repertoire)
+                    });
+                    let title = game_title(&tree);
                     let mut doc = Document::new(tree, file, game, origin);
                     doc.flipped = flipped;
+                    if let Some(title) = title {
+                        doc.custom_title = Some(title);
+                    }
+                    if is_repertoire {
+                        view.panel_tab = PanelTab::Practice;
+                    }
                     view.add_tab(doc, cx);
                 }
                 Err(error) => {
@@ -807,6 +919,30 @@ impl Workspace {
     }
 
     fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
+        if self.confirm.is_some() {
+            self.confirm_cancel(cx);
+            self.focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
+        if self.about_open {
+            self.close_about(cx);
+            self.focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
+        if self.home_rep_open {
+            self.close_home_repertoire(cx);
+            self.focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
+        if self.tab_menu.is_some() {
+            self.close_tab_menu(cx);
+            self.focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
         if self.page == Page::Files {
             if !self.files_escape(cx) {
                 self.page = Page::Board;
@@ -895,6 +1031,9 @@ impl Workspace {
         let stroke = &event.keystroke;
         let mods = stroke.modifiers;
         let key = stroke.key.as_str();
+        if self.confirm.is_some() || self.about_open {
+            return;
+        }
         if self.page == Page::Files {
             if (mods.control || mods.platform) && key == "f" {
                 self.files
@@ -914,6 +1053,17 @@ impl Workspace {
             if self.files_key(key, cx) {
                 cx.notify();
             }
+            return;
+        }
+        if self.focus.is_focused(window)
+            && !self.confirming
+            && (mods.alt || mods.control)
+            && !mods.platform
+            && !mods.shift
+            && let Ok(digit) = key.parse::<usize>()
+            && (1..=9).contains(&digit)
+        {
+            self.select_tab_ordinal(digit, cx);
             return;
         }
         if self.page == Page::Settings
@@ -1046,10 +1196,16 @@ impl Workspace {
 
     fn back(&mut self, _: &Back, window: &mut Window, cx: &mut Context<Self>) {
         if self.sound_slider_focused(window) {
+            cx.stop_propagation();
             let next = (self.preferences.sound_volume - 0.05).max(0.0);
             self.set_sound_volume(next, cx);
             return;
         }
+        if self.page != Page::Board {
+            cx.propagate();
+            return;
+        }
+        cx.stop_propagation();
         self.navigate(
             |tree| {
                 tree.back();
@@ -1059,10 +1215,16 @@ impl Workspace {
     }
     fn forward(&mut self, _: &Forward, window: &mut Window, cx: &mut Context<Self>) {
         if self.sound_slider_focused(window) {
+            cx.stop_propagation();
             let next = (self.preferences.sound_volume + 0.05).min(1.0);
             self.set_sound_volume(next, cx);
             return;
         }
+        if self.page != Page::Board {
+            cx.propagate();
+            return;
+        }
+        cx.stop_propagation();
         if self.documents[self.game].read(cx).is_play() {
             return;
         }
@@ -1097,33 +1259,41 @@ impl Workspace {
     }
     fn go_start(&mut self, _: &GoStart, window: &mut Window, cx: &mut Context<Self>) {
         if self.sound_slider_focused(window) {
+            cx.stop_propagation();
             self.set_sound_volume(0.0, cx);
             return;
         }
-        self.navigate(
-            |tree| {
-                tree.select(0);
-            },
-            cx,
-        );
+        if self.page != Page::Board {
+            cx.propagate();
+            return;
+        }
+        cx.stop_propagation();
+        self.navigate(navigation::go_to_start, cx);
     }
     fn go_end(&mut self, _: &GoEnd, window: &mut Window, cx: &mut Context<Self>) {
         if self.sound_slider_focused(window) {
+            cx.stop_propagation();
             self.set_sound_volume(1.0, cx);
             return;
         }
-        self.navigate(
-            |tree| {
-                let mut id = tree.current();
-                while let Some(&next) = tree.nodes()[id].children.first() {
-                    id = next;
-                }
-                tree.select(id);
-            },
-            cx,
-        );
+        if self.page != Page::Board {
+            cx.propagate();
+            return;
+        }
+        cx.stop_propagation();
+        self.navigate(navigation::go_to_end, cx);
     }
-    fn flip(&mut self, _: &Flip, _: &mut Window, cx: &mut Context<Self>) {
+    fn flip(&mut self, _: &Flip, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.page, Page::Board | Page::Play | Page::Puzzles) {
+            match self.shortcut_gate('f', window, cx) {
+                key_actions::ShortcutGate::Defer => {
+                    cx.propagate();
+                    return;
+                }
+                key_actions::ShortcutGate::Execute => cx.stop_propagation(),
+                key_actions::ShortcutGate::ExecuteAndPropagate => cx.propagate(),
+            }
+        }
         if self.page == Page::Play {
             if let Some(play) = self.active_play_tab(cx) {
                 play.update(cx, |tab, cx| tab.toggle_flip(cx));
@@ -1147,11 +1317,44 @@ impl Workspace {
     }
 }
 
+fn game_title(tree: &Tree) -> Option<String> {
+    if tree.tags().is_empty() {
+        return None;
+    }
+    let tag = |name: &str| {
+        tree.tags()
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.trim().to_string())
+    };
+    let white = tag("White").unwrap_or_default();
+    let black = tag("Black").unwrap_or_default();
+    let named = |value: &str| !value.is_empty() && value != "?";
+    if named(&white) || named(&black) {
+        let white = if white.is_empty() || white == "?" {
+            "?"
+        } else {
+            &white
+        };
+        let black = if black.is_empty() || black == "?" {
+            "?"
+        } else {
+            &black
+        };
+        return Some(format!("{white} - {black}"));
+    }
+    if let Some(event) = tag("Event").filter(|event| !event.is_empty() && event != "?") {
+        return Some(event);
+    }
+    Some("Unknown".into())
+}
+
 fn bind_keys(cx: &mut App) {
+    // Register the global shortcuts first so the text-input/comment editors'
+    // own bindings win (same context depth, later definitions take priority).
+    shortcuts::init(cx, &Preferences::load().unwrap_or_default());
     comment::init(cx);
     text_input::init(cx);
-    // Missing or invalid profiles fall back to the built-in shortcuts.
-    shortcuts::init(cx, &Preferences::load().unwrap_or_default());
 }
 
 fn main() {
@@ -1201,18 +1404,55 @@ fn main() {
     app.run(move |cx: &mut App| {
         let _instance_server = server;
         bind_keys(cx);
-        let bounds = Bounds::centered(None, size(px(1050.), px(760.)), cx);
+        let displays: Vec<window_state::DisplayRect> = cx
+            .displays()
+            .iter()
+            .map(|display| {
+                let bounds = display.visible_bounds();
+                window_state::DisplayRect {
+                    x: f32::from(bounds.origin.x),
+                    y: f32::from(bounds.origin.y),
+                    width: f32::from(bounds.size.width),
+                    height: f32::from(bounds.size.height),
+                }
+            })
+            .collect();
+        let saved_window = preferences::profile_dir_path()
+            .ok()
+            .and_then(|dir| window_state::load_from_dir(&dir));
+        let restored = window_state::restored_rect(saved_window, &displays).map(|state| {
+            let bounds = Bounds::new(
+                gpui::point(px(state.x), px(state.y)),
+                size(px(state.width), px(state.height)),
+            );
+            if state.maximized {
+                WindowBounds::Maximized(bounds)
+            } else {
+                WindowBounds::Windowed(bounds)
+            }
+        });
+        let bounds = restored.unwrap_or_else(|| {
+            WindowBounds::centered(
+                None,
+                size(
+                    px(window_state::FIRST_RUN_WIDTH),
+                    px(window_state::FIRST_RUN_HEIGHT),
+                ),
+                cx,
+            )
+        });
         let window_inbox = inbox.clone();
         let reopen_for_run = Rc::clone(&reopen_window);
         let open = cx.open_window(
             WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                window_bounds: Some(bounds),
                 window_min_size: Some(size(px(680.), px(540.))),
                 ..Default::default()
             },
             move |window, cx| {
                 cx.new(|cx| {
                     let mut view = Workspace::new(cx);
+                    view.attach_window_state(window, cx);
                     let weak = cx.weak_entity();
                     window.on_window_should_close(cx, move |window, cx| {
                         weak.update(cx, |view, cx| view.request_close(true, window, cx))
@@ -1267,7 +1507,7 @@ mod tests {
             view
         });
         workspace.update(cx, |view, cx| view.play("e4", cx));
-        cx.simulate_keystrokes(shortcut!("shift-b"));
+        cx.simulate_keystrokes(shortcut!("shift-e"));
         cx.run_until_parked();
         workspace.update(cx, |view, _| assert!(view.page == Page::Setup));
         cx.simulate_keystrokes(shortcut!("shift-r"));
@@ -1312,9 +1552,16 @@ mod tests {
         workspace.update(cx, |view, cx| view.play("e4", cx));
         cx.simulate_keystrokes(shortcut!("w"));
         cx.run_until_parked();
-        assert!(cx.has_pending_prompt());
-        cx.simulate_prompt_answer("Cancel");
+        assert!(cx.debug_bounds("confirm-dialog").is_some());
+        let cancel = cx.debug_bounds("confirm-cancel").unwrap().center();
+        cx.simulate_click(cancel, Default::default());
         cx.run_until_parked();
+        assert!(cx.debug_bounds("confirm-dialog").is_none());
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.documents.len(), 1);
+            assert_eq!(view.tree(cx).nodes()[1].san, "e4");
+        });
+
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("new.pgn");
         for existing in [false, true] {
@@ -1329,9 +1576,31 @@ mod tests {
                 }
             });
         }
+
+        // Save and Close asks for a new path and closes on success.
+        let saved_close = dir.path().join("saved-close.pgn");
         cx.simulate_keystrokes(shortcut!("w"));
         cx.run_until_parked();
-        cx.simulate_prompt_answer("Discard");
+        assert!(cx.debug_bounds("confirm-dialog").is_some());
+        let save = cx.debug_bounds("confirm-save").unwrap().center();
+        cx.simulate_click(save, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("confirm-dialog").is_some());
+        cx.simulate_new_path_selection(|_| Some(saved_close.clone()));
+        cx.run_until_parked();
+        assert_eq!(std::fs::read_to_string(&saved_close).unwrap(), "1. e4 e5 *");
+        assert!(cx.debug_bounds("confirm-dialog").is_none());
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.documents.len(), 1);
+            assert_eq!(view.tree(cx), &Tree::default());
+        });
+
+        // Discard closes without writing.
+        workspace.update(cx, |view, cx| view.play("d4", cx));
+        cx.simulate_keystrokes(shortcut!("w"));
+        cx.run_until_parked();
+        let discard = cx.debug_bounds("confirm-discard").unwrap().center();
+        cx.simulate_click(discard, Default::default());
         cx.run_until_parked();
         workspace.update(cx, |view, cx| assert_eq!(view.tree(cx), &Tree::default()));
     }
@@ -1483,13 +1752,15 @@ mod tests {
         let close_first = cx.debug_bounds("tab-close-0").unwrap().center();
         cx.simulate_click(close_first, Default::default());
         cx.run_until_parked();
-        assert!(cx.has_pending_prompt());
-        cx.simulate_prompt_answer("Cancel");
+        assert!(cx.debug_bounds("confirm-dialog").is_some());
+        let cancel = cx.debug_bounds("confirm-cancel").unwrap().center();
+        cx.simulate_click(cancel, Default::default());
         cx.run_until_parked();
         workspace.update(cx, |view, _| assert_eq!(view.documents.len(), 2));
         cx.simulate_click(close_first, Default::default());
         cx.run_until_parked();
-        cx.simulate_prompt_answer("Discard");
+        let discard = cx.debug_bounds("confirm-discard").unwrap().center();
+        cx.simulate_click(discard, Default::default());
         cx.run_until_parked();
         workspace.update(cx, |view, cx| {
             assert_eq!(view.documents.len(), 1);
@@ -1501,7 +1772,7 @@ mod tests {
         let close_first = cx.debug_bounds("tab-close-0").unwrap().center();
         cx.simulate_click(close_first, Default::default());
         cx.run_until_parked();
-        assert!(!cx.has_pending_prompt());
+        assert!(cx.debug_bounds("confirm-dialog").is_none());
         workspace.update(cx, |view, _| {
             assert_eq!(view.documents.len(), 1);
             assert_eq!(view.game, 0);
@@ -1772,5 +2043,103 @@ mod tests {
         });
         cx.run_until_parked();
         assert!(cx.debug_bounds("settings-notation-symbols").is_none());
+    }
+    #[gpui::test]
+    fn alt_and_ctrl_number_selects_tabs(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| view.play("e4", cx));
+        cx.simulate_keystrokes(shortcut!("n"));
+        cx.run_until_parked();
+        cx.simulate_keystrokes(shortcut!("n"));
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert_eq!(view.documents.len(), 3));
+        cx.simulate_keystrokes("alt-2");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert_eq!(view.game, 1));
+        cx.simulate_keystrokes("ctrl-9");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert_eq!(view.game, 2));
+        cx.simulate_keystrokes("ctrl-1");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert_eq!(view.game, 0));
+        cx.simulate_keystrokes("alt-8");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert_eq!(view.game, 2));
+        cx.simulate_keystrokes("ctrl-tab");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert_eq!(view.game, 0));
+        cx.simulate_keystrokes("ctrl-shift-tab");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert_eq!(view.game, 2));
+    }
+
+    #[gpui::test]
+    fn drag_and_drop_opens_pgn_files_and_ignores_other_paths(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let dir = tempfile::tempdir().unwrap();
+        let pgn = dir.path().join("dropped.pgn");
+        std::fs::write(&pgn, "[White \"Alice\"]\n[Black \"Bob\"]\n\n1. d4 d5 *").unwrap();
+        let txt = dir.path().join("notes.txt");
+        std::fs::write(&txt, "not a game").unwrap();
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        let position = cx.debug_bounds("e2").unwrap().center();
+        // Dropping a non-PGN file is ignored.
+        cx.simulate_event(gpui::FileDropEvent::Entered {
+            position,
+            paths: gpui::ExternalPaths(vec![txt.clone()].into()),
+        });
+        cx.simulate_event(gpui::FileDropEvent::Submit { position });
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert_eq!(view.documents.len(), 1));
+        // Dropping a PGN opens it in a new tab (and ignores the other file).
+        cx.simulate_event(gpui::FileDropEvent::Entered {
+            position,
+            paths: gpui::ExternalPaths(vec![pgn.clone(), txt.clone()].into()),
+        });
+        cx.simulate_event(gpui::FileDropEvent::Submit { position });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.documents.len(), 2);
+            assert_eq!(view.tree(cx).nodes()[1].san, "d4");
+            assert_eq!(
+                view.documents[view.game].read(cx).path.as_deref(),
+                Some(pgn.as_path())
+            );
+        });
+    }
+
+    #[gpui::test]
+    fn window_state_attaches_and_records_bounds(cx: &mut gpui::TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let profile = dir.path().to_path_buf();
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile.clone());
+            view.attach_window_state(window, cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| {
+            assert!(view.window_state.is_some());
+            let state = view.window_state.unwrap();
+            assert!(state.width > 0. && state.height > 0.);
+            crate::window_state::save_to_dir(dir.path(), &state).unwrap();
+        });
+        let saved = crate::window_state::load_from_dir(dir.path()).unwrap();
+        assert_eq!(
+            saved.width,
+            workspace.read_with(cx, |view, _| view.window_state.unwrap().width)
+        );
     }
 }

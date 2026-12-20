@@ -4,7 +4,32 @@ use crate::i18n::text as t;
 use crate::theme::{self, SIDEBAR_ITEM, TAB_HEIGHT};
 use crate::ui::{button, icon, icon_button, tooltip};
 use crate::{Page, SIDEBAR_WIDTH, Workspace};
-use gpui::{Context, Div, IntoElement, MouseButton, Render, Stateful, Window, div, prelude::*, px};
+use gpui::{
+    AnyElement, Context, Div, ExternalPaths, IntoElement, MouseButton, Render, Stateful, Window,
+    div, prelude::*, px,
+};
+use std::path::PathBuf;
+
+#[derive(Clone, Copy)]
+struct TabDrag {
+    from: usize,
+}
+
+struct TabDragPreview;
+
+impl Render for TabDragPreview {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(px(8.))
+            .py(px(4.))
+            .rounded(px(theme::RADIUS_SM))
+            .bg(theme::surface())
+            .border_1()
+            .border_color(theme::border())
+            .text_size(px(theme::FONT_XS))
+            .child(t("Tab"))
+    }
+}
 
 fn sidebar_item(
     id: &'static str,
@@ -138,6 +163,32 @@ impl Workspace {
                 cx,
             ))
             .child(div().flex_1())
+            .child(
+                div()
+                    .id("sidebar-about")
+                    .debug_selector(|| "sidebar-about".into())
+                    .role(gpui::Role::Button)
+                    .aria_label(t("About"))
+                    .tab_index(0)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(px(SIDEBAR_ITEM))
+                    .flex_none()
+                    .cursor_pointer()
+                    .text_color(theme::text())
+                    .hover(|s| {
+                        s.bg(theme::surface_hover())
+                            .text_color(theme::text_bright())
+                    })
+                    .focus(|s| s.bg(theme::surface_hover()))
+                    .tooltip(tooltip("About"))
+                    .child(icon("info-circle", 22., theme::text()))
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        view.open_about(cx);
+                    })),
+            )
             .child(sidebar_item(
                 "sidebar-settings",
                 "settings",
@@ -174,9 +225,42 @@ impl Workspace {
                 "zoom-check"
             };
             let active = i == self.game;
+            let renaming = self
+                .tab_rename
+                .as_ref()
+                .is_some_and(|rename| rename.index == i);
+            let title_element: AnyElement = if renaming {
+                let field = self.tab_rename.as_ref().unwrap().field.clone();
+                div()
+                    .id("tab-rename-wrap")
+                    .debug_selector(|| "tab-rename-wrap".into())
+                    .min_w(px(96.))
+                    .max_w(px(150.))
+                    .on_mouse_down_out(cx.listener(|view, _, window, cx| {
+                        if view.tab_rename.is_some() {
+                            view.finish_rename_tab(true, window, cx);
+                        }
+                    }))
+                    .child(field)
+                    .into_any_element()
+            } else {
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(13.))
+                    .text_color(if active {
+                        theme::text_bright()
+                    } else {
+                        theme::text()
+                    })
+                    .child(display.clone())
+                    .into_any_element()
+            };
+            let drag = TabDrag { from: i };
             tabs = tabs.child(
                 div()
                     .id(("tab-shell", i))
+                    .debug_selector(move || format!("tab-shell-{i}"))
                     .flex()
                     .items_center()
                     .h_full()
@@ -189,9 +273,14 @@ impl Workspace {
                         theme::border().opacity(0.0)
                     })
                     .when(!active, |d| d.hover(|s| s.bg(theme::surface())))
+                    .on_drag(drag, |_, _, _, cx| cx.new(|_| TabDragPreview))
+                    .on_drop(cx.listener(move |view, drag: &TabDrag, _, cx| {
+                        view.move_tab(drag.from, i, cx);
+                    }))
                     .child(
                         div()
                             .id(("tab", i))
+                            .debug_selector(move || format!("tab-{i}"))
                             .role(gpui::Role::Tab)
                             .aria_selected(active)
                             .aria_label(display.clone())
@@ -213,22 +302,39 @@ impl Workspace {
                                     theme::dimmed()
                                 },
                             ))
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_size(px(13.))
-                                    .text_color(if active {
-                                        theme::text_bright()
+                            .child(title_element)
+                            .on_click(cx.listener(
+                                move |view, event: &gpui::ClickEvent, window, cx| {
+                                    view.focus.focus(window, cx);
+                                    if event.click_count() == 2 {
+                                        view.begin_rename_tab(i, window, cx);
                                     } else {
-                                        theme::text()
-                                    })
-                                    .child(display),
-                            )
-                            .on_click(cx.listener(move |view, _, window, cx| {
-                                view.focus.focus(window, cx);
-                                view.switch(i, cx);
-                            })),
+                                        view.tab_menu = None;
+                                        view.switch(i, cx);
+                                    }
+                                },
+                            ))
+                            .on_aux_click(cx.listener(
+                                move |view, event: &gpui::ClickEvent, window, cx| {
+                                    if let gpui::ClickEvent::Mouse(mouse) = event {
+                                        match mouse.down.button {
+                                            MouseButton::Middle => {
+                                                view.close_tab(i, window, cx);
+                                            }
+                                            MouseButton::Right => {
+                                                let position = mouse.up.position;
+                                                view.open_tab_menu(
+                                                    i,
+                                                    f32::from(position.x),
+                                                    f32::from(position.y),
+                                                );
+                                                cx.notify();
+                                            }
+                                            _ => {}
+                                        }
+                                    }
+                                },
+                            )),
                     )
                     .child(
                         div()
@@ -257,6 +363,7 @@ impl Workspace {
         tabs = tabs.child(
             div()
                 .id("+")
+                .debug_selector(|| "tab-new".into())
                 .role(gpui::Role::Button)
                 .aria_label(t("New game"))
                 .tab_index(0)
@@ -347,7 +454,12 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let viewport = window.viewport_size();
         let split = self.comparison.is_some();
-        let available = (f32::from(viewport.width) - SIDEBAR_WIDTH) * 0.46;
+        let sidebar_width = if self.preferences.show_sidebar {
+            SIDEBAR_WIDTH
+        } else {
+            0.
+        };
+        let available = (f32::from(viewport.width) - sidebar_width) * 0.46;
         let width = self
             .board_width
             .min(if split {
@@ -380,7 +492,7 @@ impl Render for Workspace {
         });
         let content = match self.page {
             Page::Setup => self.setup_board.panel(
-                (f32::from(viewport.width) - SIDEBAR_WIDTH - 64.).min(512.),
+                (f32::from(viewport.width) - sidebar_width - 64.).min(512.),
                 self.theme.colors(),
                 self.piece_set(),
                 cx,
@@ -394,7 +506,7 @@ impl Render for Workspace {
                 .child(self.review_page(cx)),
             Page::Board => self.board_page_canvas(width, cx),
             Page::Play => {
-                let play_width = ((f32::from(viewport.width) - SIDEBAR_WIDTH) * 0.44)
+                let play_width = ((f32::from(viewport.width) - sidebar_width) * 0.44)
                     .min(f32::from(viewport.height) - 230.)
                     .max(220.);
                 div()
@@ -405,7 +517,7 @@ impl Render for Workspace {
                     .child(self.play_page(play_width, cx))
             }
             Page::Puzzles => {
-                let board_width = ((f32::from(viewport.width) - SIDEBAR_WIDTH) * 0.42)
+                let board_width = ((f32::from(viewport.width) - sidebar_width) * 0.42)
                     .min(f32::from(viewport.height) - 190.)
                     .max(220.);
                 div()
@@ -458,8 +570,11 @@ impl Render for Workspace {
                 .min_w_0()
                 .child(self.settings_page(cx)),
         };
+        let show_sidebar = self.preferences.show_sidebar;
+        let show_tab_bar = self.preferences.show_tab_bar;
         div()
             .size_full()
+            .relative()
             .flex()
             .bg(theme::background())
             .text_color(theme::text())
@@ -484,6 +599,8 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::settings))
             .on_action(cx.listener(Self::setup))
             .on_action(cx.listener(Self::copy_fen))
+            .on_action(cx.listener(Self::copy_pgn))
+            .on_action(cx.listener(Self::clear_shapes))
             .on_action(cx.listener(Self::promote))
             .on_action(cx.listener(Self::delete_move))
             .on_action(cx.listener(Self::image))
@@ -491,14 +608,49 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::forward))
             .on_action(cx.listener(Self::go_start))
             .on_action(cx.listener(Self::go_end))
+            .on_action(cx.listener(Self::go_branch_start))
+            .on_action(cx.listener(Self::go_branch_end))
+            .on_action(cx.listener(Self::next_branch))
+            .on_action(cx.listener(Self::previous_branch))
+            .on_action(cx.listener(Self::next_branching))
+            .on_action(cx.listener(Self::previous_branching))
+            .on_action(cx.listener(Self::toggle_eval_bar))
+            .on_action(cx.listener(Self::toggle_all_engines))
+            .on_action(cx.listener(Self::toggle_blur))
+            .on_action(cx.listener(Self::previous_game))
+            .on_action(cx.listener(Self::next_game))
+            .on_action(cx.listener(Self::toggle_sidebar))
+            .on_action(cx.listener(Self::toggle_tab_bar))
+            .on_action(cx.listener(Self::practice_tab))
+            .on_action(cx.listener(Self::analysis_tab))
+            .on_action(cx.listener(Self::database_tab))
+            .on_action(cx.listener(Self::annotate_tab))
+            .on_action(cx.listener(Self::info_tab))
+            .on_action(cx.listener(Self::annotation_brilliant))
+            .on_action(cx.listener(Self::annotation_good))
+            .on_action(cx.listener(Self::annotation_interesting))
+            .on_action(cx.listener(Self::annotation_dubious))
+            .on_action(cx.listener(Self::annotation_mistake))
+            .on_action(cx.listener(Self::annotation_blunder))
+            .on_action(cx.listener(Self::rename_active_tab))
             .on_action(cx.listener(Self::flip))
             .on_action(cx.listener(Self::open))
             .on_action(cx.listener(Self::start))
             .on_action(cx.listener(Self::stop))
+            .on_drop(cx.listener(|view, paths: &ExternalPaths, _, cx| {
+                view.handle_dropped_paths(paths.paths().iter().cloned(), cx);
+            }))
+            .on_drop(cx.listener(|view, path: &PathBuf, _, cx| {
+                view.handle_dropped_paths([path.clone()], cx);
+            }))
             .on_mouse_move(cx.listener(|view, event: &gpui::MouseMoveEvent, _, cx| {
                 if view.resizing {
-                    view.board_width =
-                        (f32::from(event.position.x) - SIDEBAR_WIDTH - 12.).max(240.);
+                    let sidebar = if view.preferences.show_sidebar {
+                        SIDEBAR_WIDTH
+                    } else {
+                        0.
+                    };
+                    view.board_width = (f32::from(event.position.x) - sidebar - 12.).max(240.);
                     cx.notify();
                 }
             }))
@@ -510,7 +662,7 @@ impl Render for Workspace {
                 MouseButton::Left,
                 cx.listener(|view, _, _, _| view.resizing = false),
             )
-            .child(self.sidebar(cx))
+            .when(show_sidebar, |root| root.child(self.sidebar(cx)))
             .child(
                 div()
                     .flex()
@@ -518,7 +670,7 @@ impl Render for Workspace {
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .child(self.tab_bar(cx))
+                    .when(show_tab_bar, |column| column.child(self.tab_bar(cx)))
                     .child(div().flex().flex_1().min_h_0().min_w_0().child(content))
                     .children(promotion)
                     .child(
@@ -533,5 +685,12 @@ impl Render for Workspace {
                             .child(status),
                     ),
             )
+            .children(self.tab_menu_overlay(cx))
+            .children(self.confirm_dialog(cx))
+            .children(if self.about_open {
+                Some(self.about_dialog(cx))
+            } else {
+                None
+            })
     }
 }

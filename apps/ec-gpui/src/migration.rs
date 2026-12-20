@@ -185,6 +185,8 @@ fn from_import_preferences(preferences: &GpuiPreferences) -> Preferences {
         notation: preferences.notation.clone(),
         move_highlight: preferences.move_highlight,
         show_dests: preferences.show_dests,
+        show_sidebar: true,
+        show_tab_bar: true,
         sound_collection: preferences.sound_collection.clone(),
         sound_volume: preferences.sound_volume,
     }
@@ -338,7 +340,9 @@ impl GpuiProfileWriter {
         imported
             .validate()
             .map_err(|error| profile_error(format!("invalid merged preferences: {error}")))?;
-        let merged_preferences = from_import_preferences(&imported);
+        let mut merged_preferences = from_import_preferences(&imported);
+        merged_preferences.show_sidebar = existing_preferences.show_sidebar;
+        merged_preferences.show_tab_bar = existing_preferences.show_tab_bar;
         preferences::save_to_dir(&dir, &merged_preferences).map_err(MigrationError::Profile)?;
 
         // engines.json

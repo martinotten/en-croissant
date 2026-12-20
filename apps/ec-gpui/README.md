@@ -19,11 +19,15 @@ Board, Play, Puzzles, Accounts, Home, Files, Databases, Engines and Settings
 `+` new-game button; the board shows player names and Elo, with Analysis,
 Annotate, Info, Database and (for repertoire files) Practice panels above an
 inline move list and
-start/previous/next/end navigation. Home uses cards for Play Chess, Puzzles,
-new games, import, clipboard FEN setup and recent files, Files browses the
-document directory, and Settings uses
+start/previous/next/end navigation. Home uses five cards (Play Chess, Analysis Board, New Repertoire, Import Game,
+Puzzles) plus recent files (missing files are pruned and `.pgn` is hidden);
+New Repertoire creates a PGN + `.info` sidecar in the document directory and
+opens Practice. Files browses the document directory, and Settings uses
 section navigation with title/description rows, a search box that filters rows,
-and Mantine dark-theme controls.
+and Mantine dark-theme controls; Settings → Data has Open logs, About and
+Clear saved data (confirmed before removing profile stores). Window size,
+position and maximized state are persisted in `window.json` and clamped to a
+visible display on startup.
 
 The default board is the Tauri gray board with the Staunty piece set; Sage,
 Walnut and Blue board palettes and the Cburnett piece set remain in Settings →
@@ -121,12 +125,19 @@ the executable (Windows/dev), `Contents/Resources` (macOS `.app`),
 `/usr/lib/en-croissant` and `/usr/libexec/en-croissant`, then repo paths for
 development builds.
 
-- Open (Ctrl/Cmd+O) and collection rows open games in tabs. Ctrl/Cmd+N
-  creates a game. Ctrl+Tab and Ctrl+Shift+Tab cycle tabs. Use ‹ and › to
-  reorder the active tab, the tab's × (or Ctrl/Cmd+W) to close it, and + to
-  create a game. A dot marks unsaved edits.
+- Open (Ctrl/Cmd+O) and collection rows open games in tabs; PGN files can also
+  be dragged onto the window. Ctrl/Cmd+T (and Ctrl/Cmd+N) creates a game.
+  Ctrl+Tab and Ctrl+Shift+Tab cycle tabs, Alt/Ctrl+1..9 select tabs, and
+  Cmd/Ctrl+Shift+B / T toggle the sidebar and tab bar. Tabs can be renamed
+  inline with F2 or double-click, duplicated, closed with middle-click, or
+  reordered by dragging or with ‹ and ›. The tab's × (or Ctrl/Cmd+W) asks to
+  Cancel / Close Without Saving / Save and Close when dirty. A dot marks
+  unsaved edits.
 - Ctrl/Cmd+S opens Save As. Choose an unused filename; existing files and
   symlinks are refused. A collection export contains only the active game.
+  Opening a PGN tab uses the game players/event as its title, and switching
+  games in the Info panel or with PageUp/PageDown updates the active tab in
+  place (dirty tabs ask before discarding).
 - Home shows cards for a new analysis board, importing a game, starting from a
   clipboard FEN, and the session's recent files.
   FEN copies the current position. SVG exports the current board colors and orientation.
@@ -134,16 +145,24 @@ development builds.
   SVGs. PNG, JPEG, WebP and BMP board images are recognized with the bundled
   ChessQ model (PolyForm Noncommercial, see `vision/NOTICE-ChessQ`) and open in
   Setup for review. Set `EC_VISION_MODEL` if the model is not beside the executable.
-- Setup (Ctrl/Cmd+Shift+B) starts from the active position. Pick a piece or
+- Setup (Ctrl/Cmd+Shift+E) starts from the active position. Pick a piece or
   Erase, click squares and set turn and castling rights. Apply position opens
   a separate tab. Painting pieces resets en passant and move counters.
 - Split (Ctrl/Cmd+Shift+L) shows the previous tab alongside the active one.
   With only one tab, it creates an independent copy. Use the small arrows under
   the comparison board to navigate it or click that board to swap sides.
   Join hides the second board. Settings offers board colors, English/German/French and shortcut editing.
-- Click a move or use Left/Right for parent/main continuation. Click two
-  squares or drag to play. Choose a piece when promoting. Use Flip or Ctrl/Cmd+F.
-- Type a coordinate move such as `e2e4` or `a7a8q` and press Enter. Esc cancels
+- Click a move or use Left/Right (or Up/Down for branch start/end, C/X for
+  sibling branches, Shift+Left/Right for branching points, Shift+Up/Down for
+  game start/end) to navigate. Click two squares or drag to play. Choose a
+  piece when promoting. Use Flip or F. Keys 1-6 toggle annotations, A/B/D/I
+  (and P for repertoire files) switch side-panel tabs, Z toggles the eval bar,
+  Ctrl+B blurs the notation, Ctrl+L clears shapes, Ctrl+K copies the PGN, F12
+  opens Report, PageUp/PageDown switch games in a multi-game PGN, and
+  Ctrl/Cmd+A toggles analysis engines. All bindings are configurable in
+  Settings → Keybinds and are suppressed while a text field or comment editor
+  is focused. Type a coordinate move such as `e2e4` or `a7a8q` and press Enter
+  (printable shortcuts defer while a coordinate is being typed). Esc cancels
   input. Tab switches between the board and the single-line comment field.
 - Drag the divider to adjust the board. Toggle glyphs, promote the nearest
   variation or delete a subtree. Ctrl/Cmd+Z undoes an edit; add Shift to redo.
@@ -269,6 +288,11 @@ development builds.
   trainer, not by the puzzle screen, so puzzle solving does not force an FSRS
   schedule.
 
+- **Menu / shell extras**: the native app menu is not rendered by gpui 0.3 on
+  Linux or Windows (only macOS `set_menus` is implemented upstream); the same
+  actions are reachable from the sidebar, toolbar, hotkeys and Settings → Data.
+  About shows the GPUI/OS version and website; Open logs writes and opens
+  `<profile>/logs/ec-gpui.log`. The preview has no update feed.
 - **Sound**: Settings → **Sound** selects one of `ec_sound::collections()`
   (Futuristic, Lisp, NES, Piano, Robot, SFX, Standard, WoodLand) and a volume
   slider (0–100%, marks at 20/50/80, mouse and arrow/Home/End keys) with
