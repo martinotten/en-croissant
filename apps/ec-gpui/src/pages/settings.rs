@@ -635,12 +635,12 @@ impl Workspace {
                 .flex_col()
                 .items_center()
                 .justify_start()
-                .gap(px(8.))
+                .gap(px(5.))
                 .w_full()
                 .min_w_0()
                 .h_full()
-                .px(px(10.))
-                .py(px(10.))
+                .px(px(8.))
+                .py(px(8.))
                 .rounded(px(theme::RADIUS_SM))
                 .border_1()
                 .border_color(if selected {
@@ -662,13 +662,14 @@ impl Workspace {
                         .items_center()
                         .justify_center()
                         .gap(px(2.))
-                        .size(px(56.))
+                        .w(px(104.))
+                        .h(px(56.))
                         .rounded(px(theme::RADIUS_SM))
                         .border_1()
                         .border_color(theme::border())
                         .bg(preview_bg)
-                        .child(img(piece_path(set, 'N')).size(px(26.)))
-                        .child(img(piece_path(set, 'k')).size(px(26.))),
+                        .child(img(piece_path(set, 'N')).size(px(48.)))
+                        .child(img(piece_path(set, 'k')).size(px(48.))),
                 )
                 .child(
                     div()

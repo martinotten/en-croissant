@@ -3053,7 +3053,19 @@ impl Workspace {
                     .min_w_0()
                     .min_h_0()
                     .gap(px(8.))
-                    .when(show_setup, |col| col.child(setup_panel))
+                    .when(show_setup, |col| {
+                        col.child(
+                            div()
+                                .id("play-setup-scroll")
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_h_0()
+                                .min_w_0()
+                                .overflow_y_scroll()
+                                .child(setup_panel),
+                        )
+                    })
                     .when(!show_setup, |col| col.child(side_panel).child(notation)),
             );
 

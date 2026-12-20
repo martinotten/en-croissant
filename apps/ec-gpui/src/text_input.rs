@@ -870,7 +870,14 @@ impl Render for TextField {
         let inline = self.inline;
         let align = self.align;
         let role = self.role;
-        let font_size = self.font_size;
+        let font_size = theme::scaled_font(self.font_size);
+        let height = if inline {
+            24.
+        } else if compact {
+            28.
+        } else {
+            theme::CONTROL_HEIGHT
+        };
         div()
             .id(debug.clone())
             .debug_selector(move || debug.to_string())
@@ -885,13 +892,9 @@ impl Render for TextField {
             .flex()
             .items_center()
             .w_full()
-            .h(px(if inline {
-                24.
-            } else if compact {
-                28.
-            } else {
-                theme::CONTROL_HEIGHT
-            }))
+            .h(px(theme::scaled_font(height)))
+            .overflow_hidden()
+            .whitespace_nowrap()
             .rounded(px(theme::RADIUS_SM))
             .border_1()
             .border_color(if inline {
@@ -941,7 +944,11 @@ impl Render for TextField {
                     .flex_1()
                     .min_w_0()
                     .when(search_icon, |row| {
-                        row.child(crate::ui::icon("search", 16., theme::dimmed()))
+                        row.child(crate::ui::icon(
+                            "search",
+                            theme::scaled_font(16.),
+                            theme::dimmed(),
+                        ))
                     })
                     .child(
                         div()
