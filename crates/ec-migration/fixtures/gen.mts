@@ -101,6 +101,7 @@ const fullLocal = {
     "flip-board-after-move": "true",
     "table-view": "true",
     "font-size": "110",
+    "letters": json("letters"),
     "move-notation": json("letters"),
     "spell-check": "true",
     "sound-collection": json("standard"),

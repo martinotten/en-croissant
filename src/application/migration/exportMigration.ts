@@ -46,6 +46,7 @@ export const MIGRATION_LOCAL_STORAGE_ALLOWLIST = [
     // Notation and sound.
     "table-view",
     "font-size",
+    "letters",
     "move-notation",
     "spell-check",
     "sound-collection",
