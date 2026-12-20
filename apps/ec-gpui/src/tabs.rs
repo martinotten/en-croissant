@@ -348,6 +348,10 @@ impl Workspace {
             crate::Page::Board => self.show_board_page(cx),
             crate::Page::Play => self.show_play_page(cx),
             crate::Page::Databases => self.show_databases_page(cx),
+            crate::Page::Files => {
+                self.page = page;
+                self.files_refresh(cx);
+            }
             _ => {
                 self.page = page;
                 cx.notify();

@@ -13,6 +13,7 @@ mod collection;
 mod comment;
 mod diagram;
 mod document;
+mod files;
 mod i18n;
 mod image_export;
 mod instance;
@@ -52,6 +53,7 @@ enum Page {
     Engines,
     Databases,
     DatabaseView,
+    Files,
     Home,
     Settings,
     Setup,
@@ -63,6 +65,7 @@ enum PanelTab {
     Analysis,
     Annotate,
     Info,
+    Practice,
     Database,
 }
 
@@ -151,6 +154,7 @@ struct Workspace {
     game: usize,
     recent: Vec<PathBuf>,
     engines: Vec<pages::engines::EngineProfile>,
+    files: pages::files::FilesState,
     engines_page: pages::engines::EnginesState,
     accounts: pages::accounts::AccountsState,
     settings_search: Entity<text_input::TextField>,
@@ -182,6 +186,8 @@ struct Workspace {
     launch_inbox: LaunchInbox,
     profile_dir: Option<PathBuf>,
     migration: migration::MigrationState,
+    practice_settings: migration::PracticeSettingsStore,
+    practice_ui: pages::practice::PracticeUi,
 }
 
 impl Drop for Workspace {
@@ -271,6 +277,11 @@ impl Workspace {
             .detach();
         let sound = sound::player_from_preferences(&preferences);
         let migration = migration::MigrationState::new(cx);
+        let files = pages::files::FilesState::new(cx);
+        let practice_settings = profile_dir
+            .as_ref()
+            .and_then(|dir| migration::read_practice_settings(dir).ok())
+            .unwrap_or_default();
         let mut view = Self {
             comparison: None,
             setup_board: setup::Setup::new(&Tree::default().fen()),
@@ -283,6 +294,7 @@ impl Workspace {
             game: 0,
             recent: preferences.recent.clone(),
             engines: Vec::new(),
+            files,
             engines_page,
             accounts,
             preferences,
@@ -318,7 +330,28 @@ impl Workspace {
             launch_inbox: LaunchInbox::default(),
             profile_dir: profile_dir.clone(),
             migration,
+            practice_settings,
+            practice_ui: pages::practice::PracticeUi::default(),
         };
+        cx.observe(&view.files.search, |view, _, cx| {
+            if view.page == Page::Files {
+                cx.notify();
+            }
+        })
+        .detach();
+        for field in [
+            view.files.create_name.clone(),
+            view.files.create_pgn.clone(),
+            view.files.create_dir_name.clone(),
+            view.files.edit_name.clone(),
+        ] {
+            cx.observe(&field, |view, _, cx| {
+                if view.page == Page::Files {
+                    cx.notify();
+                }
+            })
+            .detach();
+        }
         let name_field = view.engines_page.name.clone();
         cx.observe(&name_field, |view, field, cx| {
             view.engine_field_edited(pages::engines::EngineField::Name, field.clone(), cx);
@@ -476,6 +509,12 @@ impl Workspace {
         self.message.clear();
         let play = self.documents[self.game].read(cx).is_play();
         self.page = if play { Page::Play } else { Page::Board };
+        if self.panel_tab == PanelTab::Practice && !self.practice_is_repertoire_active(cx) {
+            self.panel_tab = PanelTab::Annotate;
+        }
+        if self.page == Page::Board && self.panel_tab == PanelTab::Practice {
+            self.practice_ensure_for_active(cx);
+        }
         let note = self.documents[self.game].read(cx).note();
         self.editor
             .update(cx, |editor, cx| editor.set_text(note, cx));
@@ -682,7 +721,13 @@ impl Workspace {
     }
 
     fn play(&mut self, uci: &str, cx: &mut Context<Self>) {
-        if self.documents[self.game].read(cx).is_play() || !self.remember_note(cx) {
+        if self.documents[self.game].read(cx).is_play() {
+            return;
+        }
+        if self.panel_tab == PanelTab::Practice && self.practice_board_move(uci, cx) {
+            return;
+        }
+        if !self.remember_note(cx) {
             return;
         }
         let before = self.documents[self.game].read(cx).tree.current();
@@ -762,6 +807,15 @@ impl Workspace {
     }
 
     fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page == Page::Files {
+            if !self.files_escape(cx) {
+                self.page = Page::Board;
+                self.sync_database_panel(cx);
+            }
+            self.focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
         if matches!(self.page, Page::Databases | Page::DatabaseView) && self.databases_escape(cx) {
             self.focus.focus(window, cx);
             cx.notify();
@@ -840,12 +894,34 @@ impl Workspace {
     ) {
         let stroke = &event.keystroke;
         let mods = stroke.modifiers;
+        let key = stroke.key.as_str();
+        if self.page == Page::Files {
+            if (mods.control || mods.platform) && key == "f" {
+                self.files
+                    .search
+                    .update(cx, |field, cx| field.focus(window, cx));
+                return;
+            }
+            if !self.focus.is_focused(window)
+                || mods.control
+                || mods.platform
+                || mods.alt
+                || self.confirming
+                || self.files.dialog_open()
+            {
+                return;
+            }
+            if self.files_key(key, cx) {
+                cx.notify();
+            }
+            return;
+        }
         if self.page == Page::Settings
             && self.settings_section == SettingsSection::Sound
             && self.sound_volume_focus.is_focused(window)
         {
             if !mods.control && !mods.platform && !mods.alt {
-                let next = match stroke.key.as_str() {
+                let next = match key {
                     "up" => Some((self.preferences.sound_volume + 0.05).min(1.0)),
                     "down" => Some((self.preferences.sound_volume - 0.05).max(0.0)),
                     _ => None,
@@ -868,7 +944,12 @@ impl Workspace {
         {
             return;
         }
-        let key = stroke.key.as_str();
+        if self.page == Page::Board
+            && self.panel_tab == PanelTab::Practice
+            && self.practice_ui_key(key, cx)
+        {
+            return;
+        }
         if matches!(self.page, Page::Databases | Page::DatabaseView) && self.databases_key(key, cx)
         {
             return;

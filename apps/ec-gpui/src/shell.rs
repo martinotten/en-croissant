@@ -107,10 +107,18 @@ impl Workspace {
             ))
             .child(sidebar_item(
                 "sidebar-home",
-                "files",
+                "home",
                 "Home",
                 self.page == Page::Home,
                 Page::Home,
+                cx,
+            ))
+            .child(sidebar_item(
+                "sidebar-files",
+                "files",
+                "Files",
+                self.page == Page::Files,
+                Page::Files,
                 cx,
             ))
             .child(sidebar_item(
@@ -322,6 +330,7 @@ impl Workspace {
                 Page::DatabaseView => "Database: select rows with the arrow keys · Enter or double-click opens a game · Esc returns to Databases",
                 Page::Engines => "Engines: add a local UCI engine, edit its options, or remove it · Esc closes dialogs",
                 Page::Accounts => "Accounts: add a Lichess or Chess.com account, download games or import a game URL · Esc closes dialogs",
+                Page::Files => "Files: select a file, Enter opens it, Delete asks before deleting, type to search · Esc closes dialogs",
                 Page::Home => "Open a PGN or an exported SVG · Esc returns to the board",
                 Page::Settings => "Preview settings · Esc returns to the board",
                 Page::Board if split => "Click the second board to swap sides · Join hides it without closing its tab",
@@ -430,6 +439,12 @@ impl Render for Workspace {
                 .min_h_0()
                 .min_w_0()
                 .child(self.accounts_page(cx)),
+            Page::Files => div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .child(self.files_page(cx)),
             Page::Home => div()
                 .flex()
                 .flex_1()

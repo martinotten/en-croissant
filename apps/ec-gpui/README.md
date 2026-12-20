@@ -14,12 +14,14 @@ started automatically. The Tauri profile is never modified; there is no
 update feed.
 
 The window follows the Tauri structure: a narrow left sidebar switches between
-Board, Play, Puzzles, Accounts, Home, Databases, Engines and Settings (bottom);
-tabs have per-tab close buttons and a
+Board, Play, Puzzles, Accounts, Home, Files, Databases, Engines and Settings
+(bottom); tabs have per-tab close buttons and a
 `+` new-game button; the board shows player names and Elo, with Analysis,
-Annotate and Info panels above an inline move list and
+Annotate, Info, Database and (for repertoire files) Practice panels above an
+inline move list and
 start/previous/next/end navigation. Home uses cards for Play Chess, Puzzles,
-new games, import, clipboard FEN setup and recent files, and Settings uses
+new games, import, clipboard FEN setup and recent files, Files browses the
+document directory, and Settings uses
 section navigation with title/description rows, a search box that filters rows,
 and Mantine dark-theme controls.
 
@@ -53,9 +55,19 @@ are embedded in the combined `AssetSource`.
 - `src/ui.rs`: shared controls (buttons, icon buttons with tooltips, cards,
   setting rows, switches, segmented controls).
 - `src/shell.rs`: sidebar, tab bar, status line and root layout.
+- `src/files.rs`: document-directory resolution (`directories.json` key
+  `document-dir`), recursive PGN scanning, `.info` metadata sidecars, sorting,
+  type filtering/search and no-clobber create/rename/duplicate/delete helpers.
 - `src/pages/`: one module per page (`board.rs`, `play.rs`, `puzzles.rs`,
-  `accounts.rs`, `engines.rs`, `databases.rs`, `home.rs`, `settings.rs`).
+  `accounts.rs`, `engines.rs`, `databases.rs`, `files.rs`, `home.rs`,
+  `practice.rs`, `settings.rs`).
   Setup and Report remain in `setup.rs` and `review.rs`/`report.rs`.
+- `src/pages/files.rs`: Files page UI, row selection/keyboard navigation,
+  create/edit/duplicate/delete dialogs with confirmation and the selected
+  file's game list/move preview.
+- `src/pages/practice.rs`: practice side-panel tab (Train/Build) with
+  `ec-practice` decks, FSRS grading, board move interception, timers, reset
+  and positions/logs modals, settings and `practice/decks.json` persistence.
 - `src/board.rs`: combined asset source (pieces and icons) and board helpers.
 - `pages/play.rs`: Play tab (`PlayTab`) and shared `PlayService` Tokio runtime
   + `ec-game::GameManager`; setup form, clocks, live board and analysis handoff.
@@ -181,6 +193,44 @@ development builds.
   this same saved-engine list; picking an engine from the toolbar/Play chooser
   adds it to the library after the same handshake. Settings → Engine keeps
   PV-line defaults and links to the Engines page.
+- **Files** (sidebar **Files**, `files` icon): browses the document directory
+  resolved from `<profile>/directories.json` (`document-dir`, written by
+  migration) or the default `Documents/EnCroissant` (fallback
+  `~/EnCroissant`). The scan is recursive and sort directories before files
+  alphabetically; PGNs carry optional `.info` sidecars in the Tauri format
+  (`{"type":"game|repertoire|tournament|puzzle|other","tags":[]}`) and game
+  counts. Search, type filter chips, arrow-key selection, Enter to open in a
+  new analysis tab, Delete to request confirmation and type-to-search are
+  supported. Create file/folder, edit (rename + type), duplicate to the first
+  free `<name> copy[ N]` name and delete are all no-clobber: existing PGN or
+  `.info` files and symlinks are never overwritten, rename collisions are
+  refused, and delete asks for confirmation and permanently removes the PGN
+  with its `.info` sidecar (or a folder tree). **Open folder** launches the
+  system file manager and **Change folder…** persists a new `document-dir`
+  in `directories.json`. The selected file panel shows metadata type, game
+  list and a move preview; repertoire files with a saved deck show a due
+  badge.
+- **Practice (repertoire training)**: the analysis board shows a **Practice**
+  tab for repertoire files (`.info` type `repertoire` or a saved deck). It
+  uses `crates/ec-practice` to build/sync a deck from the tab's repertoire
+  tree (orientation/start from PGN tags), shows progress/ practiced/due/unseen
+  counts and session stats, and trains on the board: the board asks for the
+  repertoire move, correct moves play through the app-wide sound player and
+  enter the quality-rating phase (Again/Hard/Good/Easy with FSRS intervals or
+  keys 1–4, auto-difficulty in `practice/settings.json`), incorrect moves
+  reschedule `Again`, are not added to the tree, show the answer and advance
+  with Next/Space. Full-repertoire mode walks every card; Reset confirms and
+  rebuilds the deck; Show all positions and Show logs modals jump to
+  positions. Decks persist as compact `ec-practice` JSON in
+  `<profile>/practice/decks.json` under `deck-<file>-<game>` (format-compatible
+  with migration imports) and settings (`coverage_min_games`,
+  `auto_difficulty`) in `<profile>/practice/settings.json`. Imported tab
+  origins keep their file path/game number so migrated decks load onto the
+  reopened tab. The Build tab shows tree stats, side/start information,
+  current-position moves, reference-database status and the practice settings
+  controls (full reference-database coverage/gap computation is not yet
+  ported).
+
 - Accounts (sidebar **Accounts**, `user` icon) manages Lichess and Chess.com
   accounts. Add Account groups accounts by optional player alias, takes a
   Chess.com username, a public Lichess username, a personal Lichess access
@@ -256,10 +306,15 @@ with a temporary DuckDB database built in the test (rating/theme filter,
 correct/incorrect solving, hint, solution, delete confirmation, and session
 resume from a fresh workspace after restart), Engines (scripted UCI handshake,
 option editing, JSON view, persistence reload without starting the engine and
-delete confirmation) and Accounts (mocked `HttpClient` + `InMemoryCredentialStore`:
+delete confirmation), Accounts (mocked `HttpClient` + `InMemoryCredentialStore`:
 Chess.com account add, incremental download into a temporary profile DuckDB
 database, cancel, Lichess token sign-in/redaction/sign-out token removal,
-Home import-from-URL and deep-link URL import), resource candidate order per
+Home import-from-URL and deep-link URL import), Files (no-clobber create and
+duplicate, rename collision refusal with sidecar updates, delete confirmation,
+filter/search/sort, keyboard Enter opens a tab and `directories.json`
+document-directory persistence), Practice (deck build from a repertoire,
+correct/incorrect grading with FSRS scheduling, persistence and reset, plus
+imported `practice/decks.json`/settings loading), resource candidate order per
 OS layout, launch CLI/file URL/deep-link parsing, single-instance forwarding
 in-process, sound cues (analysis forward/moves, Play both sides, puzzles,
 settings collection/volume preview), and migration fixtures applied into a

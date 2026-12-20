@@ -57,6 +57,12 @@ pub(crate) struct SavedTab {
     pub position: Vec<usize>,
     #[serde(default)]
     pub practice_path: Option<Vec<usize>>,
+    /// Origin file path/game number for `gameOrigin.kind == "file"` tabs
+    /// (used to find migrated practice decks).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin_path: Option<String>,
+    #[serde(default)]
+    pub game: i64,
 }
 
 fn default_tabs_version() -> u32 {
@@ -424,6 +430,12 @@ impl GpuiProfileWriter {
             let Some(tree) = &tab.tree else {
                 continue;
             };
+            let (origin_path, game) = match &tab.origin {
+                ec_migration::ImportedGameOrigin::File {
+                    file, game_number, ..
+                } => (Some(file.path.to_string_lossy().into_owned()), *game_number),
+                _ => (None, 0),
+            };
             let stored = SavedTab {
                 id: tab.id.clone(),
                 name: tab.name.clone(),
@@ -433,6 +445,8 @@ impl GpuiProfileWriter {
                 dirty: tree.dirty,
                 position: tree.position.clone(),
                 practice_path: tree.practice_path.clone(),
+                origin_path,
+                game,
             };
             if let Some(existing) = tabs.tabs.iter_mut().find(|item| item.id == stored.id) {
                 *existing = stored;
@@ -519,12 +533,16 @@ fn stable_hash(path: &Path) -> u64 {
     hash
 }
 
-#[allow(dead_code)]
+/// Reads only `practice/settings.json` (defaults when absent).
+pub(crate) fn read_practice_settings(dir: &Path) -> Result<PracticeSettingsStore, String> {
+    read_optional_json(&dir.join(PRACTICE_DIR).join(PRACTICE_SETTINGS_FILE))
+        .map_err(|error| error.to_string())
+}
+
+/// Loads the practice settings and decks from `<profile>/practice/`.
 pub(crate) fn read_practice_state(dir: &Path) -> Result<PracticeStateLoaded, String> {
     let practice_dir = dir.join(PRACTICE_DIR);
-    let settings: PracticeSettingsStore =
-        read_optional_json(&practice_dir.join(PRACTICE_SETTINGS_FILE))
-            .map_err(|error| error.to_string())?;
+    let settings: PracticeSettingsStore = read_practice_settings(dir)?;
     let decks_store: PracticeDecksStore =
         read_optional_json(&practice_dir.join(PRACTICE_DECKS_FILE))
             .map_err(|error| error.to_string())?;
@@ -540,9 +558,48 @@ pub(crate) fn read_practice_state(dir: &Path) -> Result<PracticeStateLoaded, Str
     Ok(PracticeStateLoaded { settings, decks })
 }
 
-#[allow(dead_code)]
 pub(crate) fn read_practice_decks(dir: &Path) -> Result<BTreeMap<String, PracticeData>, String> {
     Ok(read_practice_state(dir)?.decks)
+}
+
+/// Persists one deck into `<profile>/practice/decks.json` in the exact
+/// storage format written by migration (`deck-<file>-<game>` -> compact
+/// `PracticeData::to_storage_json()`), preserving other decks/settings.
+pub(crate) fn save_practice_deck(dir: &Path, key: &str, data: &PracticeData) -> Result<(), String> {
+    let practice_dir = dir.join(PRACTICE_DIR);
+    let decks_path = practice_dir.join(PRACTICE_DECKS_FILE);
+    let mut decks: PracticeDecksStore =
+        read_optional_json(&decks_path).map_err(|error| error.to_string())?;
+    if decks.version != DECKS_SCHEMA_VERSION {
+        return Err(format!(
+            "unsupported practice decks file version {}",
+            decks.version
+        ));
+    }
+    let raw = data
+        .to_storage_json()
+        .map_err(|error| format!("invalid practice deck: {error}"))?;
+    decks.decks.insert(key.to_string(), raw);
+    atomic_write(
+        dir,
+        &decks_path,
+        &json_bytes(&decks).map_err(|e| e.to_string())?,
+    )
+    .map_err(|error| error.to_string())
+}
+
+/// Persists practice settings to `<profile>/practice/settings.json`.
+pub(crate) fn save_practice_settings(
+    dir: &Path,
+    settings: &PracticeSettingsStore,
+) -> Result<(), String> {
+    let path = dir.join(PRACTICE_DIR).join(PRACTICE_SETTINGS_FILE);
+    atomic_write(
+        dir,
+        &path,
+        &json_bytes(settings).map_err(|e| e.to_string())?,
+    )
+    .map_err(|error| error.to_string())
 }
 
 pub(crate) fn read_saved_tabs(dir: &Path) -> Result<SavedTabs, String> {
@@ -569,7 +626,13 @@ fn document_from_saved(tab: &SavedTab) -> Option<Document> {
     let pgn = tab.pgn.as_ref()?;
     let mut tree = Tree::parse(pgn).ok()?;
     select_tree_path(&mut tree, &tab.position);
-    let mut document = Document::new(tree, None, 0, None);
+    let path = tab
+        .origin_path
+        .as_deref()
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from);
+    let mut document = Document::new(tree, None, tab.game.max(0) as usize, path);
+    document.practice_path = tab.practice_path.clone();
     document.custom_title = Some(if tab.name.trim().is_empty() {
         t("New game").to_string()
     } else {
@@ -661,7 +724,12 @@ impl Workspace {
         self.load_engine_state_from_dir(dir.to_path_buf(), cx);
         self.load_puzzle_state_from_dir(dir.to_path_buf(), cx);
         self.load_database_state_from_dir(dir.to_path_buf(), cx);
+        self.practice_settings = read_practice_settings(dir).unwrap_or_default();
+        for document in &self.documents {
+            document.update(cx, |doc, _| doc.practice = None);
+        }
         self.load_saved_tabs_from_dir(dir, cx);
+        self.files_refresh(cx);
         self.refresh(true, cx);
         Ok(())
     }

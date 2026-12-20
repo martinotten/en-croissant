@@ -1,6 +1,7 @@
 use crate::collection::Collection;
 use crate::pages::play::PlayTab;
 use ec_domain::{Tree, TreeError};
+use ec_practice::PracticeSession;
 use gpui::{App, Entity};
 use std::{collections::VecDeque, path::PathBuf, sync::Arc};
 
@@ -36,6 +37,10 @@ pub struct Document {
     pub saved: u64,
     pub saving: bool,
     pub play: Option<Entity<PlayTab>>,
+    /// Per-tab spaced-repetition session (deck, drill state and counters).
+    pub practice: Option<PracticeSession>,
+    /// Drill branch loaded from migrated tab sessions (`practicePath`).
+    pub practice_path: Option<Vec<usize>>,
     next_revision: u64,
     undo: VecDeque<Snapshot>,
     redo: Vec<Snapshot>,

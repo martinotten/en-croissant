@@ -881,14 +881,7 @@ impl Workspace {
     }
 
     pub(crate) fn top_panel(&self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
-        let mut tabs = div()
-            .flex()
-            .items_center()
-            .flex_none()
-            .border_b_1()
-            .border_color(theme::border())
-            .text_size(px(theme::FONT_SM));
-        for (tab, label, icon_name, debug) in [
+        let mut tab_specs = vec![
             (
                 PanelTab::Analysis,
                 "Analysis",
@@ -902,13 +895,32 @@ impl Workspace {
                 "panel-tab-annotate",
             ),
             (PanelTab::Info, "Info", "info-circle", "panel-tab-info"),
-            (
-                PanelTab::Database,
-                "Database",
-                "database",
-                "panel-tab-database",
-            ),
-        ] {
+        ];
+        if self.practice_is_repertoire_active(cx) {
+            tab_specs.push((
+                PanelTab::Practice,
+                "Practice",
+                "target",
+                "panel-tab-practice",
+            ));
+        }
+        tab_specs.push((
+            PanelTab::Database,
+            "Database",
+            "database",
+            "panel-tab-database",
+        ));
+        let mut tabs = div()
+            .id("top-panel-tabs")
+            .flex()
+            .items_center()
+            .flex_none()
+            .min_w_0()
+            .overflow_x_scroll()
+            .border_b_1()
+            .border_color(theme::border())
+            .text_size(px(theme::FONT_SM));
+        for (tab, label, icon_name, debug) in tab_specs {
             let active = self.panel_tab == tab;
             tabs = tabs.child(
                 div()
@@ -920,11 +932,12 @@ impl Workspace {
                     .tab_index(0)
                     .focus(|s| s.border_1().border_color(theme::focus_ring()))
                     .flex()
+                    .flex_none()
                     .items_center()
                     .justify_center()
-                    .gap(px(6.))
+                    .gap(px(5.))
                     .h(px(40.))
-                    .px(px(theme::SPACE_MD))
+                    .px(px(theme::SPACE_SM))
                     .cursor_pointer()
                     .text_color(if active {
                         theme::text_bright()
@@ -951,6 +964,9 @@ impl Workspace {
                     .on_click(cx.listener(move |view, _, window, cx| {
                         view.focus.focus(window, cx);
                         view.panel_tab = tab;
+                        if tab == PanelTab::Practice {
+                            view.practice_ensure_for_active(cx);
+                        }
                         view.sync_database_panel(cx);
                         cx.notify();
                     })),
@@ -960,6 +976,7 @@ impl Workspace {
             PanelTab::Analysis => self.analysis_panel(cx).into_any_element(),
             PanelTab::Annotate => self.annotate_panel(cx).into_any_element(),
             PanelTab::Info => self.info_panel(cx).into_any_element(),
+            PanelTab::Practice => self.practice_panel(cx).into_any_element(),
             PanelTab::Database => self.database_panel(cx).into_any_element(),
         };
         panel()
