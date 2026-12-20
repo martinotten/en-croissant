@@ -528,13 +528,16 @@ pub(crate) fn catalog_error_alert(
 }
 
 /// Shared modal shell matching the report dialog style.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn modal_shell(
     id: &'static str,
     title: &'static str,
-    close: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
+    close: fn(&mut Workspace, &mut gpui::Window, &mut gpui::Context<Workspace>),
     body: impl IntoElement,
     width: f32,
     max_height: f32,
+    focus: &gpui::FocusHandle,
+    cx: &mut gpui::Context<Workspace>,
 ) -> Stateful<Div> {
     div()
         .id(id)
@@ -561,11 +564,16 @@ pub(crate) fn modal_shell(
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .child(t(title)),
                         )
-                        .child(
+                        .child(activate_with_key(
                             icon_button(format!("{id}-close"), "x", "Close", false, 28.)
                                 .debug_selector(move || format!("{id}-close"))
-                                .on_click(close),
-                        ),
+                                .track_focus(focus)
+                                .on_click(
+                                    cx.listener(move |view, _, window, cx| close(view, window, cx)),
+                                ),
+                            cx,
+                            close,
+                        )),
                 )
                 .child(
                     div()

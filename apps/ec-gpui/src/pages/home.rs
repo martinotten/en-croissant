@@ -4,10 +4,12 @@
 use crate::files::{self, FileType};
 use crate::i18n::text as t;
 use crate::theme;
-use crate::ui::{button, card, icon, primary_button, segment, segment_group, start_card};
+use crate::ui::{
+    activate_with_key, button, card, icon, primary_button, segment, segment_group, start_card,
+};
 use crate::{Document, PanelTab, Workspace};
 use ec_domain::Tree;
-use gpui::{Context, Div, Stateful, div, prelude::*, px};
+use gpui::{Context, Div, Stateful, Window, div, prelude::*, px};
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -101,6 +103,7 @@ impl Workspace {
         window: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) {
+        self.remember_dialog_opener(window, cx);
         self.home_rep_open = true;
         self.home_rep_black = false;
         self.home_rep_error.clear();
@@ -113,13 +116,14 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(crate) fn close_home_repertoire(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn close_home_repertoire(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.home_rep_open = false;
         self.home_rep_error.clear();
+        self.restore_dialog_opener(window, cx);
         cx.notify();
     }
 
-    pub(crate) fn home_repertoire_submit(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn home_repertoire_submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let name = self.home_rep_name.read(cx).text().trim().to_string();
         if name.is_empty() {
             self.home_rep_error = t("Please enter a name").into();
@@ -132,6 +136,7 @@ impl Workspace {
             Ok(path) => {
                 self.home_rep_open = false;
                 self.home_rep_error.clear();
+                self.restore_dialog_opener(window, cx);
                 self.home_rep_name
                     .update(cx, |field, cx| field.set_text(String::new(), cx));
                 self.files_refresh(cx);
@@ -206,17 +211,25 @@ impl Workspace {
                 .justify_end()
                 .gap(px(8.))
                 .pt(px(4.))
-                .child(
+                .child(activate_with_key(
                     button("Cancel")
                         .debug_selector(|| "home-rep-cancel".into())
-                        .on_click(cx.listener(|view, _, _, cx| view.close_home_repertoire(cx))),
-                )
-                .child(
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            view.close_home_repertoire(window, cx)
+                        })),
+                    cx,
+                    |view, window, cx| view.close_home_repertoire(window, cx),
+                ))
+                .child(activate_with_key(
                     primary_button("home-rep-create", "Create", "Create repertoire")
                         .debug_selector(|| "home-rep-create".into())
                         .h(px(32.))
-                        .on_click(cx.listener(|view, _, _, cx| view.home_repertoire_submit(cx))),
-                ),
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            view.home_repertoire_submit(window, cx)
+                        })),
+                    cx,
+                    |view, window, cx| view.home_repertoire_submit(window, cx),
+                )),
         );
         div()
             .id("home-rep-dialog")
@@ -246,14 +259,14 @@ impl Workspace {
                                     .text_color(theme::text_bright())
                                     .child(t("New Repertoire")),
                             )
-                            .child(
+                            .child(activate_with_key(
                                 crate::ui::icon_button("home-rep-close", "x", "Close", false, 26.)
-                                    .on_click(
-                                        cx.listener(|view, _, _, cx| {
-                                            view.close_home_repertoire(cx)
-                                        }),
-                                    ),
-                            ),
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.close_home_repertoire(window, cx)
+                                    })),
+                                cx,
+                                |view, window, cx| view.close_home_repertoire(window, cx),
+                            )),
                     )
                     .child(body),
             )

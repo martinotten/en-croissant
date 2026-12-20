@@ -202,17 +202,21 @@ impl Workspace {
                           id: &'static str,
                           checked: bool,
                           update: fn(&mut Workspace)| {
+            let control = switch(id, t(title), checked)
+                .debug_selector(move || format!("settings-switch-{id}"))
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    update(view);
+                    view.persist(cx);
+                }));
+            let control = activate_with_key(control, cx, move |view, _, cx| {
+                update(view);
+                view.persist(cx);
+            });
             entries.push(Entry {
                 section,
                 title,
                 description,
-                control: switch(id, t(title), checked)
-                    .debug_selector(move || format!("settings-switch-{id}"))
-                    .on_click(cx.listener(move |view, _, _, cx| {
-                        update(view);
-                        view.persist(cx);
-                    }))
-                    .into_any_element(),
+                control: control.into_any_element(),
             });
         };
         add_switch(
@@ -553,20 +557,22 @@ impl Workspace {
                     _ => "200%",
                 };
                 let selected = self.preferences.font_size == size;
-                controls.push(
-                    segment(("font-size-preset", size), label, selected)
-                        .debug_selector(move || format!("settings-font-size-{size}"))
-                        .on_click(cx.listener(move |view, _, _, cx| {
-                            view.preferences.font_size = size;
-                            view.settings_appearance_changed(cx);
-                        })),
-                );
+                let control = segment(("font-size-preset", size), label, selected)
+                    .debug_selector(move || format!("settings-font-size-{size}"))
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        view.preferences.font_size = size;
+                        view.settings_appearance_changed(cx);
+                    }));
+                controls.push(activate_with_key(control, cx, move |view, _, cx| {
+                    view.preferences.font_size = size;
+                    view.settings_appearance_changed(cx);
+                }));
             }
             div()
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .child(
+                .child(activate_with_key(
                     icon_button(
                         "settings-font-size-minus",
                         "minus",
@@ -580,9 +586,15 @@ impl Workspace {
                             view.preferences.font_size.saturating_sub(10).max(50);
                         view.settings_appearance_changed(cx);
                     })),
-                )
+                    cx,
+                    |view, _, cx| {
+                        view.preferences.font_size =
+                            view.preferences.font_size.saturating_sub(10).max(50);
+                        view.settings_appearance_changed(cx);
+                    },
+                ))
                 .child(segment_group(controls))
-                .child(
+                .child(activate_with_key(
                     icon_button(
                         "settings-font-size-plus",
                         "plus",
@@ -595,7 +607,12 @@ impl Workspace {
                         view.preferences.font_size = (view.preferences.font_size + 10).min(200);
                         view.settings_appearance_changed(cx);
                     })),
-                )
+                    cx,
+                    |view, _, cx| {
+                        view.preferences.font_size = (view.preferences.font_size + 10).min(200);
+                        view.settings_appearance_changed(cx);
+                    },
+                ))
                 .child(
                     div()
                         .debug_selector(|| "settings-font-size-value".into())
@@ -831,9 +848,20 @@ impl Workspace {
             title: "3D Mode",
             description: "Use 3D-styled pieces and board texture",
             control: segment_group([
-                segment("dimension-2d", "2D", !self.preferences.is_3d)
-                    .debug_selector(|| "settings-3d-false".into())
-                    .on_click(cx.listener(|view, _, _, cx| {
+                activate_with_key(
+                    segment("dimension-2d", "2D", !self.preferences.is_3d)
+                        .debug_selector(|| "settings-3d-false".into())
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            view.preferences.is_3d = false;
+                            if !crate::preferences::BOARD_IMAGES_2D
+                                .contains(&view.preferences.board_image.as_str())
+                            {
+                                view.preferences.board_image = "gray.svg".into();
+                            }
+                            view.persist(cx);
+                        })),
+                    cx,
+                    |view, _, cx| {
                         view.preferences.is_3d = false;
                         if !crate::preferences::BOARD_IMAGES_2D
                             .contains(&view.preferences.board_image.as_str())
@@ -841,10 +869,23 @@ impl Workspace {
                             view.preferences.board_image = "gray.svg".into();
                         }
                         view.persist(cx);
-                    })),
-                segment("dimension-3d", "3D", self.preferences.is_3d)
-                    .debug_selector(|| "settings-3d-true".into())
-                    .on_click(cx.listener(|view, _, _, cx| {
+                    },
+                ),
+                activate_with_key(
+                    segment("dimension-3d", "3D", self.preferences.is_3d)
+                        .debug_selector(|| "settings-3d-true".into())
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            view.preferences.is_3d = true;
+                            if !crate::preferences::BOARD_IMAGES_3D
+                                .contains(&view.preferences.board_image.as_str())
+                            {
+                                view.preferences.board_image =
+                                    crate::preferences::BOARD_IMAGES_3D[0].into();
+                            }
+                            view.persist(cx);
+                        })),
+                    cx,
+                    |view, _, cx| {
                         view.preferences.is_3d = true;
                         if !crate::preferences::BOARD_IMAGES_3D
                             .contains(&view.preferences.board_image.as_str())
@@ -853,7 +894,8 @@ impl Workspace {
                                 crate::preferences::BOARD_IMAGES_3D[0].into();
                         }
                         view.persist(cx);
-                    })),
+                    },
+                ),
             ])
             .into_any_element(),
         });
@@ -1005,13 +1047,15 @@ impl Workspace {
                         .text_color(theme::dimmed())
                         .child(display_path),
                 )
-                .child(
+                .child(activate_with_key(
                     button("Change…")
                         .debug_selector(move || format!("settings-change-directory-{key}"))
                         .on_click(cx.listener(move |view, _, _, cx| {
                             view.settings_pick_directory(key, cx);
                         })),
-                );
+                    cx,
+                    move |view, _, cx| view.settings_pick_directory(key, cx),
+                ));
             entries.push(Entry {
                 section: SettingsSection::Directories,
                 title,
@@ -1054,7 +1098,7 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap(px(4.))
-                    .child(
+                    .child(activate_with_key(
                         icon_button(
                             "settings-repertoire-min-games-minus",
                             "minus",
@@ -1067,7 +1111,12 @@ impl Workspace {
                             let next = view.practice_settings.coverage_min_games - 5;
                             view.practice_set_coverage_min_games(next, cx);
                         })),
-                    )
+                        cx,
+                        |view, _, cx| {
+                            let next = view.practice_settings.coverage_min_games - 5;
+                            view.practice_set_coverage_min_games(next, cx);
+                        },
+                    ))
                     .child(
                         div()
                             .debug_selector(|| "settings-repertoire-min-games".into())
@@ -1076,7 +1125,7 @@ impl Workspace {
                             .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .child(min_games.to_string()),
                     )
-                    .child(
+                    .child(activate_with_key(
                         icon_button(
                             "settings-repertoire-min-games-plus",
                             "plus",
@@ -1089,7 +1138,12 @@ impl Workspace {
                             let next = view.practice_settings.coverage_min_games + 5;
                             view.practice_set_coverage_min_games(next, cx);
                         })),
-                    ),
+                        cx,
+                        |view, _, cx| {
+                            let next = view.practice_settings.coverage_min_games + 5;
+                            view.practice_set_coverage_min_games(next, cx);
+                        },
+                    )),
             );
         entries.push(Entry {
             section: SettingsSection::Repertoire,
@@ -1154,13 +1208,20 @@ impl Workspace {
             section: SettingsSection::Privacy,
             title: "Import from En Croissant (Tauri)",
             description: "Bring preferences, tabs, engines and practice decks from the Tauri app",
-            control: button("Import…")
-                .debug_selector(|| "settings-open-import".into())
-                .on_click(cx.listener(|view, _, _, cx| {
+            control: activate_with_key(
+                button("Import…")
+                    .debug_selector(|| "settings-open-import".into())
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.settings_section = SettingsSection::Import;
+                        cx.notify();
+                    })),
+                cx,
+                |view, _, cx| {
                     view.settings_section = SettingsSection::Import;
                     cx.notify();
-                }))
-                .into_any_element(),
+                },
+            )
+            .into_any_element(),
         });
 
         // ── Engine (GPUI preview specific) ─────────────────────────────────
@@ -1168,26 +1229,34 @@ impl Workspace {
             section: SettingsSection::Engine,
             title: "Engines",
             description: "Manage saved local UCI engines and options",
-            control: button("Open Engines")
-                .debug_selector(|| "settings-open-engines".into())
-                .on_click(cx.listener(|view, _, _, cx| {
-                    view.navigate_sidebar(crate::Page::Engines, cx);
-                }))
-                .into_any_element(),
+            control: activate_with_key(
+                button("Open Engines")
+                    .debug_selector(|| "settings-open-engines".into())
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.navigate_sidebar(crate::Page::Engines, cx);
+                    })),
+                cx,
+                |view, _, cx| view.navigate_sidebar(crate::Page::Engines, cx),
+            )
+            .into_any_element(),
         });
         let doc_lines = self.documents[self.game].read(cx).lines;
         let mut lines_controls = Vec::new();
         for (label, n) in [("1", 1usize), ("2", 2), ("3", 3), ("4", 4), ("5", 5)] {
-            lines_controls.push(
-                segment(("pv-lines", n), label, doc_lines as usize == n)
-                    .debug_selector(move || format!("settings-pv-lines-{n}"))
-                    .on_click(cx.listener(move |view, _, _, cx| {
-                        view.documents[view.game].update(cx, |doc, _| doc.lines = n as u16);
-                        view.preferences.lines = n as u16;
-                        view.analyse(cx);
-                        view.persist(cx);
-                    })),
-            );
+            let control = segment(("pv-lines", n), label, doc_lines as usize == n)
+                .debug_selector(move || format!("settings-pv-lines-{n}"))
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.documents[view.game].update(cx, |doc, _| doc.lines = n as u16);
+                    view.preferences.lines = n as u16;
+                    view.analyse(cx);
+                    view.persist(cx);
+                }));
+            lines_controls.push(activate_with_key(control, cx, move |view, _, cx| {
+                view.documents[view.game].update(cx, |doc, _| doc.lines = n as u16);
+                view.preferences.lines = n as u16;
+                view.analyse(cx);
+                view.persist(cx);
+            }));
         }
         entries.push(Entry {
             section: SettingsSection::Engine,
@@ -1201,55 +1270,74 @@ impl Workspace {
             section: SettingsSection::Data,
             title: "Open logs",
             description: "Open the app log file",
-            control: button("Open logs")
-                .debug_selector(|| "settings-open-logs".into())
-                .on_click(cx.listener(|view, _, window, cx| {
-                    view.focus.focus(window, cx);
-                    view.open_logs(cx);
-                }))
-                .into_any_element(),
+            control: activate_with_key(
+                button("Open logs")
+                    .debug_selector(|| "settings-open-logs".into())
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        view.open_logs(cx);
+                    })),
+                cx,
+                |view, _, cx| view.open_logs(cx),
+            )
+            .into_any_element(),
         });
         entries.push(Entry {
             section: SettingsSection::Data,
             title: "About En Croissant",
             description: "Version and operating system information",
-            control: button("About")
-                .debug_selector(|| "settings-about".into())
-                .on_click(cx.listener(|view, _, window, cx| {
-                    view.focus.focus(window, cx);
-                    view.open_about(cx);
-                }))
-                .into_any_element(),
+            control: activate_with_key(
+                button("About")
+                    .debug_selector(|| "settings-about".into())
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.open_about(window, cx);
+                    })),
+                cx,
+                |view, window, cx| view.open_about(window, cx),
+            )
+            .into_any_element(),
         });
         let network_enabled = self.preferences.network_enabled;
         entries.push(Entry {
             section: SettingsSection::Data,
             title: "Network access",
             description: "Allow online requests to Lichess and other services",
-            control: switch("network-access", "Network access", network_enabled)
-                .debug_selector(|| "settings-switch-network-access".into())
-                .on_click(cx.listener(|view, _, _, cx| {
+            control: activate_with_key(
+                switch("network-access", "Network access", network_enabled)
+                    .debug_selector(|| "settings-switch-network-access".into())
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.preferences.network_enabled = !view.preferences.network_enabled;
+                        let enabled = view.preferences.network_enabled;
+                        view.set_database_network_enabled(enabled, cx);
+                        view.persist(cx);
+                    })),
+                cx,
+                |view, _, cx| {
                     view.preferences.network_enabled = !view.preferences.network_enabled;
                     let enabled = view.preferences.network_enabled;
                     view.set_database_network_enabled(enabled, cx);
                     view.persist(cx);
-                }))
-                .into_any_element(),
+                },
+            )
+            .into_any_element(),
         });
         entries.push(Entry {
             section: SettingsSection::Data,
             title: "Clear saved data",
             description: "Remove saved preferences, tabs and engine settings",
-            control: crate::ui::danger_button(
-                "settings-clear-data",
-                "Clear saved data",
-                "Clear saved data",
+            control: activate_with_key(
+                crate::ui::danger_button(
+                    "settings-clear-data",
+                    "Clear saved data",
+                    "Clear saved data",
+                )
+                .debug_selector(|| "settings-clear-data".into())
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.request_clear_data_with_focus(window, cx);
+                })),
+                cx,
+                |view, window, cx| view.request_clear_data_with_focus(window, cx),
             )
-            .debug_selector(|| "settings-clear-data".into())
-            .on_click(cx.listener(|view, _, window, cx| {
-                view.focus.focus(window, cx);
-                view.request_clear_data(cx);
-            }))
             .into_any_element(),
         });
 
@@ -1275,52 +1363,55 @@ impl Workspace {
                 label
             };
             let debug = section_debug(section);
-            list = list.child(
-                div()
-                    .id(debug)
-                    .debug_selector(move || debug.into())
-                    .role(gpui::Role::Tab)
-                    .aria_label(t(label))
-                    .aria_selected(active)
-                    .tab_index(0)
-                    .focus(|s| s.border_1().border_color(theme::focus_ring()))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .h(px(36.))
-                    .px(px(10.))
-                    .flex_shrink_0()
-                    .cursor_pointer()
-                    .border_r_2()
-                    .border_color(if active {
-                        theme::primary()
-                    } else {
-                        theme::border().opacity(0.0)
-                    })
-                    .when(!active, |d| {
-                        d.hover(|style| style.bg(theme::surface_hover()))
-                    })
-                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
-                    .text_color(if active {
+            let item = div()
+                .id(debug)
+                .debug_selector(move || debug.into())
+                .role(gpui::Role::Tab)
+                .aria_label(t(label))
+                .aria_selected(active)
+                .tab_index(0)
+                .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .h(px(36.))
+                .px(px(10.))
+                .flex_shrink_0()
+                .cursor_pointer()
+                .border_r_2()
+                .border_color(if active {
+                    theme::primary()
+                } else {
+                    theme::border().opacity(0.0)
+                })
+                .when(!active, |d| {
+                    d.hover(|style| style.bg(theme::surface_hover()))
+                })
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
+                .text_color(if active {
+                    theme::text_bright()
+                } else {
+                    theme::text()
+                })
+                .child(icon(
+                    icon_name,
+                    16.,
+                    if active {
                         theme::text_bright()
                     } else {
-                        theme::text()
-                    })
-                    .child(icon(
-                        icon_name,
-                        16.,
-                        if active {
-                            theme::text_bright()
-                        } else {
-                            theme::dimmed()
-                        },
-                    ))
-                    .child(div().min_w_0().truncate().child(t(display_label)))
-                    .on_click(cx.listener(move |view, _, _, cx| {
-                        view.settings_section = section;
-                        cx.notify();
-                    })),
-            );
+                        theme::dimmed()
+                    },
+                ))
+                .child(div().min_w_0().truncate().child(t(display_label)))
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.settings_section = section;
+                    cx.notify();
+                }));
+            let item = activate_with_key(item, cx, move |view, _, cx| {
+                view.settings_section = section;
+                cx.notify();
+            });
+            list = list.child(item);
         }
         list
     }
@@ -1549,13 +1640,18 @@ impl Workspace {
         segment_group(options.into_iter().map(|theme| {
             let label = theme.label();
             let swatch = theme;
-            segment(theme.key(), label, theme == self.theme)
+            let control = segment(theme.key(), label, theme == self.theme)
                 .debug_selector(move || format!("settings-theme-{}", swatch.key()))
                 .on_click(cx.listener(move |view, _, _, cx| {
                     view.theme = theme;
                     view.preferences.theme = theme.key().to_string();
                     view.persist(cx);
-                }))
+                }));
+            activate_with_key(control, cx, move |view, _, cx| {
+                view.theme = theme;
+                view.preferences.theme = theme.key().to_string();
+                view.persist(cx);
+            })
         }))
     }
 }
@@ -1773,6 +1869,57 @@ mod tests {
             assert_eq!(view.settings_section, SettingsSection::Import);
         });
         assert!(cx.debug_bounds("migration-panel").is_some());
+    }
+
+    #[gpui::test]
+    fn settings_keyboard_tab_order_reaches_sections_and_first_control(cx: &mut TestAppContext) {
+        let (workspace, cx, _profile, _docs) = open_settings(cx);
+        // Start in the settings search field.
+        let search = cx.debug_bounds("settings-search").unwrap().center();
+        cx.simulate_click(search, Default::default());
+        cx.run_until_parked();
+        let search_handle = workspace.read_with(cx, |view, app| {
+            gpui::Focusable::focus_handle(view.settings_search.read(app), app)
+        });
+        let first_focus = cx.update(|window, app| window.focused(app));
+        assert_eq!(first_focus, Some(search_handle), "search field focused");
+
+        // Tab order moves search -> section rail in order; the fourth tab is
+        // Appearance and Enter activates it.
+        for _ in 0..4 {
+            cx.simulate_keystrokes("tab");
+            cx.run_until_parked();
+        }
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(view.settings_section, SettingsSection::Appearance);
+        });
+
+        // Remaining rail sections, then the first content control (Theme
+        // Auto). Enter activates it and updates the preference.
+        for _ in 0..8 {
+            cx.simulate_keystrokes("tab");
+            cx.run_until_parked();
+        }
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(view.preferences.app_theme, "auto");
+        });
+
+        // Tab order in the content continues through the Theme group into
+        // Language without skipping choices.
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(view.preferences.app_theme, "light");
+        });
     }
 
     #[gpui::test]

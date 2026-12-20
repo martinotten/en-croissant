@@ -7,7 +7,7 @@ use crate::i18n::text as t;
 use crate::shapes;
 use crate::text_input::TextField;
 use crate::theme::{self, PieceSet};
-use crate::ui::{button, card, icon, icon_button, light_button};
+use crate::ui::{activate_with_key, button, card, icon, icon_button, light_button};
 use crate::{Document, Workspace};
 use ec_accounts::{CancelToken, PuzzleCatalogEntry, puzzle_target_path};
 use ec_domain::Tree;
@@ -630,21 +630,24 @@ impl Workspace {
             .map(|dir| crate::files::directory_path(Some(dir), crate::files::PUZZLES_DIR_KEY))
     }
 
-    pub(crate) fn puzzle_open_add_dialog(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn puzzle_open_add_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.remember_dialog_opener(window, cx);
         self.puzzles.add_open = true;
-        cx.notify();
         if self.puzzles.catalog_entries.is_empty() || !self.puzzles.catalog_error.is_empty() {
             self.puzzle_fetch_catalog(cx);
         }
+        self.focus_dialog_control(window, cx);
+        cx.notify();
     }
 
-    pub(crate) fn puzzle_close_add_dialog(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn puzzle_close_add_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.puzzles.add_open = false;
         if let Some(cancel) = self.puzzles.catalog_cancel.take() {
             cancel.cancel();
         }
         self.puzzles.catalog_generation += 1;
         self.puzzles.catalog_loading = false;
+        self.restore_dialog_opener(window, cx);
         cx.notify();
     }
 
@@ -1022,24 +1025,28 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(crate) fn puzzle_request_delete(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn puzzle_request_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(selected) = self.puzzles.settings.selected.clone() {
+            self.remember_dialog_opener(window, cx);
             self.puzzles.deleting = Some(selected);
+            self.focus_dialog_control(window, cx);
             cx.notify();
         }
     }
 
-    pub(crate) fn puzzle_cancel_delete(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn puzzle_cancel_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.puzzles.deleting = None;
+        self.restore_dialog_opener(window, cx);
         cx.notify();
     }
 
-    pub(crate) fn puzzle_confirm_delete(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn puzzle_confirm_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(path) = self.puzzles.deleting.take() else {
             return;
         };
         if let Err(error) = self.puzzles.service.delete_database(&path) {
             self.puzzles.error = format!("{}: {error}", t("Puzzle error"));
+            self.restore_dialog_opener(window, cx);
             cx.notify();
             return;
         }
@@ -1061,6 +1068,7 @@ impl Workspace {
         }
         self.puzzles.save_settings_sync();
         self.puzzles.error.clear();
+        self.restore_dialog_opener(window, cx);
         cx.notify();
     }
 
@@ -1472,10 +1480,12 @@ impl Workspace {
         catalog::modal_shell(
             "puzzles-add-dialog",
             "Add Database",
-            cx.listener(|view, _, _, cx| view.puzzle_close_add_dialog(cx)),
+            |view, window, cx| view.puzzle_close_add_dialog(window, cx),
             body,
             640.,
             640.,
+            &self.dialog_focus,
+            cx,
         )
     }
 
@@ -1884,8 +1894,7 @@ impl Workspace {
                                 .debug_selector(|| "puzzles-delete".into())
                                 .when(settings.selected.is_none(), |d| d.opacity(0.4))
                                 .on_click(cx.listener(|view, _, window, cx| {
-                                    view.focus.focus(window, cx);
-                                    view.puzzle_request_delete(cx);
+                                    view.puzzle_request_delete(window, cx);
                                 })),
                         )
                         .child(
@@ -1911,8 +1920,7 @@ impl Workspace {
             button("Add database…")
                 .debug_selector(|| "puzzles-add".into())
                 .on_click(cx.listener(|view, _, window, cx| {
-                    view.focus.focus(window, cx);
-                    view.puzzle_open_add_dialog(cx);
+                    view.puzzle_open_add_dialog(window, cx);
                 })),
         );
         selector_row = selector_row.child(
@@ -2549,24 +2557,27 @@ impl Workspace {
                                 .items_center()
                                 .justify_end()
                                 .gap(px(8.))
-                                .child(
+                                .child(activate_with_key(
                                     button("Cancel")
                                         .debug_selector(|| "puzzles-cancel-delete".into())
+                                        .track_focus(&self.dialog_focus)
                                         .on_click(cx.listener(|view, _, window, cx| {
-                                            view.focus.focus(window, cx);
-                                            view.puzzle_cancel_delete(cx);
+                                            view.puzzle_cancel_delete(window, cx);
                                         })),
-                                )
-                                .child(
+                                    cx,
+                                    |view, window, cx| view.puzzle_cancel_delete(window, cx),
+                                ))
+                                .child(activate_with_key(
                                     button("Delete")
                                         .text_color(theme::danger())
                                         .border_color(theme::danger().opacity(0.6))
                                         .debug_selector(|| "puzzles-confirm-delete".into())
                                         .on_click(cx.listener(|view, _, window, cx| {
-                                            view.focus.focus(window, cx);
-                                            view.puzzle_confirm_delete(cx);
+                                            view.puzzle_confirm_delete(window, cx);
                                         })),
-                                ),
+                                    cx,
+                                    |view, window, cx| view.puzzle_confirm_delete(window, cx),
+                                )),
                         ),
                 );
             page = page.child(dialog);
@@ -2802,16 +2813,16 @@ mod tests {
             assert_eq!(view.puzzles.line.len(), 4);
         });
         // Cancelling the delete dialog keeps the database.
-        workspace.update(cx, |view, cx| {
-            view.puzzle_request_delete(cx);
+        workspace.update_in(cx, |view, window, cx| {
+            view.puzzle_request_delete(window, cx);
             assert!(view.puzzles.deleting.is_some());
-            view.puzzle_cancel_delete(cx);
+            view.puzzle_cancel_delete(window, cx);
         });
         assert!(db_path.exists());
         // Confirming delete removes it from disk and the list.
-        workspace.update(cx, |view, cx| {
-            view.puzzle_request_delete(cx);
-            view.puzzle_confirm_delete(cx);
+        workspace.update_in(cx, |view, window, cx| {
+            view.puzzle_request_delete(window, cx);
+            view.puzzle_confirm_delete(window, cx);
         });
         wait_until(cx, &workspace, |view, _| {
             !view
@@ -3065,7 +3076,9 @@ mod tests {
         workspace.update(cx, |view, cx| view.puzzle_install_catalog(0, cx));
         cx.run_until_parked();
         assert_eq!(http.request_count(), before);
-        workspace.update(cx, |view, cx| view.puzzle_close_add_dialog(cx));
+        workspace.update_in(cx, |view, window, cx| {
+            view.puzzle_close_add_dialog(window, cx)
+        });
         cx.run_until_parked();
         assert!(!workspace.read_with(cx, |view, _| view.puzzles.add_open));
     }

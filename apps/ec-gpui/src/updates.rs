@@ -10,9 +10,9 @@
 use crate::Workspace;
 use crate::i18n::text as t;
 use crate::theme;
-use crate::ui::{button, card, icon_button, primary_button};
+use crate::ui::{activate_with_key, button, card, icon_button, primary_button};
 use ec_accounts::{CancelToken, HttpClient, HttpRequest, NetworkClient, NetworkPolicy};
-use gpui::{Context, MouseButton, Stateful, div, prelude::*, px};
+use gpui::{Context, MouseButton, Stateful, Window, div, prelude::*, px};
 use serde_json::Value;
 use std::cmp::Ordering;
 use std::sync::{Arc, Mutex};
@@ -342,10 +342,25 @@ impl Workspace {
         cx.notify();
     }
 
+    pub(crate) fn request_update_check(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.remember_dialog_opener(window, cx);
+        self.check_for_updates(cx);
+        self.focus_dialog_control(window, cx);
+    }
+
     pub(crate) fn close_update_dialog(&mut self, cx: &mut Context<Self>) {
         self.updates.open = false;
         self.updates.task = None;
         cx.notify();
+    }
+
+    pub(crate) fn close_update_dialog_with_focus(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.close_update_dialog(cx);
+        self.restore_dialog_opener(window, cx);
     }
 
     pub(crate) fn update_dialog(&self, cx: &mut Context<Self>) -> Option<Stateful<gpui::Div>> {
@@ -380,17 +395,21 @@ impl Workspace {
             );
             if let UpdateOutcome::Available { release_url, .. } = outcome {
                 let url = release_url.clone();
-                actions = actions.child(
-                    primary_button(
-                        "update-open-release",
-                        "Open release page",
-                        "Open release page",
-                    )
-                    .debug_selector(|| "update-open-release".into())
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        cx.open_url(&url);
-                    })),
-                );
+                let click_url = url.clone();
+                let open_release = primary_button(
+                    "update-open-release",
+                    "Open release page",
+                    "Open release page",
+                )
+                .debug_selector(|| "update-open-release".into())
+                .track_focus(&self.dialog_focus)
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    cx.open_url(&click_url);
+                }));
+                let release_url = url;
+                actions = actions.child(activate_with_key(open_release, cx, move |_, _, cx| {
+                    cx.open_url(&release_url);
+                }));
             }
         } else if let Some(error) = &self.updates.error {
             body = body.child(
@@ -421,11 +440,18 @@ impl Workspace {
                     ),
             );
         }
-        actions = actions.child(
-            button("Close")
-                .debug_selector(|| "update-close".into())
-                .on_click(cx.listener(|view, _, _, cx| view.close_update_dialog(cx))),
-        );
+        let mut close = button("Close")
+            .debug_selector(|| "update-close".into())
+            .on_click(
+                cx.listener(|view, _, window, cx| view.close_update_dialog_with_focus(window, cx)),
+            );
+        if !matches!(self.updates.outcome, Some(UpdateOutcome::Available { .. })) {
+            close = close.track_focus(&self.dialog_focus);
+        }
+        let close = activate_with_key(close, cx, |view, window, cx| {
+            view.close_update_dialog_with_focus(window, cx);
+        });
+        actions = actions.child(close);
         body = body.child(actions);
         Some(
             div()
@@ -440,8 +466,7 @@ impl Workspace {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|view, _, window, cx| {
-                        view.close_update_dialog(cx);
-                        view.focus.focus(window, cx);
+                        view.close_update_dialog_with_focus(window, cx);
                     }),
                 )
                 .child(
@@ -464,8 +489,16 @@ impl Workspace {
                                         .text_color(theme::text_bright())
                                         .child(t("Check for updates")),
                                 )
-                                .child(icon_button("update-x", "x", "Close", false, 26.).on_click(
-                                    cx.listener(|view, _, _, cx| view.close_update_dialog(cx)),
+                                .child(activate_with_key(
+                                    icon_button("update-x", "x", "Close", false, 26.).on_click(
+                                        cx.listener(|view, _, window, cx| {
+                                            view.close_update_dialog_with_focus(window, cx)
+                                        }),
+                                    ),
+                                    cx,
+                                    |view, window, cx| {
+                                        view.close_update_dialog_with_focus(window, cx);
+                                    },
                                 )),
                         )
                         .child(div().p(px(theme::SPACE_MD)).child(body)),

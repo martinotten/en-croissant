@@ -224,7 +224,10 @@ struct Workspace {
     opening_cache: Option<(Entity<Document>, usize, u64, String)>,
     move_input: String,
     focus: FocusHandle,
+    dialog_focus: FocusHandle,
+    dialog_opener: Option<FocusHandle>,
     split_focus: FocusHandle,
+    tab_focus: Vec<FocusHandle>,
     documents: Vec<Entity<Document>>,
     game: usize,
     recent: Vec<PathBuf>,
@@ -433,10 +436,10 @@ impl Workspace {
                 .without_icon()
                 .with_on_enter(move |window, cx| {
                     let weak = rep_enter_weak.clone();
-                    window.defer(cx, move |_window, cx| {
+                    window.defer(cx, move |window, cx| {
                         let _ = weak.update(cx, |view, cx| {
                             if view.home_rep_open {
-                                view.home_repertoire_submit(cx);
+                                view.home_repertoire_submit(window, cx);
                             }
                         });
                     });
@@ -446,8 +449,7 @@ impl Workspace {
                     window.defer(cx, move |window, cx| {
                         let _ = weak.update(cx, |view, cx| {
                             if view.home_rep_open {
-                                view.close_home_repertoire(cx);
-                                view.focus.focus(window, cx);
+                                view.close_home_repertoire(window, cx);
                             }
                         });
                     });
@@ -478,7 +480,10 @@ impl Workspace {
             opening_cache: None,
             move_input: String::new(),
             focus: cx.focus_handle(),
-            split_focus: cx.focus_handle(),
+            dialog_focus: cx.focus_handle().tab_stop(true),
+            dialog_opener: None,
+            split_focus: cx.focus_handle().tab_stop(true),
+            tab_focus: Vec::new(),
             documents: vec![cx.new(|_| initial)],
             game: 0,
             recent: preferences.recent.clone(),
@@ -520,7 +525,7 @@ impl Workspace {
             puzzles,
             databases,
             sound,
-            sound_volume_focus: cx.focus_handle(),
+            sound_volume_focus: cx.focus_handle().tab_stop(true),
             launch_inbox: LaunchInbox::default(),
             profile_dir: profile_dir.clone(),
             migration,
@@ -1153,37 +1158,34 @@ impl Workspace {
     fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
         if self.report_dialog.is_some() {
             self.close_report_dialog(cx);
-            self.focus.focus(window, cx);
+            self.restore_dialog_opener(window, cx);
             cx.notify();
             return;
         }
         if self.file_dialog.is_some() {
             self.file_dialog_cancel(window, cx);
-            self.focus.focus(window, cx);
+            self.restore_dialog_opener(window, cx);
             cx.notify();
             return;
         }
         if self.confirm.is_some() {
             self.confirm_cancel(cx);
-            self.focus.focus(window, cx);
+            self.restore_dialog_opener(window, cx);
             cx.notify();
             return;
         }
         if self.updates.open {
-            self.close_update_dialog(cx);
-            self.focus.focus(window, cx);
+            self.close_update_dialog_with_focus(window, cx);
             cx.notify();
             return;
         }
         if self.about_open {
-            self.close_about(cx);
-            self.focus.focus(window, cx);
+            self.close_about(window, cx);
             cx.notify();
             return;
         }
         if self.home_rep_open {
-            self.close_home_repertoire(cx);
-            self.focus.focus(window, cx);
+            self.close_home_repertoire(window, cx);
             cx.notify();
             return;
         }
@@ -1194,11 +1196,14 @@ impl Workspace {
             return;
         }
         if self.page == Page::Files {
-            if !self.files_escape(cx) {
+            let had_dialog = self.files.dialog_open();
+            if !self.files_escape(window, cx) {
                 self.page = Page::Board;
                 self.sync_database_panel(cx);
             }
-            self.focus.focus(window, cx);
+            if !had_dialog {
+                self.focus.focus(window, cx);
+            }
             cx.notify();
             return;
         }
@@ -1207,24 +1212,28 @@ impl Workspace {
             cx.notify();
             return;
         }
+        if self.page == Page::Puzzles && self.puzzles.deleting.is_some() {
+            self.puzzle_cancel_delete(window, cx);
+            cx.notify();
+            return;
+        }
         if self.page == Page::Puzzles && self.puzzles.add_open {
-            self.puzzle_close_add_dialog(cx);
-            self.focus.focus(window, cx);
+            self.puzzle_close_add_dialog(window, cx);
             cx.notify();
             return;
         }
         if self.page == Page::Engines {
             if self.engines_page.delete_confirm.is_some() {
-                self.engine_cancel_delete(cx);
+                self.engine_cancel_delete(window, cx);
             } else if self.engines_page.json_open {
-                self.engine_close_json(cx);
+                self.engine_close_json(window, cx);
             } else if self.engines_page.add_open {
-                self.engine_close_add_dialog(cx);
+                self.engine_close_add_dialog(window, cx);
             } else {
                 self.page = Page::Board;
                 self.sync_database_panel(cx);
+                self.focus.focus(window, cx);
             }
-            self.focus.focus(window, cx);
             cx.notify();
             return;
         }
@@ -1260,7 +1269,7 @@ impl Workspace {
         if self.page == Page::Puzzles {
             self.move_input.clear();
             if self.puzzles.deleting.is_some() {
-                self.puzzle_cancel_delete(cx);
+                self.puzzle_cancel_delete(window, cx);
             } else {
                 self.puzzle_cancel_selection(cx);
             }
@@ -1313,7 +1322,7 @@ impl Workspace {
             {
                 return;
             }
-            if self.files_key(key, cx) {
+            if self.files_key(key, window, cx) {
                 cx.notify();
             }
             return;
@@ -1452,6 +1461,24 @@ impl Workspace {
             _ => return,
         }
         cx.notify();
+    }
+
+    /// Captures the focused element as the dialog opener (if not already
+    /// inside a dialog) and moves focus to the dialog's initial control.
+    pub(crate) fn remember_dialog_opener(&mut self, window: &Window, cx: &App) {
+        self.dialog_opener = window.focused(cx);
+    }
+
+    pub(crate) fn focus_dialog_control(&self, window: &mut Window, cx: &mut App) {
+        window.focus(&self.dialog_focus, cx);
+    }
+
+    pub(crate) fn restore_dialog_opener(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(opener) = self.dialog_opener.take() {
+            window.focus(&opener, cx);
+        } else {
+            self.focus.focus(window, cx);
+        }
     }
 
     fn sound_slider_focused(&self, window: &Window) -> bool {
@@ -1866,6 +1893,34 @@ mod tests {
         workspace.update(cx, |view, cx| {
             assert_eq!(view.tree(cx).nodes()[1].comments, ["test"]);
             assert_eq!(view.tree(cx).nodes()[2].san, "c5");
+        });
+    }
+
+    #[gpui::test]
+    fn comment_undo_shortcut_stays_inside_comment_field(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = test_workspace(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.simulate_keystrokes("e 2 e 4 enter tab");
+        cx.simulate_input("draft");
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.editor.read(cx).text(), "draft");
+            assert_eq!(view.tree(cx).nodes()[1].san, "e4");
+        });
+        // Workspace-level Cmd/Ctrl+Z must be consumed by the focused comment
+        // editor rather than undoing the move on the board.
+        cx.simulate_keystrokes(shortcut!("z"));
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.editor.read(cx).text(), "");
+            assert_eq!(view.tree(cx).nodes()[1].san, "e4");
+        });
+        cx.simulate_keystrokes(shortcut!("shift-z"));
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.editor.read(cx).text(), "draft");
+            assert_eq!(view.tree(cx).nodes()[1].san, "e4");
         });
     }
 

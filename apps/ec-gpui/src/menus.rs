@@ -671,6 +671,8 @@ impl Workspace {
                         .aria_label(title)
                         .aria_selected(selected)
                         .aria_keyshortcuts(shortcut.clone().unwrap_or_default())
+                        .tab_index(0)
+                        .focus(|s| s.border_1().border_color(theme::focus_ring()))
                         .flex()
                         .items_center()
                         .justify_between()
@@ -800,10 +802,10 @@ impl Workspace {
     pub(crate) fn menu_clear_saved_data(
         &mut self,
         _: &crate::ClearSavedData,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.request_clear_data(cx);
+        self.request_clear_data_with_focus(window, cx);
     }
 
     pub(crate) fn menu_open_logs(
@@ -818,19 +820,19 @@ impl Workspace {
     pub(crate) fn menu_check_for_updates(
         &mut self,
         _: &crate::CheckForUpdates,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.check_for_updates(cx);
+        self.request_update_check(window, cx);
     }
 
     pub(crate) fn menu_show_about(
         &mut self,
         _: &crate::ShowAbout,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_about(cx);
+        self.open_about(window, cx);
     }
 
     pub(crate) fn menu_hide_window(

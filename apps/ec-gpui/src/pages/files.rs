@@ -7,8 +7,10 @@ use crate::fonts::SymbolFallback;
 use crate::i18n::text as t;
 use crate::text_input::TextField;
 use crate::theme;
-use crate::ui::{button, card, danger_button, icon, icon_button, primary_button};
-use gpui::{Context, Div, Entity, PathPromptOptions, Role, Stateful, div, prelude::*, px};
+use crate::ui::{
+    activate_with_key, button, card, danger_button, icon, icon_button, primary_button,
+};
+use gpui::{Context, Div, Entity, PathPromptOptions, Role, Stateful, Window, div, prelude::*, px};
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -93,36 +95,40 @@ impl FilesState {
                 field
             })
         };
+        let dialog_field = |cx: &mut Context<Workspace>,
+                            debug: &'static str,
+                            aria: &'static str,
+                            placeholder: &'static str| {
+            let weak = cx.weak_entity();
+            cx.new(move |cx| {
+                TextField::new(cx, t(placeholder))
+                    .with_identity(debug, aria)
+                    .without_icon()
+                    .with_on_escape(move |window, cx| {
+                        let _ = weak.update(cx, |view, cx| {
+                            if view.files.dialog_open() {
+                                view.files_dialog_cancel(window, cx);
+                            }
+                        });
+                    })
+            })
+        };
         Self {
             search: field(cx, "files-search", "Search files", "Search", true),
-            create_name: field(
-                cx,
-                "files-create-name",
-                "File name",
-                "Enter your filename",
-                false,
-            ),
-            create_pgn: field(
+            create_name: dialog_field(cx, "files-create-name", "File name", "Enter your filename"),
+            create_pgn: dialog_field(
                 cx,
                 "files-create-pgn",
                 "PGN Game",
                 "Leave empty to start from scratch",
-                false,
             ),
-            create_dir_name: field(
+            create_dir_name: dialog_field(
                 cx,
                 "files-create-dir-name",
                 "Folder name",
                 "Folder name",
-                false,
             ),
-            edit_name: field(
-                cx,
-                "files-edit-name",
-                "File name",
-                "Enter your filename",
-                false,
-            ),
+            edit_name: dialog_field(cx, "files-edit-name", "File name", "Enter your filename"),
             entries: Vec::new(),
             root: None,
             error: None,
@@ -348,7 +354,8 @@ impl Workspace {
             .unwrap_or_else(files::default_document_dir)
     }
 
-    pub(crate) fn files_open_create_file(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn files_open_create_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.remember_dialog_opener(window, cx);
         self.files
             .create_name
             .update(cx, |field, cx| field.set_text(String::new(), cx));
@@ -358,19 +365,22 @@ impl Workspace {
         self.files.create_type = FileType::Game;
         self.files.dialog_error = None;
         self.files.dialog = FilesDialog::CreateFile;
+        self.focus_dialog_control(window, cx);
         cx.notify();
     }
 
-    pub(crate) fn files_open_create_dir(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn files_open_create_dir(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.remember_dialog_opener(window, cx);
         self.files
             .create_dir_name
             .update(cx, |field, cx| field.set_text(String::new(), cx));
         self.files.dialog_error = None;
         self.files.dialog = FilesDialog::CreateDir;
+        self.focus_dialog_control(window, cx);
         cx.notify();
     }
 
-    pub(crate) fn files_open_edit(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn files_open_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(selected) = self.files.selected.clone() else {
             return;
         };
@@ -388,25 +398,38 @@ impl Workspace {
             .update(cx, |field, cx| field.set_text(name, cx));
         self.files.edit_type = metadata.kind;
         self.files.dialog_error = None;
+        self.remember_dialog_opener(window, cx);
         self.files.dialog = FilesDialog::Edit { path };
+        self.focus_dialog_control(window, cx);
         cx.notify();
     }
 
-    pub(crate) fn files_request_delete(&mut self, entry: Entry, cx: &mut Context<Self>) {
+    pub(crate) fn files_request_delete(
+        &mut self,
+        entry: Entry,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.remember_dialog_opener(window, cx);
         self.files.selected = Some(entry.path().to_path_buf());
         self.files.dialog_error = None;
         self.files.dialog = FilesDialog::Delete { entry };
+        self.focus_dialog_control(window, cx);
         cx.notify();
     }
 
-    pub(crate) fn files_request_delete_selected(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn files_request_delete_selected(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(selected) = self.files.selected.clone() else {
             return;
         };
         let Some(entry) = find_entry(&self.files.entries, &selected).cloned() else {
             return;
         };
-        self.files_request_delete(entry, cx);
+        self.files_request_delete(entry, window, cx);
     }
 
     /// Handles dropping a dragged file/folder onto a directory (or the root
@@ -416,6 +439,7 @@ impl Workspace {
         &mut self,
         source: PathBuf,
         target_dir: PathBuf,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if source == target_dir || source.parent() == Some(target_dir.as_path()) {
@@ -442,7 +466,9 @@ impl Workspace {
                     .edit_name
                     .update(cx, |field, cx| field.set_text(suggested, cx));
                 self.files.dialog_error = None;
+                self.remember_dialog_opener(window, cx);
                 self.files.dialog = FilesDialog::MoveConflict { source, target_dir };
+                self.focus_dialog_control(window, cx);
                 cx.notify();
             }
             Err(error) => {
@@ -453,9 +479,10 @@ impl Workspace {
         }
     }
 
-    pub(crate) fn files_dialog_cancel(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn files_dialog_cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.files.dialog = FilesDialog::None;
         self.files.dialog_error = None;
+        self.restore_dialog_opener(window, cx);
         cx.notify();
     }
 
@@ -469,7 +496,7 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(crate) fn files_dialog_submit(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn files_dialog_submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let dialog = self.files.dialog.clone();
         match dialog {
             FilesDialog::CreateFile => {
@@ -480,6 +507,7 @@ impl Workspace {
                     Ok(path) => {
                         self.files.dialog = FilesDialog::None;
                         self.files.dialog_error = None;
+                        self.restore_dialog_opener(window, cx);
                         self.files_refresh(cx);
                         self.files_select_path(path, cx);
                     }
@@ -493,6 +521,7 @@ impl Workspace {
                     Ok(path) => {
                         self.files.dialog = FilesDialog::None;
                         self.files.dialog_error = None;
+                        self.restore_dialog_opener(window, cx);
                         self.files_refresh(cx);
                         self.files.expanded.insert(dir);
                         self.files_select_path(path, cx);
@@ -506,6 +535,7 @@ impl Workspace {
                     Ok(new_path) => {
                         self.files.dialog = FilesDialog::None;
                         self.files.dialog_error = None;
+                        self.restore_dialog_opener(window, cx);
                         self.files_refresh(cx);
                         self.files_select_path(new_path, cx);
                     }
@@ -516,6 +546,7 @@ impl Workspace {
                 Ok(()) => {
                     self.files.dialog = FilesDialog::None;
                     self.files.dialog_error = None;
+                    self.restore_dialog_opener(window, cx);
                     self.files.selected = None;
                     self.files_refresh(cx);
                     self.toast_success(t("File deleted"), cx);
@@ -531,6 +562,7 @@ impl Workspace {
                     Ok(path) => {
                         self.files.dialog = FilesDialog::None;
                         self.files.dialog_error = None;
+                        self.restore_dialog_opener(window, cx);
                         self.files.expanded.insert(target_dir.clone());
                         self.files_refresh(cx);
                         self.files_select_path(path, cx);
@@ -639,7 +671,12 @@ impl Workspace {
         files::flatten_entries(&filtered, &self.files.expanded, expand_all)
     }
 
-    pub(crate) fn files_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn files_key(
+        &mut self,
+        key: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         if self.files.dialog_open() {
             return false;
         }
@@ -685,7 +722,7 @@ impl Workspace {
             }
             "delete" | "backspace" => {
                 if selected_index.is_some() {
-                    self.files_request_delete_selected(cx);
+                    self.files_request_delete_selected(window, cx);
                     true
                 } else {
                     false
@@ -711,9 +748,9 @@ impl Workspace {
         }
     }
 
-    pub(crate) fn files_escape(&mut self, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn files_escape(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.files.dialog_open() {
-            self.files_dialog_cancel(cx);
+            self.files_dialog_cancel(window, cx);
             return true;
         }
         if !self.files.search.read(cx).text().is_empty() {
@@ -844,16 +881,14 @@ impl Workspace {
                 icon_button("files-create-file", "file-plus", "New file", false, 30.)
                     .debug_selector(|| "files-create-file".into())
                     .on_click(cx.listener(|view, _, window, cx| {
-                        view.focus.focus(window, cx);
-                        view.files_open_create_file(cx);
+                        view.files_open_create_file(window, cx);
                     })),
             )
             .child(
                 icon_button("files-create-dir", "folder-plus", "New folder", false, 30.)
                     .debug_selector(|| "files-create-dir".into())
                     .on_click(cx.listener(|view, _, window, cx| {
-                        view.focus.focus(window, cx);
-                        view.files_open_create_dir(cx);
+                        view.files_open_create_dir(window, cx);
                     })),
             );
         left = left.child(toolbar);
@@ -929,9 +964,9 @@ impl Workspace {
             .min_w_0()
             .overflow_y_scroll()
             .p(px(4.))
-            .on_drop(cx.listener(|view, drag: &FileDrag, _, cx| {
+            .on_drop(cx.listener(|view, drag: &FileDrag, window, cx| {
                 if let Some(root) = view.files.root.clone() {
-                    view.files_drop_move(drag.path.clone(), root, cx);
+                    view.files_drop_move(drag.path.clone(), root, window, cx);
                 }
             }));
         if let Some(error) = &self.files.error {
@@ -1110,8 +1145,8 @@ impl Workspace {
                 );
                 if is_dir {
                     let target_path = entry.path().to_path_buf();
-                    row = row.on_drop(cx.listener(move |view, drag: &FileDrag, _, cx| {
-                        view.files_drop_move(drag.path.clone(), target_path.clone(), cx);
+                    row = row.on_drop(cx.listener(move |view, drag: &FileDrag, window, cx| {
+                        view.files_drop_move(drag.path.clone(), target_path.clone(), window, cx);
                     }));
                 }
                 tree = tree.child(row);
@@ -1299,8 +1334,7 @@ impl Workspace {
                             .px(px(8.))
                             .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .on_click(cx.listener(|view, _, window, cx| {
-                                view.focus.focus(window, cx);
-                                view.files_open_edit(cx);
+                                view.files_open_edit(window, cx);
                             })),
                     )
                     .child(
@@ -1322,8 +1356,7 @@ impl Workspace {
                             .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::danger())
                             .on_click(cx.listener(|view, _, window, cx| {
-                                view.focus.focus(window, cx);
-                                view.files_request_delete_selected(cx);
+                                view.files_request_delete_selected(window, cx);
                             })),
                     );
                 panel = panel
@@ -1588,22 +1621,24 @@ impl Workspace {
             .justify_end()
             .gap(px(8.))
             .pt(px(4.));
-        footer = footer.child(
-            button("Cancel")
-                .debug_selector(|| "files-dialog-cancel".into())
-                .on_click(cx.listener(|view, _, _, cx| {
-                    view.files_dialog_cancel(cx);
-                })),
-        );
+        let cancel = button("Cancel")
+            .debug_selector(|| "files-dialog-cancel".into())
+            .on_click(cx.listener(|view, _, window, cx| {
+                view.files_dialog_cancel(window, cx);
+            }));
+        footer = footer.child(activate_with_key(cancel, cx, |view, window, cx| {
+            view.files_dialog_cancel(window, cx);
+        }));
         match &self.files.dialog {
             FilesDialog::Delete { .. } => {
-                footer = footer.child(
-                    danger_button("files-delete-confirm", "Delete", "Confirm delete")
-                        .debug_selector(|| "files-delete-confirm".into())
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.files_dialog_submit(cx);
-                        })),
-                );
+                let confirm = danger_button("files-delete-confirm", "Delete", "Confirm delete")
+                    .debug_selector(|| "files-delete-confirm".into())
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.files_dialog_submit(window, cx);
+                    }));
+                footer = footer.child(activate_with_key(confirm, cx, |view, window, cx| {
+                    view.files_dialog_submit(window, cx);
+                }));
             }
             _ => {
                 let label = if matches!(self.files.dialog, FilesDialog::Edit { .. }) {
@@ -1613,14 +1648,15 @@ impl Workspace {
                 } else {
                     "Create"
                 };
-                footer = footer.child(
-                    primary_button("files-dialog-submit", label, label)
-                        .debug_selector(|| "files-dialog-submit".into())
-                        .h(px(32.))
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.files_dialog_submit(cx);
-                        })),
-                );
+                let submit = primary_button("files-dialog-submit", label, label)
+                    .debug_selector(|| "files-dialog-submit".into())
+                    .h(px(32.))
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.files_dialog_submit(window, cx);
+                    }));
+                footer = footer.child(activate_with_key(submit, cx, |view, window, cx| {
+                    view.files_dialog_submit(window, cx);
+                }));
             }
         }
         body = body.child(footer);
@@ -1656,12 +1692,15 @@ impl Workspace {
                                     .text_color(theme::text_bright())
                                     .child(t(title)),
                             )
-                            .child(
+                            .child(activate_with_key(
                                 icon_button("files-dialog-close", "x", "Close", false, 26.)
-                                    .on_click(cx.listener(|view, _, _, cx| {
-                                        view.files_dialog_cancel(cx);
+                                    .track_focus(&self.dialog_focus)
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.files_dialog_cancel(window, cx);
                                     })),
-                            ),
+                                cx,
+                                |view, window, cx| view.files_dialog_cancel(window, cx),
+                            )),
                     )
                     .child(body),
             )
@@ -2009,6 +2048,65 @@ mod tests {
             assert!(view.files_visible_rows(app).is_empty());
         });
     }
+    #[gpui::test]
+    fn files_dialog_focus_order_and_escape_restore_opener(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let docs = tempfile::tempdir().unwrap();
+        let (workspace, cx) = open_files(cx, profile.path(), docs.path());
+        workspace.update_in(cx, |view, window, cx| {
+            view.files
+                .search
+                .update(cx, |field, cx| field.focus(window, cx));
+        });
+        cx.run_until_parked();
+        let workspace_focus = workspace.read_with(cx, |view, _| view.focus.clone());
+        let dir_field_handle = workspace.read_with(cx, |view, app| {
+            gpui::Focusable::focus_handle(view.files.create_dir_name.read(app), app)
+        });
+        let dialog_handle = workspace.read_with(cx, |view, _| view.dialog_focus.clone());
+        click(cx, "files-create-dir");
+        assert!(cx.debug_bounds("files-dialog").is_some());
+        assert_eq!(
+            cx.update(|window, app| window.focused(app)),
+            Some(dialog_handle.clone()),
+            "dialog opens on its close control"
+        );
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+        assert_eq!(
+            cx.update(|window, app| window.focused(app)),
+            Some(dir_field_handle.clone()),
+            "Tab enters the first form field"
+        );
+        // Escape from the focused field closes the dialog and restores the
+        // search field that opened it.
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("files-dialog").is_none());
+        let restored = cx
+            .update(|window, app| window.focused(app))
+            .expect("focus restored");
+        assert_ne!(restored, dialog_handle);
+        assert_ne!(restored, dir_field_handle);
+        assert_ne!(restored, workspace_focus);
+
+        // Global Escape from a non-text dialog control also closes and
+        // restores rather than falling back to the workspace handle.
+        click(cx, "files-create-dir");
+        assert_eq!(
+            cx.update(|window, app| window.focused(app)),
+            Some(dialog_handle.clone())
+        );
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("files-dialog").is_none());
+        let restored_again = cx
+            .update(|window, app| window.focused(app))
+            .expect("focus restored");
+        assert_ne!(restored_again, dialog_handle);
+        assert_ne!(restored_again, workspace_focus);
+    }
+
     #[gpui::test]
     fn drag_moves_between_directories_and_conflicts_never_overwrite(cx: &mut TestAppContext) {
         let profile = tempfile::tempdir().unwrap();
