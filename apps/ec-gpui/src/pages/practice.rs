@@ -7,7 +7,9 @@
 use crate::document::Document;
 use crate::i18n::text as t;
 use crate::theme;
-use crate::ui::{activate_with_key, button, danger_button, icon, icon_button, tooltip_owned};
+use crate::ui::{
+    activate_with_key, button, button_as, danger_button, icon, icon_button, tooltip_owned,
+};
 use crate::{PanelTab, Workspace};
 use ec_db::{CancelToken, GameQuery, PositionQueryJs, PositionStats};
 use ec_domain::Tree;
@@ -1687,7 +1689,7 @@ impl Workspace {
         }
 
         let mut footer_actions = div().flex().items_center().gap(px(6.)).flex_wrap();
-        for (id, _label, debug, danger) in [
+        for (id, label, debug, danger) in [
             (
                 "practice-show-positions",
                 "Show all positions",
@@ -1702,7 +1704,7 @@ impl Workspace {
             ),
             ("practice-reset", "Reset", "practice-reset", true),
         ] {
-            let mut item = button(id)
+            let mut item = button_as(id, label, label)
                 .debug_selector(move || debug.into())
                 .h(px(26.))
                 .px(px(8.))
