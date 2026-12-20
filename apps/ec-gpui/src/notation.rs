@@ -6,6 +6,7 @@
 //! GPUI so the tree/indent/comment/variation rules are unit-tested.
 
 use super::*;
+use crate::fonts::SymbolFallback;
 use crate::i18n::text as t;
 use crate::pages::board::add_piece_symbol;
 use crate::theme;
@@ -17,6 +18,7 @@ use std::rc::Rc;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct NotationOptions {
     pub symbols: bool,
+    pub lan: bool,
     pub show_comments: bool,
     pub show_variations: bool,
 }
@@ -113,7 +115,16 @@ fn move_cell(
     } else {
         fullmove.saturating_sub(1)
     };
-    let san = if options.symbols {
+    let san = if options.lan {
+        let parent_fen = tree
+            .nodes()
+            .iter()
+            .find(|candidate| candidate.children.contains(&node_id))
+            .map(|candidate| candidate.fen.as_str());
+        parent_fen
+            .map(|fen| ec_domain::make_lan(fen, &node.san))
+            .unwrap_or_else(|| node.san.clone())
+    } else if options.symbols {
         add_piece_symbol(&node.san)
     } else {
         node.san.clone()
@@ -448,7 +459,7 @@ impl Workspace {
             wrapper = wrapper.child(
                 div()
                     .flex_none()
-                    .text_size(px(11.))
+                    .text_size(px(theme::scaled_font(11.)))
                     .text_color(theme::text())
                     .child(cell.number_label()),
             );
@@ -468,11 +479,12 @@ impl Workspace {
             .py(px(6.))
             .rounded(px(theme::RADIUS_SM))
             .cursor_pointer()
-            .text_size(px(14.))
+            .text_size(px(theme::scaled_font(14.)))
             .font_weight(theme::WEIGHT_SEMIBOLD)
             .text_color(base_color)
             .when(selected, |d| d.bg(base_color.opacity(0.2)))
             .when(!selected, |d| d.hover(|s| s.bg(base_color.opacity(0.1))))
+            .symbol_fallback()
             .child(text);
         button = activate_with_key(button, cx, move |view, _, cx| {
             view.navigate(
@@ -498,7 +510,7 @@ impl Workspace {
                     .flex_none()
                     .max_w_full()
                     .px(px(4.))
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::text())
                     .child(comment.clone()),
             );
@@ -644,6 +656,7 @@ impl Workspace {
         let doc = self.documents[self.game].read(cx);
         let options = NotationOptions {
             symbols: self.notation_symbols(),
+            lan: self.notation_lan(),
             show_comments: doc.show_comments,
             show_variations: doc.show_variations,
         };
@@ -677,7 +690,7 @@ impl Workspace {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::text())
                             .child(opening),
                     )
@@ -753,8 +766,9 @@ impl Workspace {
             .w_full()
             .min_w_0()
             .p(px(12.))
-            .text_size(px(theme::FONT_SM))
-            .text_color(theme::text());
+            .text_size(px(theme::scaled_font(theme::FONT_SM)))
+            .text_color(theme::text())
+            .symbol_fallback();
         if table {
             let segments = table_segments(&tree, options);
             for segment in segments {
@@ -770,7 +784,7 @@ impl Workspace {
                                 .w(px(36.))
                                 .flex_none()
                                 .text_center()
-                                .text_size(px(11.))
+                                .text_size(px(theme::scaled_font(11.)))
                                 .font_weight(theme::WEIGHT_SEMIBOLD)
                                 .text_color(theme::dimmed())
                                 .child(number.to_string()),
@@ -795,7 +809,7 @@ impl Workspace {
                             div()
                                 .pl(px(12.))
                                 .pt(px(6.))
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::text())
                                 .child(comment),
                         );
@@ -818,7 +832,7 @@ impl Workspace {
                     div()
                         .w_full()
                         .min_w_0()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(theme::text())
                         .child(comment),
                 );
@@ -842,14 +856,14 @@ impl Workspace {
                 .pb(px(theme::SPACE_SM))
                 .child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(theme::text())
                         .child(result),
                 );
             if let Some(outcome) = outcome {
                 outcome_column = outcome_column.child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .italic()
                         .text_color(theme::text())
                         .child(outcome),
@@ -901,6 +915,7 @@ mod tests {
 
     const ALL: NotationOptions = NotationOptions {
         symbols: false,
+        lan: false,
         show_comments: true,
         show_variations: true,
     };
@@ -1039,6 +1054,14 @@ mod tests {
         };
         // Sorted by canonical NAG like React's annotations array.
         assert_eq!(first.text(), "♘f3!?!");
+    }
+
+    #[test]
+    fn lan_notation_formats_moves_with_squares() {
+        let tree = Tree::parse("1. Nf3 d5 2. e4 *").unwrap();
+        let lan = NotationOptions { lan: true, ..ALL };
+        let layout = layout(&tree, lan);
+        assert_eq!(move_sans(&layout.entries), ["Ng1-f3", "d7-d5", "e2-e4"]);
     }
 
     #[test]

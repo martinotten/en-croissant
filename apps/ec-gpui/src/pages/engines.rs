@@ -1721,7 +1721,7 @@ fn labeled(label: impl Into<String>, child: impl IntoElement) -> Div {
         .min_w_0()
         .child(
             div()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .font_weight(theme::WEIGHT_MEDIUM)
                 .text_color(theme::text())
                 .child(label.into()),
@@ -1738,7 +1738,7 @@ fn divider_label(label: &'static str) -> Div {
         .child(div().flex_1().h(px(1.)).bg(theme::border()))
         .child(
             div()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::dimmed())
                 .child(t(label)),
         )
@@ -1755,7 +1755,7 @@ fn error_banner(message: String) -> Div {
         .border_1()
         .border_color(theme::danger().opacity(0.5))
         .bg(theme::danger().opacity(0.1))
-        .text_size(px(theme::FONT_XS))
+        .text_size(px(theme::scaled_font(theme::FONT_XS)))
         .text_color(theme::danger())
         .child(icon("alert-triangle", 16., theme::danger()))
         .child(div().flex_1().min_w_0().child(message))
@@ -1857,7 +1857,7 @@ impl Workspace {
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .font_weight(theme::WEIGHT_MEDIUM)
                             .text_color(theme::dimmed())
                             .child(t(if has_search {
@@ -1869,7 +1869,7 @@ impl Workspace {
                     .when(!has_search && !has_engines, |column| {
                         column.child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t("Add an engine to get started")),
                         )
@@ -1944,7 +1944,7 @@ impl Workspace {
                                             div()
                                                 .min_w_0()
                                                 .truncate()
-                                                .text_size(px(theme::FONT_SM))
+                                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                                 .font_weight(theme::WEIGHT_SEMIBOLD)
                                                 .text_color(if missing {
                                                     theme::danger()
@@ -1961,7 +1961,7 @@ impl Workspace {
                                             div()
                                                 .min_w_0()
                                                 .truncate()
-                                                .text_size(px(11.))
+                                                .text_size(px(theme::scaled_font(11.)))
                                                 .text_color(theme::dimmed())
                                                 .child(file_name),
                                         ),
@@ -1978,14 +1978,14 @@ impl Workspace {
                                         .flex_col()
                                         .child(
                                             div()
-                                                .text_size(px(10.))
+                                                .text_size(px(theme::scaled_font(10.)))
                                                 .font_weight(theme::WEIGHT_BOLD)
                                                 .text_color(theme::dimmed())
                                                 .child("ELO"),
                                         )
                                         .child(
                                             div()
-                                                .text_size(px(theme::FONT_XS))
+                                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                                 .font_weight(theme::WEIGHT_BOLD)
                                                 .text_color(theme::text_bright())
                                                 .child(elo),
@@ -1999,7 +1999,7 @@ impl Workspace {
                                             .min_w_0()
                                             .child(
                                                 div()
-                                                    .text_size(px(10.))
+                                                    .text_size(px(theme::scaled_font(10.)))
                                                     .font_weight(theme::WEIGHT_BOLD)
                                                     .text_color(theme::dimmed())
                                                     .child(t("Version")),
@@ -2007,7 +2007,9 @@ impl Workspace {
                                             .child(
                                                 div()
                                                     .truncate()
-                                                    .text_size(px(theme::FONT_XS))
+                                                    .text_size(px(theme::scaled_font(
+                                                        theme::FONT_XS,
+                                                    )))
                                                     .font_weight(theme::WEIGHT_BOLD)
                                                     .text_color(theme::text_bright())
                                                     .child(version),
@@ -2044,7 +2046,7 @@ impl Workspace {
         if !self.engines_page.message.is_empty() {
             right_inner = right_inner.child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::dimmed())
                     .child(self.engines_page.message.clone()),
             );
@@ -2070,14 +2072,14 @@ impl Workspace {
                 .flex_none()
                 .child(
                     div()
-                        .text_size(px(24.))
+                        .text_size(px(theme::scaled_font(24.)))
                         .font_weight(theme::WEIGHT_BOLD)
                         .text_color(theme::text_bright())
                         .child(t("Engines")),
                 )
                 .child(
                     div()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(format!("{} {}", self.engines.len(), t("saved"))),
                 ),
@@ -2105,7 +2107,7 @@ impl Workspace {
                 )
                 .child(
                     div()
-                        .text_size(px(theme::FONT_LG))
+                        .text_size(px(theme::scaled_font(theme::FONT_LG)))
                         .font_weight(theme::WEIGHT_MEDIUM)
                         .text_color(theme::dimmed())
                         .child(t("No engine selected")),
@@ -2161,14 +2163,14 @@ impl Workspace {
                 .gap(px(4.))
                 .child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .font_weight(theme::WEIGHT_MEDIUM)
                         .text_color(theme::text_bright())
                         .child(t("Number of lines")),
                 )
                 .child(
                     div()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(t("Principal variations requested per search")),
                 )
@@ -2238,7 +2240,7 @@ impl Workspace {
             if config.author.is_empty() {
                 panel = panel.child(
                     div()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(format!("{}: {}", t("Author"), config.author)),
                 );
@@ -2253,7 +2255,7 @@ impl Workspace {
             if options.is_empty() {
                 panel = panel.child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(theme::dimmed())
                         .child(t("No configurable UCI options.")),
                 );
@@ -2295,7 +2297,7 @@ impl Workspace {
                             .border_1()
                             .border_color(theme::border())
                             .bg(theme::surface())
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::text_bright())
                             .cursor_pointer()
                             .hover(|style| style.bg(theme::surface_hover()))
@@ -2316,7 +2318,7 @@ impl Workspace {
                     .gap(px(8.))
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::dimmed())
                             .child(t("UCI options have not been detected yet.")),
                     )
@@ -2461,7 +2463,7 @@ impl Workspace {
                             } else {
                                 theme::surface()
                             })
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(if active {
                                 theme::primary_light_text()
                             } else {
@@ -2568,7 +2570,7 @@ impl Workspace {
                 row.into_any_element()
             }
             UciOptionConfig::Button { name } => div()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .child(name)
                 .into_any_element(),
         }
@@ -2607,7 +2609,7 @@ impl Workspace {
                 } else {
                     theme::border().opacity(0.0)
                 })
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .text_color(if selected {
                     theme::text_bright()
                 } else {
@@ -2647,7 +2649,7 @@ impl Workspace {
                             .justify_center()
                             .gap(px(8.))
                             .py(px(24.))
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::dimmed())
                             .child(icon("loader", 16., theme::primary_light_text()))
                             .child(t("Loading…")),
@@ -2693,7 +2695,7 @@ impl Workspace {
                         .bg(theme::surface())
                         .child(
                             div()
-                                .text_size(px(10.))
+                                .text_size(px(theme::scaled_font(10.)))
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .text_color(theme::dimmed())
                                 .child(t("Engine").to_uppercase()),
@@ -2701,7 +2703,7 @@ impl Workspace {
                         .child(
                             div()
                                 .min_w_0()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .text_color(theme::text_bright())
                                 .child(title),
@@ -2711,7 +2713,7 @@ impl Workspace {
                                 .flex()
                                 .items_center()
                                 .gap(px(6.))
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::text())
                                 .child(icon("trophy", 14., theme::dimmed()))
                                 .child(elo),
@@ -2721,7 +2723,7 @@ impl Workspace {
                                 .flex()
                                 .items_center()
                                 .gap(px(6.))
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(icon("database", 14., theme::dimmed()))
                                 .child(size),
@@ -2740,7 +2742,7 @@ impl Workspace {
                         card = card.child(
                             div()
                                 .min_w_0()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::danger())
                                 .child(error),
                         );
@@ -2782,13 +2784,13 @@ impl Workspace {
                         .min_w_0()
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .font_weight(theme::WEIGHT_MEDIUM)
                                 .child(t("Binary file")),
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t("Click to select the binary file")),
                         )
@@ -2810,7 +2812,7 @@ impl Workspace {
                                         .flex_1()
                                         .min_w_0()
                                         .truncate()
-                                        .text_size(px(theme::FONT_XS))
+                                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                         .text_color(theme::dimmed())
                                         .child(path_text),
                                 ),
@@ -2822,7 +2824,7 @@ impl Workspace {
                             .flex()
                             .items_center()
                             .gap(px(8.))
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::primary_light_text())
                             .when(self.engines_page.add_loading, |row| {
                                 row.child(icon("loader", 14., theme::primary_light_text()))
@@ -2893,13 +2895,13 @@ impl Workspace {
             .p(px(theme::SPACE_MD))
             .child(
                 div()
-                    .text_size(px(theme::FONT_LG))
+                    .text_size(px(theme::scaled_font(theme::FONT_LG)))
                     .font_weight(theme::WEIGHT_BOLD)
                     .child(t("Remove Engine")),
             )
             .child(
                 div()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::text())
                     .child(format!(
                         "{}: {}",
@@ -2909,7 +2911,7 @@ impl Workspace {
             )
             .child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::dimmed())
                     .child(t("This action cannot be undone.")),
             )
@@ -2967,7 +2969,7 @@ impl Workspace {
                     .border_color(theme::border())
                     .bg(theme::surface_deep())
                     .font_family("monospace")
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::text())
                     .children(json.lines().map(|line| div().child(line.to_string()))),
             )
@@ -3029,7 +3031,7 @@ fn modal_shell(
                         .border_color(theme::border())
                         .child(
                             div()
-                                .text_size(px(theme::FONT_LG))
+                                .text_size(px(theme::scaled_font(theme::FONT_LG)))
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .child(t(title)),
                         )

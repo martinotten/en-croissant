@@ -548,7 +548,8 @@ mod tests {
     fn open(cx: &mut TestAppContext) -> (gpui::Entity<Workspace>, &mut VisualTestContext) {
         cx.update(bind_keys);
         cx.add_window_view(|window, cx| {
-            let view = Workspace::new(cx);
+            let mut view = Workspace::new(cx);
+            view.preferences.flip_board_after_move = false;
             view.focus.focus(window, cx);
             view
         })

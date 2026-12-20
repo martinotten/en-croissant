@@ -213,7 +213,7 @@ impl Workspace {
                 .debug_selector(move || debug.into())
                 .h(px(24.))
                 .px(px(8.))
-                .text_size(px(theme::FONT_XS));
+                .text_size(px(theme::scaled_font(theme::FONT_XS)));
             let seg = activate_with_key(seg, cx, move |view, _, cx| {
                 view.logs_filter = value;
                 cx.notify();
@@ -284,7 +284,7 @@ impl Workspace {
                     div()
                         .px(px(8.))
                         .py(px(4.))
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(t("No engines saved")),
                 );
@@ -333,7 +333,7 @@ impl Workspace {
             .child(
                 div()
                     .text_center()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .child(t(if all_for_engine.is_empty() {
                         "No logs available yet"
@@ -386,7 +386,7 @@ impl Workspace {
                             .py(px(1.))
                             .rounded(px(theme::RADIUS_XS))
                             .bg(badge_bg)
-                            .text_size(px(10.))
+                            .text_size(px(theme::scaled_font(10.)))
                             .font_weight(theme::WEIGHT_SEMIBOLD)
                             .text_color(badge_text)
                             .child(if is_gui { "GUI" } else { "ENG" }),
@@ -398,7 +398,7 @@ impl Workspace {
                             .min_w_0()
                             .truncate()
                             .font_family("monospace")
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(if is_gui {
                                 theme::primary_light_text()
                             } else {

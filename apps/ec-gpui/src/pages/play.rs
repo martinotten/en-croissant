@@ -1,6 +1,7 @@
 //! Play page: live games backed by the authoritative `ec-game` service.
 
 use crate::board::{index, parse_square, piece_path, position, square};
+use crate::fonts::SymbolFallback;
 use crate::i18n::text as t;
 use crate::text_input::TextField;
 use crate::theme::{self, PieceSet};
@@ -170,6 +171,8 @@ pub(crate) struct PlayTab {
     result: Option<GameResult>,
     last_generation: u64,
     flipped: bool,
+    pub(crate) flip_after_move: bool,
+    pub(crate) auto_promote: bool,
     selected: Option<usize>,
     premove: Option<String>,
     pub(crate) promotion: Option<String>,
@@ -324,6 +327,8 @@ impl PlayTab {
             result: None,
             last_generation: 0,
             flipped: false,
+            flip_after_move: true,
+            auto_promote: true,
             selected: None,
             premove: None,
             promotion: None,
@@ -837,7 +842,11 @@ impl PlayTab {
                     tab.black_name = state.black_player.clone();
                     tab.phase = PlayPhase::Playing;
                     tab.apply_snapshot(state);
-                    tab.flipped = !tab.white_human && tab.black_human;
+                    tab.flipped = if tab.flip_after_move && tab.white_human && tab.black_human {
+                        tab.turn == "black"
+                    } else {
+                        !tab.white_human && tab.black_human
+                    };
                     tab.result = None;
                     tab.message.clear();
                     let queue = Arc::new(Mutex::new(VecDeque::<GameEvent>::new()));
@@ -954,6 +963,9 @@ impl PlayTab {
                 } else {
                     "white".into()
                 };
+                if self.flip_after_move && self.white_human && self.black_human {
+                    self.flipped = self.turn == "black";
+                }
                 self.premove = None;
                 self.promotion = None;
                 self.selected = None;
@@ -1011,6 +1023,9 @@ impl PlayTab {
             match result {
                 Ok(Some(state)) => {
                     tab.apply_snapshot(state);
+                    if tab.flip_after_move && tab.white_human && tab.black_human {
+                        tab.flipped = tab.turn == "black";
+                    }
                     tab.message.clear();
                 }
                 Ok(None) => {
@@ -1093,7 +1108,11 @@ impl PlayTab {
         let promotion = (piece == 'P' && cell / 8 == 0) || (piece == 'p' && cell / 8 == 7);
         let prefix = format!("{}{}", square(from), square(cell));
         if promotion {
-            self.promotion = Some(prefix);
+            if self.auto_promote {
+                self.attempt_uci(format!("{prefix}q"), cx);
+            } else {
+                self.promotion = Some(prefix);
+            }
         } else {
             self.attempt_uci(prefix, cx);
         }
@@ -1382,7 +1401,11 @@ impl PlayTab {
             let piece = pieces.get(from).copied().unwrap_or(' ');
             let promotion = (piece == 'P' && to / 8 == 0) || (piece == 'p' && to / 8 == 7);
             if promotion {
-                self.promotion = Some(uci);
+                if self.auto_promote {
+                    self.attempt_uci(format!("{uci}q"), cx);
+                } else {
+                    self.promotion = Some(uci);
+                }
                 self.selected = None;
                 cx.notify();
                 return;
@@ -1552,7 +1575,7 @@ fn field_label(label: &'static str, field: Entity<TextField>, width: Option<f32>
         .min_w_0()
         .child(
             div()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::dimmed())
                 .child(t(label)),
         )
@@ -1589,7 +1612,7 @@ fn preset_button(
         .bg(theme::surface())
         .cursor_pointer()
         .hover(|s| s.bg(theme::surface_hover()))
-        .text_size(px(theme::FONT_XS))
+        .text_size(px(theme::scaled_font(theme::FONT_XS)))
         .text_color(theme::text())
         .child(label)
         .on_click(cx.listener(move |view, _, window, cx| {
@@ -1796,7 +1819,7 @@ impl Workspace {
                 .gap(px(theme::SPACE_SM))
                 .child(
                     div()
-                        .text_size(px(theme::FONT_LG))
+                        .text_size(px(theme::scaled_font(theme::FONT_LG)))
                         .text_color(theme::text())
                         .child(t("Play Chess")),
                 )
@@ -1811,6 +1834,7 @@ impl Workspace {
         };
         let view = play.read(cx).view(cx);
         let piece_set = self.piece_set();
+        let board_image = crate::board_images::background_path(&self.preferences.board_image);
         let (light, dark) = self.theme.colors();
         let move_highlight = self.preferences.move_highlight;
         let symbols = self.notation_symbols();
@@ -1870,6 +1894,9 @@ impl Workspace {
             .flex_col()
             .size(px(width))
             .flex_none();
+        if let Some(path) = board_image {
+            board = board.child(img(path).absolute().inset_0().size_full());
+        }
         for rank in 0..8 {
             let mut row = div().flex().h(side);
             for file in 0..8 {
@@ -1881,6 +1908,7 @@ impl Workspace {
                 let is_last = last_move.is_some_and(|(from, to)| from == i || to == i);
                 let is_premove_from = premove_squares.is_some_and(|(from, _)| from == i);
                 let is_premove_to = premove_squares.is_some_and(|(_, to)| to == i);
+                let highlighted = is_selected || is_last || is_premove_from || is_premove_to;
                 let color = if is_selected {
                     theme::mix(base, theme::BLUE_5, theme::SELECTED_ALPHA)
                 } else if is_last {
@@ -1914,7 +1942,13 @@ impl Workspace {
                     .tab_index(0)
                     .relative()
                     .size(side)
-                    .bg(gpui::rgb(color))
+                    .when(board_image.is_none() || highlighted, |tile| {
+                        tile.bg(if board_image.is_some() {
+                            gpui::rgb(color).opacity(0.55)
+                        } else {
+                            gpui::rgb(color)
+                        })
+                    })
                     .cursor_pointer()
                     .on_mouse_down(
                         MouseButton::Right,
@@ -1970,7 +2004,7 @@ impl Workspace {
                 .child(
                     card().gap(px(8.)).p(px(theme::SPACE_MD)).child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .font_weight(theme::WEIGHT_MEDIUM)
                             .child(t("Promote to")),
                     ),
@@ -2049,7 +2083,7 @@ impl Workspace {
                 .opacity(if active || ms.is_none() { 1. } else { 0.55 })
                 .child(
                     div()
-                        .text_size(px(theme::FONT_MD))
+                        .text_size(px(theme::scaled_font(theme::FONT_MD)))
                         .font_weight(theme::WEIGHT_BOLD)
                         .text_color(fg)
                         .child(format_clock(ms.unwrap_or(0))),
@@ -2141,7 +2175,7 @@ impl Workspace {
                             div()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(px(theme::FONT_MD))
+                                .text_size(px(theme::scaled_font(theme::FONT_MD)))
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .text_color(theme::text())
                                 .child(name),
@@ -2183,7 +2217,7 @@ impl Workspace {
         let mut color_row = div().flex().items_center().gap(px(theme::SPACE_SM)).child(
             div()
                 .flex_1()
-                .text_size(px(theme::FONT_LG))
+                .text_size(px(theme::scaled_font(theme::FONT_LG)))
                 .font_weight(theme::WEIGHT_BOLD)
                 .text_align(gpui::TextAlign::Center)
                 .child(t(left_right.0)),
@@ -2206,7 +2240,7 @@ impl Workspace {
         color_row = color_row.child(
             div()
                 .flex_1()
-                .text_size(px(theme::FONT_LG))
+                .text_size(px(theme::scaled_font(theme::FONT_LG)))
                 .font_weight(theme::WEIGHT_BOLD)
                 .text_align(gpui::TextAlign::Center)
                 .child(t(left_right.1)),
@@ -2265,7 +2299,7 @@ impl Workspace {
                 if engine_list.is_empty() {
                     engine_choices = engine_choices.child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(t("No engines saved")),
                     );
@@ -2306,7 +2340,7 @@ impl Workspace {
                             })
                             .cursor_pointer()
                             .hover(|s| s.bg(theme::surface_hover()))
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(if active {
                                 theme::primary_light_text()
                             } else {
@@ -2370,7 +2404,7 @@ impl Workspace {
                 if !first && view.setup.same_time {
                     col = col.child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(t("Same as player 1")),
                     );
@@ -2484,7 +2518,7 @@ impl Workspace {
                 .border_color(theme::border_subtle())
                 .child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(theme::text())
                         .child(t("Same time control")),
                 )
@@ -2508,7 +2542,7 @@ impl Workspace {
                 .gap(px(8.))
                 .child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(theme::text())
                         .child(t("Enable opening book")),
                 )
@@ -2547,7 +2581,7 @@ impl Workspace {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(if view.setup.book_path.is_some() {
                                 theme::text()
                             } else {
@@ -2596,7 +2630,7 @@ impl Workspace {
                         .justify_between()
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::text())
                                 .child(t("Starting position")),
                         )
@@ -2615,7 +2649,7 @@ impl Workspace {
         if !view.message.is_empty() {
             setup_panel = setup_panel.child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::danger())
                     .child(view.message.clone()),
             );
@@ -2645,7 +2679,7 @@ impl Workspace {
                 .gap(px(8.))
                 .child(
                     div()
-                        .text_size(px(theme::FONT_MD))
+                        .text_size(px(theme::scaled_font(theme::FONT_MD)))
                         .font_weight(theme::WEIGHT_MEDIUM)
                         .child(t("Engine logs")),
                 );
@@ -2696,7 +2730,7 @@ impl Workspace {
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
-                .text_size(px(theme::FONT_XS));
+                .text_size(px(theme::scaled_font(theme::FONT_XS)));
             if view.logs.is_empty() {
                 log_body = log_body.child(
                     div()
@@ -2747,21 +2781,21 @@ impl Workspace {
                             .gap(px(2.))
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_MD))
+                                    .text_size(px(theme::scaled_font(theme::FONT_MD)))
                                     .font_weight(theme::WEIGHT_MEDIUM)
                                     .text_color(theme::text_bright())
                                     .child(t("Live game")),
                             )
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_SM))
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                     .text_color(theme::dimmed())
                                     .child(status),
                             ),
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(format!("{} {}", t("Moves:"), view.moves.len())),
                     ),
@@ -2856,7 +2890,7 @@ impl Workspace {
                 if !label.is_empty() {
                     side_panel = side_panel.child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::warning())
                             .child(label),
                     );
@@ -2865,7 +2899,7 @@ impl Workspace {
             if !view.message.is_empty() {
                 side_panel = side_panel.child(
                     div()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::danger())
                         .child(view.message.clone()),
                 );
@@ -2882,7 +2916,7 @@ impl Workspace {
         if view.phase == PlayPhase::Setup && !view.starting {
             notation = notation.child(
                 div()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .child(t("Start a game to see the moves and clocks.")),
             );
@@ -2934,12 +2968,13 @@ impl Workspace {
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
-                .text_size(px(theme::FONT_SM))
-                .text_color(theme::text());
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
+                .text_color(theme::text())
+                .symbol_fallback();
             if view.moves.is_empty() {
                 move_list = move_list.child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(theme::dimmed())
                         .child(t("No moves yet")),
                 );
@@ -2979,7 +3014,7 @@ impl Workspace {
                         .border_color(theme::border_subtle())
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .font_weight(theme::WEIGHT_MEDIUM)
                                 .child(format!(
                                     "{} · {}",
@@ -2989,7 +3024,7 @@ impl Workspace {
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::dimmed())
                                 .child(result_pgn(result)),
                         ),
@@ -3045,20 +3080,20 @@ impl Workspace {
                         .bg(theme::surface())
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XL))
+                                .text_size(px(theme::scaled_font(theme::FONT_XL)))
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .text_color(theme::text_bright())
                                 .child(t("Game over")),
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_LG))
+                                .text_size(px(theme::scaled_font(theme::FONT_LG)))
                                 .font_weight(theme::WEIGHT_MEDIUM)
                                 .child(outcome_text(result)),
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::dimmed())
                                 .child(format!("{} · {}", reason_text(result), result_pgn(result))),
                         )

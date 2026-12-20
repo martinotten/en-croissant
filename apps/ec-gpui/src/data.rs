@@ -182,7 +182,7 @@ impl Workspace {
                     div()
                         .w(px(110.))
                         .flex_none()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(t(label)),
                 )
@@ -191,7 +191,7 @@ impl Workspace {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(theme::text_bright())
                         .child(value),
                 )
@@ -216,7 +216,7 @@ impl Workspace {
                     .tab_index(0)
                     .focus(|s| s.border_1().border_color(theme::focus_ring()))
                     .pt(px(4.))
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::primary_light_text())
                     .cursor_pointer()
                     .hover(|s| s.text_color(theme::text_bright()))
@@ -264,7 +264,7 @@ impl Workspace {
                             .border_color(theme::border())
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_LG))
+                                    .text_size(px(theme::scaled_font(theme::FONT_LG)))
                                     .font_weight(theme::WEIGHT_BOLD)
                                     .text_color(theme::text_bright())
                                     .child("En Croissant"),

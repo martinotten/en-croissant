@@ -100,6 +100,10 @@ pub struct AnalysisLine {
     pub pv_san: Vec<String>,
     /// White win chance in percent, from [`AnalysisScore::win_chance`].
     pub win_chance: f64,
+    /// Optional UCI WDL estimate (win/draw/loss permille, 0..=1000) when the
+    /// engine reports `wdl` in its score info.
+    #[serde(default)]
+    pub wdl: Option<[u16; 3]>,
 }
 
 impl AnalysisLine {
@@ -120,6 +124,10 @@ impl AnalysisLine {
             pv_uci: info.uci_moves.clone(),
             pv_san: info.san_moves.clone(),
             win_chance: score.win_chance(),
+            wdl: info
+                .score
+                .wdl
+                .map(|(w, d, l)| [w, d, l].map(|v| v.clamp(0, 1000) as u16)),
         })
     }
 
@@ -309,5 +317,28 @@ mod tests {
         assert_eq!(line.pv_san, vec!["e4"]);
         assert_eq!(line.multipv, 1);
         assert!((line.win_chance - 50.0).abs() < 1e-9);
+        assert_eq!(line.wdl, None);
+    }
+
+    #[test]
+    fn parsed_info_maps_wdl_permille() {
+        let fen: Fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+            .parse()
+            .unwrap();
+        let attrs = vec![
+            UciInfoAttribute::Score(Score {
+                value: ScoreValue::Cp(35),
+                wdl: Some((400, 350, 250)),
+                lower_bound: None,
+                upper_bound: None,
+            }),
+            UciInfoAttribute::Pv(vec![vampirc_uci::UciMove::from_to(
+                vampirc_uci::UciSquare::from('e', 2),
+                vampirc_uci::UciSquare::from('e', 4),
+            )]),
+        ];
+        let parsed = parse_uci_attrs(attrs, &fen, &[]).unwrap();
+        let line = AnalysisLine::from_parsed(&parsed).unwrap();
+        assert_eq!(line.wdl, Some([400, 350, 250]));
     }
 }

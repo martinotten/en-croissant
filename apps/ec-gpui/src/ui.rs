@@ -385,6 +385,7 @@ pub fn setting_row(
 ) -> Div {
     div()
         .flex()
+        .flex_wrap()
         .items_center()
         .justify_between()
         .gap(px(theme::SPACE_XL))
@@ -398,7 +399,7 @@ pub fn setting_row(
                 .flex_col()
                 .gap(px(2.))
                 .flex_1()
-                .min_w_0()
+                .min_w(px(theme::scaled_font(220.)))
                 .child(
                     div()
                         .text_size(px(theme::scaled_font(theme::FONT_MD)))
@@ -413,6 +414,45 @@ pub fn setting_row(
                 ),
         )
         .child(div().flex_none().child(control))
+}
+
+/// Full-width setting row: title/description on top, control below aligned
+/// to the left edge. Used by rich grids like the Appearance pickers.
+pub fn setting_block(
+    title: &'static str,
+    description: &'static str,
+    control: impl IntoElement,
+) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(theme::SPACE_SM))
+        .pt(px(theme::SPACE_SM))
+        .mt(px(theme::SPACE_SM))
+        .border_t_1()
+        .border_color(theme::border())
+        .w_full()
+        .min_w_0()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .min_w_0()
+                .child(
+                    div()
+                        .text_size(px(theme::scaled_font(theme::FONT_MD)))
+                        .text_color(theme::text())
+                        .child(t(title)),
+                )
+                .child(
+                    div()
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                        .text_color(theme::dimmed())
+                        .child(t(description)),
+                ),
+        )
+        .child(div().w_full().min_w_0().child(control))
 }
 
 /// Shared Home / New Tab action card (React `NewTabHome`): icon, title,

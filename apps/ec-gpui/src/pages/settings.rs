@@ -6,7 +6,7 @@ use crate::i18n::text as t;
 use crate::theme::{self, Accent, BoardTheme, PieceSet};
 use crate::ui::{
     activate_with_key, button, icon, icon_button, option_chip, section_heading, segment,
-    segment_group, setting_row, slider, switch,
+    segment_group, setting_block, setting_row, slider, switch,
 };
 use crate::{SettingsSection, Workspace, shortcuts};
 use gpui::{AnyElement, Context, Div, PathPromptOptions, div, img, prelude::*, px};
@@ -17,6 +17,16 @@ struct Entry {
     title: &'static str,
     description: &'static str,
     control: AnyElement,
+}
+
+fn render_entry(entry: Entry) -> Div {
+    if entry.section == SettingsSection::Appearance
+        && matches!(entry.title, "Piece Set" | "Board Image")
+    {
+        setting_block(entry.title, entry.description, entry.control)
+    } else {
+        setting_row(entry.title, entry.description, entry.control)
+    }
 }
 
 fn section_info(section: SettingsSection) -> (&'static str, &'static str, &'static str) {
@@ -603,10 +613,16 @@ impl Workspace {
         });
 
         let piece_set = self.piece_set();
+        let piece_grid = div().grid().grid_cols(5).gap(px(8.)).w_full().min_w_0();
         let mut piece_options = Vec::new();
         for set in PieceSet::all() {
             let key = set.key();
             let selected = piece_set == set;
+            let preview_bg = if theme::is_dark() {
+                theme::surface_deep()
+            } else {
+                theme::surface_hover()
+            };
             let card = div()
                 .id(format!("settings-piece-{key}"))
                 .debug_selector(move || format!("settings-piece-{key}"))
@@ -616,10 +632,15 @@ impl Workspace {
                 .tab_index(0)
                 .focus(|style| style.border_1().border_color(theme::focus_ring()))
                 .flex()
+                .flex_col()
                 .items_center()
-                .gap(px(5.))
-                .h(px(34.))
-                .px(px(7.))
+                .justify_start()
+                .gap(px(8.))
+                .w_full()
+                .min_w_0()
+                .h_full()
+                .px(px(10.))
+                .py(px(10.))
                 .rounded(px(theme::RADIUS_SM))
                 .border_1()
                 .border_color(if selected {
@@ -639,15 +660,21 @@ impl Workspace {
                         .debug_selector(move || format!("settings-piece-preview-{key}"))
                         .flex()
                         .items_center()
-                        .gap(px(1.))
-                        .children(
-                            "KQNk"
-                                .chars()
-                                .map(|piece| img(piece_path(set, piece)).size(px(16.))),
-                        ),
+                        .justify_center()
+                        .gap(px(2.))
+                        .size(px(56.))
+                        .rounded(px(theme::RADIUS_SM))
+                        .border_1()
+                        .border_color(theme::border())
+                        .bg(preview_bg)
+                        .child(img(piece_path(set, 'N')).size(px(26.)))
+                        .child(img(piece_path(set, 'k')).size(px(26.))),
                 )
                 .child(
                     div()
+                        .w_full()
+                        .min_w_0()
+                        .text_center()
                         .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(if selected {
                             theme::primary_light_text()
@@ -680,16 +707,14 @@ impl Workspace {
         }
         let pieces_control = div()
             .flex()
-            .flex_wrap()
-            .justify_end()
-            .items_center()
-            .gap(px(4.))
-            .max_w(px(380.))
-            .children(piece_options)
+            .flex_col()
+            .gap(px(8.))
+            .w_full()
+            .min_w_0()
+            .child(piece_grid.children(piece_options))
             .child(
                 div()
                     .w_full()
-                    .text_right()
                     .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::dimmed())
                     .child(format!(
@@ -711,22 +736,79 @@ impl Workspace {
             crate::preferences::BOARD_IMAGES_2D
         };
         let current_image = self.preferences.board_image.clone();
+        let image_grid = div().grid().grid_cols(6).gap(px(8.)).w_full().min_w_0();
         let image_controls: Vec<_> = images
             .iter()
-            .enumerate()
-            .map(|(index, &file)| {
+            .map(|&file| {
                 let selected = current_image == file;
-                let chip = option_chip(
-                    ("settings-board-image", index),
-                    file_stem_label(file),
-                    selected,
-                )
-                .debug_selector(move || format!("settings-board-image-{}", file_stem_label(file)))
-                .on_click(cx.listener(move |view, _, _, cx| {
-                    view.preferences.board_image = file.to_string();
-                    view.persist(cx);
-                }));
-                activate_with_key(chip, cx, move |view, _, cx| {
+                let thumb = crate::board_images::asset_path(file);
+                let mut preview = div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(px(56.))
+                    .rounded(px(theme::RADIUS_SM))
+                    .overflow_hidden()
+                    .border_1()
+                    .border_color(theme::border())
+                    .bg(theme::surface_deep());
+                if let Some(path) = thumb {
+                    preview =
+                        preview.child(img(path).size_full().object_fit(gpui::ObjectFit::Cover));
+                }
+                let card = div()
+                    .id(format!("settings-board-image-{}", file_stem_label(file)))
+                    .debug_selector(move || {
+                        format!("settings-board-image-{}", file_stem_label(file))
+                    })
+                    .role(gpui::Role::RadioButton)
+                    .aria_label(file_stem_label(file))
+                    .aria_selected(selected)
+                    .tab_index(0)
+                    .focus(|style| style.border_1().border_color(theme::focus_ring()))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(6.))
+                    .w_full()
+                    .min_w_0()
+                    .h_full()
+                    .px(px(8.))
+                    .py(px(8.))
+                    .rounded(px(theme::RADIUS_SM))
+                    .border_1()
+                    .border_color(if selected {
+                        theme::primary()
+                    } else {
+                        theme::border()
+                    })
+                    .bg(if selected {
+                        theme::primary_light()
+                    } else {
+                        theme::surface()
+                    })
+                    .cursor_pointer()
+                    .hover(|style| style.bg(theme::surface_hover()))
+                    .child(preview)
+                    .child(
+                        div()
+                            .w_full()
+                            .min_w_0()
+                            .text_center()
+                            .truncate()
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                            .text_color(if selected {
+                                theme::primary_light_text()
+                            } else {
+                                theme::text()
+                            })
+                            .child(file_stem_label(file)),
+                    )
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        view.preferences.board_image = file.to_string();
+                        view.persist(cx);
+                    }));
+                activate_with_key(card, cx, move |view, _, cx| {
                     view.preferences.board_image = file.to_string();
                     view.persist(cx);
                 })
@@ -737,12 +819,9 @@ impl Workspace {
             title: "Board Image",
             description: "Image used as the background of the board",
             control: div()
-                .flex()
-                .flex_wrap()
-                .justify_end()
-                .gap(px(4.))
-                .max_w(px(380.))
-                .children(image_controls)
+                .w_full()
+                .min_w_0()
+                .child(image_grid.children(image_controls))
                 .into_any_element(),
         });
 
@@ -1180,7 +1259,7 @@ impl Workspace {
         let mut list = div()
             .flex()
             .flex_col()
-            .w(px(160.))
+            .w(px(theme::scaled_font(160.)))
             .h_full()
             .flex_none()
             .border_r_1()
@@ -1354,7 +1433,7 @@ impl Workspace {
                         ),
                 );
                 for entry in matching.drain(..) {
-                    results.push(setting_row(entry.title, entry.description, entry.control));
+                    results.push(render_entry(entry));
                 }
                 if keybinds_here {
                     results.push(
@@ -1413,7 +1492,7 @@ impl Workspace {
         let section_rows = entries
             .into_iter()
             .filter(|entry| entry.section == self.settings_section)
-            .map(|entry| setting_row(entry.title, entry.description, entry.control));
+            .map(render_entry);
         let heading = section_heading(title, description);
         match self.settings_section {
             SettingsSection::Keybinds => {

@@ -18,6 +18,7 @@ mod diagram;
 mod document;
 mod fide;
 mod files;
+mod fonts;
 mod i18n;
 mod image_export;
 mod info;
@@ -217,6 +218,7 @@ struct Workspace {
     logs_engine: Option<PathBuf>,
     logs_engine_menu_open: bool,
     pub(crate) analysis_panel: pages::analysis_panel::AnalysisPanelState,
+    pub(crate) piece_anim: Option<pages::board::PieceAnimation>,
     opening_name: String,
     opening_cache: Option<(Entity<Document>, usize, u64, String)>,
     move_input: String,
@@ -280,6 +282,16 @@ struct Workspace {
     window_state: Option<window_state::StoredWindowState>,
     _window_state_sub: Option<gpui::Subscription>,
     window_save: Option<Task<()>>,
+}
+
+fn panel_tab_for(preferences: &Preferences) -> PanelTab {
+    match preferences.default_panel_tab.as_str() {
+        "analysis" => PanelTab::Analysis,
+        "database" => PanelTab::Database,
+        "annotate" => PanelTab::Annotate,
+        "info" => PanelTab::Info,
+        _ => PanelTab::Info,
+    }
 }
 
 impl Drop for Workspace {
@@ -438,6 +450,7 @@ impl Workspace {
                     });
                 })
         });
+        let initial_panel_tab = panel_tab_for(&preferences);
         let mut view = Self {
             comparison: None,
             setup_board: setup::Setup::new(&Tree::default().fen()),
@@ -457,6 +470,7 @@ impl Workspace {
             logs_engine: None,
             logs_engine_menu_open: false,
             analysis_panel: pages::analysis_panel::AnalysisPanelState::default(),
+            piece_anim: None,
             opening_name: String::new(),
             opening_cache: None,
             move_input: String::new(),
@@ -475,7 +489,7 @@ impl Workspace {
             dirty_preferences: false,
             settings_search,
             page: Page::Board,
-            panel_tab: PanelTab::Annotate,
+            panel_tab: initial_panel_tab,
             settings_section: SettingsSection::Board,
             confirming: false,
             editor,
@@ -595,6 +609,14 @@ impl Workspace {
 
     pub(crate) fn notation_symbols(&self) -> bool {
         self.preferences.notation == "symbols"
+    }
+
+    pub(crate) fn notation_lan(&self) -> bool {
+        self.preferences.notation == "lan"
+    }
+
+    pub(crate) fn default_panel_tab(&self) -> PanelTab {
+        panel_tab_for(&self.preferences)
     }
 
     pub(crate) fn play_san_sound(&self, san: &str) {
@@ -723,11 +745,11 @@ impl Workspace {
         let new_tab = active.read(cx).new_tab;
         self.page = if play { Page::Play } else { Page::Board };
         if new_tab {
-            self.panel_tab = PanelTab::Annotate;
+            self.panel_tab = self.default_panel_tab();
             self.prune_recent(cx);
         }
         if self.panel_tab == PanelTab::Practice && !self.practice_is_repertoire_active(cx) {
-            self.panel_tab = PanelTab::Annotate;
+            self.panel_tab = self.default_panel_tab();
         }
         if self.page == Page::Board && self.panel_tab == PanelTab::Practice {
             self.practice_ensure_for_active(cx);
@@ -924,6 +946,8 @@ impl Workspace {
                     }
                     if is_repertoire {
                         view.panel_tab = PanelTab::Practice;
+                    } else {
+                        view.panel_tab = view.default_panel_tab();
                     }
                     if replace_new_tab
                         && let Some(target) = target.as_ref()
@@ -973,8 +997,37 @@ impl Workspace {
             return;
         }
         let before = self.documents[self.game].read(cx).tree.current();
+        let before_fen = self.documents[self.game].read(cx).tree.fen();
+        let before_pieces = position(&before_fen);
+        let flip_after = self.preferences.flip_board_after_move;
+        let mut moved = None;
         let result = self.documents[self.game].update(cx, |doc, _| {
-            doc.edit(|t| t.play(uci)).map_err(|e| e.to_string())
+            let result = doc.edit(|t| t.play(uci)).map_err(|e| e.to_string());
+            if result.is_ok() && doc.tree.current() != before {
+                if flip_after {
+                    let black_to_move = doc
+                        .tree
+                        .fen()
+                        .split_whitespace()
+                        .nth(1)
+                        .is_some_and(|side| side == "b");
+                    doc.flipped = black_to_move;
+                }
+                if let Some((from, to)) = pages::board::last_move_squares(&doc.tree) {
+                    let piece = before_pieces.get(from).copied().unwrap_or(' ');
+                    if piece != ' ' {
+                        moved = Some((
+                            from,
+                            to,
+                            piece,
+                            doc.revision,
+                            doc.tree.current(),
+                            doc.tree.fen(),
+                        ));
+                    }
+                }
+            }
+            result
         });
         match result {
             Ok(()) => {
@@ -997,6 +1050,39 @@ impl Workspace {
                     let (capture, check) = sound::san_cue(&cue);
                     self.sound.play(capture, check);
                 }
+                if let Some((from, to, piece, revision, node, fen)) = moved {
+                    let duration_ms =
+                        pages::board::piece_animation_ms(&self.preferences.piece_animation);
+                    if duration_ms > 0 {
+                        let id = self
+                            .piece_anim
+                            .as_ref()
+                            .map(|anim| anim.id.wrapping_add(1))
+                            .unwrap_or(1);
+                        self.piece_anim = Some(pages::board::PieceAnimation {
+                            id,
+                            from,
+                            to,
+                            piece,
+                            revision,
+                            node,
+                            fen,
+                            duration_ms,
+                        });
+                        let executor = cx.background_executor().clone();
+                        cx.spawn(async move |this, cx| {
+                            executor.timer(Duration::from_millis(duration_ms)).await;
+                            this.update(cx, |view, cx| {
+                                if view.piece_anim.as_ref().is_some_and(|anim| anim.id == id) {
+                                    view.piece_anim = None;
+                                    cx.notify();
+                                }
+                            })
+                            .ok();
+                        })
+                        .detach();
+                    }
+                }
                 self.refresh(true, cx);
             }
             Err(error) => {
@@ -1011,9 +1097,13 @@ impl Workspace {
         self.sound = sound;
     }
 
-    fn click(&mut self, to: usize, cx: &mut Context<Self>) {
+    fn click(&mut self, to: usize, ctrl: bool, cx: &mut Context<Self>) {
         self.promotion = None;
-        let legal = self.tree(cx).legal_moves();
+        let fen = self.tree(cx).fen();
+        let mut legal = self.tree(cx).legal_moves();
+        if self.preferences.forced_en_passant {
+            legal = ec_domain::force_en_passant_moves(&fen, &legal);
+        }
         if let Some(from) = self.selected.take() {
             let uci = square(from) + &square(to);
             if legal.contains(&uci) {
@@ -1021,6 +1111,13 @@ impl Workspace {
                 return;
             }
             if legal.iter().any(|m| m.starts_with(&uci)) {
+                if self.preferences.auto_promote && !ctrl {
+                    let queen = format!("{uci}q");
+                    if legal.contains(&queen) {
+                        self.play(&queen, cx);
+                        return;
+                    }
+                }
                 self.promotion = Some(uci);
                 cx.notify();
                 return;
@@ -1561,6 +1658,7 @@ fn main() {
     });
     app.run(move |cx: &mut App| {
         let _instance_server = server;
+        fonts::register(cx);
         cx.on_app_quit(|_| {
             perf::finish();
             async {}
@@ -1652,6 +1750,10 @@ mod tests {
         if view.active_is_new_tab(cx) {
             view.convert_new_tab_to_analysis(None, cx);
         }
+        // Legacy UI tests assume the Annotate panel and no auto-flip; new
+        // preference tests use `Workspace::new_with_profile_dir` directly.
+        view.panel_tab = PanelTab::Annotate;
+        view.preferences.flip_board_after_move = false;
         view
     }
 

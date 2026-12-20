@@ -18,6 +18,8 @@ use shakmaty::{CastlingMode, Chess, EnPassantMode, Move, Position};
 
 mod analysis;
 pub mod eval_arrows;
+pub mod lan;
+pub mod material;
 pub mod report;
 
 pub use analysis::{
@@ -25,6 +27,10 @@ pub use analysis::{
     AnalysisMove, AnalysisStep, ApplyOptions, MoveAnalysisLike, ScoreValue,
 };
 pub use eval_arrows::{build_eval_arrows, EvalArrow, EvalArrowBrush, EvalLine};
+pub use lan::{force_en_passant_moves, make_lan, move_endpoints, move_uci};
+pub use material::{
+    get_material_diff, material_display, MaterialDiff, MaterialDisplay, PiecesCount,
+};
 pub use report::{
     annotation_for_nag, annotation_info, annotations_from_nags, backrank_sparse,
     basic_annotation_index, eval_chart_series, eval_chart_series_with_wdl, get_game_phases,

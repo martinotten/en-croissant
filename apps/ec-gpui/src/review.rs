@@ -787,7 +787,7 @@ impl Workspace {
                 .rounded(px(theme::RADIUS_SM))
                 .bg(theme::primary())
                 .overflow_hidden()
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .font_weight(theme::WEIGHT_MEDIUM)
                 .text_color(theme::text_bright())
                 .child(
@@ -829,7 +829,7 @@ impl Workspace {
                 .child(
                     div()
                         .debug_selector(|| "report-progress-text".into())
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(positions),
                 );
@@ -854,7 +854,7 @@ impl Workspace {
                 .h(px(theme::CONTROL_HEIGHT))
                 .rounded(px(theme::RADIUS_SM))
                 .bg(theme::primary())
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .font_weight(theme::WEIGHT_MEDIUM)
                 .text_color(theme::text_bright())
                 .cursor_pointer()
@@ -885,7 +885,7 @@ impl Workspace {
                     .border_1()
                     .border_color(theme::danger().opacity(0.5))
                     .bg(theme::danger().opacity(0.1))
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::danger())
                     .child(ui::icon("alert-triangle", 16., theme::danger()))
                     .child(div().flex_1().min_w_0().child(error)),
@@ -954,13 +954,13 @@ impl Workspace {
                 .min_w_0()
                 .child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .font_weight(theme::WEIGHT_MEDIUM)
                         .child(t("No engines saved")),
                 )
                 .child(
                     div()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(t("Add an engine to get started")),
                 )
@@ -994,7 +994,7 @@ impl Workspace {
                 .min_w_0()
                 .child(
                     div()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .font_weight(theme::WEIGHT_MEDIUM)
                         .child(t("Engine")),
                 )
@@ -1084,7 +1084,7 @@ impl Workspace {
                 Some(
                     div()
                         .debug_selector(|| "report-novelty-unavailable".into())
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::warning())
                         .child(t(
                             "No reference database selected. Select one first in the databases page",
@@ -1145,7 +1145,7 @@ impl Workspace {
                 body = body.child(
                     div()
                         .debug_selector(|| "report-dialog-error".into())
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::danger())
                         .child(dialog.error.clone()),
                 );
@@ -1194,7 +1194,7 @@ impl Workspace {
                                 .child(
                                     div()
                                         .min_w_0()
-                                        .text_size(px(theme::FONT_MD))
+                                        .text_size(px(theme::scaled_font(theme::FONT_MD)))
                                         .font_weight(theme::WEIGHT_BOLD)
                                         .child(t("Generate report")),
                                 )
@@ -1230,13 +1230,13 @@ fn checkbox_row(
         .min_w_0()
         .child(
             div()
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .text_color(theme::text())
                 .child(t(label)),
         )
         .child(
             div()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::dimmed())
                 .child(t(description)),
         );

@@ -9,6 +9,7 @@
 //! `tabEngineSettingsFamily` default. Typed MultiPV lines come from the shared
 //! `ec_services::Analysis` stream; raw UCI lines are forwarded to the Logs tab.
 
+use crate::fonts::SymbolFallback;
 use crate::i18n::text as t;
 use crate::logs::LogKind;
 use crate::pages::engines::{EngineProfile, EngineSetting, GoMode};
@@ -160,6 +161,15 @@ pub(crate) struct EngineRun {
     pub go: GoMode,
 }
 
+/// Hover preview of a PV move (React `BoardPopover` preview in `AnalysisRow`).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PreviewBoard {
+    pub token: String,
+    pub fen: String,
+    pub last_move: Option<(usize, usize)>,
+    pub check: bool,
+}
+
 #[derive(Default)]
 pub(crate) struct AnalysisPanelState {
     pub show_more_annotations: bool,
@@ -169,6 +179,8 @@ pub(crate) struct AnalysisPanelState {
     pub tasks: Vec<gpui::Task<()>>,
     pub settings_open: BTreeSet<String>,
     pub expanded_lines: BTreeSet<(String, u16)>,
+    pub wdl_display: BTreeSet<String>,
+    pub preview: Option<PreviewBoard>,
 }
 
 // --- formatting helpers ----------------------------------------------------
@@ -213,6 +225,72 @@ fn initials(name: &str) -> String {
         .filter_map(|part| part.chars().next())
         .map(|ch| ch.to_ascii_uppercase())
         .collect()
+}
+
+/// Apply a UCI move to a FEN and return the resulting FEN (legal en passant
+/// field retained for previews/notation).
+pub(crate) fn apply_uci_fen(fen: &str, uci: &str) -> Option<String> {
+    use shakmaty::{CastlingMode, EnPassantMode, Position, fen::Fen, uci::UciMove};
+    let parsed: Fen = fen.parse().ok()?;
+    let mut pos = parsed
+        .into_position::<shakmaty::Chess>(CastlingMode::Standard)
+        .ok()?;
+    let uci = UciMove::from_ascii(uci.as_bytes()).ok()?;
+    let mv = uci.to_move(&pos).ok()?;
+    pos.play_unchecked(mv);
+    Some(Fen::from_position(&pos, EnPassantMode::Legal).to_string())
+}
+
+/// Format a PV for display according to the notation preference (`symbols`,
+/// `letters` or `lan`). `fen` is the position before the first PV move.
+pub(crate) fn format_pv_moves(
+    fen: &str,
+    pv_uci: &[String],
+    pv_san: &[String],
+    notation: &str,
+) -> Vec<String> {
+    let mut result = Vec::with_capacity(pv_san.len());
+    let mut current = fen.to_string();
+    for (index, uci) in pv_uci.iter().enumerate() {
+        let san = pv_san.get(index).map(String::as_str).unwrap_or("");
+        result.push(crate::pages::board::format_move_text(
+            &current, san, notation,
+        ));
+        match apply_uci_fen(&current, uci) {
+            Some(next) => current = next,
+            None => break,
+        }
+    }
+    result
+}
+
+/// FEN, last-move squares and check flag after playing `pv_uci[..=index]` from
+/// `fen` (used for the hover board preview).
+pub(crate) struct PvPreview {
+    pub fen: String,
+    pub last_move: Option<(usize, usize)>,
+    pub check: bool,
+}
+
+pub(crate) fn pv_preview_position(fen: &str, pv_uci: &[String], index: usize) -> Option<PvPreview> {
+    let mut current = fen.to_string();
+    let mut last_move = None;
+    for i in 0..=index {
+        let uci = pv_uci.get(i)?;
+        if uci.len() < 4 {
+            return None;
+        }
+        let from = crate::board::parse_square(&uci[0..2])?;
+        let to = crate::board::parse_square(&uci[2..4])?;
+        current = apply_uci_fen(&current, uci)?;
+        last_move = Some((from, to));
+    }
+    let (_, check, _) = position_status(&current);
+    Some(PvPreview {
+        fen: current,
+        last_move,
+        check,
+    })
 }
 
 fn half_moves(tree: &Tree) -> usize {
@@ -355,6 +433,7 @@ impl Workspace {
             }
         }
         self.analysis_panel.runs.clear();
+        self.analysis_panel.preview = None;
     }
 
     pub(crate) fn analysis_shutdown(&mut self) {
@@ -629,7 +708,7 @@ impl Workspace {
                 arrows.insert(index, lines);
             }
         }
-        build_eval_arrows(&arrows, false)
+        build_eval_arrows(&arrows, self.preferences.show_consecutive_arrows)
     }
 
     /// Score of the first loaded engine with lines, for the eval bar.
@@ -802,6 +881,48 @@ impl Workspace {
         cx.notify();
     }
 
+    pub(crate) fn analysis_toggle_wdl(&mut self, key: String, cx: &mut Context<Self>) {
+        if !self.analysis_panel.wdl_display.remove(&key) {
+            self.analysis_panel.wdl_display.insert(key);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn analysis_hover_pv(
+        &mut self,
+        token: String,
+        fen: String,
+        pv_uci: Vec<String>,
+        move_index: usize,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.preferences.preview_board_on_hover {
+            return;
+        }
+        let Some(preview) = pv_preview_position(&fen, &pv_uci, move_index) else {
+            return;
+        };
+        self.analysis_panel.preview = Some(PreviewBoard {
+            token,
+            fen: preview.fen,
+            last_move: preview.last_move,
+            check: preview.check,
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn analysis_clear_preview(&mut self, token: &str, cx: &mut Context<Self>) {
+        if self
+            .analysis_panel
+            .preview
+            .as_ref()
+            .is_some_and(|preview| preview.token == token)
+        {
+            self.analysis_panel.preview = None;
+            cx.notify();
+        }
+    }
+
     pub(crate) fn analysis_set_go(&mut self, key: String, go: GoMode, cx: &mut Context<Self>) {
         self.update_analysis_settings(&key, cx, |settings, _engine| {
             settings.go = go;
@@ -889,6 +1010,7 @@ impl Workspace {
         if !self.remember_note(cx) {
             return;
         }
+        self.analysis_panel.preview = None;
         let mut last_san = String::new();
         self.documents[self.game].update(cx, |doc, _| {
             let _ = doc.edit(|tree| {
@@ -911,7 +1033,60 @@ impl Workspace {
 
 // --- rendering -------------------------------------------------------------
 
-fn score_bubble(score: AnalysisScore, size_md: bool, debug: String) -> Div {
+fn score_bubble(
+    score: AnalysisScore,
+    wdl: Option<[u16; 3]>,
+    show_wdl: bool,
+    size_md: bool,
+    debug: String,
+) -> Stateful<Div> {
+    let width = if size_md { 64.0 } else { 56.0 };
+    let height = if size_md { 30.0 } else { 26.0 };
+    let font = if size_md {
+        theme::FONT_MD
+    } else {
+        theme::FONT_XS
+    };
+    let id = SharedString::from(format!("score-bubble-{debug}"));
+    if show_wdl && let Some([w, d, l]) = wdl {
+        let total = (w as f32 + d as f32 + l as f32).max(1.0);
+        let section = |value: u16, bg: Rgba, fg: Rgba| {
+            let fraction = value as f32 / total;
+            let label = if value > 200 {
+                format!("{}", value / 10)
+            } else {
+                String::new()
+            };
+            div()
+                .h_full()
+                .w(relative(fraction))
+                .flex()
+                .items_center()
+                .justify_center()
+                .overflow_hidden()
+                .bg(bg)
+                .text_size(px(10.))
+                .font_weight(theme::WEIGHT_BOLD)
+                .text_color(fg)
+                .child(label)
+        };
+        return div()
+            .id(id)
+            .debug_selector(move || debug.clone())
+            .flex()
+            .items_center()
+            .flex_none()
+            .w(px(width))
+            .h(px(height))
+            .rounded(px(theme::RADIUS_SM))
+            .overflow_hidden()
+            .border_1()
+            .border_color(theme::border())
+            .cursor_pointer()
+            .child(section(w, rgb(theme::DARK_0), rgb(theme::DARK_9)))
+            .child(section(d, rgb(theme::DARK_2), rgb(theme::DARK_9)))
+            .child(section(l, rgb(theme::DARK_9), theme::text_bright()));
+    }
     let positive = match score {
         AnalysisScore::Cp(cp) => cp >= 0,
         AnalysisScore::Mate(mate) => mate >= 0,
@@ -921,14 +1096,8 @@ fn score_bubble(score: AnalysisScore, size_md: bool, debug: String) -> Div {
     } else {
         (rgb(theme::DARK_9), theme::text_bright())
     };
-    let width = if size_md { 64.0 } else { 56.0 };
-    let height = if size_md { 30.0 } else { 26.0 };
-    let font = if size_md {
-        theme::FONT_MD
-    } else {
-        theme::FONT_XS
-    };
     div()
+        .id(id)
         .debug_selector(move || debug.clone())
         .flex()
         .items_center()
@@ -1075,6 +1244,7 @@ impl Workspace {
             panel = panel.child(self.engine_card(
                 *index,
                 engine,
+                &fen,
                 half_moves,
                 effective_threat,
                 game_over,
@@ -1174,6 +1344,8 @@ impl Workspace {
             summary = match score {
                 Some(score) => summary.child(score_bubble(
                     score,
+                    None,
+                    false,
                     false,
                     format!("analysis-summary-score-{index}"),
                 )),
@@ -1209,6 +1381,7 @@ impl Workspace {
         &self,
         index: usize,
         engine: &EngineProfile,
+        fen: &str,
         half_moves: usize,
         effective_threat: bool,
         game_over: bool,
@@ -1315,7 +1488,7 @@ impl Workspace {
                         .font_family("monospace")
                         .text_size(px(10.))
                         .text_color(theme::text())
-                        .child(t("Loading")),
+                        .child(t("Loading...")),
                 );
             } else if progress < 100.0
                 && let Some(best) = best
@@ -1347,7 +1520,7 @@ impl Workspace {
         if !game_over && let Some(best) = best {
             let mut stats = div().flex().items_center().gap(px(12.)).flex_none();
             for (label, value) in [
-                ("Eval", report::format_score(best.score.to_domain(), 1)),
+                (t("Eval"), report::format_score(best.score.to_domain(), 1)),
                 ("Depth", best.depth.to_string()),
                 ("Nodes", format_nodes(best.nodes, 2)),
             ] {
@@ -1412,7 +1585,7 @@ impl Workspace {
                 .id(("analysis-settings-toggle", index))
                 .debug_selector(move || format!("analysis-settings-toggle-{index}"))
                 .role(gpui::Role::Button)
-                .aria_label(t("Engine settings"))
+                .aria_label(t("Engine Settings"))
                 .tab_index(0)
                 .focus(|s| s.border_1().border_color(theme::focus_ring()))
                 .flex()
@@ -1424,7 +1597,7 @@ impl Workspace {
                 .cursor_pointer()
                 .when(settings_open, |d| d.bg(theme::primary_light()))
                 .hover(|s| s.bg(theme::surface_hover()))
-                .tooltip(tooltip_owned(t("Engine settings").to_string()))
+                .tooltip(tooltip_owned(t("Engine Settings").to_string()))
                 .child(icon(
                     "settings",
                     18.,
@@ -1479,6 +1652,7 @@ impl Workspace {
         card = card.child(self.best_moves_table(
             index,
             &key,
+            fen,
             &settings,
             run,
             best,
@@ -1854,11 +2028,37 @@ impl Workspace {
         form
     }
 
+    fn score_bubble_row(
+        &self,
+        index: usize,
+        key: &str,
+        line: &AnalysisLine,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let show_wdl = self.analysis_panel.wdl_display.contains(key);
+        let bubble = score_bubble(
+            line.score,
+            line.wdl,
+            show_wdl,
+            true,
+            format!("analysis-score-{index}-{}", line.multipv),
+        );
+        if line.wdl.is_some() {
+            let toggle_key = key.to_string();
+            bubble.cursor_pointer().on_click(
+                cx.listener(move |view, _, _, cx| view.analysis_toggle_wdl(toggle_key.clone(), cx)),
+            )
+        } else {
+            bubble
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn best_moves_table(
         &self,
         index: usize,
         key: &str,
+        fen: &str,
         settings: &TabEngineSettings,
         run: Option<&EngineRun>,
         best: Option<&AnalysisLine>,
@@ -1878,7 +2078,9 @@ impl Workspace {
             .min_w_0()
             .w_full();
         if let Some(error) = invalid_fen {
-            return table.child(section_message(format!("Invalid position: {error}")));
+            return table.child(section_message(
+                t("Invalid position: {error}").replace("{error}", &error),
+            ));
         }
         if game_over {
             return table.child(section_message(t("Game is over").to_string()));
@@ -1910,8 +2112,12 @@ impl Workspace {
             return table;
         };
         let lines = run.lines.clone();
-        let expanded_key = (key.to_string(), 0u16);
-        let _ = expanded_key;
+        let search_fen = if effective_threat {
+            swap_turn_fen(fen)
+        } else {
+            fen.to_string()
+        };
+        let notation = self.preferences.notation.clone();
         for line in &lines {
             let expanded = self
                 .analysis_panel
@@ -1922,6 +2128,7 @@ impl Workspace {
             } else {
                 line.pv_san.len().min(12)
             };
+            let display_moves = format_pv_moves(&search_fen, &line.pv_uci, &line.pv_san, &notation);
             let mut moves = div()
                 .flex()
                 .flex_wrap()
@@ -1930,7 +2137,10 @@ impl Workspace {
                 .flex_1()
                 .min_w_0();
             for move_index in 0..visible {
-                let san = line.pv_san[move_index].clone();
+                let san = display_moves
+                    .get(move_index)
+                    .cloned()
+                    .unwrap_or_else(|| line.pv_san[move_index].clone());
                 let total_moves = half_moves + move_index + 1 + usize::from(effective_threat);
                 let is_white = total_moves % 2 == 1;
                 let move_number = total_moves.div_ceil(2);
@@ -1941,11 +2151,12 @@ impl Workspace {
                 };
                 let pv = line.pv_uci.clone();
                 let debug = format!("analysis-move-{index}-{}-{move_index}", line.multipv);
+                let token_id = format!("analysis-move-{key}-{}-{move_index}", line.multipv);
+                let hover_token = token_id.clone();
+                let hover_fen = search_fen.clone();
+                let hover_pv = line.pv_uci.clone();
                 let mut token = div()
-                    .id(SharedString::from(format!(
-                        "analysis-move-{key}-{}-{move_index}",
-                        line.multipv
-                    )))
+                    .id(SharedString::from(token_id))
                     .debug_selector({
                         let debug = debug.clone();
                         move || debug.clone()
@@ -1958,9 +2169,23 @@ impl Workspace {
                     .rounded(px(theme::RADIUS_XS))
                     .text_size(px(theme::FONT_SM))
                     .text_color(theme::move_text())
+                    .symbol_fallback()
                     .when(!effective_threat, |d| {
                         d.cursor_pointer().hover(|s| s.bg(theme::surface_hover()))
-                    });
+                    })
+                    .on_hover(cx.listener(move |view, hovered: &bool, _, cx| {
+                        if *hovered {
+                            view.analysis_hover_pv(
+                                hover_token.clone(),
+                                hover_fen.clone(),
+                                hover_pv.clone(),
+                                move_index,
+                                cx,
+                            );
+                        } else {
+                            view.analysis_clear_preview(&hover_token, cx);
+                        }
+                    }));
                 if !prefix.is_empty() {
                     token = token.child(div().text_color(theme::dimmed()).child(prefix));
                 }
@@ -1989,11 +2214,7 @@ impl Workspace {
                 .w_full()
                 .border_b_1()
                 .border_color(theme::border_subtle())
-                .child(score_bubble(
-                    line.score,
-                    true,
-                    format!("analysis-score-{index}-{}", line.multipv),
-                ))
+                .child(self.score_bubble_row(index, key, line, cx))
                 .child(moves);
             if line.pv_san.len() > 12 {
                 let toggle = activate_with_key(
@@ -2278,7 +2499,7 @@ while IFS= read -r cmd; do
     uci) printf 'id name Scripted\nuciok\n' ;;
     isready) printf 'readyok\n' ;;
     go*)
-      printf 'info depth 3 seldepth 7 multipv 1 score cp 35 nodes 1200 nps 3000 pv e2e4 e7e5 g1f3\n'
+      printf 'info depth 3 seldepth 7 multipv 1 score cp 35 wdl 400 350 250 nodes 1200 nps 3000 pv e2e4 e7e5 g1f3\n'
       printf 'info depth 3 seldepth 7 multipv 2 score cp 20 nodes 1000 nps 3000 pv d2d4 d7d5\n'
       printf 'info depth 3 seldepth 7 multipv 3 score cp 10 nodes 900 nps 3000 pv c2c4 e7e5\n'
       ;;
@@ -2303,14 +2524,21 @@ done
         workspace: &gpui::Entity<Workspace>,
         check: impl Fn(&Workspace, &gpui::App) -> bool,
     ) {
-        for _ in 0..300 {
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        loop {
             cx.executor().advance_clock(Duration::from_millis(25));
             cx.run_until_parked();
             if workspace.read_with(cx, |view, cx| check(view, cx)) {
                 return;
             }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "timed out waiting for test condition"
+            );
+            // Let real engine worker threads make progress while the test
+            // executor's fake clock advances.
+            std::thread::sleep(Duration::from_millis(10));
         }
-        panic!("condition not reached");
     }
 
     #[gpui::test]
@@ -2380,6 +2608,7 @@ done
             assert_eq!(run.lines[0].depth, 3);
             assert_eq!(run.lines[0].seldepth, 7);
             assert_eq!(run.lines[0].pv_san, vec!["e4", "e5", "Nf3"]);
+            assert_eq!(run.lines[0].wdl, Some([400, 350, 250]));
             assert_eq!(run.lines[2].multipv, 3);
             let logs: Vec<&str> = view
                 .engine_logs
@@ -2392,6 +2621,26 @@ done
         assert!(cx.debug_bounds("analysis-row-0-1").is_some());
         assert!(cx.debug_bounds("analysis-row-0-2").is_some());
         assert!(cx.debug_bounds("analysis-row-0-3").is_some());
+        // WDL-capable score bubbles toggle between centipawns and WDL bars.
+        let bubble = cx.debug_bounds("analysis-score-0-1").unwrap().center();
+        cx.simulate_click(bubble, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert!(view.analysis_panel.wdl_display.contains("scripted"));
+        });
+        cx.simulate_click(bubble, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert!(!view.analysis_panel.wdl_display.contains("scripted"));
+        });
+        // Hovering a PV move shows the floating preview board; leaving hides it.
+        let token = cx.debug_bounds("analysis-move-0-1-1").unwrap().center();
+        cx.simulate_mouse_move(token, None, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("analysis-preview-board").is_some());
+        cx.simulate_mouse_move(gpui::point(px(4.), px(4.)), None, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("analysis-preview-board").is_none());
         // Clicking a PV move plays the line up to that move.
         workspace.update(cx, |view, cx| {
             let pv = view.analysis_panel.runs[0].lines[0].pv_uci.clone();
@@ -2622,5 +2871,47 @@ done
             assert!(nags.contains(&18));
             assert!(nags.contains(&146));
         });
+    }
+
+    #[test]
+    fn pv_moves_format_for_symbols_letters_and_lan() {
+        let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        let pv_uci = vec!["e2e4".to_string(), "e7e5".to_string(), "g1f3".to_string()];
+        let pv_san = vec!["e4".to_string(), "e5".to_string(), "Nf3".to_string()];
+        assert_eq!(
+            format_pv_moves(fen, &pv_uci, &pv_san, "letters"),
+            vec!["e4", "e5", "Nf3"]
+        );
+        assert_eq!(
+            format_pv_moves(fen, &pv_uci, &pv_san, "symbols"),
+            vec!["e4", "e5", "♘f3"]
+        );
+        assert_eq!(
+            format_pv_moves(fen, &pv_uci, &pv_san, "lan"),
+            vec!["e2-e4", "e7-e5", "Ng1-f3"]
+        );
+    }
+
+    #[test]
+    fn pv_preview_position_tracks_last_move_and_check() {
+        let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        let pv = vec!["e2e4".to_string(), "e7e5".to_string()];
+        let preview = pv_preview_position(fen, &pv, 1).unwrap();
+        assert_eq!(
+            preview.last_move,
+            Some((
+                crate::board::parse_square("e7").unwrap(),
+                crate::board::parse_square("e5").unwrap()
+            ))
+        );
+        assert!(!preview.check);
+        assert_eq!(
+            preview.fen.split_whitespace().nth(1),
+            Some("w"),
+            "{}",
+            preview.fen
+        );
+        assert!(preview.fen.contains("4P3"));
+        assert!(pv_preview_position(fen, &pv, 9).is_none());
     }
 }

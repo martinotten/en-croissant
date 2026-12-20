@@ -6,6 +6,7 @@
 //! chart with GPUI paths/canvas, maps pointer events to points and lays out
 //! the React panel.
 
+use crate::fonts::SymbolFallback;
 use crate::i18n::text as t;
 use crate::theme;
 use crate::ui::activate_with_key;
@@ -756,7 +757,7 @@ pub(crate) fn panel(
             .px(px(10.))
             .rounded(px(theme::RADIUS_XS))
             .cursor_pointer()
-            .text_size(px(theme::FONT_XS))
+            .text_size(px(theme::scaled_font(theme::FONT_XS)))
             .font_weight(if selected {
                 theme::WEIGHT_SEMIBOLD
             } else {
@@ -818,14 +819,14 @@ pub(crate) fn panel(
                 .border_color(theme::border())
                 .child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .font_weight(theme::WEIGHT_MEDIUM)
                         .text_color(theme::text())
                         .child(t("Enable WDL")),
                 )
                 .child(
                     div()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(t(
                             "You have to enable UCI_ShowWDL in the engine settings to use this feature.",
@@ -931,7 +932,7 @@ pub(crate) fn panel(
                 label
                     .flex_none()
                     .whitespace_nowrap()
-                    .text_size(px(12.))
+                    .text_size(px(theme::scaled_font(12.)))
                     .text_color(theme::chart_line())
                     .child(phase_label(marker.label_key)),
             );
@@ -983,8 +984,8 @@ pub(crate) fn panel(
                 .border_color(theme::border())
                 .bg(theme::background())
                 .shadow_md()
-                .text_size(px(theme::FONT_SM))
-                .line_height(px(18.))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
+                .line_height(px(theme::scaled_font(18.)))
                 .text_color(theme::text())
                 .child(
                     div()
@@ -1080,13 +1081,13 @@ fn accuracy_card(side: &'static str, label: &'static str, cpl: f64, accuracy: f6
                 .min_w_0()
                 .child(
                     div()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(t(label).to_uppercase()),
                 )
                 .child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(theme::text())
                         .child(format!("{cpl:.1} ACPL")),
                 ),
@@ -1101,14 +1102,14 @@ fn accuracy_card(side: &'static str, label: &'static str, cpl: f64, accuracy: f6
                 .child(
                     div()
                         .debug_selector(move || format!("report-accuracy-{side}"))
-                        .text_size(px(theme::FONT_XL))
-                        .line_height(px(24.))
+                        .text_size(px(theme::scaled_font(theme::FONT_XL)))
+                        .line_height(px(theme::scaled_font(24.)))
                         .text_color(theme::text())
                         .child(format!("{accuracy:.1}%")),
                 )
                 .child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(theme::dimmed())
                         .child(t("Accuracy")),
                 ),
@@ -1187,7 +1188,7 @@ fn annotation_row(row: &AnnotationRow, cx: &mut Context<super::Workspace>) -> Di
             .flex_none()
             .py(px(4.))
             .rounded(px(theme::RADIUS_XS))
-            .text_size(px(theme::FONT_SM))
+            .text_size(px(theme::scaled_font(theme::FONT_SM)))
             .text_color(count_color)
             .when(clickable, |d| {
                 d.cursor_pointer().hover(|s| s.bg(theme::surface_hover()))
@@ -1219,9 +1220,10 @@ fn annotation_row(row: &AnnotationRow, cx: &mut Context<super::Workspace>) -> Di
                 .w(gpui::relative(0.17))
                 .flex_none()
                 .py(px(4.))
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .font_weight(theme::WEIGHT_BOLD)
                 .text_color(colors.glyph)
+                .symbol_fallback()
                 .child(row.glyph),
         )
         .child(
@@ -1232,7 +1234,7 @@ fn annotation_row(row: &AnnotationRow, cx: &mut Context<super::Workspace>) -> Di
                 .min_w_0()
                 .py(px(4.))
                 .truncate()
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .text_color(colors.name)
                 .child(t(row.translation_key)),
         )

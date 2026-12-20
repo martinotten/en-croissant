@@ -423,7 +423,7 @@ pub(crate) fn install_control(
         .rounded(px(theme::RADIUS_SM))
         .overflow_hidden()
         .bg(theme::primary())
-        .text_size(px(theme::FONT_SM))
+        .text_size(px(theme::scaled_font(theme::FONT_SM)))
         .font_weight(theme::WEIGHT_MEDIUM)
         .text_color(theme::text_bright());
     if !actionable {
@@ -511,7 +511,7 @@ pub(crate) fn catalog_error_alert(
         .border_1()
         .border_color(theme::danger().opacity(0.5))
         .bg(theme::danger().opacity(0.1))
-        .text_size(px(theme::FONT_XS))
+        .text_size(px(theme::scaled_font(theme::FONT_XS)))
         .text_color(theme::danger())
         .child(icon("alert-triangle", 16., theme::danger()))
         .child(
@@ -557,7 +557,7 @@ pub(crate) fn modal_shell(
                         .border_color(theme::border())
                         .child(
                             div()
-                                .text_size(px(theme::FONT_LG))
+                                .text_size(px(theme::scaled_font(theme::FONT_LG)))
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .child(t(title)),
                         )

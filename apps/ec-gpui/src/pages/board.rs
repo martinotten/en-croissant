@@ -1,6 +1,7 @@
 //! Board page: board, player rows, panel tabs, inline move list and action strip.
 
-use crate::board::{index, piece_path, position, square};
+use crate::board::{index, parse_square, piece_path, position, square};
+use crate::fonts::SymbolFallback;
 use crate::i18n::text as t;
 use crate::report;
 use crate::shapes;
@@ -12,9 +13,109 @@ use crate::{
 };
 use ec_domain::{ScoreValue, Tree};
 use gpui::{
-    AnyElement, Context, CursorStyle, Div, IntoElement, MouseButton, Render, SharedString,
-    Stateful, Window, div, img, prelude::*, px, rgb,
+    Animation, AnimationExt, AnyElement, Context, CursorStyle, Div, IntoElement, MouseButton,
+    Render, ScrollDelta, SharedString, Stateful, Window, div, img, prelude::*, px, rgb,
 };
+use std::time::Duration;
+
+/// Piece slide animation stored on the workspace for the current move.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PieceAnimation {
+    pub id: u64,
+    pub from: usize,
+    pub to: usize,
+    pub piece: char,
+    pub revision: u64,
+    pub node: usize,
+    pub fen: String,
+    pub duration_ms: u64,
+}
+
+/// React `PIECE_ANIMATION_MS` (`src/chessground/Chessground.tsx`).
+pub(crate) fn piece_animation_ms(preference: &str) -> u64 {
+    match preference {
+        "none" => 0,
+        "fast" => 120,
+        "slow" => 400,
+        _ => 200,
+    }
+}
+
+/// Format one move according to the notation preference (`symbols`, `letters`
+/// or `lan`). `before_fen` is the position before the move.
+pub(crate) fn format_move_text(before_fen: &str, san: &str, notation: &str) -> String {
+    match notation {
+        "symbols" => add_piece_symbol(san),
+        "lan" => ec_domain::make_lan(before_fen, san),
+        _ => san.to_string(),
+    }
+}
+
+/// Chessground's `snapToValidMove`: arrows snap to the nearest square that is
+/// aligned with the origin (same rank/file/diagonal) or a knight move away.
+pub(crate) fn snap_arrow_target(from: usize, to: usize) -> usize {
+    if from == to {
+        return to;
+    }
+    let coords = |idx: usize| ((idx % 8) as i32, (7 - idx / 8) as i32);
+    let (fx, fy) = coords(from);
+    let (tx, ty) = coords(to);
+    let mut best = to;
+    let mut best_distance = i32::MAX;
+    for candidate in 0..64usize {
+        if candidate == from {
+            continue;
+        }
+        let (cx, cy) = coords(candidate);
+        let dx = (cx - fx).abs();
+        let dy = (cy - fy).abs();
+        let aligned = dx == 0 || dy == 0 || dx == dy || (dx, dy) == (1, 2) || (dx, dy) == (2, 1);
+        if !aligned {
+            continue;
+        }
+        let distance = (cx - tx) * (cx - tx) + (cy - ty) * (cy - ty);
+        if distance < best_distance {
+            best_distance = distance;
+            best = candidate;
+        }
+    }
+    best
+}
+
+/// Variation arrow pairs for the current node's alternative continuations
+/// (React `variationArrowsShapes`), skipping duplicates of existing arrows.
+pub(crate) fn variation_arrow_pairs(
+    tree: &Tree,
+    existing: &[(usize, usize)],
+) -> Vec<(usize, usize)> {
+    let nodes = tree.nodes();
+    let current = tree.current();
+    let parent_fen = &nodes[current].fen;
+    let mut pairs: Vec<(usize, usize)> = Vec::new();
+    for &child in &nodes[current].children {
+        let Some((from, to)) = ec_domain::move_endpoints(parent_fen, &nodes[child].san) else {
+            continue;
+        };
+        let (Some(from), Some(to)) = (parse_square(&from), parse_square(&to)) else {
+            continue;
+        };
+        if existing.contains(&(from, to)) || pairs.contains(&(from, to)) {
+            continue;
+        }
+        pairs.push((from, to));
+    }
+    pairs
+}
+
+/// Which coordinate labels are drawn on a screen cell for the preference
+/// (`no`, `edge` or `all`).
+pub(crate) fn coordinate_labels(show: &str, rank: usize, file: usize) -> (bool, bool) {
+    match show {
+        "all" => (true, true),
+        "edge" => (rank == 7, file == 0),
+        _ => (false, false),
+    }
+}
 
 impl Workspace {
     pub(crate) fn board(&self, width: f32, cx: &mut Context<Self>) -> impl IntoElement {
@@ -22,9 +123,16 @@ impl Workspace {
         let nodes = tree.nodes();
         let current = tree.current();
         let shapes = shapes::read(&nodes[current].comments);
-        let flipped = self.documents[self.game].read(cx).flipped;
-        let pieces = position(&self.tree(cx).fen());
-        let legal = self.tree(cx).legal_moves();
+        let doc = self.documents[self.game].read(cx);
+        let flipped = doc.flipped;
+        let eval_open = doc.eval_open;
+        let doc_revision = doc.revision;
+        let fen = tree.fen();
+        let pieces = position(&fen);
+        let mut legal = tree.legal_moves();
+        if self.preferences.forced_en_passant {
+            legal = ec_domain::force_en_passant_moves(&fen, &legal);
+        }
         let (light, dark) = self.theme.colors();
         let side = px(width / 8.);
         let side_px = f32::from(side);
@@ -36,18 +144,55 @@ impl Workspace {
         };
         let show_dests = self.preferences.show_dests;
         let piece_set = self.piece_set();
+        let move_method = self.preferences.move_method.clone();
+        let show_coordinates = self.preferences.show_coordinates.clone();
         let board_image = crate::board_images::background_path(&self.preferences.board_image);
-        let engine_arrows = if self.documents[self.game].read(cx).eval_open {
+        let engine_arrows = if eval_open && self.preferences.show_arrows {
             self.analysis_arrows()
         } else {
             Vec::new()
         };
+        let mut occupied: Vec<(usize, usize)> = shapes.iter().map(|s| (s.from, s.to)).collect();
+        for arrow in &engine_arrows {
+            if let (Some(from), Some(to)) = (parse_square(&arrow.orig), parse_square(&arrow.dest)) {
+                occupied.push((from, to));
+            }
+        }
+        let variation_arrows = if self.preferences.show_variation_arrows
+            && self.panel_tab != PanelTab::Practice
+            && nodes[current].children.len() > 1
+        {
+            variation_arrow_pairs(tree, &occupied)
+        } else {
+            Vec::new()
+        };
         let mut board = div()
+            .id("board-surface")
+            .debug_selector(|| "board-surface".into())
             .relative()
             .flex()
             .flex_col()
             .size(px(width))
-            .flex_none();
+            .flex_none()
+            .on_scroll(cx.listener(|view, event: &gpui::ScrollEvent, _, cx| {
+                if !view.preferences.board_scroll {
+                    return;
+                }
+                let down = match event.delta {
+                    ScrollDelta::Pixels(delta) => f32::from(delta.y) > 0.0,
+                    ScrollDelta::Lines(delta) => delta.y > 0.0,
+                };
+                view.navigate(
+                    |tree| {
+                        if down {
+                            tree.forward();
+                        } else {
+                            tree.back();
+                        }
+                    },
+                    cx,
+                );
+            }));
         if let Some(path) = board_image {
             board = board.child(img(path).absolute().inset_0().size_full());
         }
@@ -117,13 +262,57 @@ impl Workspace {
                         MouseButton::Right,
                         cx.listener(move |view, _, _, cx| {
                             if let Some((from, color)) = view.drawing.take() {
+                                let dest = if view.preferences.snap_arrows {
+                                    snap_arrow_target(from, i)
+                                } else {
+                                    i
+                                };
                                 view.change(
-                                    |tree| tree.toggle_shape(color, &square(from), &square(i)),
+                                    |tree| tree.toggle_shape(color, &square(from), &square(dest)),
                                     cx,
                                 );
                             }
                         }),
                     );
+                if show_coordinates != "no" {
+                    let light_square = (rank + file) % 2 == 0;
+                    let coord_color = if light_square {
+                        rgb(theme::DARK_4).opacity(0.9)
+                    } else {
+                        rgb(theme::DARK_0).opacity(0.9)
+                    };
+                    let (show_file, show_rank) = coordinate_labels(&show_coordinates, rank, file);
+                    let file_char = name.chars().next().unwrap_or('a').to_string();
+                    let rank_char = name.chars().nth(1).unwrap_or('1').to_string();
+                    if show_file {
+                        let debug = format!("coord-file-{name}");
+                        tile = tile.child(
+                            div()
+                                .debug_selector(move || debug.clone())
+                                .absolute()
+                                .bottom(px(1.))
+                                .right(px(3.))
+                                .text_size(px(10.))
+                                .font_weight(theme::WEIGHT_SEMIBOLD)
+                                .text_color(coord_color)
+                                .child(file_char),
+                        );
+                    }
+                    if show_rank {
+                        let debug = format!("coord-rank-{name}");
+                        tile = tile.child(
+                            div()
+                                .debug_selector(move || debug.clone())
+                                .absolute()
+                                .top(px(1.))
+                                .left(px(3.))
+                                .text_size(px(10.))
+                                .font_weight(theme::WEIGHT_SEMIBOLD)
+                                .text_color(coord_color)
+                                .child(rank_char),
+                        );
+                    }
+                }
                 if target {
                     let mark = if piece != ' ' {
                         div()
@@ -150,30 +339,92 @@ impl Workspace {
                 if piece != ' ' {
                     tile = tile.child(img(piece_path(piece_set, piece)).size_full());
                 }
+                let drag_allowed =
+                    move_method != "select" && legal.iter().any(|m| m.starts_with(&name));
                 tile = tile
-                    .when(legal.iter().any(|m| m.starts_with(&name)), |tile| {
+                    .when(drag_allowed, |tile| {
                         tile.on_drag(drag, |drag, _, _, cx| cx.new(|_| *drag))
                     })
                     .on_drop(cx.listener(move |view, drag: &Dragged, window, cx| {
                         view.focus.focus(window, cx);
                         if drag.generation == view.generation {
                             view.selected = Some(drag.from);
-                            view.click(i, cx);
+                            view.click(i, false, cx);
                         }
                     }))
-                    .on_click(cx.listener(move |view, _, window, cx| {
-                        view.focus.focus(window, cx);
-                        view.click(i, cx);
-                    }));
+                    .on_click(
+                        cx.listener(move |view, event: &gpui::ClickEvent, window, cx| {
+                            view.focus.focus(window, cx);
+                            if view.preferences.erase_drawables_on_click {
+                                view.erase_shapes_on_click(cx);
+                            }
+                            if view.preferences.move_method != "drag" {
+                                let modifiers = event.modifiers();
+                                view.click(i, modifiers.control || modifiers.platform, cx);
+                            }
+                        }),
+                    );
                 row = row.child(tile);
             }
             board = board.child(row);
         }
+        if !engine_arrows.is_empty() {
+            board = board.child(crate::pages::eval_arrows::draw(engine_arrows, flipped));
+        }
+        if !variation_arrows.is_empty() {
+            board = board.child(crate::pages::eval_arrows::draw_variation(
+                variation_arrows,
+                flipped,
+            ));
+        }
+        board = board.child(shapes::arrows(shapes, flipped));
+        if let Some(anim) = self.piece_anim.as_ref()
+            && anim.revision == doc_revision
+            && anim.node == current
+            && anim.fen == fen
+            && anim.duration_ms > 0
+        {
+            let from_screen = index(anim.from, flipped);
+            let to_screen = index(anim.to, flipped);
+            let (fx, fy) = (
+                (from_screen % 8) as f32 * side_px,
+                (from_screen / 8) as f32 * side_px,
+            );
+            let (tx, ty) = (
+                (to_screen % 8) as f32 * side_px,
+                (to_screen / 8) as f32 * side_px,
+            );
+            let piece = anim.piece;
+            let duration = Duration::from_millis(anim.duration_ms);
+            let overlay = div()
+                .absolute()
+                .size(side)
+                .child(img(piece_path(piece_set, piece)).size_full())
+                .with_animation(
+                    ("piece-anim", anim.id),
+                    Animation::new(duration).with_easing(gpui::ease_out_quint()),
+                    move |element, progress| {
+                        element
+                            .left(px(fx + (tx - fx) * progress))
+                            .top(px(fy + (ty - fy) * progress))
+                    },
+                );
+            board = board.child(overlay);
+        }
         board
-            .child(shapes::arrows(shapes, flipped))
-            .when(!engine_arrows.is_empty(), |board| {
-                board.child(crate::pages::eval_arrows::draw(engine_arrows, flipped))
-            })
+    }
+
+    fn erase_shapes_on_click(&mut self, cx: &mut Context<Self>) {
+        if self.documents[self.game].read(cx).is_play() {
+            return;
+        }
+        self.documents[self.game].update(cx, |doc, _| {
+            let _ = doc.edit(|tree| {
+                tree.clear_shapes();
+                Ok(())
+            });
+        });
+        cx.notify();
     }
 }
 
@@ -234,7 +485,7 @@ pub(crate) fn player_row(name: Option<String>, elo: Option<String>) -> Div {
     if let Some(name) = name {
         row = row.child(
             div()
-                .text_size(px(theme::FONT_MD))
+                .text_size(px(theme::scaled_font(theme::FONT_MD)))
                 .font_weight(theme::WEIGHT_BOLD)
                 .text_color(theme::text())
                 .truncate()
@@ -244,10 +495,98 @@ pub(crate) fn player_row(name: Option<String>, elo: Option<String>) -> Div {
     if let Some(elo) = elo {
         row = row.child(
             div()
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                .text_color(theme::dimmed())
+                .child(format!("({elo})")),
+        );
+    }
+    row
+}
+
+/// Material display in a player bar (React `ShowMaterial.tsx`).
+pub(crate) fn material_row(fen: &str, color: &str, mode: &str, piece_set: PieceSet) -> Option<Div> {
+    if mode == "none" {
+        return None;
+    }
+    let diff = ec_domain::get_material_diff(fen)?;
+    let white = color == "white";
+    let all = mode == "all";
+    let display = ec_domain::material_display(&diff, white, all);
+    let upper = if all { !white } else { white };
+    let mut pieces = div().flex().items_center().gap(px(0.));
+    for (role, count) in [
+        ('p', display.pawns),
+        ('n', display.knights),
+        ('b', display.bishops),
+        ('r', display.rooks),
+        ('q', display.queens),
+    ] {
+        let piece = if upper {
+            role.to_ascii_uppercase()
+        } else {
+            role
+        };
+        for _ in 0..count {
+            pieces = pieces.child(img(piece_path(piece_set, piece)).size(px(16.)).ml(px(-3.)));
+        }
+    }
+    let debug = format!("material-{color}");
+    let mut row = div()
+        .debug_selector(move || debug.clone())
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .flex_none()
+        .child(pieces);
+    if let Some(diff) = display.diff_label {
+        row = row.child(
+            div()
+                .text_size(px(theme::FONT_SM))
+                .line_height(px(16.))
+                .text_color(theme::text())
+                .child(format!("+{}", diff.abs())),
+        );
+    }
+    Some(row)
+}
+
+/// Player bar with the optional material display on the right.
+pub(crate) fn player_row_with_material(
+    name: Option<String>,
+    elo: Option<String>,
+    material: Option<Div>,
+) -> Div {
+    let mut left = div().flex().items_center().gap(px(6.)).min_w_0();
+    if let Some(name) = name {
+        left = left.child(
+            div()
+                .text_size(px(theme::FONT_MD))
+                .font_weight(theme::WEIGHT_BOLD)
+                .text_color(theme::text())
+                .truncate()
+                .child(name),
+        );
+    }
+    if let Some(elo) = elo {
+        left = left.child(
+            div()
+                .flex_none()
                 .text_size(px(theme::FONT_XS))
                 .text_color(theme::dimmed())
                 .child(format!("({elo})")),
         );
+    }
+    let mut row = div()
+        .h(px(30.))
+        .w_full()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(6.))
+        .px(px(4.))
+        .child(left);
+    if let Some(material) = material {
+        row = row.child(material);
     }
     row
 }
@@ -359,7 +698,7 @@ fn annotation_glyph_button(
         .border_1()
         .border_color(if active { color } else { theme::border() })
         .bg(if active { color } else { theme::surface() })
-        .text_size(px(theme::FONT_SM))
+        .text_size(px(theme::scaled_font(theme::FONT_SM)))
         .font_weight(theme::WEIGHT_SEMIBOLD)
         .text_color(if active {
             theme::text_bright()
@@ -370,6 +709,7 @@ fn annotation_glyph_button(
         .when(!active, |d| d.hover(|s| s.bg(theme::surface_hover())))
         .tooltip(tooltip_owned(t(name).to_string()))
         .child(glyph)
+        .symbol_fallback()
         .on_click(cx.listener(move |view, _, _, cx| {
             view.change(
                 |tree| {
@@ -581,14 +921,16 @@ impl Workspace {
             show_report,
             "action-report"
         );
-        action!(
-            "clear-shapes",
-            "eraser",
-            "Clear Drawings",
-            ClearShapes,
-            clear_shapes,
-            "action-clear-shapes"
-        );
+        if !self.preferences.erase_drawables_on_click {
+            action!(
+                "clear-shapes",
+                "eraser",
+                "Clear Drawings",
+                ClearShapes,
+                clear_shapes,
+                "action-clear-shapes"
+            );
+        }
         action!(
             "setup",
             "edit",
@@ -655,7 +997,7 @@ impl Workspace {
                 } else {
                     CursorStyle::PointingHand
                 })
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .text_color(if disabled {
                     theme::dimmed().opacity(0.5)
                 } else if active {
@@ -738,7 +1080,7 @@ impl Workspace {
             .flex()
             .flex_wrap()
             .gap(px(8.))
-            .text_size(px(theme::FONT_SM));
+            .text_size(px(theme::scaled_font(theme::FONT_SM)));
         controls = controls
             .child(
                 button("Promote").on_click(cx.listener(|view, _, window, cx| {
@@ -754,8 +1096,6 @@ impl Workspace {
             )
             .child(
                 button("Clear marks")
-                    .h(px(28.))
-                    .px(px(8.))
                     .on_click(cx.listener(|view, _, _, cx| view.change(Tree::clear_shapes, cx))),
             );
         let mut basic = div()
@@ -874,7 +1214,7 @@ impl Workspace {
             .child(glyphs)
             .child(
                 div()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .child(t("Comment")),
             )
@@ -921,7 +1261,7 @@ impl Workspace {
             .w_full()
             .border_b_1()
             .border_color(theme::border())
-            .text_size(px(theme::FONT_SM));
+            .text_size(px(theme::scaled_font(theme::FONT_SM)));
         for (tab, label, icon_name, debug) in tab_specs {
             let active = self.panel_tab == tab;
             tabs = tabs.child(
@@ -1135,6 +1475,21 @@ impl Workspace {
             let (bn, be) = player_parts(tree, bottom);
             (tn, te, bn, be)
         };
+        let (material_top, material_bottom) = {
+            let tree = self.tree(cx);
+            let fen = tree.fen();
+            let mode = self.preferences.material_display.as_str();
+            let piece_set = self.piece_set();
+            let (top_color, bottom_color) = if flipped {
+                ("white", "black")
+            } else {
+                ("black", "white")
+            };
+            (
+                material_row(&fen, top_color, mode, piece_set),
+                material_row(&fen, bottom_color, mode, piece_set),
+            )
+        };
         let bar_space = if eval_open { 33. } else { 0. };
         let board_size = (width - bar_space).max(140.);
         let eval_bar: AnyElement = if eval_open {
@@ -1151,13 +1506,13 @@ impl Workspace {
             let white_label = div()
                 .debug_selector(|| "eval-bar-number".into())
                 .py(px(3.))
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(rgb(theme::DARK_8))
                 .child(label.clone());
             let black_label = div()
                 .debug_selector(|| "eval-bar-number".into())
                 .py(px(3.))
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::eval_white())
                 .child(label.clone());
             let white_section = div()
@@ -1218,7 +1573,11 @@ impl Workspace {
             .h_full()
             .flex_none()
             .w(px(width))
-            .child(div().w_full().child(player_row(top_name, top_elo)))
+            .child(
+                div()
+                    .w_full()
+                    .child(player_row_with_material(top_name, top_elo, material_top)),
+            )
             .child(
                 div()
                     .flex()
@@ -1231,7 +1590,11 @@ impl Workspace {
                     .when(eval_open, |row| row.child(eval_bar))
                     .child(self.board(board_size, cx)),
             )
-            .child(div().w_full().child(player_row(bottom_name, bottom_elo)));
+            .child(div().w_full().child(player_row_with_material(
+                bottom_name,
+                bottom_elo,
+                material_bottom,
+            )));
         let divider = div()
             .w(px(14.))
             .h_full()
@@ -1241,7 +1604,9 @@ impl Workspace {
                 MouseButton::Left,
                 cx.listener(|view, _, _, _| view.resizing = true),
             );
+        let preview_overlay = self.analysis_preview_overlay(cx);
         div()
+            .relative()
             .flex()
             .flex_1()
             .min_h_0()
@@ -1268,5 +1633,424 @@ impl Workspace {
                     .child(self.moves_panel(cx))
                     .child(self.nav_controls(cx)),
             )
+            .children(preview_overlay)
+    }
+
+    /// Floating 200px board preview shown while hovering a PV move (React
+    /// `BoardPopover` in `AnalysisRow.tsx`).
+    fn analysis_preview_overlay(&self, cx: &Context<Self>) -> Option<Stateful<Div>> {
+        if !self.preferences.preview_board_on_hover || self.panel_tab != PanelTab::Analysis {
+            return None;
+        }
+        let preview = self.analysis_panel.preview.as_ref()?;
+        let pieces = position(&preview.fen);
+        let flipped = self.documents[self.game].read(cx).flipped;
+        let size = 200.0f32;
+        let side = size / 8.0;
+        let (light, dark) = self.theme.colors();
+        let piece_set = self.piece_set();
+        let mut mini = div()
+            .flex()
+            .flex_col()
+            .size(px(size))
+            .rounded(px(theme::RADIUS_SM))
+            .overflow_hidden();
+        for rank in 0..8 {
+            let mut row = div().flex().h(px(side));
+            for file in 0..8 {
+                let i = index(rank * 8 + file, flipped);
+                let piece = pieces[i];
+                let base = if (rank + file) % 2 == 0 { light } else { dark };
+                let color = if preview
+                    .last_move
+                    .is_some_and(|(from, to)| from == i || to == i)
+                {
+                    theme::mix(base, theme::BLUE_5, theme::LAST_MOVE_ALPHA)
+                } else if preview.check && piece.eq_ignore_ascii_case(&'k') {
+                    theme::mix(base, 0xE03131, 0.5)
+                } else {
+                    base
+                };
+                let mut tile = div().size(px(side)).bg(rgb(color));
+                if piece != ' ' {
+                    tile = tile.child(img(piece_path(piece_set, piece)).size_full());
+                }
+                row = row.child(tile);
+            }
+            mini = mini.child(row);
+        }
+        Some(
+            div()
+                .id("analysis-preview-board")
+                .debug_selector(|| "analysis-preview-board".into())
+                .absolute()
+                .left(px(56.))
+                .top(px(72.))
+                .p(px(4.))
+                .rounded(px(theme::RADIUS_SM))
+                .border_1()
+                .border_color(theme::border())
+                .bg(theme::surface())
+                .shadow_lg()
+                .child(mini),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{PanelTab, Workspace};
+    use ec_domain::Tree;
+    use gpui::TestAppContext;
+
+    fn open_workspace(
+        cx: &mut TestAppContext,
+    ) -> (
+        gpui::Entity<Workspace>,
+        tempfile::TempDir,
+        &mut gpui::VisualTestContext,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let profile = dir.path().to_path_buf();
+        cx.update(crate::bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile.clone());
+            if view.active_is_new_tab(cx) {
+                view.convert_new_tab_to_analysis(None, cx);
+            }
+            view.preferences.flip_board_after_move = false;
+            view.panel_tab = PanelTab::Analysis;
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        (workspace, dir, cx)
+    }
+
+    #[test]
+    fn coordinate_visibility_matches_preference() {
+        assert_eq!(coordinate_labels("no", 7, 0), (false, false));
+        assert_eq!(coordinate_labels("edge", 7, 0), (true, true));
+        assert_eq!(coordinate_labels("edge", 7, 3), (true, false));
+        assert_eq!(coordinate_labels("edge", 0, 0), (false, true));
+        assert_eq!(coordinate_labels("edge", 3, 4), (false, false));
+        assert_eq!(coordinate_labels("all", 3, 4), (true, true));
+    }
+
+    #[test]
+    fn piece_animation_durations_match_react() {
+        assert_eq!(piece_animation_ms("none"), 0);
+        assert_eq!(piece_animation_ms("fast"), 120);
+        assert_eq!(piece_animation_ms("normal"), 200);
+        assert_eq!(piece_animation_ms("slow"), 400);
+        assert_eq!(piece_animation_ms("unknown"), 200);
+    }
+
+    #[test]
+    fn notation_formats_symbols_letters_and_lan() {
+        let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        assert_eq!(format_move_text(fen, "Nf3", "symbols"), "♘f3");
+        assert_eq!(format_move_text(fen, "Nf3", "letters"), "Nf3");
+        assert_eq!(format_move_text(fen, "Nf3", "lan"), "Ng1-f3");
+        assert_eq!(format_move_text(fen, "e4", "lan"), "e2-e4");
+        assert_eq!(format_move_text(fen, "e4", "letters"), "e4");
+    }
+
+    #[test]
+    fn snap_arrows_keep_valid_targets_and_snap_others() {
+        // e2 -> e4 is aligned and stays.
+        let e2 = parse_square("e2").unwrap();
+        let e4 = parse_square("e4").unwrap();
+        assert_eq!(snap_arrow_target(e2, e4), e4);
+        // e2 -> f4 is a knight move and stays.
+        let f4 = parse_square("f4").unwrap();
+        assert_eq!(snap_arrow_target(e2, f4), f4);
+        // e2 -> d5 is not aligned/knight; the result must be a valid target.
+        let d5 = parse_square("d5").unwrap();
+        let snapped = snap_arrow_target(e2, d5);
+        assert_ne!(snapped, d5);
+        let (fx, fy) = ((e2 % 8) as i32, (7 - e2 / 8) as i32);
+        let (sx, sy) = ((snapped % 8) as i32, (7 - snapped / 8) as i32);
+        let dx = (sx - fx).abs();
+        let dy = (sy - fy).abs();
+        assert!(dx == 0 || dy == 0 || dx == dy || (dx, dy) == (1, 2) || (dx, dy) == (2, 1));
+    }
+
+    #[test]
+    fn variation_arrows_cover_children_without_duplicates() {
+        let mut tree = Tree::default();
+        tree.play("e4").unwrap();
+        tree.play("e5").unwrap();
+        tree.back();
+        tree.play("c5").unwrap();
+        tree.select(1); // e4 node with children e5 and c5
+        let pairs = variation_arrow_pairs(&tree, &[]);
+        assert_eq!(pairs.len(), 2);
+        let e5 = (parse_square("e7").unwrap(), parse_square("e5").unwrap());
+        let c5 = (parse_square("c7").unwrap(), parse_square("c5").unwrap());
+        assert!(pairs.contains(&e5));
+        assert!(pairs.contains(&c5));
+        // Existing arrows suppress duplicates.
+        assert!(variation_arrow_pairs(&tree, &[e5, c5]).is_empty());
+    }
+
+    #[gpui::test]
+    fn board_coordinates_and_material_follow_preferences(cx: &mut TestAppContext) {
+        let (workspace, _dir, cx) = open_workspace(cx);
+        workspace.update(cx, |view, cx| {
+            view.preferences.show_coordinates = "edge".into();
+            view.preferences.material_display = "all".into();
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("coord-file-a1").is_some());
+        assert!(cx.debug_bounds("coord-rank-a1").is_some());
+        assert!(cx.debug_bounds("coord-file-e4").is_none());
+        assert!(cx.debug_bounds("coord-rank-e4").is_none());
+        assert!(cx.debug_bounds("material-white").is_some());
+        assert!(cx.debug_bounds("material-black").is_some());
+
+        workspace.update(cx, |view, cx| {
+            view.preferences.show_coordinates = "all".into();
+            view.preferences.material_display = "none".into();
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("coord-file-e4").is_some());
+        assert!(cx.debug_bounds("coord-rank-e4").is_some());
+        assert!(cx.debug_bounds("material-white").is_none());
+        assert!(cx.debug_bounds("material-black").is_none());
+    }
+
+    #[gpui::test]
+    fn move_method_drag_ignores_clicks_and_both_allows_them(cx: &mut TestAppContext) {
+        let (workspace, _dir, cx) = open_workspace(cx);
+        workspace.update(cx, |view, cx| {
+            view.preferences.move_method = "drag".into();
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        let from = cx.debug_bounds("e2").unwrap().center();
+        let to = cx.debug_bounds("e4").unwrap().center();
+        cx.simulate_click(from, Default::default());
+        cx.simulate_click(to, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, cx| assert_eq!(view.tree(cx).current(), 0));
+
+        workspace.update(cx, |view, cx| {
+            view.preferences.move_method = "both".into();
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        let from = cx.debug_bounds("e2").unwrap().center();
+        let to = cx.debug_bounds("e4").unwrap().center();
+        cx.simulate_click(from, Default::default());
+        cx.simulate_click(to, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, cx| assert_eq!(view.tree(cx).current(), 1));
+    }
+
+    #[gpui::test]
+    fn auto_promote_preference_controls_promotion_modal(cx: &mut TestAppContext) {
+        let (workspace, _dir, cx) = open_workspace(cx);
+        let fen = "8/P7/8/8/8/8/8/K6k w - - 0 1";
+        workspace.update(cx, |view, cx| {
+            view.documents[view.game].update(cx, |doc, _| {
+                doc.tree = Tree::from_fen(fen).unwrap();
+            });
+            view.preferences.auto_promote = true;
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        let a7 = cx.debug_bounds("a7").unwrap().center();
+        let a8 = cx.debug_bounds("a8").unwrap().center();
+        cx.simulate_click(a7, Default::default());
+        cx.simulate_click(a8, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, cx| {
+            let tree = view.tree(cx);
+            assert_eq!(tree.current(), 1);
+            assert!(tree.nodes()[1].san.starts_with("a8=Q"));
+        });
+
+        workspace.update(cx, |view, cx| {
+            view.documents[view.game].update(cx, |doc, _| {
+                doc.tree = Tree::from_fen(fen).unwrap();
+            });
+            view.preferences.auto_promote = false;
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        let a7 = cx.debug_bounds("a7").unwrap().center();
+        let a8 = cx.debug_bounds("a8").unwrap().center();
+        cx.simulate_click(a7, Default::default());
+        cx.simulate_click(a8, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert!(view.promotion.is_some());
+            assert_eq!(view.tree(cx).current(), 0);
+        });
+        cx.simulate_keystrokes("n");
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, cx| {
+            let tree = view.tree(cx);
+            assert_eq!(tree.current(), 1);
+            assert!(tree.nodes()[1].san.starts_with("a8=N"));
+        });
+    }
+
+    #[gpui::test]
+    fn forced_en_passant_restricts_board_moves(cx: &mut TestAppContext) {
+        let (workspace, _dir, cx) = open_workspace(cx);
+        let fen = "8/8/8/3pP3/8/8/8/4K2k w - d6 0 2";
+        workspace.update(cx, |view, cx| {
+            view.documents[view.game].update(cx, |doc, _| {
+                doc.tree = Tree::from_fen(fen).unwrap();
+            });
+            view.preferences.forced_en_passant = true;
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        let e5 = cx.debug_bounds("e5").unwrap().center();
+        let e6 = cx.debug_bounds("e6").unwrap().center();
+        let d6 = cx.debug_bounds("d6").unwrap().center();
+        cx.simulate_click(e5, Default::default());
+        cx.simulate_click(e6, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, cx| assert_eq!(view.tree(cx).current(), 0));
+        cx.simulate_click(e5, Default::default());
+        cx.simulate_click(d6, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, cx| {
+            let tree = view.tree(cx);
+            assert_eq!(tree.current(), 1);
+            assert_eq!(tree.nodes()[1].san, "exd6");
+        });
+    }
+
+    #[gpui::test]
+    fn erase_drawables_on_click_clears_shapes(cx: &mut TestAppContext) {
+        let (workspace, _dir, cx) = open_workspace(cx);
+        workspace.update(cx, |view, cx| {
+            view.documents[view.game].update(cx, |doc, _| {
+                doc.tree.toggle_shape('G', "e2", "e4");
+            });
+            view.preferences.erase_drawables_on_click = true;
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, cx| {
+            assert!(!view.tree(cx).nodes()[0].comments.is_empty());
+        });
+        let a3 = cx.debug_bounds("a3").unwrap().center();
+        cx.simulate_click(a3, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, cx| {
+            assert!(view.tree(cx).nodes()[0].comments.is_empty());
+        });
+    }
+
+    #[gpui::test]
+    fn scroll_wheel_steps_through_moves_when_enabled(cx: &mut TestAppContext) {
+        let (workspace, _dir, cx) = open_workspace(cx);
+        workspace.update(cx, |view, cx| {
+            view.play("e4", cx);
+            view.play("e5", cx);
+            view.documents[view.game].update(cx, |doc, _| {
+                doc.tree.select(1);
+            });
+            view.preferences.board_scroll = true;
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        let center = cx.debug_bounds("board-surface").unwrap().center();
+        cx.simulate_event(gpui::ScrollEvent {
+            position: center,
+            delta: gpui::ScrollDelta::Lines(gpui::point(0., 1.)),
+            modifiers: Default::default(),
+            touch_phase: Default::default(),
+            source: Default::default(),
+        });
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, cx| assert_eq!(view.tree(cx).current(), 2));
+        cx.simulate_event(gpui::ScrollEvent {
+            position: center,
+            delta: gpui::ScrollDelta::Lines(gpui::point(0., -1.)),
+            modifiers: Default::default(),
+            touch_phase: Default::default(),
+            source: Default::default(),
+        });
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, cx| assert_eq!(view.tree(cx).current(), 1));
+
+        // Disabled: wheel does nothing.
+        workspace.update(cx, |view, cx| {
+            view.preferences.board_scroll = false;
+            view.refresh(false, cx);
+        });
+        cx.run_until_parked();
+        cx.simulate_event(gpui::ScrollEvent {
+            position: center,
+            delta: gpui::ScrollDelta::Lines(gpui::point(0., 1.)),
+            modifiers: Default::default(),
+            touch_phase: Default::default(),
+            source: Default::default(),
+        });
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, cx| assert_eq!(view.tree(cx).current(), 1));
+    }
+
+    #[gpui::test]
+    fn piece_animation_and_auto_flip_follow_preferences(cx: &mut TestAppContext) {
+        let (workspace, _dir, cx) = open_workspace(cx);
+        workspace.update(cx, |view, cx| {
+            view.preferences.piece_animation = "fast".into();
+            view.preferences.flip_board_after_move = true;
+            view.play("e4", cx);
+        });
+        workspace.read_with(cx, |view, cx| {
+            assert!(view.piece_anim.is_some());
+            assert!(view.documents[view.game].read(cx).flipped);
+        });
+        cx.executor().advance_clock(Duration::from_millis(250));
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| assert!(view.piece_anim.is_none()));
+
+        workspace.update(cx, |view, cx| {
+            view.preferences.flip_board_after_move = false;
+            view.documents[view.game].update(cx, |doc, _| doc.flipped = false);
+            view.play("e5", cx);
+        });
+        workspace.read_with(cx, |view, cx| {
+            assert!(!view.documents[view.game].read(cx).flipped);
+        });
+    }
+
+    #[gpui::test]
+    fn default_panel_tab_applies_to_new_tabs(cx: &mut TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let profile = dir.path().to_path_buf();
+        cx.update(crate::bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile.clone());
+            view.preferences.default_panel_tab = "analysis".into();
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| {
+            view.convert_new_tab_to_analysis(None, cx);
+        });
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(view.panel_tab, PanelTab::Analysis);
+        });
+        workspace.update(cx, |view, cx| {
+            view.preferences.default_panel_tab = "database".into();
+            view.add_tab(crate::Document::new_tab_home(), cx);
+        });
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(view.panel_tab, PanelTab::Database);
+        });
     }
 }

@@ -716,7 +716,7 @@ pub fn panel(view: &Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful<gp
     header = header
         .child(
             div()
-                .text_size(px(theme::FONT_LG))
+                .text_size(px(theme::scaled_font(theme::FONT_LG)))
                 .font_weight(theme::WEIGHT_MEDIUM)
                 .child(crate::i18n::text("Keyboard shortcuts")),
         )
