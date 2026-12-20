@@ -80,10 +80,10 @@ function replaceFieldInSection(header, label, pattern, replacement) {
   }
 }
 
-// Stable identity mirrors apps/ec-gpui/src/brand.rs stable_identity block.
-// The committed Packager.toml keeps preview values; --channel stable is
-// refused until the final stable identity is filled and STABLE_IDENTITY_PENDING
-// is set to false.
+// Stable identity mirrors apps/ec-gpui/src/brand.rs stable_identity block
+// (Tempozug, decided 2026-12-20). The committed Packager.toml keeps preview
+// values; --channel stable is still refused if STABLE_IDENTITY_PENDING is
+// true or any stable placeholder/identity regression is reintroduced.
 const identities = {
   preview: {
     productName: "En Croissant Preview",
@@ -95,13 +95,13 @@ const identities = {
     debPackageName: "en-croissant-preview",
   },
   stable: {
-    productName: "REPLACE_STABLE_DISPLAY_NAME",
-    identifier: "REPLACE_STABLE_BUNDLE_ID",
-    fileAssociationDescription: "REPLACE_STABLE_FILE_ASSOCIATION_DESCRIPTION",
-    fileAssociationName: "REPLACE_STABLE_FILE_ASSOCIATION_NAME",
-    deepLinkScheme: "replace-stable-scheme",
-    deepLinkName: "REPLACE_STABLE_DEEP_LINK_NAME",
-    debPackageName: "replace-stable-package-name",
+    productName: "Tempozug",
+    identifier: "app.tempozug.desktop",
+    fileAssociationDescription: "Tempozug Portable Game Notation chess game",
+    fileAssociationName: "Tempozug PGN chess game",
+    deepLinkScheme: "tempozug",
+    deepLinkName: "Tempozug link",
+    debPackageName: "tempozug",
   },
 };
 
@@ -114,14 +114,15 @@ if (channel === "stable") {
     /^pub const STABLE_IDENTITY_PENDING:\s*bool\s*=\s*true\s*;$/m.test(
       brandSource,
     );
+  const brandPlaceholder = /replace[-_]stable/i.test(brandSource);
   const placeholder = Object.values(identities.stable).some((value) =>
     /replace[-_]stable/i.test(value),
   );
-  if (pending || placeholder) {
+  if (pending || brandPlaceholder || placeholder) {
     throw new Error(
-      "Stable packaging is blocked: STABLE_IDENTITY_PENDING is true or stable identity placeholders remain in apps/ec-gpui/src/brand.rs. " +
-        "Choose the final stable name/identity, update apps/ec-gpui/src/brand.rs, crates/ec-accounts/src/brand.rs, " +
-        "scripts/gpui/configure-packager.mjs and docs/gpui/packaging.md#default-switch, then set STABLE_IDENTITY_PENDING = false. " +
+      "Stable packaging is blocked: STABLE_IDENTITY_PENDING is true or stable identity placeholders were reintroduced in apps/ec-gpui/src/brand.rs or scripts/gpui/configure-packager.mjs. " +
+        "Restore the Tempozug identity in apps/ec-gpui/src/brand.rs, crates/ec-accounts/src/brand.rs, " +
+        "scripts/gpui/configure-packager.mjs and docs/gpui/packaging.md#when-the-final-stable-name-is-chosen, and set STABLE_IDENTITY_PENDING = false. " +
         "Local dev builds with EC_GPUI_CHANNEL=stable are still allowed.",
     );
   }

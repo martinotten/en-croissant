@@ -783,9 +783,9 @@ mod tests {
     #[test]
     fn headers_are_case_insensitive_and_redact_authorization() {
         let mut headers = HttpHeaders::new();
-        headers.insert("User-Agent", "EnCroissant");
+        headers.insert("User-Agent", "Tempozug");
         headers.insert("Authorization", "Bearer secret-token");
-        assert_eq!(headers.get("user-agent"), Some("EnCroissant"));
+        assert_eq!(headers.get("user-agent"), Some("Tempozug"));
         assert_eq!(headers.get("authorization"), Some("Bearer secret-token"));
         let debug = format!("{headers:?}");
         assert!(debug.contains("<redacted>"));

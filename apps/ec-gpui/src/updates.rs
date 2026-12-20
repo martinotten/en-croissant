@@ -11,10 +11,11 @@
 //! and pick the newest published release whose tag has the channel's prefix:
 //! [`UpdateChannel::Preview`] uses `gpui-v*` (the tags
 //! `.github/workflows/gpui-release.yml` builds); [`UpdateChannel::Stable`]
-//! currently uses `v*` until the user chooses the final stable release repo and
-//! tag prefix (see `docs/gpui/packaging.md#default-switch`). The first stable
-//! release keeps the check → open release-page flow; in-app updater
-//! download/install is deferred. Renaming the repository only requires changing
+//! uses `tempozug-v*` only (never `v*` or `gpui-v*`), matching the Tempozug
+//! identity and the manual stable workflow dispatch (see
+//! `docs/gpui/packaging.md#default-switch`). The first stable release keeps
+//! the check → open release-page flow; in-app updater download/install is
+//! deferred. Renaming the repository only requires changing
 //! `brand::RELEASES_REPO`/endpoints.
 
 use crate::Workspace;
@@ -36,8 +37,8 @@ pub(crate) const CHANNEL: UpdateChannel = crate::brand::UPDATE_CHANNEL;
 pub(crate) const RELEASES_ENDPOINT: &str = crate::brand::RELEASES_ENDPOINT;
 /// Tag prefix of preview releases (`gpui-release.yml` runs on `gpui-v*`).
 pub(crate) const PREVIEW_TAG_PREFIX: &str = "gpui-v";
-/// Tag prefix of stable releases.
-pub(crate) const STABLE_TAG_PREFIX: &str = "v";
+/// Tag prefix of stable releases (`tempozug-v*`, defined in `brand`).
+pub(crate) const STABLE_TAG_PREFIX: &str = UpdateChannel::Stable.tag_prefix();
 pub(crate) const RELEASES_BASE_URL: &str = crate::brand::RELEASES_BASE_URL;
 /// Version of this build (`apps/ec-gpui/Cargo.toml`; CI checks that
 /// `Packager.toml` matches it).
@@ -414,9 +415,7 @@ impl Workspace {
                 UpdateOutcome::Available { version, .. } => {
                     t("Version {version} available").replace("{version}", version)
                 }
-                UpdateOutcome::NoRelease => {
-                    t("No preview release has been published yet").to_string()
-                }
+                UpdateOutcome::NoRelease => t(crate::brand::NO_RELEASE_MESSAGE).to_string(),
             };
             body = body.child(
                 div()
@@ -616,15 +615,47 @@ mod tests {
         assert_eq!(APP_VERSION, env!("CARGO_PKG_VERSION"));
     }
 
+    #[test]
+    fn channel_tag_prefixes_are_tempozug_v_and_gpui_v_only() {
+        assert_eq!(UpdateChannel::Preview.tag_prefix(), "gpui-v");
+        assert_eq!(UpdateChannel::Stable.tag_prefix(), "tempozug-v");
+        assert_ne!(UpdateChannel::Stable.tag_prefix(), "v");
+        assert_ne!(
+            UpdateChannel::Stable.tag_prefix(),
+            UpdateChannel::Preview.tag_prefix()
+        );
+        let foreign_only = br#"[
+            {"tag_name":"gpui-v9.0.0","draft":false},
+            {"tag_name":"v99.0.0","draft":false}
+        ]"#;
+        assert_eq!(
+            extract_release(foreign_only, STABLE_TAG_PREFIX).unwrap(),
+            None
+        );
+        let stable_only = br#"[
+            {"tag_name":"tempozug-v0.16.2","draft":false},
+            {"tag_name":"v99.0.0","draft":false}
+        ]"#;
+        assert_eq!(
+            extract_release(stable_only, PREVIEW_TAG_PREFIX).unwrap(),
+            None
+        );
+    }
+
     #[tokio::test]
-    async fn stable_channel_reads_v_tags_from_the_same_release_list() {
+    async fn stable_channel_reads_tempozug_v_tags_only_from_the_same_release_list() {
         let http = TestHttp::new(vec![
             MockReply::json(serde_json::json!([
                 {"tag_name": "gpui-v9.0.0", "draft": false},
-                {"tag_name": "v0.16.2", "draft": false},
-                {"tag_name": "v0.17.0", "draft": true}
+                {"tag_name": "v99.0.0", "draft": false},
+                {"tag_name": "tempozug-v0.16.2", "draft": false},
+                {"tag_name": "tempozug-v0.17.0", "draft": true}
             ])),
-            MockReply::json(serde_json::json!([{"tag_name": "v0.16.1", "draft": false}])),
+            MockReply::json(serde_json::json!([
+                {"tag_name": "gpui-v9.0.0", "draft": false},
+                {"tag_name": "v99.0.0", "draft": false},
+                {"tag_name": "tempozug-v0.16.2", "draft": false}
+            ])),
         ]);
         let available = fetch_update_on(
             UpdateChannel::Stable,
@@ -638,21 +669,16 @@ mod tests {
             available,
             UpdateOutcome::Available {
                 version: "0.16.2".into(),
-                release_url: format!("{RELEASES_BASE_URL}/tag/v0.16.2"),
+                release_url: format!("{RELEASES_BASE_URL}/tag/tempozug-v0.16.2"),
             }
         );
-        let current = fetch_update_on(
-            UpdateChannel::Stable,
-            &*http,
-            CancelToken::new(),
-            STABLE_VERSION,
-        )
-        .await
-        .unwrap();
+        let current = fetch_update_on(UpdateChannel::Stable, &*http, CancelToken::new(), "0.16.2")
+            .await
+            .unwrap();
         assert_eq!(
             current,
             UpdateOutcome::UpToDate {
-                current: "0.16.1".into()
+                current: "0.16.2".into()
             }
         );
         let requests = http.requests();
@@ -668,6 +694,11 @@ mod tests {
         );
         assert_eq!(requests[1].url, RELEASES_ENDPOINT);
         assert!(RELEASES_ENDPOINT.contains(crate::brand::RELEASES_REPO));
+        if cfg!(gpui_channel_stable) {
+            assert!(RELEASES_ENDPOINT.contains("martinotten/tempozug"));
+        } else {
+            assert!(RELEASES_ENDPOINT.contains("martinotten/en-croissant"));
+        }
         assert!(!RELEASES_ENDPOINT.contains("franciscoBSalgueiro"));
     }
 

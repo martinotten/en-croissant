@@ -69,7 +69,7 @@ async fn oauth_authorize_url_contains_pkce_scopes_and_username() {
     );
     assert_eq!(
         params.get("client_id").map(String::as_str),
-        Some("org.encroissant.app")
+        Some("app.tempozug.desktop")
     );
     assert_eq!(
         params.get("scope").map(String::as_str),
@@ -94,7 +94,7 @@ async fn oauth_callback_flow_against_local_tcp_token_server() {
         http_response("200 OK", "application/json", &fixture("oauth_token.json"))
     });
     let config = LichessOAuthConfig {
-        client_id: "org.encroissant.app".into(),
+        client_id: "app.tempozug.desktop".into(),
         auth_url: "https://lichess.org/oauth".into(),
         token_url: format!("{}/api/token", token_server.base_url()),
         scope: "preference:read".into(),
@@ -143,7 +143,7 @@ async fn oauth_callback_flow_against_local_tcp_token_server() {
     );
     assert_eq!(
         form_param(body.as_bytes(), "client_id").as_deref(),
-        Some("org.encroissant.app")
+        Some("app.tempozug.desktop")
     );
     let verifier = form_param(body.as_bytes(), "code_verifier").unwrap();
     let digest = Sha256::digest(verifier.as_bytes());
@@ -157,7 +157,7 @@ async fn oauth_callback_rejects_mismatched_state_without_exchanging_code() {
         http_response("200 OK", "application/json", &fixture("oauth_token.json"))
     });
     let config = LichessOAuthConfig {
-        client_id: "org.encroissant.app".into(),
+        client_id: "app.tempozug.desktop".into(),
         auth_url: "https://lichess.org/oauth".into(),
         token_url: format!("{}/api/token", token_server.base_url()),
         scope: "preference:read".into(),
@@ -193,7 +193,7 @@ async fn oauth_callback_rejects_mismatched_state_without_exchanging_code() {
 #[tokio::test]
 async fn oauth_flow_cancel_stops_callback_server() {
     let config = LichessOAuthConfig {
-        client_id: "org.encroissant.app".into(),
+        client_id: "app.tempozug.desktop".into(),
         auth_url: "https://lichess.org/oauth".into(),
         token_url: "https://lichess.org/api/token".into(),
         scope: "preference:read".into(),
@@ -226,7 +226,7 @@ async fn sign_in_with_lichess_callback_stores_token_and_sign_out_removes_it() {
     let log = RecordingLog::new();
     let cancel = CancelToken::new();
     let config = LichessOAuthConfig {
-        client_id: "org.encroissant.app".into(),
+        client_id: "app.tempozug.desktop".into(),
         auth_url: "https://lichess.org/oauth".into(),
         token_url: "https://lichess.org/api/token".into(),
         scope: "preference:read".into(),
@@ -684,7 +684,7 @@ async fn accounts_service_routes_game_urls_and_explorer_requests() {
     .with_network_policy(NetworkPolicy::none())
     .with_feedback(feedback)
     .with_log(log)
-    .with_user_agent("EnCroissant/test");
+    .with_user_agent("Tempozug/test");
 
     let chesscom_pgn = service
         .get_game_from_url("https://www.chess.com/game/live/123", &CancelToken::new())
@@ -718,10 +718,7 @@ async fn accounts_service_routes_game_urls_and_explorer_requests() {
         Some(ec_accounts::TablebaseCategory::Win)
     );
     let requests = http.requests();
-    assert_eq!(
-        requests[2].headers.get("User-Agent"),
-        Some("EnCroissant/test")
-    );
+    assert_eq!(requests[2].headers.get("User-Agent"), Some("Tempozug/test"));
 }
 
 // Keep headers type used in tests for clarity when adding more adapter checks.

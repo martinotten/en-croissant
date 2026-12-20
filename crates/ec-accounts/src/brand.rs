@@ -4,18 +4,20 @@
 //! rebrand updates one Rust inventory while `ec-accounts` remains UI-free.
 //! Keep the values byte-identical when moving to a new brand; see
 //! `docs/gpui/packaging.md` ("Rebrand") for the persistence migration rules.
-//! Choosing the final stable identity also requires updating these values
-//! (User-Agent token/repo, Lichess OAuth client id, keyring service and
-//! catalog hosts/endpoints) as listed in
+//! The stable Tempozug identity (2026-12-20) sets the User-Agent token/repo
+//! and Lichess OAuth client id below; the keyring service and upstream-hosted
+//! catalog hosts/endpoints intentionally stay unchanged for saved logins and
+//! catalog downloads (a keychain rename is a later migration). See
 //! `docs/gpui/packaging.md#when-the-final-stable-name-is-chosen`.
 
 /// Product token used in `User-Agent` headers sent by network services.
-pub const HTTP_USER_AGENT_TOKEN: &str = "EnCroissant";
+pub const HTTP_USER_AGENT_TOKEN: &str = "Tempozug";
 /// Repository URL included in `User-Agent` headers.
-pub const HTTP_REPO_URL: &str = "https://github.com/franciscoBSalgueiro/en-croissant";
+pub const HTTP_REPO_URL: &str = "https://github.com/martinotten/tempozug";
 /// OAuth client id registered for the shipping desktop application.
-pub const LICHESS_OAUTH_CLIENT_ID: &str = "org.encroissant.app";
-/// OS credential-store service name used for OAuth tokens.
+pub const LICHESS_OAUTH_CLIENT_ID: &str = "app.tempozug.desktop";
+/// OS credential-store service name used for OAuth tokens. Kept for saved
+/// logins; renaming it is a later explicit migration (see packaging.md).
 pub const KEYRING_SERVICE_NAME: &str = "org.encroissant.accounts";
 /// Primary catalog host name.
 pub const CATALOG_HOST: &str = "www.encroissant.org";

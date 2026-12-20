@@ -6,109 +6,131 @@ configuration. The shipping Tauri app (`src-tauri/tauri.conf.json`,
 `.github/workflows/release.yml`) is unchanged.
 
 The build-time channel flag `EC_GPUI_CHANNEL=preview|stable` (default
-`preview`) selects the GPUI identity. Preview uses its existing separate
-preview identity. **The stable build gets its own new name/identity and must
-never take over Tauri's `org.encroissant.app` / `En Croissant` /
-`encroissant://` / `en-croissant` identity**, so stable can install alongside
-Tauri and preview. The final stable name is still undecided; the stable block
-contains neutral `REPLACE_STABLE_*` placeholders guarded by
-`brand::STABLE_IDENTITY_PENDING = true`:
+`preview`) selects the GPUI identity. Preview keeps the existing preview
+identity. **Stable is Tempozug** (decided 2026-12-20), with its own identity so
+it installs alongside Tauri and preview; it never reuses Tauri's
+`org.encroissant.app` / `En Croissant` / `encroissant://` / `en-croissant`:
 
-| Item | Tauri (shipping) | GPUI preview (default) | GPUI stable (`EC_GPUI_CHANNEL=stable`) |
+| Item | Tauri (shipping) | GPUI preview (default) | GPUI stable: Tempozug (`EC_GPUI_CHANNEL=stable`) |
 | --- | --- | --- | --- |
-| Product name | `en-croissant` | `En Croissant Preview` | `REPLACE_STABLE_DISPLAY_NAME` (placeholder; pending final name) |
-| Bundle identifier | `org.encroissant.app` | `org.encroissant.preview` | `REPLACE_STABLE_BUNDLE_ID` (placeholder) |
-| URL scheme | `encroissant://` | `encroissant-preview://` (+ legacy `encroissant://`) | `replace-stable-scheme://` (placeholder) |
-| Profile directory | Tauri app data dir (`org.encroissant.app`) | `ec-gpui-preview` in the OS config dir | `REPLACE_STABLE_PROFILE_DIR` (placeholder) |
-| Update feed | `https://www.encroissant.org/updates` | none (GitHub `gpui-v*` release page) | none (first stable release keeps check → open release page; updater deferred) |
+| Product / short name | `en-croissant` | `En Croissant Preview` / `En Croissant` | `Tempozug` |
+| Bundle identifier | `org.encroissant.app` | `org.encroissant.preview` | `app.tempozug.desktop` |
+| URL scheme | `encroissant://` | `encroissant-preview://` (+ legacy `encroissant://`) | `tempozug://` |
+| Profile directory | Tauri app data dir (`org.encroissant.app`) | `ec-gpui-preview` in the OS config dir | `tempozug` in the OS config dir |
+| Release tag prefix | `v*` (Tauri `release.yml`) | `gpui-v*` | `tempozug-v*` |
+| Release repo | current Tauri repo | `martinotten/en-croissant` (unchanged until rename) | `martinotten/tempozug` (pending GitHub rename) |
+| Update feed | Tauri updater feed | none (`Check for updates` opens `gpui-v*` release page) | none (`Check for updates` opens `tempozug-v*` release page; in-app updater deferred) |
 
 Nothing in the GPUI app touches Tauri's profile, URL scheme, updater key or
-update feed. All stable identity values live in the single clearly marked
-`stable_identity` placeholder block in `apps/ec-gpui/src/brand.rs` (display
-and short names, bundle id, deep-link scheme/name, profile dir, file-association
-names, installer/package name, release repo/endpoints, documents folder) and
-are mirrored by `scripts/gpui/configure-packager.mjs` for CI packaging. The
-committed `Packager.toml` remains preview; CI refuses stable packaging while
-`STABLE_IDENTITY_PENDING` is true.
+update feed. Stable identity values live in the one `stable_identity` block in
+`apps/ec-gpui/src/brand.rs` (display/short names, bundle id, deep-link scheme
+and name, profile dir, file-association names/description, package/installer
+name, release repo/endpoints, documents folder, and channel-specific
+user-facing strings); shared network identity/User-Agent/OAuth values live in
+`crates/ec-accounts/src/brand.rs`. The stable mirror in
+`scripts/gpui/configure-packager.mjs` matches `brand.rs` exactly. The committed
+`Packager.toml` remains preview. Preview release-repo values stay
+`martinotten/en-croissant` on purpose while the GitHub rename is pending
+(GitHub redirects old URLs; preview values can be updated after the rename).
+
 
 ## Rebrand
 
 The GPUI app's product identity lives in one Rust inventory:
 
 - `apps/ec-gpui/src/brand.rs` exposes the shared network identity from
-  `crates/ec-accounts/src/brand.rs` and holds the app-facing strings
-  (`DISPLAY_NAME`, `SHORT_NAME`, `BUNDLE_ID`, `PROFILE_DIR_NAME`,
-  `DEEP_LINK_SCHEMES`, `UPDATE_CHANNEL` (`Preview` for `gpui-v*` tags; stable
-  tag prefix/release repo is still open, see
-  [Default switch](#default-switch)), `DEEP_LINK_NAME`, `FILE_ASSOCIATION_NAME`,
+  `crates/ec-accounts/src/brand.rs` and holds the channel-specific app-facing
+  strings selected by the build-time `EC_GPUI_CHANNEL=preview|stable` flag
+  (`apps/ec-gpui/build.rs`, default `preview`):
+  `DISPLAY_NAME`, `SHORT_NAME`, `BUNDLE_ID`, `PROFILE_DIR_NAME`,
+  `DEEP_LINK_SCHEMES`/`DEEP_LINK_NAME`, `UPDATE_CHANNEL` (`Preview` for
+  `gpui-v*` tags vs `Stable` for `tempozug-v*` tags), `FILE_ASSOCIATION_NAME`,
   `FILE_ASSOCIATION_DESCRIPTION`, `PACKAGE_NAME`, `DOCUMENTS_FOLDER_NAME`,
-  `WINDOW_TITLE`, `ABOUT_ATTRIBUTION`, `LICENSE`, `RELEASES_REPO`,
-  `RELEASES_ENDPOINT`, `RELEASES_BASE_URL`, `PROJECT_REPO_URL`, catalog hosts
-  and the localization keys that embed the current product name). The
-  build-time `EC_GPUI_CHANNEL=preview|stable` flag (read by
-  `apps/ec-gpui/build.rs`, default `preview`) selects the channel identity.
-  The `pub mod stable_identity` block contains neutral `REPLACE_STABLE_*`
-  placeholders for the stable channel's own name/identity, plus
-  `pub const STABLE_IDENTITY_PENDING: bool = true`; stable identity must never
-  equal Tauri's bundle id, URL scheme, profile dir or product name.
-- `crates/ec-accounts/src/brand.rs` holds the UI-free network/service values
-  shared with other shells: User-Agent token and repository URL, Lichess OAuth
-  client id, keyring service name, and catalog hosts/endpoints.
+  `RELEASES_REPO`/`RELEASES_ENDPOINT`/`RELEASES_BASE_URL`, `PROJECT_REPO_URL`,
+  `WINDOW_TITLE`, `WELCOME_TITLE`, menu/About labels, telemetry/update/error
+  messages and the update-empty message. The stable channel lives in
+  `pub mod stable_identity` (Tempozug, decided 2026-12-20) and re-exports the
+  same names when `EC_GPUI_CHANNEL=stable`.
+- Shared, non-channel identity: upstream credit stays `En Croissant` by
+  Francisco Salgueiro (`ABOUT_ATTRIBUTION = "Based on {name} by {author}"`),
+  and "Import from En Croissant (Tauri)" wording names the Tauri app and stays
+  unchanged. Preview's own name remains `En Croissant Preview`; stable calls
+  itself `Tempozug` in the window title, About, welcome, menus and update/error
+  messages.
+- `crates/ec-accounts/src/brand.rs` holds the UI-free network/service identity:
+  `HTTP_USER_AGENT_TOKEN = "Tempozug"`, `HTTP_REPO_URL =
+  "https://github.com/martinotten/tempozug"`, `LICHESS_OAUTH_CLIENT_ID =
+  "app.tempozug.desktop"`. `KEYRING_SERVICE_NAME` stays
+  `org.encroissant.accounts` and all catalog hosts/URLs stay unchanged so saved
+  logins and upstream-hosted catalog downloads keep working; the keychain
+  rename is a later explicit migration.
 - `apps/ec-gpui/Packager.toml` mirrors the preview `DISPLAY_NAME`/`BUNDLE_ID`
   and primary deep-link scheme in `product-name`, `identifier`,
-  `[[deep-link-protocols]]`, the file-association names and the deb package
-  name. CI rewrites the checkout copy for stable with
-  `node scripts/gpui/configure-packager.mjs --channel stable`; change the
-  stable mirror values in that script alongside the stable block in
-  `brand.rs`; `brand.rs` does not generate the TOML. `--channel stable` (and
-  the workflow's early guard step) fails with a clear message while
-  `STABLE_IDENTITY_PENDING` is true or placeholders remain, so no stable
-  artifact can be built with placeholders. Local dev builds with
-  `EC_GPUI_CHANNEL=stable` remain available for testing.
-- Keep the `encroissant-migration` snapshot format identifiers, the
-  "Import from En Croissant (Tauri)" wording, and the read-only Tauri import
-  path unchanged when rebranding. React/`src-tauri` code and existing
-  translation catalogs are separate work.
+  `[[deep-link-protocols]]`, file-association names/description and deb
+  package name. CI rewrites the checkout copy for stable with
+  `node scripts/gpui/configure-packager.mjs --channel stable` (Tempozug mirror:
+  `Tempozug`, `app.tempozug.desktop`, `tempozug`, Tempozug link/file-association
+  names, `tempozug` package). `brand.rs` does not generate the TOML.
+  `STABLE_IDENTITY_PENDING` is now `false`, so the stable guard passes; the
+  script and workflow guard still fail clearly if `STABLE_IDENTITY_PENDING` is
+  set back to `true` or a placeholder is reintroduced.
+- Keep the `encroissant-migration` snapshot format identifiers and the
+  unchanged Tauri-import wording. Preview's release-repo values remain
+  `martinotten/en-croissant` until the user renames the GitHub repository;
+  GitHub redirects make them safe to update after the rename.
 
 ### When the final stable name is chosen
 
-The stable name is intentionally undecided. Before any stable package can be
-built, fill all of these in one coordinated change and set
-`STABLE_IDENTITY_PENDING = false`:
+**Decided 2026-12-20: the stable channel is Tempozug** (German chess term for
+a waiting/tempo move). The identity is filled in `brand::stable_identity`
+(`STABLE_IDENTITY_PENDING = false`) and mirrored in
+`scripts/gpui/configure-packager.mjs`:
 
-1. **`apps/ec-gpui/src/brand.rs` stable block:** replace every
-   `REPLACE_STABLE_*`/`replace-stable-*` placeholder in `stable_identity`
-   (`DISPLAY_NAME`, `SHORT_NAME`, `BUNDLE_ID`, `PROFILE_DIR_NAME`,
-   `LEGACY_DEEP_LINK_SCHEME`/`DEEP_LINK_SCHEMES`, `DEEP_LINK_NAME`,
-   `FILE_ASSOCIATION_NAME`, `FILE_ASSOCIATION_DESCRIPTION`, `PACKAGE_NAME`,
-   `RELEASES_REPO`, `RELEASES_ENDPOINT`, `RELEASES_BASE_URL`,
-   `PROJECT_REPO_URL`, `DOCUMENTS_FOLDER_NAME`) and set
-   `STABLE_IDENTITY_PENDING = false`. Keep every value distinct from Tauri's
-   `org.encroissant.app`, `En Croissant`, `encroissant` scheme and
-   `en-croissant` profile dir (enforced by
-   `brand::tests::stable_identity_is_distinct_from_tauri_identity`). Also
-   update any shared product-name user-facing strings/localization catalogs
-   that should change with the new name (`WELCOME_*`, menu/About labels,
-   telemetry/messages, `src/translation/*.json`). The Tauri-import wording
-   ("Import from En Croissant (Tauri)") stays unchanged because it refers to
-   the Tauri app.
-2. **`crates/ec-accounts/src/brand.rs`:** choose the new shared network/service
-   identity (`HTTP_USER_AGENT_TOKEN`, `HTTP_REPO_URL`,
-   `LICHESS_OAUTH_CLIENT_ID`, `KEYRING_SERVICE_NAME`, `CATALOG_HOST`,
-   `CATALOG_DB_HOST`, `CATALOG_BASE_URL`, `PUZZLE_CATALOG_URL`,
-   `DATABASE_CATALOG_URL`, `ENGINE_CATALOG_BASE_URL`); register the OAuth
-   client/catalog hosts/keyring service as needed and plan keyring/credential
-   migration before changing `KEYRING_SERVICE_NAME` for existing users.
-3. **`scripts/gpui/configure-packager.mjs` stable mirror:** update
-   `productName`, `identifier`, `fileAssociationDescription`,
-   `fileAssociationName`, `deepLinkScheme`, `deepLinkName` and
-   `debPackageName` to match `stable_identity` exactly (backs the packaging
-   guard).
-4. **Update code/docs/tests that mirror those values:** release tag prefix in
-   `apps/ec-gpui/src/updates.rs` if the chosen stable prefix differs from `v*`
-   (see [Default switch](#default-switch)), workflow artifact/release metadata,
-   `docs/gpui/packaging.md`, `apps/ec-gpui/README.md`, and test expectations.
-   `Packager.toml` itself stays preview; CI applies the stable mirror.
+| Identity / value | Stable Tempozug | Preview (unchanged) |
+| --- | --- | --- |
+| Display / short name | `Tempozug` | `En Croissant Preview` / `En Croissant` |
+| Bundle identifier | `app.tempozug.desktop` | `org.encroissant.preview` |
+| Domain | `tempozug.app` (user to register) | — |
+| Lichess OAuth client id | `app.tempozug.desktop` | shared value now Tempozug |
+| Deep-link scheme / name | `tempozug://` / `Tempozug link` | `encroissant-preview://` + legacy `encroissant://` / `En Croissant Preview link` |
+| Profile directory | `tempozug` | `ec-gpui-preview` |
+| Package / deb / installer | `tempozug` | `en-croissant-preview` |
+| Documents folder | `Tempozug` | `EnCroissant` |
+| File association | `Tempozug PGN chess game` / `Tempozug Portable Game Notation chess game` | `PGN chess game` / `Portable Game Notation chess game` |
+| Release repo / endpoints | `martinotten/tempozug` | `martinotten/en-croissant` (leave until rename; redirects work) |
+| Release tag prefix | `tempozug-v*` | `gpui-v*` |
+| User-Agent token / repo | `Tempozug` / `https://github.com/martinotten/tempozug` | same shared ec-accounts values |
+| Keyring service | kept `org.encroissant.accounts` (later migration) | unchanged |
+| Catalog hosts/endpoints | kept `www.encroissant.org` etc. | unchanged |
+
+Remaining **user actions** outside this code change:
+
+1. **Register `tempozug.app`** (bundle id `app.tempozug.desktop` is already in
+   `brand.rs`/`configure-packager.mjs`/`ec-accounts`) and configure the Lichess
+   OAuth application/client id `app.tempozug.desktop`.
+2. **Rename the GitHub repository** from `martinotten/en-croissant` to
+   `martinotten/tempozug`. Stable release repo/endpoints already point at
+   `martinotten/tempozug`; preview values deliberately stay
+   `martinotten/en-croissant` and can be updated after the rename (GitHub
+   redirects old release/repo URLs).
+3. **TMview trademark check** for "Tempozug" (and the app icon/name) before
+   publishing signed binaries; this documentation/code does not clear legal
+   trademark availability.
+4. **Signing / notarisation:** configure Apple/Windows signing secrets and
+   verify signed installed builds; run the installed-build and performance
+   gates before making stable the default.
+5. **Stable release tag:** create `tempozug-v*` (for example
+   `tempozug-v0.1.0`) when cutting a stable release. The release workflow is
+   still manual-only (`workflow_dispatch` `channel: stable`); there is no
+   automatic `tempozug-v*`/`v*` push trigger yet because the perf and
+   installed-build gates are not green.
+6. **Keychain rename (later migration):** `KEYRING_SERVICE_NAME` remains
+   `org.encroissant.accounts`; when renamed, ship a credential migration that
+   reads the old service once and verifies new writes before deleting old
+   entries. Catalog host/URL values intentionally remain upstream.
+
+No stable placeholder values remain; the packaging guards still protect
+against reintroducing `STABLE_IDENTITY_PENDING = true` or stable placeholders.
 
 The unit test `no_product_literals_outside_brand_inventory` in
 `apps/ec-gpui/src/brand.rs` rejects product-name literals elsewhere in the GPUI
@@ -138,10 +160,10 @@ the new location (never fall back forever to the old name).
 
 | Value | Current value | One-time migration requirements |
 | --- | --- | --- |
-| Profile directory | preview `ec-gpui-preview`; stable uses its own `PROFILE_DIR_NAME` placeholder (`REPLACE_STABLE_PROFILE_DIR`) | On first stable launch, if the stable profile is missing/empty and the preview directory exists, the known stores (`preferences.json`, `window.json`, `engines.json`, `tabs.json`, `puzzles.json`, `databases.json`, `directories.json`, `accounts.json`, `practice/`) are staged, fsynced, verified (JSON parse + size/hash) and atomically renamed into the stable profile, with a `profile_migration.json` marker (source + time); preview stays untouched as backup and errors fall back to the welcome screen. Never read the Tauri profile automatically. |
-| Keyring service | `org.encroissant.accounts` (`KEYRING_SERVICE`) | On first credential-store use, if the new service has no token for an account, look up the old service once, write the token into the new service, and verify it. Delete the old entry only after the new write succeeds; if the keyring is locked or fails, keep the old entry and retry or ask the user to sign in again. Never log or write tokens to plain files. |
-| Default documents folder | `Documents/EnCroissant` (fallback `$HOME/EnCroissant`, `DOCUMENTS_FOLDER_NAME`) | If `directories.json` has no custom `document-dir`, the new default folder is absent and the old folder exists, move/copy its contents to the new default folder once without overwriting conflicts; keep the old folder as backup until the copy is verified. Custom document directories stay untouched. |
-| Deep-link schemes | preview `encroissant-preview://` (plus legacy `encroissant://`); stable has its own pending `replace-stable-scheme` placeholder | Stable must register/parse only its own chosen scheme (never Tauri's `encroissant://` or preview's schemes, so the apps coexist without protocol-handler conflicts); update the stable placeholder in the [name checklist](#when-the-final-stable-name-is-chosen), `Packager.toml`/CI mirror, desktop entries and workflow together. Preview remains unchanged. |
+| Profile directory | preview `ec-gpui-preview`; stable `tempozug` (`PROFILE_DIR_NAME`) | On first stable launch, if the stable `tempozug` profile is missing/empty and the preview directory exists, the known stores (`preferences.json`, `window.json`, `engines.json`, `tabs.json`, `puzzles.json`, `databases.json`, `directories.json`, `accounts.json`, `practice/`) are staged, fsynced, verified (JSON parse + size/hash) and atomically renamed into `tempozug`, with a `profile_migration.json` marker (source + time); preview stays untouched as backup and errors fall back to the welcome screen. Never read the Tauri profile automatically. |
+| Keyring service | kept `org.encroissant.accounts` (`KEYRING_SERVICE`) for Tempozug too | Saved logins keep working. A keychain rename is a later migration: on first credential-store use, if a new service has no token, look up the old service once, write/verify the new entry, and delete the old only after success. Never log or write tokens to plain files. |
+| Default documents folder | preview `Documents/EnCroissant`; stable `Documents/Tempozug` (fallback `$HOME/Tempozug`, `DOCUMENTS_FOLDER_NAME`) | Stable starts with its own `Tempozug` folder and leaves preview/Tauri folders untouched; if a custom `document-dir` is saved it stays as-is. |
+| Deep-link schemes | preview `encroissant-preview://` (plus legacy `encroissant://`); stable `tempozug://` | Stable registers/parses only its own `tempozug://` scheme (never Tauri's `encroissant://` or preview's schemes, so the apps coexist without protocol-handler conflicts). Preview remains unchanged. |
 
 ## Local build
 
@@ -230,10 +252,10 @@ There is **no in-app updater** and no GPUI update feed of its own. Help →
 Check for updates (`apps/ec-gpui/src/updates.rs`) only runs when the user asks
 and network access is enabled. It reads the public GitHub releases list of the
 configured `brand::RELEASES_REPO`/endpoints (`martinotten/en-croissant` for
-preview; the stable repo is part of the pending stable identity), picks the
-newest published release matching the channel tag prefix (`gpui-v*` for
-preview; stable tag prefix is still open, see [Default switch](#default-switch))
-and offers to open its release page. It never downloads or installs anything.
+preview; `martinotten/tempozug` for stable Tempozug), picks the newest
+published release matching the channel tag prefix (`gpui-v*` for preview;
+`tempozug-v*` only for stable, see [Default switch](#default-switch)) and
+offers to open its release page. It never downloads or installs anything.
 The first stable release keeps this check → open release page flow; in-app
 updater download/install/rollback is deferred until after the first stable
 release and never reuses Tauri's updater keys/feed. Manual installers are the
@@ -379,9 +401,8 @@ accepts that legacy path.
 ## Preview profile and identifier switch-over
 
 The GPUI profile is **not** derived from the bundle identifier:
-`apps/ec-gpui/src/preferences.rs` uses `brand::PROFILE_DIR_NAME` (preview uses
-`ec-gpui-preview`; stable uses its own pending placeholder `PROFILE_DIR_NAME` in
-`brand::stable_identity`, never Tauri's or the preview directory):
+`apps/ec-gpui/src/preferences.rs` uses `brand::PROFILE_DIR_NAME` (preview
+`ec-gpui-preview`; stable `tempozug`, never Tauri's or the preview directory):
 
 - Windows: `%APPDATA%\<profile-dir>` (fallback `%LOCALAPPDATA%`)
 - macOS: `~/Library/Application Support/<profile-dir>`
@@ -416,199 +437,150 @@ is also independent of the bundle identifier.
 
 ### Decision
 
-Keep the default build on preview's `org.encroissant.preview`,
-`En Croissant Preview` and `encroissant-preview` while Tauri ships and the
-preview is opt-in/fallback. **The stable default build must NOT take over
-Tauri's name, bundle id, URL scheme or profile directory.** It gets its own new
-identity so it can install alongside an installed Tauri app and preview; the
-final stable name is still undecided, so stable values are neutral
-`REPLACE_STABLE_*` placeholders in `brand::stable_identity` behind
-`STABLE_IDENTITY_PENDING = true` (see [Default switch](#default-switch)).
-Choose and fill the final stable identity, including
-`crates/ec-accounts/src/brand.rs` and the packaging mirror, before building
-stable artifacts; CI guards refuse stable packaging while placeholders remain.
-First stable launch migrates the preview profile if present, or otherwise the
-welcome screen offers the existing read-only Tauri import (Tauri detection
-always looks up `brand::TAURI_BUNDLE_ID`, never the stable bundle id). Tauri's
-own profile, updater feed and keys remain untouched.
+Preview remains `org.encroissant.preview` / `En Croissant Preview` / profile
+`ec-gpui-preview`. Stable is **Tempozug** with its own identity
+(`app.tempozug.desktop`, `tempozug://`, profile `tempozug`, package `tempozug`,
+repo `martinotten/tempozug`, tag prefix `tempozug-v*`) so it installs alongside
+Tauri and preview. It never takes over Tauri's `org.encroissant.app` /
+`En Croissant` / `encroissant://` / `en-croissant` identity. First stable
+launch migrates the preview profile (`profile_migration::tests::*`) when
+present; otherwise the welcome screen offers the read-only Tauri import using
+`brand::TAURI_BUNDLE_ID` for detection (not the stable bundle id). Updater
+policy: the first stable release keeps **Check for updates → open release
+page**; in-app download/install/rollback is deferred until after the first
+stable release and never uses Tauri's updater keys/feed.
 
 ### Switch-over checklist
 
-1. Runtime work above is implemented for the preview scheme (`encroissant-preview://`
-   plus legacy `encroissant://` parsing, CLI/file `file://` URLs, single-instance
-   forwarding, `on_open_urls`/`on_reopen`) and for the stable channel's own
-   placeholder scheme; finish tests on installed builds.
-2. Choose the stable channel's own name/identity and fill every item in the
-   [When the final stable name is chosen](#when-the-final-stable-name-is-chosen)
-   checklist (`apps/ec-gpui/src/brand.rs`, `crates/ec-accounts/src/brand.rs`,
-   `scripts/gpui/configure-packager.mjs`, docs/workflow/tests), then set
-   `STABLE_IDENTITY_PENDING = false`. All stable values must differ from
-   Tauri's `org.encroissant.app` / `En Croissant` / `encroissant://` /
-   `en-croissant` and from preview's ids so stable installs alongside Tauri.
-3. Verify the first-run welcome/import flow on every target: empty profile
-   shows the welcome, a seeded `preferences.json` or `EC_GPUI_PERF` perf/smoke
-   run skips it, Tauri detection only stats the default Tauri app-data
-   directory using `brand::TAURI_BUNDLE_ID` (`org.encroissant.app`) even in
-   stable builds, Start fresh/Apply writes `first_run_done`, and an imported
-   Tauri folder or exporter JSON reloads a migrated workspace. Never read the
-   Tauri profile automatically.
-4. Verify the preview-to-stable migration (`profile_migration::tests::*`):
-   stable first launch with no preview profile shows the welcome/Tauri import
-   path, with a preview profile migrates known stores atomically and leaves
-   preview untouched, and errors leave nothing half-written.
-5. Packaging: `configure-packager.mjs --channel stable` and the release
-   workflow's guard fail while `STABLE_IDENTITY_PENDING` is true; keep manual
-   `workflow_dispatch` `channel: stable` (no automatic `v*` trigger) and choose
-   a stable release tag prefix/release repo that does not collide with Tauri's
-   `release.yml` (proposal in [Default switch](#default-switch); final choice
-   left to the user). Never modify Tauri's updater keys/feed or
-   `tauri.conf.json`. The first stable release keeps **Check for updates →
-   open release page**; in-app download/install/rollback is deferred until
-   after the first stable release.
-6. Rehearse on every target: install stable alongside Tauri and preview, open
-   a `.pgn` by CLI/file association, open a stable `replace-stable-scheme://`
-   (replaced with the chosen scheme) link, verify only one instance and
-   forwarding, verify profile/data isolation and rollback to Tauri/preview,
-   and run signed upgrade/downgrade. Publish an opt-in beta before changing
-   the default.
+- [x] Stable identity chosen and filled (**Tempozug**, 2026-12-20) in
+  `brand::stable_identity` and the `configure-packager.mjs` mirror; tests
+  enforce distinctness from Tauri and preview.
+- [x] Stable profile migration, stable-specific welcome/update strings, and
+  update-channel tag matching (`gpui-v*` preview vs `tempozug-v*` stable only).
+- [x] Stable packaging guards pass with the final identity and still reject
+  `STABLE_IDENTITY_PENDING = true` or placeholders.
+- [ ] Register `tempozug.app`, rename GitHub repo `martinotten/en-croissant` →
+  `martinotten/tempozug` (preview values can follow after redirects), complete
+  TMview trademark check, configure signing.
+- [ ] Installed-build rehearsal, performance gates, and stable draft release
+  (`tempozug-v*` tag, manual `workflow_dispatch` `channel: stable`; no
+  automatic tag trigger yet).
+- [ ] Later: in-app updater download/install/rollback and keychain service
+  rename migration (`org.encroissant.accounts` stays for now).
 
 ## Default switch
 
-This is the exact runbook for turning the GPUI app into the default release.
-Nothing here flips automatically: `EC_GPUI_CHANNEL` defaults to `preview`, and
-the shipped identity remains preview until the release flag is changed below.
-Stable has its own pending name/identity and is blocked from packaging until
-that identity is finalized.
+This is the exact runbook for making Tempozug (stable) the default GPUI
+release. Nothing here flips automatically: `EC_GPUI_CHANNEL` defaults to
+`preview`, and the release workflow keeps stable manual-only until the gates
+below are green.
 
 ### 1. Gates that must be green first
 
-Do not start the switch until all of these are recorded and reviewed:
-
-1. The functional gaps and installed-build gates in
-   [`docs/gpui/parity-checklist.md#default-switch-readiness`](./parity-checklist.md#default-switch-readiness)
-   are closed or explicitly waived: signing/notarisation, upgrade/rollback,
-   file associations/deep links, native runtime/accessibility, and the real
-   Tauri-profile migration rehearsal.
-2. The fixed-hardware performance protocol is complete and the gate passes:
+1. Close or explicitly waive the functional and installed-build gates in
+   [`docs/gpui/parity-checklist.md#default-switch-readiness`](./parity-checklist.md#default-switch-readiness):
+   signing/notarisation, coexistence/upgrade/rollback, file associations/deep
+   links, native runtime/accessibility, and real Tauri-profile migration.
+2. Complete the fixed-hardware performance protocol and pass the gate:
    run [`apps/ec-gpui/scripts/perf-suite-mac.py`](../../apps/ec-gpui/scripts/perf-suite-mac.py)
-   (full protocol, not `--quick`) as described in
-   [`docs/gpui/measurement-protocol.md`](./measurement-protocol.md), including
-   the Tauri baseline, cold/warm launches, large-PGN, database scroll, memory,
-   auto-save and the drag frame gate at the required scales.
-3. The stable channel test suite is green on all targets:
-   `EC_GPUI_CHANNEL=stable` GPUI tests and clippy, `ec-domain` / `ec-accounts`
-   tests, Tauri `src-tauri` tests, and a packaged/signed dry run of
-   `cargo packager --config apps/ec-gpui/Packager.toml` after
+   per [`docs/gpui/measurement-protocol.md`](./measurement-protocol.md),
+   including the Tauri baseline, cold/warm launches, large-PGN, database scroll,
+   memory, auto-save and drag frame gates at required scales.
+3. Verify both channels: `EC_GPUI_CHANNEL=preview` and
+   `EC_GPUI_CHANNEL=stable` GPUI fmt/clippy/tests, `ec-accounts` tests, Tauri
+   tests, and a packaged/signed dry run after
    `node scripts/gpui/configure-packager.mjs --channel stable`.
-4. The final stable name/identity decision is recorded and every fill-in item
-   in [When the final stable name is chosen](#when-the-final-stable-name-is-chosen)
-   is complete: one block in `apps/ec-gpui/src/brand.rs` (including
-   `STABLE_IDENTITY_PENDING = false`), `crates/ec-accounts/src/brand.rs`, the
-   stable mirror in `scripts/gpui/configure-packager.mjs`, release repo/tag
-   naming, docs/workflow asset names, and tests. Stable values must stay
-   distinct from Tauri's `org.encroissant.app` / `En Croissant` /
-   `encroissant://` / `en-croissant` and from preview's ids so stable installs
-   alongside Tauri.
+4. Complete the remaining Tempozug user actions in
+   [When the final stable name is chosen](#when-the-final-stable-name-is-chosen):
+   register `tempozug.app` + Lichess OAuth client `app.tempozug.desktop`, rename
+   GitHub `martinotten/en-croissant` → `martinotten/tempozug` (preview values
+   stay old until then; redirects work), TMview trademark check, and signing
+   secrets/certificates.
 
-### 2. Flip the build/release flag
+### 2. Build, tag and flip the release path
 
-1. Preview remains the local default (`EC_GPUI_CHANNEL` unset or `preview`).
-   Local dev stable builds work with `EC_GPUI_CHANNEL=stable` for testing,
-   using placeholders until the final identity is chosen. The release workflow
-   exposes stable manually through `workflow_dispatch` input `channel: stable`;
-   its early guard and `configure-packager.mjs --channel stable` both refuse
-   to build/package stable artifacts while `STABLE_IDENTITY_PENDING` is true or
-   placeholders remain.
-2. After the identity is finalized and the guards pass,
-   `configure-packager.mjs --channel stable` rewrites the CI checkout copy of
-   `Packager.toml` from the stable mirror (`product-name`, `identifier`,
-   `schemes`, deep-link/file-association names and installer/deb package name).
-   The committed `Packager.toml` stays preview. Verify the packaged artifact
-   names and draft release notes.
-3. Keep stable release publishing manual (`workflow_dispatch` `channel:
-   stable`) and do not add an automatic `v*` trigger while Tauri's
-   `release.yml` owns `v*` tags and its updater feed/keys. Since stable no
-   longer replaces Tauri, the `v*` tag collision remains if both release from
-   the same repo: **proposal** — use a distinct stable tag prefix such as
-   `gpui-stable-v*` (or another agreed prefix) and update
-   `updates.rs::STABLE_TAG_PREFIX`, the workflow/manual release assets and docs
-   together; the final tag prefix/release repo choice is left to the user.
-   Never modify Tauri's updater keys, signing feed or `tauri.conf.json` updater
-   plugin.
-4. Updater policy for the first stable release: keep the existing **Check for
-   updates → open the GitHub release page** behaviour (it never downloads or
-   installs). In-app updater download/install/rollback — and any decision to
-   adopt a feed/key — is deferred until after the first stable release; never
-   reuse Tauri's updater keys/feed while Tauri still ships.
-5. When ready to flip the default release path, change the workflow's
-   channel expression/default and tag trigger to the chosen stable identity/tag
-   prefix (keeping preview available via manual `channel: preview` dispatch if
-   desired), and keep `EC_GPUI_CHANNEL=preview` builds working from the same
-   commit so preview rollback remains testable.
+1. Preview remains the local default (`EC_GPUI_CHANNEL` unset/`preview`).
+   Stable builds use `EC_GPUI_CHANNEL=stable` and the Tempozug identity.
+   `configure-packager.mjs --channel stable` rewrites the checkout copy of
+   `Packager.toml` to `Tempozug` / `app.tempozug.desktop` / `tempozug://` /
+   `tempozug`; committed `Packager.toml` stays preview. The workflow guard and
+   script guard pass now and still fail if `STABLE_IDENTITY_PENDING = true` or
+   any `replace[-_]stable` placeholder is reintroduced.
+2. Keep stable packaging **manual-only** via `workflow_dispatch` input
+   `channel: stable`. Do **not** add an automatic tag push trigger yet (the
+   perf and installed-build gates are not green, and Tauri's `release.yml`
+   still owns `v*` tags/updater keys/feed). When creating a stable release,
+   create the tag **`tempozug-v*`** (for example `tempozug-v0.1.0`). Stable
+   update checks match only `tempozug-v*` — never `v*` or `gpui-v*` and never
+   Tauri's feed/keys.
+3. Updater policy: the first stable release keeps **Check for updates → open
+   the GitHub release page** (`updates.rs::STABLE_TAG_PREFIX = "tempozug-v"`,
+   repo `martinotten/tempozug`). In-app updater download/install/rollback and
+   any updater key/feed decision are deferred until after the first stable
+   release; never reuse Tauri's updater keys/feed while Tauri ships.
+4. Only after the gates, user actions and a successful stable manual release
+   are done, flip the default release path in `.github/workflows/gpui-release.yml`
+   (change the channel/tag trigger/default to stable for `tempozug-v*`, keeping
+   preview on manual `channel: preview` or `gpui-v*`) and continue building
+   preview from the same commit for rollback.
+5. Preview release-repo values stay `martinotten/en-croissant` until the user
+   renames the GitHub repo; after the rename update preview's `RELEASES_REPO`,
+   endpoints, `PROJECT_REPO_URL` (and docs) if desired — old URLs redirect.
 
 ### 3. How users upgrade
 
-- **Preview users:** install stable alongside preview. Stable has its own
-  bundle identifier, URL scheme and profile directory, so both can coexist.
-  On the first stable launch, if the stable profile is missing/empty and an
-  `ec-gpui-preview` profile exists, the app migrates the preview profile
-  automatically: known stores are staged, flushed, verified (JSON parse plus
-  size/hash check) and atomically renamed, then `profile_migration.json`
-  records the source and time. The preview profile is left untouched as the
-  backup/rollback source. If migration fails, the error is logged and stable
-  leaves the profile empty and opens the welcome screen; the user can retry or
-  start fresh/import from Tauri.
-- **Tauri users:** install stable alongside Tauri. Stable has its own bundle
-  identifier, URL scheme and profile directory (never Tauri's), so the two
-  apps coexist without installer/protocol collisions. The GPUI app never reads
-  or modifies the Tauri profile automatically. With no preview profile to
-  migrate, an empty stable first launch shows the welcome screen, which only
-  stats the default Tauri app-data directory (`brand::TAURI_BUNDLE_ID`
-  `org.encroissant.app`, not the stable bundle id) and offers **Import from En
-  Croissant (Tauri)** or Start fresh; import is read-only on the Tauri side.
-  The Tauri profile stays in place for rollback.
-- **Fresh users:** an empty stable profile shows the welcome screen, Tauri
-  detection by directory stat only, and Start fresh/Import choices.
+- **Preview users:** install Tempozug alongside preview (`app.tempozug.desktop`
+  vs `org.encroissant.preview`, `tempozug://` vs `encroissant-preview://`,
+  profile `tempozug` vs `ec-gpui-preview`). On first stable launch, if the
+  `tempozug` profile is missing/empty and an `ec-gpui-preview` profile exists,
+  GPUI migrates the known stores: staged in a private dir, fsynced, verified
+  (JSON parse + size/hash), atomically renamed, and `profile_migration.json`
+  records source + time. The preview profile stays untouched as backup/rollback
+  source; failures log and fall back to the welcome screen.
+- **Tauri users:** install Tempozug alongside Tauri (separate bundle id,
+  scheme, profile and package names, so no collision). With no preview profile
+  to migrate, the empty Tempozug profile shows the welcome screen, which only
+  stats the default Tauri app-data dir via `brand::TAURI_BUNDLE_ID`
+  (`org.encroissant.app`, not `app.tempozug.desktop`) and offers **Import from
+  En Croissant (Tauri)** or Start fresh; import is read-only on the Tauri
+  side. The Tauri profile stays intact for rollback.
+- **Fresh users:** empty `tempozug` profile shows welcome, Tauri detection by
+  directory stat only, Start fresh/Import.
 
 ### 4. Roll back
 
-- **Back to preview:** uninstall/close stable and launch the previous preview
-  installer (preview builds remain available; `EC_GPUI_CHANNEL=preview` is the
-  build default). The preview profile was never modified by migration and
-  stable has its own identity/profile, so taking stable away leaves no
-  conflict. If changes made in stable after migration need rescuing, copy the
-  known stores from the stable profile into the preview profile after closing
-  both apps.
-- **Back to Tauri:** uninstall/close stable and launch/reinstall the signed
-  Tauri build. Because stable has its own bundle id, scheme and profile, Tauri's
-  app data, protocol registration and updater feed remain intact and
-  independent. Re-enable Tauri's release path if a tag handover had already
-  happened.
-- In CI, revert the workflow channel/tag change to preview and stop publishing
-  stable drafts; existing `gpui-v*` preview releases remain the fallback
-  channel.
+- **Back to preview:** uninstall/close Tempozug and launch the previous preview
+  installer; `ec-gpui-preview` was never modified and Tempozug has the separate
+  `tempozug` profile. Copy known stores back from `tempozug` to preview if
+  post-migration edits must be rescued.
+- **Back to Tauri:** uninstall/close Tempozug and launch/reinstall the signed
+  Tauri build; Tauri's own app data, `org.encroissant.app`, `encroissant://`
+  registration and updater feed were never touched by Tempozug.
+- In CI revert the workflow default/tag change to preview and stop publishing
+  stable drafts; existing `gpui-v*` preview releases remain the fallback.
 
 ## CI validation
 
 `.github/workflows/gpui-release.yml` runs on manual dispatch (`channel`
 input `preview` or `stable`, default `preview`) and on `gpui-v*` tags (always
-preview). There is intentionally no automatic `v*`/stable trigger: Tauri's
-`release.yml` owns `v*` tags and its updater feed/keys today, and stable keeps
-its own pending name/identity (see [Default switch](#default-switch) for the
-handover and stable tag-prefix proposal). The build job's early guard refuses
-stable dispatch with a clear error while `STABLE_IDENTITY_PENDING` is true.
-It mirrors `release.yml`'s platform/AIX targets: macOS arm64 (`macos-latest`),
-macOS x64 (`macos-15-intel`), Ubuntu 24.04 (`linux_amd64`) and Windows x64
-(`windows_amd64`). It installs the GPUI Linux build dependencies (including
-`libasound2-dev`), checks `Packager.toml`'s version against the crate, runs the
-shared crate tests/shell-independence check and the GPUI app tests, downloads
-the target AIX extension with `AIX_EXTENSION_TARGET`, builds the release binary
-with the selected `EC_GPUI_CHANNEL`, installs the pinned `cargo-packager`,
-applies `configure-packager.mjs --channel "$EC_GPUI_CHANNEL"` to the checkout
-copy (which also refuses stable placeholders), packages, uploads artifacts for
-every run, and creates a draft GitHub release only for `gpui-v*` preview tag
-runs (never for stable dispatch). Third-party actions are pinned by commit SHA
-matching the repository's other workflows.
+preview). Stable Tempozug is manual-only via `channel: stable`; there is
+intentionally no automatic `v*`/`tempozug-v*` push trigger yet because the
+perf/installed-build gates are not green and Tauri's `release.yml` still owns
+`v*` tags/updater feed/keys. Stable releases use the `tempozug-v*` tag prefix
+for update checks. The build job's early guard refuses stable dispatch while
+`STABLE_IDENTITY_PENDING` is true or placeholders are reintroduced (the
+Tempozug fill currently passes). It mirrors `release.yml`'s platform/AIX
+targets: macOS arm64 (`macos-latest`), macOS x64 (`macos-15-intel`), Ubuntu
+24.04 (`linux_amd64`) and Windows x64 (`windows_amd64`). It installs the GPUI
+Linux build dependencies (including `libasound2-dev`), checks `Packager.toml`'s
+version against the crate, runs the shared crate tests/shell-independence check
+and the GPUI app tests, downloads the target AIX extension with
+`AIX_EXTENSION_TARGET`, builds the release binary with the selected
+`EC_GPUI_CHANNEL`, installs the pinned `cargo-packager`, applies
+`configure-packager.mjs --channel "$EC_GPUI_CHANNEL"` to the checkout copy,
+packages, uploads artifacts for every run, and creates a draft GitHub release
+only for `gpui-v*` preview tag runs (never for stable dispatch). Third-party
+actions are pinned by commit SHA matching the repository's other workflows.
 
 ## Local validation performed
 

@@ -7,8 +7,8 @@ use crate::http::HttpHeaders;
 pub const APP_NAME: &str = crate::brand::HTTP_USER_AGENT_TOKEN;
 pub const APP_REPO: &str = crate::brand::HTTP_REPO_URL;
 
-/// Builds the `User-Agent` value: `EnCroissant/<version> (repo)` when a
-/// version is available, otherwise `EnCroissant (repo)`.
+/// Builds the `User-Agent` value: `Tempozug/<version> (repo)` when a
+/// version is available, otherwise `Tempozug (repo)`.
 pub fn api_user_agent(version: Option<&str>) -> String {
     match version {
         Some(version) => format!("{APP_NAME}/{version} ({APP_REPO})"),
@@ -40,21 +40,21 @@ mod tests {
     fn user_agent_formats_version_and_repo() {
         assert_eq!(
             api_user_agent(Some("0.16.1")),
-            "EnCroissant/0.16.1 (https://github.com/franciscoBSalgueiro/en-croissant)"
+            "Tempozug/0.16.1 (https://github.com/martinotten/tempozug)"
         );
         assert_eq!(
             api_user_agent(None),
-            "EnCroissant (https://github.com/franciscoBSalgueiro/en-croissant)"
+            "Tempozug (https://github.com/martinotten/tempozug)"
         );
     }
 
     #[test]
     fn api_headers_keeps_user_agent_and_extra_headers() {
         let headers = api_headers(
-            "EnCroissant",
+            "Tempozug",
             HttpHeaders::new().with("Authorization", "Bearer secret"),
         );
-        assert_eq!(headers.get("User-Agent"), Some("EnCroissant"));
+        assert_eq!(headers.get("User-Agent"), Some("Tempozug"));
         assert_eq!(headers.get("Authorization"), Some("Bearer secret"));
         assert!(!format!("{headers:?}").contains("secret"));
     }

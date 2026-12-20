@@ -16,7 +16,7 @@ pub const KEYRING_SERVICE: &str = ec_accounts::brand::KEYRING_SERVICE_NAME;
 pub const LICHESS_CLIENT_ID: &str = ec_accounts::brand::LICHESS_OAUTH_CLIENT_ID;
 
 /// Update feed / release-tag channel for this build. Preview reads
-/// `gpui-v*` releases, stable reads `v*` releases.
+/// `gpui-v*` releases, stable reads `tempozug-v*` releases.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum UpdateChannel {
     Preview,
@@ -27,7 +27,7 @@ impl UpdateChannel {
     pub(crate) const fn tag_prefix(self) -> &'static str {
         match self {
             Self::Preview => "gpui-v",
-            Self::Stable => "v",
+            Self::Stable => "tempozug-v",
         }
     }
 }
@@ -38,10 +38,11 @@ pub(crate) const PREVIEW_PROFILE_DIR_NAME: &str = "ec-gpui-preview";
 /// Historical preview deep-link scheme.
 pub const PREVIEW_DEEP_LINK_SCHEME: &str = "encroissant-preview";
 
-/// True while the stable channel identity below still uses neutral
-/// placeholders. CI packaging guards refuse stable artifacts until the final
-/// name/identity is chosen and this is set to `false`.
-pub const STABLE_IDENTITY_PENDING: bool = true;
+/// True while the stable channel identity still needs placeholder/fill-in
+/// work. The Tempozug identity below is final (2026-12-20) so this is false;
+/// CI packaging guards still fail with a clear message if it is set back to
+/// true or if placeholders are reintroduced.
+pub const STABLE_IDENTITY_PENDING: bool = false;
 
 #[cfg(gpui_channel_preview)]
 mod identity {
@@ -64,43 +65,63 @@ mod identity {
     pub const RELEASES_BASE_URL: &str = "https://github.com/martinotten/en-croissant/releases";
     pub const PROJECT_REPO_URL: &str = "https://github.com/martinotten/en-croissant";
     pub const DOCUMENTS_FOLDER_NAME: &str = "EnCroissant";
+    pub const WELCOME_TITLE: &str = "Welcome to En Croissant";
+    pub const MENU_ABOUT_LABEL: &str = "About En Croissant";
+    pub const MENU_HIDE_LABEL: &str = "Hide En Croissant";
+    pub const MENU_QUIT_LABEL: &str = "Quit En Croissant";
+    pub const TELEMETRY_DESCRIPTION: &str =
+        "Help improve En Croissant by sending anonymous usage data";
+    pub const EXTERNAL_CHANGE_MESSAGE: &str =
+        "{path} was modified outside En Croissant. Overwrite it with your changes?";
+    pub const REMOVE_ENGINE_MESSAGE: &str =
+        "Are you sure you want to remove this engine from En Croissant?";
+    pub const LEGACY_DATABASE_FORMAT_MESSAGE: &str = "This database uses an older En Croissant format. Convert it to use it in this version. A new database will be created and the original file will be kept.";
+    pub const SVG_METADATA_ERROR: &str = "Expected an SVG with En Croissant position metadata.";
+    pub const NO_RELEASE_MESSAGE: &str = "No preview release has been published yet";
     pub(crate) const UPDATE_CHANNEL: UpdateChannel = UpdateChannel::Preview;
     pub(crate) const CHANNEL_NAME: &str = "preview";
 }
 
 // ===========================================================================
-// STABLE CHANNEL IDENTITY PLACEHOLDERS -- PENDING FINAL NAME (DO NOT SHIP)
+// STABLE CHANNEL IDENTITY -- TEMPOZUG (decided 2026-12-20)
 // ===========================================================================
-// `EC_GPUI_CHANNEL=stable` selects the stable channel identity. The stable
-// app has its OWN identity and must coexist with an installed Tauri app and
-// with the preview channel: never reuse Tauri's `org.encroissant.app`,
-// `En Croissant`, `encroissant` scheme or `en-croissant` profile directory.
-// All stable identity values live in this one block as neutral placeholders
-// so they cannot be mistaken for a real product name. Choose the final name
-// and fill this block, crates/ec-accounts/src/brand.rs, the stable mirror in
-// scripts/gpui/configure-packager.mjs and the strings listed in
-// docs/gpui/packaging.md ("Rebrand" / "Default switch"), then set
-// STABLE_IDENTITY_PENDING = false. CI packaging guards fail while this is true.
+// The stable app has its OWN identity and coexists with an installed Tauri
+// app and preview: it never reuses Tauri's `org.encroissant.app`,
+// `En Croissant`, `encroissant` scheme or `en-croissant` profile dir.
+// Remaining non-code user actions (register tempozug.app, rename the GitHub
+// repo, trademark check, signing, tag/release handover) are tracked in
+// docs/gpui/packaging.md#when-the-final-stable-name-is-chosen.
 pub mod stable_identity {
     use super::UpdateChannel;
 
-    pub const DISPLAY_NAME: &str = "REPLACE_STABLE_DISPLAY_NAME";
-    pub const SHORT_NAME: &str = "REPLACE_STABLE_SHORT_NAME";
-    pub const BUNDLE_ID: &str = "REPLACE_STABLE_BUNDLE_ID";
-    pub const PROFILE_DIR_NAME: &str = "REPLACE_STABLE_PROFILE_DIR";
-    pub const LEGACY_DEEP_LINK_SCHEME: &str = "replace-stable-scheme";
+    pub const DISPLAY_NAME: &str = "Tempozug";
+    pub const SHORT_NAME: &str = "Tempozug";
+    pub const BUNDLE_ID: &str = "app.tempozug.desktop";
+    pub const PROFILE_DIR_NAME: &str = "tempozug";
+    pub const LEGACY_DEEP_LINK_SCHEME: &str = "tempozug";
     pub const DEEP_LINK_SCHEMES: &[&str] = &[LEGACY_DEEP_LINK_SCHEME];
-    pub const DEEP_LINK_NAME: &str = "REPLACE_STABLE_DEEP_LINK_NAME";
-    pub const FILE_ASSOCIATION_NAME: &str = "REPLACE_STABLE_FILE_ASSOCIATION_NAME";
-    pub const FILE_ASSOCIATION_DESCRIPTION: &str = "REPLACE_STABLE_FILE_ASSOCIATION_DESCRIPTION";
-    pub const PACKAGE_NAME: &str = "replace-stable-package-name";
-    pub const RELEASES_REPO: &str = "REPLACE_STABLE_OWNER/REPLACE_STABLE_REPO";
-    pub const RELEASES_ENDPOINT: &str = "https://api.github.com/repos/REPLACE_STABLE_OWNER/REPLACE_STABLE_REPO/releases?per_page=30";
-    pub const RELEASES_BASE_URL: &str =
-        "https://github.com/REPLACE_STABLE_OWNER/REPLACE_STABLE_REPO/releases";
-    pub const PROJECT_REPO_URL: &str =
-        "https://github.com/REPLACE_STABLE_OWNER/REPLACE_STABLE_REPO";
-    pub const DOCUMENTS_FOLDER_NAME: &str = "REPLACE_STABLE_DOCUMENTS_FOLDER";
+    pub const DEEP_LINK_NAME: &str = "Tempozug link";
+    pub const FILE_ASSOCIATION_NAME: &str = "Tempozug PGN chess game";
+    pub const FILE_ASSOCIATION_DESCRIPTION: &str = "Tempozug Portable Game Notation chess game";
+    pub const PACKAGE_NAME: &str = "tempozug";
+    pub const RELEASES_REPO: &str = "martinotten/tempozug";
+    pub const RELEASES_ENDPOINT: &str =
+        "https://api.github.com/repos/martinotten/tempozug/releases?per_page=30";
+    pub const RELEASES_BASE_URL: &str = "https://github.com/martinotten/tempozug/releases";
+    pub const PROJECT_REPO_URL: &str = "https://github.com/martinotten/tempozug";
+    pub const DOCUMENTS_FOLDER_NAME: &str = "Tempozug";
+    pub const WELCOME_TITLE: &str = "Welcome to Tempozug";
+    pub const MENU_ABOUT_LABEL: &str = "About Tempozug";
+    pub const MENU_HIDE_LABEL: &str = "Hide Tempozug";
+    pub const MENU_QUIT_LABEL: &str = "Quit Tempozug";
+    pub const TELEMETRY_DESCRIPTION: &str = "Help improve Tempozug by sending anonymous usage data";
+    pub const EXTERNAL_CHANGE_MESSAGE: &str =
+        "{path} was modified outside Tempozug. Overwrite it with your changes?";
+    pub const REMOVE_ENGINE_MESSAGE: &str =
+        "Are you sure you want to remove this engine from Tempozug?";
+    pub const LEGACY_DATABASE_FORMAT_MESSAGE: &str = "This database uses an older Tempozug format. Convert it to use it in this version. A new database will be created and the original file will be kept.";
+    pub const SVG_METADATA_ERROR: &str = "Expected an SVG with Tempozug position metadata.";
+    pub const NO_RELEASE_MESSAGE: &str = "No stable release has been published yet";
     pub(crate) const UPDATE_CHANNEL: UpdateChannel = UpdateChannel::Stable;
     pub(crate) const CHANNEL_NAME: &str = "stable";
 }
@@ -109,9 +130,11 @@ pub mod stable_identity {
 #[allow(unused_imports)]
 pub use identity::{
     BUNDLE_ID, DEEP_LINK_NAME, DEEP_LINK_SCHEMES, DISPLAY_NAME, DOCUMENTS_FOLDER_NAME,
-    FILE_ASSOCIATION_DESCRIPTION, FILE_ASSOCIATION_NAME, LEGACY_DEEP_LINK_SCHEME, PACKAGE_NAME,
-    PROFILE_DIR_NAME, PROJECT_REPO_URL, RELEASES_BASE_URL, RELEASES_ENDPOINT, RELEASES_REPO,
-    SHORT_NAME,
+    EXTERNAL_CHANGE_MESSAGE, FILE_ASSOCIATION_DESCRIPTION, FILE_ASSOCIATION_NAME,
+    LEGACY_DATABASE_FORMAT_MESSAGE, LEGACY_DEEP_LINK_SCHEME, MENU_ABOUT_LABEL, MENU_HIDE_LABEL,
+    MENU_QUIT_LABEL, NO_RELEASE_MESSAGE, PACKAGE_NAME, PROFILE_DIR_NAME, PROJECT_REPO_URL,
+    RELEASES_BASE_URL, RELEASES_ENDPOINT, RELEASES_REPO, REMOVE_ENGINE_MESSAGE, SHORT_NAME,
+    SVG_METADATA_ERROR, TELEMETRY_DESCRIPTION, WELCOME_TITLE,
 };
 #[cfg(gpui_channel_preview)]
 #[allow(unused_imports)]
@@ -121,9 +144,11 @@ pub(crate) use identity::{CHANNEL_NAME, UPDATE_CHANNEL};
 #[allow(unused_imports)]
 pub use stable_identity::{
     BUNDLE_ID, DEEP_LINK_NAME, DEEP_LINK_SCHEMES, DISPLAY_NAME, DOCUMENTS_FOLDER_NAME,
-    FILE_ASSOCIATION_DESCRIPTION, FILE_ASSOCIATION_NAME, LEGACY_DEEP_LINK_SCHEME, PACKAGE_NAME,
-    PROFILE_DIR_NAME, PROJECT_REPO_URL, RELEASES_BASE_URL, RELEASES_ENDPOINT, RELEASES_REPO,
-    SHORT_NAME,
+    EXTERNAL_CHANGE_MESSAGE, FILE_ASSOCIATION_DESCRIPTION, FILE_ASSOCIATION_NAME,
+    LEGACY_DATABASE_FORMAT_MESSAGE, LEGACY_DEEP_LINK_SCHEME, MENU_ABOUT_LABEL, MENU_HIDE_LABEL,
+    MENU_QUIT_LABEL, NO_RELEASE_MESSAGE, PACKAGE_NAME, PROFILE_DIR_NAME, PROJECT_REPO_URL,
+    RELEASES_BASE_URL, RELEASES_ENDPOINT, RELEASES_REPO, REMOVE_ENGINE_MESSAGE, SHORT_NAME,
+    SVG_METADATA_ERROR, TELEMETRY_DESCRIPTION, WELCOME_TITLE,
 };
 #[cfg(gpui_channel_stable)]
 #[allow(unused_imports)]
@@ -137,10 +162,10 @@ pub const UPSTREAM_NAME: &str = "En Croissant";
 pub const UPSTREAM_AUTHOR: &str = "Francisco Salgueiro";
 /// Upstream repository linked from the About attribution.
 pub const UPSTREAM_REPO_URL: &str = "https://github.com/franciscoBSalgueiro/en-croissant";
-/// About-dialog fork attribution sentence template. `{name}` and `{author}`
-/// are filled from [`UPSTREAM_NAME`] and [`UPSTREAM_AUTHOR`] so the names
-/// stay owned by this inventory.
-pub const ABOUT_ATTRIBUTION: &str = "forked from {name} by {author}";
+/// About-dialog upstream attribution sentence template. `{name}` and
+/// `{author}` are filled from [`UPSTREAM_NAME`] and [`UPSTREAM_AUTHOR`] so the
+/// upstream credit stays owned by this inventory.
+pub const ABOUT_ATTRIBUTION: &str = "Based on {name} by {author}";
 /// License identifier shown with the About attribution.
 pub const LICENSE: &str = "GPL-3.0";
 /// Project website.
@@ -152,9 +177,7 @@ pub const LEGACY_SLUG: &str = "en-croissant";
 /// Tauri bundle/application identifier from `src-tauri/tauri.conf.json`
 /// (used only to locate the default Tauri app-data directory for detection).
 pub const TAURI_BUNDLE_ID: &str = "org.encroissant.app";
-/// Welcome screen title.
-pub const WELCOME_TITLE: &str = "Welcome to En Croissant";
-/// Welcome screen short introduction.
+/// Welcome screen short introduction (En Croissant names the Tauri app).
 pub const WELCOME_INTRO: &str =
     "This app keeps its own profile. Bring your data from En Croissant, or start fresh.";
 /// Existing Tauri data callout (path placeholder).
@@ -165,23 +188,10 @@ pub const WELCOME_TAURI_NOT_FOUND: &str =
 /// Explains the exporter JSON option for tabs/unsaved trees.
 pub const WELCOME_EXPORT_NOTE: &str =
     "For open tabs and unsaved trees, export a migration JSON from En Croissant (Tauri).";
-/// Welcome import action label.
+/// Welcome import action label (names the Tauri app).
 pub const WELCOME_IMPORT_LABEL: &str = "Import from En Croissant (Tauri)";
-/// Help menu import action label.
+/// Help menu import action label (names the Tauri app).
 pub const MENU_IMPORT_LABEL: &str = "Import from En Croissant…";
-
-// Localized UI keys/messages that embed the short product name. Keeping them
-// here lets the translation catalogs stay untouched until a language pass.
-pub const MENU_ABOUT_LABEL: &str = "About En Croissant";
-pub const MENU_HIDE_LABEL: &str = "Hide En Croissant";
-pub const MENU_QUIT_LABEL: &str = "Quit En Croissant";
-pub const TELEMETRY_DESCRIPTION: &str = "Help improve En Croissant by sending anonymous usage data";
-pub const EXTERNAL_CHANGE_MESSAGE: &str =
-    "{path} was modified outside En Croissant. Overwrite it with your changes?";
-pub const REMOVE_ENGINE_MESSAGE: &str =
-    "Are you sure you want to remove this engine from En Croissant?";
-pub const LEGACY_DATABASE_FORMAT_MESSAGE: &str = "This database uses an older En Croissant format. Convert it to use it in this version. A new database will be created and the original file will be kept.";
-pub const SVG_METADATA_ERROR: &str = "Expected an SVG with En Croissant position metadata.";
 
 #[cfg(test)]
 mod tests {
@@ -215,7 +225,7 @@ mod tests {
         let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut files = Vec::new();
         collect_rust_files(&src, &mut files);
-        let needles = ["encroissant", "en croissant", "en-croissant"];
+        let needles = ["encroissant", "en croissant", "en-croissant", "tempozug"];
         let mut failures = Vec::new();
         for path in files {
             let name = path.file_name().unwrap().to_string_lossy();
@@ -355,21 +365,10 @@ mod tests {
             assert_eq!(PROFILE_DIR_NAME, "ec-gpui-preview");
             assert_eq!(DEEP_LINK_SCHEMES, ["encroissant-preview", "encroissant"]);
             assert_eq!(WINDOW_TITLE, "En Croissant Preview");
-        }
-        #[cfg(gpui_channel_stable)]
-        {
-            assert_eq!(CHANNEL_NAME, "stable");
-            assert_eq!(UPDATE_CHANNEL, UpdateChannel::Stable);
-            assert_eq!(UPDATE_CHANNEL.tag_prefix(), "v");
-            assert_eq!(DISPLAY_NAME, stable_identity::DISPLAY_NAME);
-            assert_eq!(SHORT_NAME, stable_identity::SHORT_NAME);
-            assert_eq!(BUNDLE_ID, stable_identity::BUNDLE_ID);
-            assert_eq!(PROFILE_DIR_NAME, stable_identity::PROFILE_DIR_NAME);
-            assert_eq!(DEEP_LINK_SCHEMES, stable_identity::DEEP_LINK_SCHEMES);
-            assert_eq!(WINDOW_TITLE, DISPLAY_NAME);
-        }
-        #[cfg(gpui_channel_preview)]
-        {
+            assert_eq!(WELCOME_TITLE, "Welcome to En Croissant");
+            assert_eq!(MENU_ABOUT_LABEL, "About En Croissant");
+            assert_eq!(MENU_HIDE_LABEL, "Hide En Croissant");
+            assert_eq!(MENU_QUIT_LABEL, "Quit En Croissant");
             assert_eq!(DOCUMENTS_FOLDER_NAME, "EnCroissant");
             assert_eq!(PACKAGE_NAME, "en-croissant-preview");
             assert_eq!(FILE_ASSOCIATION_NAME, "PGN chess game");
@@ -378,13 +377,63 @@ mod tests {
                 "Portable Game Notation chess game"
             );
             assert_eq!(RELEASES_REPO, "martinotten/en-croissant");
+            assert_eq!(
+                RELEASES_ENDPOINT,
+                "https://api.github.com/repos/martinotten/en-croissant/releases?per_page=30"
+            );
+            assert_eq!(
+                RELEASES_BASE_URL,
+                "https://github.com/martinotten/en-croissant/releases"
+            );
+            assert_eq!(
+                NO_RELEASE_MESSAGE,
+                "No preview release has been published yet"
+            );
         }
-        assert_eq!(USER_AGENT_TOKEN, "EnCroissant");
+        #[cfg(gpui_channel_stable)]
+        {
+            assert_eq!(CHANNEL_NAME, "stable");
+            assert_eq!(UPDATE_CHANNEL, UpdateChannel::Stable);
+            assert_eq!(UPDATE_CHANNEL.tag_prefix(), "tempozug-v");
+            assert_eq!(DISPLAY_NAME, "Tempozug");
+            assert_eq!(SHORT_NAME, "Tempozug");
+            assert_eq!(BUNDLE_ID, "app.tempozug.desktop");
+            assert_eq!(PROFILE_DIR_NAME, "tempozug");
+            assert_eq!(DEEP_LINK_SCHEMES, ["tempozug"]);
+            assert_eq!(WINDOW_TITLE, "Tempozug");
+            assert_eq!(WELCOME_TITLE, "Welcome to Tempozug");
+            assert_eq!(MENU_ABOUT_LABEL, "About Tempozug");
+            assert_eq!(MENU_HIDE_LABEL, "Hide Tempozug");
+            assert_eq!(MENU_QUIT_LABEL, "Quit Tempozug");
+            assert_eq!(DOCUMENTS_FOLDER_NAME, "Tempozug");
+            assert_eq!(PACKAGE_NAME, "tempozug");
+            assert_eq!(FILE_ASSOCIATION_NAME, "Tempozug PGN chess game");
+            assert_eq!(
+                FILE_ASSOCIATION_DESCRIPTION,
+                "Tempozug Portable Game Notation chess game"
+            );
+            assert_eq!(RELEASES_REPO, "martinotten/tempozug");
+            assert_eq!(
+                RELEASES_ENDPOINT,
+                "https://api.github.com/repos/martinotten/tempozug/releases?per_page=30"
+            );
+            assert_eq!(
+                RELEASES_BASE_URL,
+                "https://github.com/martinotten/tempozug/releases"
+            );
+            assert_eq!(
+                NO_RELEASE_MESSAGE,
+                "No stable release has been published yet"
+            );
+            let pending = STABLE_IDENTITY_PENDING;
+            assert!(!pending);
+        }
+        assert_eq!(USER_AGENT_TOKEN, "Tempozug");
         assert_eq!(
             USER_AGENT_REPO_URL,
-            "https://github.com/franciscoBSalgueiro/en-croissant"
+            "https://github.com/martinotten/tempozug"
         );
-        assert_eq!(LICHESS_CLIENT_ID, "org.encroissant.app");
+        assert_eq!(LICHESS_CLIENT_ID, "app.tempozug.desktop");
         assert_eq!(KEYRING_SERVICE, "org.encroissant.accounts");
         assert_eq!(UPSTREAM_NAME, "En Croissant");
         assert_eq!(UPSTREAM_AUTHOR, "Francisco Salgueiro");
@@ -392,7 +441,7 @@ mod tests {
             UPSTREAM_REPO_URL,
             "https://github.com/franciscoBSalgueiro/en-croissant"
         );
-        assert_eq!(ABOUT_ATTRIBUTION, "forked from {name} by {author}");
+        assert_eq!(ABOUT_ATTRIBUTION, "Based on {name} by {author}");
         assert_eq!(LICENSE, "GPL-3.0");
         assert_eq!(
             PROJECT_REPO_URL,
@@ -400,6 +449,7 @@ mod tests {
         );
         assert_eq!(CATALOG_HOST, "www.encroissant.org");
         assert_eq!(CATALOG_DB_HOST, "db.encroissant.org");
+        assert_eq!(WEBSITE_URL, "https://www.encroissant.org");
     }
 
     #[test]
@@ -417,15 +467,12 @@ mod tests {
         assert_ne!(stable_identity::PROFILE_DIR_NAME, "en-croissant");
         assert_ne!(stable_identity::PROFILE_DIR_NAME, PREVIEW_PROFILE_DIR_NAME);
         assert_ne!(stable_identity::DOCUMENTS_FOLDER_NAME, "EnCroissant");
+        assert_ne!(stable_identity::PROFILE_DIR_NAME, "ec-gpui-preview");
+        assert_ne!(stable_identity::DISPLAY_NAME, "En Croissant");
+        assert_ne!(stable_identity::PACKAGE_NAME, "en-croissant-preview");
         for scheme in stable_identity::DEEP_LINK_SCHEMES {
             assert_ne!(*scheme, "encroissant");
             assert_ne!(*scheme, "encroissant-preview");
-        }
-        if STABLE_IDENTITY_PENDING {
-            assert!(stable.starts_with("REPLACE_STABLE_"));
-            assert!(stable_identity::DISPLAY_NAME.starts_with("REPLACE_STABLE_"));
-            assert!(stable_identity::PACKAGE_NAME.starts_with("replace-stable-"));
-            assert!(stable_identity::LEGACY_DEEP_LINK_SCHEME.starts_with("replace-stable-"));
         }
     }
 }

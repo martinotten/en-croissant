@@ -1,7 +1,14 @@
-# En Croissant · native preview
+# En Croissant · native preview / Tempozug stable
 
-This is a single-window analysis preview. Tauri remains the release app.
-UTF-8 and legacy Windows-1252/Latin-1 PGNs are supported. Auto-save is on by
+This is a single-window analysis app. Preview builds keep the `En Croissant
+Preview` identity and `ec-gpui-preview` profile; the stable channel
+(`EC_GPUI_CHANNEL=stable`, default `preview`) is **Tempozug** with its own
+identity (`app.tempozug.desktop`, `tempozug://`, profile `tempozug`, package
+`tempozug`, release repo `martinotten/tempozug`, tag prefix `tempozug-v*`);
+see [packaging docs](../../docs/gpui/packaging.md#when-the-final-stable-name-is-chosen).
+Tauri remains the release app until the default-switch gates in
+[`docs/gpui/packaging.md`](../../docs/gpui/packaging.md#default-switch) are
+green. UTF-8 and legacy Windows-1252/Latin-1 PGNs are supported. Auto-save is on by
 default for analysis tabs with a PGN file or database origin: changes are saved
 in place after a short debounce and flushed on tab close, game switch and quit;
 failures pause auto-save for that tab with a non-modal notice offering Save As…
@@ -413,8 +420,10 @@ development builds.
 - **Menu / shell extras**: the native app menu is not rendered by gpui 0.3 on
   Linux or Windows (only macOS `set_menus` is implemented upstream); the same
   actions are reachable from the sidebar, toolbar, hotkeys and Settings → Data.
-  About shows the GPUI/OS version and website; Open logs writes and opens
-  `<profile>/logs/ec-gpui.log`. The preview has no update feed.
+  About shows the GPUI/OS version, `Based on {name} by {author}` attribution
+  and website; Open logs writes and opens `<profile>/logs/ec-gpui.log`. There
+  is no in-app update download/install feed: Help → Check for updates opens
+  the newest `gpui-v*` preview or `tempozug-v*` stable release page.
 - **Sound**: Settings → **Sound** selects one of `ec_sound::collections()`
   (Futuristic, Lisp, NES, Piano, Robot, SFX, Standard, WoodLand) and a volume
   slider (0–100%, marks at 20/50/80, mouse and arrow/Home/End keys) with

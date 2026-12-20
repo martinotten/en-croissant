@@ -1,9 +1,10 @@
 name: GPUI release
-# Preview releases are built from gpui-v* tags (unchanged). Stable installers
-# are manual-only: dispatch this workflow with channel=stable. Stable has its
-# own pending identity and is refused while STABLE_IDENTITY_PENDING is true.
-# Tauri's release.yml still owns v* tags and its updater feed/keys today; do
-# not add an automatic v* trigger here (see docs/gpui/packaging.md#default-switch).
+# Preview releases are built from gpui-v* tags (unchanged). Stable
+# (Tempozug) installers are manual-only: dispatch this workflow with
+# channel=stable and create the tempozug-v* tag for a stable release; do not
+# add an automatic tag trigger yet. Tauri's release.yml still owns v* tags and
+# its updater feed/keys. The stable guard refuses STABLE_IDENTITY_PENDING=true
+# or any reintroduced placeholder (see docs/gpui/packaging.md#default-switch).
 on:
   workflow_dispatch:
     inputs:
@@ -67,11 +68,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Refuse stable packaging while identity is pending
+      - name: Refuse stable packaging if identity is pending or placeholders remain
         if: github.event_name == 'workflow_dispatch' && inputs.channel == 'stable'
         run: |
-          if grep -Eq '^pub const STABLE_IDENTITY_PENDING[[:space:]]*:[[:space:]]*bool[[:space:]]*=[[:space:]]*true[[:space:]]*;' apps/ec-gpui/src/brand.rs; then
-            echo "::error::Stable packaging is blocked: STABLE_IDENTITY_PENDING is true in apps/ec-gpui/src/brand.rs. Choose the final stable name/identity and update apps/ec-gpui/src/brand.rs, crates/ec-accounts/src/brand.rs, scripts/gpui/configure-packager.mjs and docs/gpui/packaging.md#default-switch, then set STABLE_IDENTITY_PENDING = false."
+          if grep -Eq '^pub const STABLE_IDENTITY_PENDING[[:space:]]*:[[:space:]]*bool[[:space:]]*=[[:space:]]*true[[:space:]]*;' apps/ec-gpui/src/brand.rs || grep -Eiq 'replace[-_]stable' apps/ec-gpui/src/brand.rs scripts/gpui/configure-packager.mjs; then
+            echo "::error::Stable packaging is blocked: STABLE_IDENTITY_PENDING is true or stable identity placeholders were reintroduced. Restore the Tempozug identity in apps/ec-gpui/src/brand.rs, crates/ec-accounts/src/brand.rs, scripts/gpui/configure-packager.mjs and docs/gpui/packaging.md#default-switch."
             exit 1
           fi
 

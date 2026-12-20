@@ -350,7 +350,7 @@ async fn client_queries_masters_with_token_and_parses_real_fixture() {
     );
     assert_eq!(
         requests[0].headers.get("User-Agent"),
-        Some("EnCroissant/0.16.1 (https://github.com/franciscoBSalgueiro/en-croissant)")
+        Some("Tempozug/0.16.1 (https://github.com/martinotten/tempozug)")
     );
 }
 

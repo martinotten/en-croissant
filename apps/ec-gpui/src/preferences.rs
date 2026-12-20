@@ -1,8 +1,8 @@
 //! Native preferences for the GPUI preview, stored separately from Tauri.
 //!
 //! Preferences live in `preferences.json` inside the per-OS
-//! channel-specific configuration directory (`brand::PROFILE_DIR_NAME`, e.g.
-//! preview `ec-gpui-preview`; stable uses its own placeholder until named):
+//! channel-specific configuration directory (`brand::PROFILE_DIR_NAME`: preview
+//! `ec-gpui-preview`; stable Tempozug `tempozug`):
 //!
 //! - Windows: `%APPDATA%\<profile-dir>` (or `%LOCALAPPDATA%` as fallback)
 //! - macOS: `~/Library/Application Support/<profile-dir>`

@@ -23,12 +23,16 @@ the GPUI/quality gates. The default-switch channel flag (`EC_GPUI_CHANNEL=previe
 default `preview`), stable profile migration and exact release/upgrade/rollback
 runbook are implemented behind that gate in
 [`docs/gpui/packaging.md#default-switch`](./packaging.md#default-switch).
-Stable has its **own pending identity** (neutral `REPLACE_STABLE_*` placeholders
-in `brand::stable_identity` with `STABLE_IDENTITY_PENDING = true`), never
-Tauri's identity, so it can coexist with an installed Tauri app; packaging is
-blocked until the final name is filled in `apps/ec-gpui/src/brand.rs`,
-`crates/ec-accounts/src/brand.rs`, `scripts/gpui/configure-packager.mjs` and
-related release metadata, and `STABLE_IDENTITY_PENDING = false`.
+Stable is **Tempozug** (decided 2026-12-20), with its own identity
+(`app.tempozug.desktop`, `tempozug://`, profile `tempozug`, package `tempozug`,
+repo `martinotten/tempozug`, tag prefix `tempozug-v*`) filled in
+`brand::stable_identity` with `STABLE_IDENTITY_PENDING = false`, mirrored in
+`scripts/gpui/configure-packager.mjs`, and never Tauri's identity, so it can
+coexist with an installed Tauri app and preview. The guards now pass and still
+refuse `STABLE_IDENTITY_PENDING = true` or reintroduced placeholders; remaining
+user actions (`tempozug.app` registration, GitHub repo rename, TMview check,
+signing) are listed in
+[`docs/gpui/packaging.md#when-the-final-stable-name-is-chosen`](./packaging.md#when-the-final-stable-name-is-chosen).
 
 ### (a) Remaining functional gaps, ranked by user impact
 
@@ -102,8 +106,8 @@ related release metadata, and `STABLE_IDENTITY_PENDING = false`.
    tab-edge drag splitting are not React behaviour and are not added.
 7. **Updater checks only; no in-app download/install/rollback.**
    `apps/ec-gpui/src/updates.rs` reads the configured project release list
-   (`gpui-v*` preview channel; stable prefix pending the chosen stable identity)
-   and opens the release page; it never downloads or installs. The first
+   (`gpui-v*` preview channel; `tempozug-v*` only for stable Tempozug, ignoring
+   `v*`/`gpui-v*`) and opens the release page; it never downloads or installs. The first
    stable release keeps this check → open release page flow; in-app updater
    download/install/rollback is deferred until after the first stable release
    and never reuses Tauri's updater keys/feed. React `useUpdater.ts` calls
@@ -140,8 +144,9 @@ related release metadata, and `STABLE_IDENTITY_PENDING = false`.
   timestamp and notarisation/staple caveats in `docs/gpui/packaging.md`);
   Linux `.deb`/`.AppImage` remain unsigned.
 - **Coexistence/upgrade/rollback rehearsal.** Verify stable installs alongside
-  an installed Tauri app and preview with its own final bundle id, URL scheme,
-  profile dir and package name (all distinct from Tauri's
+  an installed Tauri app and preview with its own Tempozug bundle id
+  (`app.tempozug.desktop`), URL scheme (`tempozug://`), profile dir (`tempozug`)
+  and package name (`tempozug`) (all distinct from Tauri's
   `org.encroissant.app`/`encroissant`/`En Croissant`/`en-croissant` and from
   preview, enforced by `brand::tests::stable_identity_is_distinct_from_tauri_identity`);
   test Tauri/preview/stable profiles with exclusive access, verified backups
@@ -149,13 +154,14 @@ related release metadata, and `STABLE_IDENTITY_PENDING = false`.
   when present (`profile_migration::tests::*`) or shows the welcome screen and
   detects Tauri data via `brand::TAURI_BUNDLE_ID` for read-only import
   (`welcome::tests::stable_builds_detect_tauri_profile_using_tauri_bundle_id`),
-  the chosen stable release repo/tag prefix and update-channel constants
-  (`brand::UPDATE_CHANNEL` / `updates::CHANNEL`), and manual-installer fallback.
+  the Tempozug stable release repo/tag prefix (`martinotten/tempozug`,
+  `tempozug-v*`) and update-channel constants (`brand::UPDATE_CHANNEL` /
+  `updates::CHANNEL`), and manual-installer fallback.
   In-app updater download/install/rollback is deferred until after the first
   stable release, which keeps check → open release page.
 - **File associations and deep links.** Verify installed `.pgn` association
   registration and delivery, `file://`/CLI/single-instance forwarding, and
-  `encroissant-preview://import` plus the chosen stable scheme's `import` link
+  `encroissant-preview://import` plus the stable `tempozug://import` link
   end to end on installed builds (stable never reuses Tauri's `encroissant://`);
   unit parsing tests in `launch.rs` are not an installed registration check.
 - **Native runtime matrix and accessibility.** Exercise native file
@@ -222,7 +228,7 @@ related release metadata, and `STABLE_IDENTITY_PENDING = false`.
 
 | # | Workflow / route | Existing React/Tauri tests | Implementation evidence (GPUI) | Remaining gaps | Platform coverage | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | App shell (`src/routes/__root.tsx`, `RootLayout`): sidebar, top bar/web chrome distinction, native menu wiring, PGN drag/drop, about modal, global hotkeys, update check, logs, clear data | `src/routes/tests/__root.test.tsx`, `src/components/root/tests/RootLayout.test.tsx`, `menuGroups.test.ts`, `useNativeMenu.test.ts`, `webChrome.test.ts` | Sidebar + About dialog (`data::tests::about_dialog_opens_and_closes`), Data Open logs/Clear saved data (`data::tests::logs_append_under_profile_and_clear_only_removes_saved_json_stores`, `clear_saved_data_prompts_and_resets_profile`), PGN drag/drop (`tests::drag_and_drop_opens_pgn_files_and_ignores_other_paths`), configurable keymap (`shortcuts::tests::custom_preferences_override_defaults_and_text_inputs_suppress_shortcuts`), sidebar/tab-bar toggles (`tabs::tests::drag_reorder_tab_bar_sidebar_toggles`), CLI/file URL/deep-link/single-instance (`launch.rs` tests, `pages::accounts::tests::deep_link_import_opens_game_tab`), sounds, window geometry (`window_state::tests::*`, `tests::window_state_attaches_and_records_bounds`), toasts (`shell::tests::toast_queue_renders_and_dismisses`, `toast_queue_orders_and_removes_by_id`), menus (`menus::tests::menu_groups_match_the_react_structure`, `menu_shortcut_labels_follow_the_platform_and_preferences`, `native_menus_include_the_same_groups_and_items`, `menu_opens_navigates_and_activates_actions`, `in_app_menu_is_hidden_on_macos_only`), focus order/rings/dialog restore (`data::tests::about_dialog_focus_order_and_opener_restore`, `shell::tests::tab_bar_focus_order_tabs_close_buttons_and_enter_switch`, `pages::files::tests::files_dialog_focus_order_and_escape_restore_opener`, `pages::settings::tests::settings_keyboard_tab_order_reaches_sections_and_first_control`), update check reads this project's GitHub releases and preview channel (`updates::tests::preview_channel_picks_newest_published_gpui_release`, `this_build_uses_the_preview_channel_and_its_own_version`, `stable_channel_reads_v_tags_from_the_same_release_list`, `update_check_dialog_reports_status_and_respects_network_setting`) | Update check opens the release page only; no in-app download/install/rollback. Installed macOS/Windows native menu, web-chrome N/A, and runtime focus/accessibility verification pending. | CI-L; N | GPUI implemented + tests; updater install/rollback and installed-platform verification pending |
+| 1 | App shell (`src/routes/__root.tsx`, `RootLayout`): sidebar, top bar/web chrome distinction, native menu wiring, PGN drag/drop, about modal, global hotkeys, update check, logs, clear data | `src/routes/tests/__root.test.tsx`, `src/components/root/tests/RootLayout.test.tsx`, `menuGroups.test.ts`, `useNativeMenu.test.ts`, `webChrome.test.ts` | Sidebar + About dialog (`data::tests::about_dialog_opens_and_closes`), Data Open logs/Clear saved data (`data::tests::logs_append_under_profile_and_clear_only_removes_saved_json_stores`, `clear_saved_data_prompts_and_resets_profile`), PGN drag/drop (`tests::drag_and_drop_opens_pgn_files_and_ignores_other_paths`), configurable keymap (`shortcuts::tests::custom_preferences_override_defaults_and_text_inputs_suppress_shortcuts`), sidebar/tab-bar toggles (`tabs::tests::drag_reorder_tab_bar_sidebar_toggles`), CLI/file URL/deep-link/single-instance (`launch.rs` tests, `pages::accounts::tests::deep_link_import_opens_game_tab`), sounds, window geometry (`window_state::tests::*`, `tests::window_state_attaches_and_records_bounds`), toasts (`shell::tests::toast_queue_renders_and_dismisses`, `toast_queue_orders_and_removes_by_id`), menus (`menus::tests::menu_groups_match_the_react_structure`, `menu_shortcut_labels_follow_the_platform_and_preferences`, `native_menus_include_the_same_groups_and_items`, `menu_opens_navigates_and_activates_actions`, `in_app_menu_is_hidden_on_macos_only`), focus order/rings/dialog restore (`data::tests::about_dialog_focus_order_and_opener_restore`, `shell::tests::tab_bar_focus_order_tabs_close_buttons_and_enter_switch`, `pages::files::tests::files_dialog_focus_order_and_escape_restore_opener`, `pages::settings::tests::settings_keyboard_tab_order_reaches_sections_and_first_control`), update check reads this project's GitHub releases and preview channel (`updates::tests::preview_channel_picks_newest_published_gpui_release`, `this_build_uses_the_preview_channel_and_its_own_version`, `stable_channel_reads_tempozug_v_tags_only_from_the_same_release_list`, `update_check_dialog_reports_status_and_respects_network_setting`) | Update check opens the release page only; no in-app download/install/rollback. Installed macOS/Windows native menu, web-chrome N/A, and runtime focus/accessibility verification pending. | CI-L; N | GPUI implemented + tests; updater install/rollback and installed-platform verification pending |
 | 2 | New-tab home (`/`): five starting actions (Play, Open, Create, Import, Train), recent files, existing tab persistence, startup on a new tab | `src/routes/tests/index.test.tsx`, `src/components/tabs/tests/NewTabHome.test.tsx`, `src/components/home/tests/*.test.tsx`, `e2e/startup.spec.ts` | Per-tab New Tab chooser (`pages/new_tab.rs`, `Document::new_tab`) with five cards, recent files/ages/due badges (`pages/home.rs` helpers; `pages::home::tests::relative_age_formats_like_dayjs_and_due_counts_match_decks`, `home_cards_recent_files_and_pruning`; `pages::new_tab::tests::new_tab_layout_cards_empty_state_and_single_tab_context`, `analysis_card_and_recent_file_convert_in_place`, `play_card_converts_to_play_setup`, `repertoire_card_opens_dialog_and_creates_in_place`, `import_and_puzzles_cards_use_existing_flows`, `opening_file_or_url_replaces_untouched_new_tab`), sidebar Home (`pages::home::tests::home_creates_repertoire_file_and_opens_practice`, `shell::tests::sidebar_places_home_first_and_keeps_relative_order`), tabs.json `new` type/legacy load (`session::tests::session_round_trips_new_tab_and_loads_legacy_file`), migration restore (`migration::tests::reload_workspace_state_from_migrated_profile`), live session restore (`session::tests::session_round_trip_restores_tabs_trees_dirty_active_orientation_and_panel`, `session_restores_missing_origin_as_unsaved_and_keeps_tree`, `corrupt_tabs_json_is_moved_aside_and_reported`, `session_debounces_tab_changes_to_disk`), closing last tab (`tests::closing_last_tab_opens_new_tab`) | None functional. Native installed launch/portal verification pending. | CI-L (`startup` WebKit+Chromium); N | GPUI implemented + tests; installed-platform verification pending |
 | 3 | Files (`/files`): directory tree, loading/error states, search/filter, selection panel, create/edit/delete modals, drag handling, opening games, Open Folder | `src/routes/tests/files.test.tsx`, `src/components/files/tests/FilesPage.test.tsx`, `DirectoryTree.test.tsx`, `FileCard.test.tsx`, `FilesSelectedPanel.test.tsx`, `FilesToolbar.test.tsx`, `Modals.test.tsx`, `useDirectoryDrag.test.tsx` | `files.rs` + `pages/files.rs`: document directory via `directories.json`, recursive scan, search/type/sort, create/edit/duplicate/delete no-clobber (`pages::files::tests::create_never_overwrites_and_duplicate_is_unique`, `rename_refuses_collision_and_updates_sidecar`, `delete_requires_explicit_confirmation`, `filter_search_sort_open_and_document_directory`), keyboard/dialog focus (`files_dialog_focus_order_and_escape_restore_opener`), drag-MOVE with `.info` sidecar and Move Conflict dialog (`files::tests::move_moves_pgn_with_sidecar_and_refuses_overwrite`, `move_directory_refuses_self_nesting_and_collisions`, `pages::files::tests::drag_moves_between_directories_and_conflicts_never_overwrite`), Open Folder (`files_open_folder`) | None functional. Native file dialog/portal and installed drag verification pending. | CI-L; N | GPUI implemented + tests; installed-platform verification pending |
 | 4 | Workflow 1: open PGN file (dialog, CLI/drag-drop, recent files), switch games, first game and second game tabs | `e2e/open-pgn.spec.ts`, `e2e/persistence.tabs.spec.ts`, `src/domain/pgn/tests/*.test.ts`, `src/application/pgn/tests/importPgn.test.ts`, `src/application/files/tests/openFile.test.ts`, `src/adapters/tauri/pgnLexer.test.ts` | Open dialog/CLI/`file://`/deep links (`tests::launch_actions_open_pgn_files_and_report_bad_links`), drag/drop (`tests::drag_and_drop_opens_pgn_files_and_ignores_other_paths`), recent files (`pages::home::tests::home_cards_recent_files_and_pruning`), in-place game switching (`key_actions::tests::previous_next_game_switch_active_tab_and_confirm_dirty`), `.info` repertoire Practice shortcut (`key_actions::tests::practice_tab_shortcut_requires_repertoire`), atomic in-place save/byte-range/encoding/BOM/line endings (`save::tests::in_place_*`, `ec_db::pgn_format::tests::*`, `tests::save_in_place_keeps_other_games_and_save_as_never_clobbers`, `tests::unrepresentable_character_in_legacy_file_is_refused_and_offers_save_as`), conflict/read-only/Save As/dirty close (`tests::external_change_shows_conflict_dialog_and_overwrite_proceeds`, `tests::read_only_file_is_refused_and_offers_save_as`, `tests::dirty_close_and_save_dialogs`), session restore/fingerprints (`session::tests::*`), acceptance analysis gate (`acceptance::analysis::analysis_gate_edit_save_reopen_undo_redo_and_failures`) | Native file dialog relies on desktop portal and is not exercised headless; installed platform verification pending. | CI-L (`open-pgn` WebKit+Chromium); N | GPUI implemented + tests; installed-platform verification pending |
