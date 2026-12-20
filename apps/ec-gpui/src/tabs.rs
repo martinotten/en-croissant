@@ -347,11 +347,13 @@ impl Workspace {
         match page {
             crate::Page::Board => self.show_board_page(cx),
             crate::Page::Play => self.show_play_page(cx),
+            crate::Page::Databases => self.show_databases_page(cx),
             _ => {
                 self.page = page;
                 cx.notify();
             }
         }
+        self.sync_database_panel(cx);
     }
 
     pub(super) fn home(&mut self, _: &Home, _: &mut Window, cx: &mut Context<Self>) {
@@ -360,6 +362,7 @@ impl Workspace {
         } else {
             Page::Home
         };
+        self.sync_database_panel(cx);
         cx.notify();
     }
     pub(super) fn settings(&mut self, _: &Settings, _: &mut Window, cx: &mut Context<Self>) {
@@ -368,6 +371,7 @@ impl Workspace {
         } else {
             Page::Settings
         };
+        self.sync_database_panel(cx);
         cx.notify();
     }
 }

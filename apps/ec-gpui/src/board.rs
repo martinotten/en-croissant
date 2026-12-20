@@ -23,6 +23,7 @@ const ICONS: &[(&str, &[u8])] = asset_files!(
     "chevrons-right.svg",
     "clock.svg",
     "cpu.svg",
+    "database.svg",
     "device-floppy.svg",
     "edit.svg",
     "file-import.svg",

@@ -41,6 +41,8 @@ are embedded in the combined `AssetSource`.
   + `ec-game::GameManager`; setup form, clocks, live board and analysis handoff.
 - `pages/puzzles.rs`: DuckDB puzzle databases through `ec-puzzles`, solving
   flow, persisted puzzle settings/session and puzzle board.
+- `pages/databases.rs`: DuckDB chess databases through `ec-db`, the Databases
+  list/view pages, collection export and the analysis-board Database panel.
 
 ### Adding a page
 
@@ -153,6 +155,44 @@ a tab during engine thinking reaps engine and helper processes) and Puzzles
 with a temporary DuckDB database built in the test (rating/theme filter,
 correct/incorrect solving, hint, solution, delete confirmation, and session
 resume from a fresh workspace after restart).
+
+The Databases sidebar entry opens the native databases workspace. New DuckDB
+databases are always created in the GPUI preview profile's `databases/`
+directory (never in the Tauri profile): import `.pgn`/`.pgn.zst`/`.pgn.bz2`
+files as a titled database with progress and Cancel, or open an existing
+`.duckdb`/`.db3` file explicitly. Opened paths and the reference database are
+remembered in the profile's `databases.json`. Files outside the GPUI profile's
+`databases/` directory are treated as read-only at the GPUI layer: edit info,
+game edits/saves, maintenance, copy destinations and delete are disabled and
+refused; export to a new PGN file stays available. Legacy SQLite databases are
+detected and converted from a temporary copy into a new database in
+`databases/`; the source is never modified. (ec-db opens its DuckDB pools
+read-write; opening existing shared files with DuckDB's read-only access mode
+needs a `DbConfig` option in `crates/ec-db`.)
+
+The database view has virtualized Games, Players and Events tables with
+sort/filter/paging (players, Elo range, dates, result, event, sides), row
+selection with collections (export/copy/delete), a game preview with mini board
+and moves, player stats via `get_players_game_info`, and tournament game lists
+and leaderboards. Double-click or Enter opens a game in an analysis tab. Games
+opened from GPUI-profile databases can be edited and saved back through
+`write_db_game` with the board toolbar's **Save to database** button; external
+databases stay read-only. Export to PGN always refuses to overwrite an existing
+file. Legacy conversion uses `convert_legacy_database` on a copy, and long
+jobs stream progress from ec-db's bounded channel sink into the UI with a
+`CancelToken`; after cancellation the partial database is refreshed, reopened
+and usable.
+
+The analysis board's fourth **Database** panel tab searches the selected
+reference database at the current position. It resolves
+`aixchess.duckdb_extension` next to the executable / resource directory (with
+the macOS `Contents/Resources` and Linux linuxdeploy `libexec` fallbacks, plus
+`EC_AIX_EXTENSION` for development) and probes that DuckDB can load it at
+startup. The extension path is passed to `ec-db`'s `DbConfig`; when it is
+missing or built for another platform, normal database browsing works and the
+panel shows a clear message instead of crashing. Position searches cancel on
+new search, tab switch or close, ignore stale generations via `search_position`,
+and show next-move stats and paged matching games.
 
 The fixture test checks ordered SAN and FEN, raw annotations and shapes,
 and six edit scenarios including selection and variation changes. Invalid starting positions and

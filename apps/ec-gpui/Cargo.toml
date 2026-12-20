@@ -6,6 +6,7 @@ publish = false
 
 [dependencies]
 base64 = "0.22"
+ec-db = { path = "../../crates/ec-db" }
 ec-domain = { path = "../../crates/ec-domain" }
 ec-game = { path = "../../crates/ec-game" }
 ec-puzzles = { path = "../../crates/ec-puzzles" }
@@ -27,6 +28,7 @@ duckdb = { git = "https://github.com/duckdb/duckdb-rs", rev = "4acbea84794582c4c
   "appender-arrow",
 ] }
 gpui = { version = "=0.3.0", features = ["test-support"] }
+rusqlite = { version = "0.41.1", features = ["bundled"] }
 
 [profile.dev]
 debug = 0

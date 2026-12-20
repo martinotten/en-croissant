@@ -1,0 +1,9553 @@
+//! Databases pages, analysis-board database panel and database game editing.
+//!
+//! New databases live in the GPUI preview profile's `databases/` directory.
+//! Existing databases can be opened explicitly for browsing, but stay
+//! read-only at the GPUI layer until the migration gate allows writes to
+//! shared libraries (ec-db currently opens DuckDB pools read-write).
+
+use crate::board::{index, piece_path, position};
+use crate::document::DatabaseOrigin;
+use crate::i18n::text as t;
+use crate::text_input::TextField;
+use crate::theme;
+use crate::ui::{button, card, icon, icon_button, light_button};
+use crate::{Document, Page, PanelTab, Workspace};
+use ec_db::{
+    CancelToken, DatabaseInfo, DbError, DbProgressEvent, DbProgressSink, DbService, Event,
+    GameOutcome, GameQuery, GameSort, NormalizedGame, Outcome, Player, PlayerGameInfo, PlayerQuery,
+    PlayerSort, PositionQueryJs, PositionStats, QueryOptions, Sides, SortDirection,
+    TournamentQuery, TournamentSort, channel_sink,
+};
+use ec_domain::Tree;
+use gpui::{
+    App, Context, Div, Entity, Role, Stateful, UniformListScrollHandle, div, prelude::*, px,
+    relative, uniform_list,
+};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashSet};
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+const STATE_FILE: &str = "databases.json";
+const DEFAULT_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+const GAME_ROW_HEIGHT: f32 = 46.;
+const PLAYER_ROW_HEIGHT: f32 = 36.;
+const TOURNAMENT_ROW_HEIGHT: f32 = 36.;
+
+#[derive(Default, Clone, Serialize, Deserialize)]
+struct DatabaseProfileState {
+    #[serde(default)]
+    opened: Vec<PathBuf>,
+    #[serde(default)]
+    reference: Option<PathBuf>,
+}
+
+/// Owned runtime + `ec-db` service. All blocking DuckDB work runs on the
+/// runtime's blocking pool; long jobs expose progress through a bounded sink.
+pub(crate) struct DatabaseService {
+    pub(crate) runtime: tokio::runtime::Runtime,
+    pub(crate) db: DbService,
+    extension: Option<PathBuf>,
+    extension_error: Option<String>,
+}
+
+impl DatabaseService {
+    fn new() -> Self {
+        let resolved = resolve_aix_extension();
+        let (extension, extension_error) = match resolved {
+            Some(path) => match Self::probe(&path) {
+                Ok(()) => (Some(path), None),
+                Err(error) => (
+                    None,
+                    Some(format!(
+                        "{}{}: {error}",
+                        t("The AIX extension could not be loaded on this platform."),
+                        path.display()
+                    )),
+                ),
+            },
+            None => (
+                None,
+                Some(
+                    t("aixchess.duckdb_extension was not found next to the application resources.")
+                        .to_string(),
+                ),
+            ),
+        };
+        let db = match &extension {
+            Some(path) => DbService::with_extension_path(path.clone()),
+            None => DbService::default(),
+        };
+        Self::from_parts(db, extension, extension_error)
+    }
+
+    fn from_parts(
+        db: DbService,
+        extension: Option<PathBuf>,
+        extension_error: Option<String>,
+    ) -> Self {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .thread_name("ec-db")
+            .enable_all()
+            .build()
+            .expect("failed to create database runtime");
+        Self {
+            runtime,
+            db,
+            extension,
+            extension_error,
+        }
+    }
+
+    /// Probes that DuckDB on this host can actually load `path` by opening a
+    /// scratch database built without the extension and then re-opening it
+    /// through a service configured with `path`.
+    pub(crate) fn probe(path: &Path) -> Result<(), String> {
+        if !path.is_file() {
+            return Err(format!("not found at {}", path.display()));
+        }
+        let scratch = tempfile::tempdir().map_err(|error| error.to_string())?;
+        let pgn = scratch.path().join("probe.pgn");
+        std::fs::write(
+            &pgn,
+            "[White \"A\"]\n[Black \"B\"]\n[Result \"*\"]\n\n1. e4 *\n",
+        )
+        .map_err(|error| error.to_string())?;
+        let file = scratch.path().join("probe.duckdb");
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|error| error.to_string())?;
+        let seed = DbService::default();
+        runtime
+            .block_on(seed.convert_pgn(
+                vec![pgn],
+                file.clone(),
+                None,
+                "Probe".into(),
+                None,
+                Arc::new(ec_db::NoopProgressSink),
+                CancelToken::new(),
+            ))
+            .map_err(|error| error.to_string())?;
+        let service = DbService::with_extension_path(path);
+        runtime
+            .block_on(service.get_db_info(file))
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+}
+
+/// Resolves the packaged AIX extension the same way Tauri does: resource
+/// directory next to the executable (macOS `.app/Contents/Resources`,
+/// Linux/Windows resource layouts) plus the Linux linuxdeploy fallback
+/// `../../libexec/en-croissant/aixchess.duckdb_extension`.
+fn resolve_aix_extension() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("EC_AIX_EXTENSION") {
+        let path = PathBuf::from(path);
+        return path.is_file().then_some(path);
+    }
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    let resource_dirs = [
+        dir.to_path_buf(),
+        dir.join("resources"),
+        dir.join("../Resources"),
+        dir.join("../lib/en-croissant"),
+        dir.join("../lib64/en-croissant"),
+        dir.join("../share/en-croissant"),
+    ];
+    for resource in resource_dirs {
+        let direct = resource.join("aixchess.duckdb_extension");
+        if direct.is_file() {
+            return Some(direct);
+        }
+        let fallback = resource.join("../../libexec/en-croissant/aixchess.duckdb_extension");
+        if fallback.is_file() {
+            return Some(fallback);
+        }
+    }
+    [
+        dir.join("../libexec/en-croissant/aixchess.duckdb_extension"),
+        dir.join("../../libexec/en-croissant/aixchess.duckdb_extension"),
+    ]
+    .into_iter()
+    .find(|candidate| candidate.is_file())
+}
+
+struct CancelOnProgressSink {
+    inner: Arc<dyn DbProgressSink>,
+    threshold: u32,
+    token: CancelToken,
+}
+
+impl DbProgressSink for CancelOnProgressSink {
+    fn emit(&self, event: DbProgressEvent) {
+        if let DbProgressEvent::Convert { games, .. } = &event
+            && *games >= self.threshold
+        {
+            self.token.cancel();
+        }
+        self.inner.emit(event);
+    }
+}
+
+fn spawn_db_future<T, Fut>(
+    cx: &mut Context<Workspace>,
+    service: &Arc<DatabaseService>,
+    future: Fut,
+    handler: impl FnOnce(&mut Workspace, T, &mut Context<Workspace>) + 'static,
+) where
+    T: Send + 'static,
+    Fut: Future<Output = T> + Send + 'static,
+{
+    let slot = Arc::new(Mutex::new(None::<T>));
+    let task_slot = Arc::clone(&slot);
+    service.runtime.spawn(async move {
+        let value = future.await;
+        if let Ok(mut slot) = task_slot.lock() {
+            *slot = Some(value);
+        }
+    });
+    let executor = cx.background_executor().clone();
+    cx.spawn(async move |this, cx| {
+        loop {
+            let value = slot.lock().ok().and_then(|mut slot| slot.take());
+            if let Some(value) = value {
+                this.update(cx, |view, cx| {
+                    handler(view, value, cx);
+                    cx.notify();
+                })
+                .ok();
+                return;
+            }
+            executor.timer(Duration::from_millis(10)).await;
+            if this.update(cx, |_, _| ()).is_err() {
+                return;
+            }
+        }
+    })
+    .detach();
+}
+
+/// Runs an `ec-db` future on the owned runtime and forwards its progress
+/// events from `ec_db::channel_sink` into GPUI state.
+fn spawn_progress_task<T, Fut>(
+    cx: &mut Context<Workspace>,
+    service: &Arc<DatabaseService>,
+    token: CancelToken,
+    cancel_after_games: Option<u32>,
+    build: impl FnOnce(Arc<dyn DbProgressSink>, CancelToken) -> Fut + Send + 'static,
+    mut on_event: impl FnMut(&mut Workspace, DbProgressEvent) + 'static,
+    mut on_done: impl FnMut(&mut Workspace, Result<T, DbError>, &mut Context<Workspace>) + 'static,
+) where
+    T: Send + 'static,
+    Fut: Future<Output = Result<T, DbError>> + Send + 'static,
+{
+    let (mut rx, sink) = channel_sink(256);
+    let sink: Arc<dyn DbProgressSink> = match cancel_after_games {
+        Some(threshold) => Arc::new(CancelOnProgressSink {
+            inner: sink,
+            threshold,
+            token: token.clone(),
+        }),
+        None => sink,
+    };
+    let queue = Arc::new(Mutex::new(Vec::<DbProgressEvent>::new()));
+    let drain_queue = Arc::clone(&queue);
+    service.runtime.spawn(async move {
+        while let Some(event) = rx.recv().await {
+            if let Ok(mut queue) = drain_queue.lock() {
+                queue.push(event);
+            }
+        }
+    });
+    let slot = Arc::new(Mutex::new(None::<Result<T, DbError>>));
+    let task_slot = Arc::clone(&slot);
+    let future = build(sink, token);
+    service.runtime.spawn(async move {
+        let result = future.await;
+        if let Ok(mut slot) = task_slot.lock() {
+            *slot = Some(result);
+        }
+    });
+    let executor = cx.background_executor().clone();
+    cx.spawn(async move |this, cx| {
+        let mut result: Option<Result<T, DbError>> = None;
+        let mut waited = false;
+        loop {
+            let events: Vec<DbProgressEvent> = queue
+                .lock()
+                .ok()
+                .map(|mut queue| queue.drain(..).collect())
+                .unwrap_or_default();
+            let got = if result.is_none() {
+                slot.lock().ok().and_then(|mut slot| slot.take())
+            } else {
+                None
+            };
+            if got.is_some() {
+                result = got;
+                waited = false;
+            } else if result.is_some() {
+                waited = true;
+            }
+            if !events.is_empty()
+                && this
+                    .update(cx, |view, _| {
+                        for event in events {
+                            on_event(view, event);
+                        }
+                    })
+                    .is_err()
+            {
+                return;
+            }
+            if waited && result.is_some() {
+                let result = result.take().unwrap();
+                let mut done = false;
+                if this
+                    .update(cx, |view, cx| {
+                        on_done(view, result, cx);
+                        done = true;
+                    })
+                    .is_err()
+                {
+                    return;
+                }
+                if done {
+                    return;
+                }
+            }
+            executor.timer(Duration::from_millis(10)).await;
+            if this.update(cx, |_, _| ()).is_err() {
+                return;
+            }
+        }
+    })
+    .detach();
+}
+
+#[derive(Clone)]
+pub(crate) struct DatabaseEntry {
+    pub(crate) path: PathBuf,
+    pub(crate) info: Option<DatabaseInfo>,
+    pub(crate) error: String,
+    pub(crate) managed: bool,
+}
+
+impl DatabaseEntry {
+    fn filename(&self) -> String {
+        self.path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| self.path.display().to_string())
+    }
+
+    fn title(&self) -> String {
+        self.info
+            .as_ref()
+            .map(|info| {
+                if info.title.trim().is_empty() {
+                    info.filename.clone()
+                } else {
+                    info.title.clone()
+                }
+            })
+            .unwrap_or_else(|| self.filename())
+    }
+
+    fn description(&self) -> String {
+        self.info
+            .as_ref()
+            .map(|info| info.description.clone())
+            .unwrap_or_else(|| self.error.clone())
+    }
+
+    fn ready(&self) -> Option<&DatabaseInfo> {
+        self.info.as_ref().filter(|info| !info.needs_conversion)
+    }
+
+    fn is_legacy(&self) -> bool {
+        self.info.as_ref().is_some_and(|info| info.needs_conversion)
+    }
+
+    fn is_error(&self) -> bool {
+        self.info.is_none()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AddTab {
+    Import,
+    Open,
+}
+
+struct GameFilterFields {
+    player1: Entity<TextField>,
+    player2: Entity<TextField>,
+    elo1_min: Entity<TextField>,
+    elo1_max: Entity<TextField>,
+    elo2_min: Entity<TextField>,
+    elo2_max: Entity<TextField>,
+    event: Entity<TextField>,
+    from: Entity<TextField>,
+    to: Entity<TextField>,
+}
+
+struct PlayerFilterFields {
+    min_elo: Entity<TextField>,
+    max_elo: Entity<TextField>,
+}
+
+enum JobKind {
+    Import { dest: PathBuf },
+    Legacy { dest: PathBuf },
+    AddGames { dest: PathBuf },
+}
+
+struct DatabaseJob {
+    id: u64,
+    kind: JobKind,
+    label: String,
+    cancel: CancelToken,
+    cancelling: bool,
+    progress_games: u32,
+    progress_elapsed: u32,
+    progress_name: Option<String>,
+    started: Instant,
+    _temp_dir: Option<tempfile::TempDir>,
+}
+
+enum JobOutcome {
+    Done,
+    Cancelled,
+    Failed(String),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DbTab {
+    Games,
+    Players,
+    Tournaments,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DbPanelTab {
+    Stats,
+    Games,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TournamentTab {
+    Games,
+    Leaderboard,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TournamentSortField {
+    Date,
+    PlyCount,
+}
+
+#[derive(Default)]
+struct GameSelection {
+    ids: HashSet<i32>,
+}
+
+struct DatabaseViewState {
+    path: PathBuf,
+    title: String,
+    managed: bool,
+    tab: DbTab,
+    // Games
+    games: Vec<NormalizedGame>,
+    games_count: Option<i32>,
+    games_loading: bool,
+    games_error: String,
+    games_generation: u64,
+    games_page: i32,
+    games_page_size: i32,
+    games_sort: GameSort,
+    games_direction: SortDirection,
+    filter_sides: Sides,
+    filter_outcome: Option<String>,
+    games_selection: GameSelection,
+    selected_game: Option<usize>,
+    selected_game_id: Option<i32>,
+    preview_tree: Option<Tree>,
+    // Players
+    players: Vec<Player>,
+    players_count: Option<i32>,
+    players_loading: bool,
+    players_error: String,
+    players_generation: u64,
+    players_debounce: u64,
+    players_page: i32,
+    players_page_size: i32,
+    players_sort: PlayerSort,
+    players_direction: SortDirection,
+    selected_player: Option<usize>,
+    selected_player_name: Option<String>,
+    player_info: Option<PlayerGameInfo>,
+    player_info_loading: bool,
+    player_info_error: String,
+    player_info_generation: u64,
+    player_progress: Option<f64>,
+    // Tournaments
+    tournaments: Vec<Event>,
+    tournaments_count: Option<i32>,
+    tournaments_loading: bool,
+    tournaments_error: String,
+    tournaments_generation: u64,
+    tournaments_debounce: u64,
+    tournaments_page: i32,
+    tournaments_page_size: i32,
+    tournaments_sort: TournamentSort,
+    tournaments_direction: SortDirection,
+    selected_tournament: Option<usize>,
+    selected_tournament_name: Option<String>,
+    tournament_games: Vec<NormalizedGame>,
+    tournament_games_loading: bool,
+    tournament_games_error: String,
+    tournament_games_generation: u64,
+    tournament_tab: TournamentTab,
+    tournament_page: i32,
+    tournament_page_size: i32,
+    tournament_sort: TournamentSortField,
+    tournament_direction: SortDirection,
+}
+
+impl DatabaseViewState {
+    fn new(path: PathBuf, title: String, managed: bool) -> Self {
+        Self {
+            path,
+            title,
+            managed,
+            tab: DbTab::Games,
+            games: Vec::new(),
+            games_count: None,
+            games_loading: false,
+            games_error: String::new(),
+            games_generation: 0,
+            games_page: 1,
+            games_page_size: 25,
+            games_sort: GameSort::Date,
+            games_direction: SortDirection::Desc,
+            filter_sides: Sides::WhiteBlack,
+            filter_outcome: None,
+            games_selection: GameSelection::default(),
+            selected_game: None,
+            selected_game_id: None,
+            preview_tree: None,
+            players: Vec::new(),
+            players_count: None,
+            players_loading: false,
+            players_error: String::new(),
+            players_generation: 0,
+            players_debounce: 0,
+            players_page: 1,
+            players_page_size: 25,
+            players_sort: PlayerSort::Name,
+            players_direction: SortDirection::Asc,
+            selected_player: None,
+            selected_player_name: None,
+            player_info: None,
+            player_info_loading: false,
+            player_info_error: String::new(),
+            player_info_generation: 0,
+            player_progress: None,
+            tournaments: Vec::new(),
+            tournaments_count: None,
+            tournaments_loading: false,
+            tournaments_error: String::new(),
+            tournaments_generation: 0,
+            tournaments_debounce: 0,
+            tournaments_page: 1,
+            tournaments_page_size: 25,
+            tournaments_sort: TournamentSort::Name,
+            tournaments_direction: SortDirection::Asc,
+            selected_tournament: None,
+            selected_tournament_name: None,
+            tournament_games: Vec::new(),
+            tournament_games_loading: false,
+            tournament_games_error: String::new(),
+            tournament_games_generation: 0,
+            tournament_tab: TournamentTab::Games,
+            tournament_page: 1,
+            tournament_page_size: 10,
+            tournament_sort: TournamentSortField::Date,
+            tournament_direction: SortDirection::Asc,
+        }
+    }
+}
+
+struct CollectionDialog {
+    kind: CollectionDialogKind,
+    file: PathBuf,
+    ids: Vec<i32>,
+    title: String,
+    create_new: bool,
+    destination: Option<PathBuf>,
+    error: String,
+}
+
+enum CollectionDialogKind {
+    Copy,
+    Delete,
+}
+
+struct DatabasePanelState {
+    fen: String,
+    reference: Option<PathBuf>,
+    tab: DbPanelTab,
+    generation: u64,
+    games_generation: u64,
+    cancel: Option<CancelToken>,
+    stats: Vec<PositionStats>,
+    loading_stats: bool,
+    stats_error: Option<String>,
+    stats_done: Option<(PathBuf, String)>,
+    games: Vec<NormalizedGame>,
+    games_count: Option<i32>,
+    games_page: i32,
+    loading_games: bool,
+    games_error: Option<String>,
+    games_done: Option<(PathBuf, String, i32)>,
+    selected_game: Option<usize>,
+    selected_game_id: Option<i32>,
+}
+
+impl Default for DatabasePanelState {
+    fn default() -> Self {
+        Self {
+            fen: String::new(),
+            reference: None,
+            tab: DbPanelTab::Stats,
+            generation: 0,
+            games_generation: 0,
+            cancel: None,
+            stats: Vec::new(),
+            loading_stats: false,
+            stats_error: None,
+            stats_done: None,
+            games: Vec::new(),
+            games_count: None,
+            games_page: 1,
+            loading_games: false,
+            games_error: None,
+            games_done: None,
+            selected_game: None,
+            selected_game_id: None,
+        }
+    }
+}
+
+pub(crate) struct Databases {
+    service: Arc<DatabaseService>,
+    profile_dir: Option<PathBuf>,
+    state: DatabaseProfileState,
+    pub(crate) entries: Vec<DatabaseEntry>,
+    list_generation: u64,
+    list_loading: bool,
+    pub(crate) search: Entity<TextField>,
+    pub(crate) selected: Option<PathBuf>,
+    pub(crate) reference: Option<PathBuf>,
+    error: String,
+    message: String,
+    add_open: bool,
+    add_tab: AddTab,
+    add_files: Vec<PathBuf>,
+    add_error: String,
+    add_title: Entity<TextField>,
+    add_description: Entity<TextField>,
+    edit_title: Entity<TextField>,
+    edit_description: Entity<TextField>,
+    merge_player1: Entity<TextField>,
+    merge_player2: Entity<TextField>,
+    job: Option<DatabaseJob>,
+    job_counter: u64,
+    #[cfg(test)]
+    pub(crate) cancel_after_games: Option<u32>,
+    delete_confirm: Option<PathBuf>,
+    delete_game_confirm: Option<(PathBuf, i32, String)>,
+    game_filter_fields: GameFilterFields,
+    filter_sides: Sides,
+    filter_outcome: Option<String>,
+    player_filter_fields: PlayerFilterFields,
+    pub(crate) players_search: Entity<TextField>,
+    pub(crate) tournaments_search: Entity<TextField>,
+    view: Option<DatabaseViewState>,
+    collection_dialog: Option<CollectionDialog>,
+    panel: DatabasePanelState,
+    game_scroll: UniformListScrollHandle,
+    player_scroll: UniformListScrollHandle,
+    tournament_scroll: UniformListScrollHandle,
+}
+
+fn text_field(
+    cx: &mut Context<Workspace>,
+    debug: &'static str,
+    aria: &'static str,
+    placeholder: &'static str,
+    value: &str,
+) -> Entity<TextField> {
+    cx.new(|cx| {
+        let mut field = TextField::new(cx, t(placeholder))
+            .with_identity(debug, aria)
+            .without_icon();
+        field.set_text(value.to_string(), cx);
+        field
+    })
+}
+
+impl Databases {
+    pub(crate) fn new(cx: &mut Context<Workspace>) -> Self {
+        let search = cx.new(|cx| {
+            TextField::new(cx, t("Search")).with_identity("databases-search", "Search databases")
+        });
+        let make = |cx: &mut Context<Workspace>,
+                    debug: &'static str,
+                    aria: &'static str,
+                    placeholder: &'static str| {
+            text_field(cx, debug, aria, placeholder, "")
+        };
+        let game_filter_fields = GameFilterFields {
+            player1: make(cx, "db-filter-player1", "Player 1", "Player 1"),
+            player2: make(cx, "db-filter-player2", "Player 2", "Player 2"),
+            elo1_min: make(cx, "db-filter-elo1-min", "Player 1 minimum ELO", "0"),
+            elo1_max: make(cx, "db-filter-elo1-max", "Player 1 maximum ELO", "3000"),
+            elo2_min: make(cx, "db-filter-elo2-min", "Player 2 minimum ELO", "0"),
+            elo2_max: make(cx, "db-filter-elo2-max", "Player 2 maximum ELO", "3000"),
+            event: make(cx, "db-filter-event", "Tournament or event", "Event"),
+            from: make(cx, "db-filter-from", "From date", "From"),
+            to: make(cx, "db-filter-to", "To date", "To"),
+        };
+        let player_filter_fields = PlayerFilterFields {
+            min_elo: make(cx, "db-player-filter-min", "Minimum ELO", "Min ELO"),
+            max_elo: make(cx, "db-player-filter-max", "Maximum ELO", "Max ELO"),
+        };
+        let players_search = cx.new(|cx| {
+            TextField::new(cx, t("Search")).with_identity("db-players-search", "Search players")
+        });
+        let tournaments_search = cx.new(|cx| {
+            TextField::new(cx, t("Search")).with_identity("db-tournaments-search", "Search events")
+        });
+        Self {
+            service: Arc::new(DatabaseService::new()),
+            profile_dir: None,
+            state: DatabaseProfileState::default(),
+            entries: Vec::new(),
+            list_generation: 0,
+            list_loading: false,
+            search,
+            selected: None,
+            reference: None,
+            error: String::new(),
+            message: String::new(),
+            add_open: false,
+            add_tab: AddTab::Import,
+            add_files: Vec::new(),
+            add_error: String::new(),
+            add_title: text_field(cx, "db-add-title", "Database name", "Name", ""),
+            add_description: text_field(
+                cx,
+                "db-add-description",
+                "Database description",
+                "Description",
+                "",
+            ),
+            edit_title: text_field(cx, "db-edit-title", "Database name", "Name", ""),
+            edit_description: text_field(
+                cx,
+                "db-edit-description",
+                "Database description",
+                "Description",
+                "",
+            ),
+            merge_player1: text_field(cx, "db-merge-player1", "Player 1", "Player 1", ""),
+            merge_player2: text_field(cx, "db-merge-player2", "Player 2", "Player 2", ""),
+            job: None,
+            job_counter: 0,
+            #[cfg(test)]
+            cancel_after_games: None,
+            delete_confirm: None,
+            delete_game_confirm: None,
+            game_filter_fields,
+            filter_sides: Sides::WhiteBlack,
+            filter_outcome: None,
+            player_filter_fields,
+            players_search,
+            tournaments_search,
+            view: None,
+            collection_dialog: None,
+            panel: DatabasePanelState::default(),
+            game_scroll: UniformListScrollHandle::new(),
+            player_scroll: UniformListScrollHandle::new(),
+            tournament_scroll: UniformListScrollHandle::new(),
+        }
+    }
+}
+
+fn format_number(value: i32) -> String {
+    let negative = value < 0;
+    let digits = value.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, ch) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    if negative { format!("-{out}") } else { out }
+}
+
+fn format_bytes(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["Bytes", "KB", "MB", "GB", "TB"];
+    if bytes == 0 {
+        return "0 Bytes".to_string();
+    }
+    let mut value = bytes as f64;
+    let mut unit = 0usize;
+    while value >= 1024. && unit < UNITS.len() - 1 {
+        value /= 1024.;
+        unit += 1;
+    }
+    format!("{:.2} {}", value, UNITS[unit])
+}
+
+fn outcome_text(outcome: &Outcome) -> &'static str {
+    match outcome {
+        Outcome::WhiteWin => "1-0",
+        Outcome::BlackWin => "0-1",
+        Outcome::Draw => "1/2-1/2",
+        Outcome::Unknown => "*",
+    }
+}
+
+fn result_display(outcome: &Outcome) -> &'static str {
+    match outcome {
+        Outcome::WhiteWin => "1–0",
+        Outcome::BlackWin => "0–1",
+        Outcome::Draw => "½–½",
+        Outcome::Unknown => "*",
+    }
+}
+
+fn sides_label(sides: &Sides) -> &'static str {
+    match sides {
+        Sides::WhiteBlack => "White / Black",
+        Sides::BlackWhite => "Black / White",
+        Sides::Any => "Any",
+    }
+}
+
+fn outcome_cycle(current: &Option<String>) -> Option<String> {
+    match current.as_deref() {
+        None => Some("1-0".into()),
+        Some("1-0") => Some("0-1".into()),
+        Some("0-1") => Some("1/2-1/2".into()),
+        _ => None,
+    }
+}
+
+fn outcome_cycle_label(value: &Option<String>) -> String {
+    match value.as_deref() {
+        None => t("Any result").to_string(),
+        Some("1-0") => "1–0".to_string(),
+        Some("0-1") => "0–1".to_string(),
+        Some("1/2-1/2") => "½–½".to_string(),
+        Some(other) => other.to_string(),
+    }
+}
+
+fn sanitize_filename(name: &str) -> String {
+    let cleaned: String = name
+        .trim()
+        .chars()
+        .map(|ch| {
+            if ch.is_control() || matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+            {
+                '_'
+            } else {
+                ch
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim().trim_matches('.').to_string();
+    if trimmed.is_empty() {
+        "database".into()
+    } else {
+        trimmed
+    }
+}
+
+fn normalize_date(value: &str) -> Result<Option<String>, String> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    let normalized = value.replace('-', ".");
+    let parts: Vec<&str> = normalized.split('.').collect();
+    if parts.len() == 3
+        && parts[0].len() == 4
+        && parts[1].len() == 2
+        && parts[2].len() == 2
+        && parts
+            .iter()
+            .all(|part| part.chars().all(|ch| ch.is_ascii_digit()))
+    {
+        Ok(Some(normalized))
+    } else {
+        Err(t("Use dates in YYYY-MM-DD format.").to_string())
+    }
+}
+
+fn parse_elo_range(min: &str, max: &str) -> Result<Option<(i32, i32)>, String> {
+    let min = min.trim();
+    let max = max.trim();
+    let min = if min.is_empty() {
+        0
+    } else {
+        min.parse::<i32>()
+            .map_err(|_| t("Invalid ELO range").to_string())?
+    };
+    let max = if max.is_empty() {
+        3000
+    } else {
+        max.parse::<i32>()
+            .map_err(|_| t("Invalid ELO range").to_string())?
+    };
+    if min < 0 || max < 0 || min > max {
+        return Err(t("Invalid ELO range").to_string());
+    }
+    if min == 0 && max == 3000 {
+        Ok(None)
+    } else {
+        Ok(Some((min, max)))
+    }
+}
+
+fn pgn_for_game(game: &NormalizedGame) -> String {
+    let mut tags: Vec<(&str, String)> = Vec::new();
+    tags.push((
+        "Event",
+        if game.event.trim().is_empty() {
+            "?".into()
+        } else {
+            game.event.clone()
+        },
+    ));
+    tags.push((
+        "Site",
+        if game.site.trim().is_empty() {
+            "?".into()
+        } else {
+            game.site.clone()
+        },
+    ));
+    tags.push((
+        "Date",
+        game.date
+            .clone()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| "????.??.??".into()),
+    ));
+    if let Some(round) = &game.round
+        && !round.trim().is_empty()
+    {
+        tags.push(("Round", round.clone()));
+    }
+    tags.push((
+        "White",
+        if game.white.trim().is_empty() {
+            "?".into()
+        } else {
+            game.white.clone()
+        },
+    ));
+    tags.push((
+        "Black",
+        if game.black.trim().is_empty() {
+            "?".into()
+        } else {
+            game.black.clone()
+        },
+    ));
+    tags.push(("Result", outcome_text(&game.result).to_string()));
+    if let Some(elo) = game.white_elo
+        && elo > 0
+    {
+        tags.push(("WhiteElo", elo.to_string()));
+    }
+    if let Some(elo) = game.black_elo
+        && elo > 0
+    {
+        tags.push(("BlackElo", elo.to_string()));
+    }
+    if let Some(time_control) = &game.time_control
+        && !time_control.trim().is_empty()
+    {
+        tags.push(("TimeControl", time_control.clone()));
+    }
+    if game.fen != DEFAULT_FEN {
+        tags.push(("SetUp", "1".into()));
+        tags.push(("FEN", game.fen.clone()));
+    }
+    if let Some(other) = &game.other {
+        for key in ["WhiteTitle", "BlackTitle"] {
+            if let Some(value) = other.get(key)
+                && !value.trim().is_empty()
+            {
+                tags.push((key, value.clone()));
+            }
+        }
+    }
+    let mut pgn = String::new();
+    for (name, value) in tags {
+        pgn.push('[');
+        pgn.push_str(name);
+        pgn.push_str(" \"");
+        for ch in value.chars() {
+            if ch == '\\' || ch == '"' {
+                pgn.push('\\');
+            }
+            pgn.push(ch);
+        }
+        pgn.push_str("\"]\n");
+    }
+    pgn.push('\n');
+    let moves = game.moves.trim();
+    pgn.push_str(moves);
+    if !moves.is_empty() {
+        pgn.push(' ');
+    }
+    pgn.push_str(outcome_text(&game.result));
+    pgn.push('\n');
+    pgn
+}
+
+fn tree_from_game(game: &NormalizedGame) -> Result<Tree, String> {
+    Tree::parse(&pgn_for_game(game)).map_err(|error| error.to_string())
+}
+
+fn select_mainline_end(tree: &mut Tree) {
+    loop {
+        let next = tree.nodes()[tree.current()].children.first().copied();
+        match next {
+            Some(child) => tree.select(child),
+            None => break,
+        }
+    }
+}
+
+fn db_error_text(error: &DbError) -> String {
+    match error {
+        DbError::Cancelled => t("Operation cancelled").to_string(),
+        other => {
+            let message = other.to_string();
+            let lower = message.to_ascii_lowercase();
+            if lower.contains("aixchess")
+                || lower.contains("match_fen")
+                || lower.contains("matches_fen")
+                || lower.contains("next_move_at_fen")
+                || lower.contains("extension")
+            {
+                format!(
+                    "{} {message}",
+                    t(
+                        "Position search needs the AIX extension, which is not available on this platform."
+                    )
+                )
+            } else {
+                message
+            }
+        }
+    }
+}
+
+fn ensure_pgn_path(path: PathBuf) -> PathBuf {
+    if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("pgn"))
+    {
+        path
+    } else {
+        let mut value = path.into_os_string();
+        value.push(".pgn");
+        PathBuf::from(value)
+    }
+}
+
+type PlayerSummary = (
+    usize,
+    usize,
+    usize,
+    usize,
+    Vec<(String, usize, Option<i32>)>,
+);
+
+fn player_summary(info: &PlayerGameInfo) -> PlayerSummary {
+    let mut games = 0usize;
+    let mut wins = 0usize;
+    let mut draws = 0usize;
+    let mut losses = 0usize;
+    let mut sites: Vec<(String, usize, Option<i32>)> = Vec::new();
+    for site in &info.site_stats_data {
+        let mut site_games = 0usize;
+        let mut best_elo: Option<i32> = None;
+        for item in &site.data {
+            games += 1;
+            site_games += 1;
+            match item.result {
+                GameOutcome::Won => wins += 1,
+                GameOutcome::Drawn => draws += 1,
+                GameOutcome::Lost => losses += 1,
+            }
+            if item.player_elo > 0 {
+                best_elo = Some(best_elo.map_or(item.player_elo, |v| v.max(item.player_elo)));
+            }
+        }
+        let name = if site.site.trim().is_empty() {
+            t("Unknown").to_string()
+        } else {
+            site.site.clone()
+        };
+        sites.push((name, site_games, best_elo));
+    }
+    sites.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    (games, wins, draws, losses, sites)
+}
+
+fn tournament_leaderboard(games: &[NormalizedGame]) -> Vec<(String, f64)> {
+    let mut points: BTreeMap<String, f64> = BTreeMap::new();
+    let points_for = |game: &NormalizedGame, player: &str| -> f64 {
+        let white = game.white == player;
+        match (&game.result, white) {
+            (Outcome::WhiteWin, true) | (Outcome::BlackWin, false) => 1.0,
+            (Outcome::WhiteWin, false) | (Outcome::BlackWin, true) => 0.0,
+            (Outcome::Draw, _) => 0.5,
+            (Outcome::Unknown, _) => 0.0,
+        }
+    };
+    for game in games {
+        if !game.white.trim().is_empty() {
+            *points.entry(game.white.clone()).or_default() += points_for(game, &game.white);
+        }
+        if !game.black.trim().is_empty() {
+            *points.entry(game.black.clone()).or_default() += points_for(game, &game.black);
+        }
+    }
+    let mut rows: Vec<(String, f64)> = points.into_iter().collect();
+    rows.sort_by(|a, b| {
+        b.1.partial_cmp(&a.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
+    });
+    rows
+}
+
+impl Workspace {
+    #[cfg(test)]
+    pub(crate) fn configure_database_extension(&mut self, path: PathBuf) {
+        self.databases.service = Arc::new(DatabaseService {
+            runtime: tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(1)
+                .thread_name("ec-db")
+                .enable_all()
+                .build()
+                .expect("failed to create database runtime"),
+            db: DbService::with_extension_path(path.clone()),
+            extension: Some(path),
+            extension_error: None,
+        });
+    }
+
+    fn database_dir(&self) -> Option<PathBuf> {
+        self.databases
+            .profile_dir
+            .as_ref()
+            .map(|dir| dir.join("databases"))
+    }
+
+    fn is_managed_path(&self, path: &Path) -> bool {
+        self.databases
+            .profile_dir
+            .as_ref()
+            .is_some_and(|dir| path.starts_with(dir.join("databases")))
+    }
+
+    fn persist_database_state(&mut self) {
+        let Some(dir) = self.databases.profile_dir.clone() else {
+            return;
+        };
+        self.databases.state.reference = self.databases.reference.clone();
+        let _ = std::fs::create_dir_all(&dir);
+        match serde_json::to_vec_pretty(&self.databases.state) {
+            Ok(bytes) => {
+                if let Err(error) = std::fs::write(dir.join(STATE_FILE), bytes) {
+                    self.databases.error = format!("{}: {error}", t("Database storage error"));
+                }
+            }
+            Err(error) => {
+                self.databases.error = format!("{}: {error}", t("Database storage error"));
+            }
+        }
+    }
+
+    fn fill_edit_fields(&mut self, entry: &DatabaseEntry, cx: &mut Context<Self>) {
+        let title = entry.title();
+        let description = entry
+            .info
+            .as_ref()
+            .map(|info| info.description.clone())
+            .unwrap_or_default();
+        self.databases
+            .edit_title
+            .update(cx, |field, cx| field.set_text(title, cx));
+        self.databases
+            .edit_description
+            .update(cx, |field, cx| field.set_text(description, cx));
+        self.databases
+            .merge_player1
+            .update(cx, |field, cx| field.set_text(String::new(), cx));
+        self.databases
+            .merge_player2
+            .update(cx, |field, cx| field.set_text(String::new(), cx));
+    }
+
+    pub(crate) fn load_database_state_from_dir(&mut self, dir: PathBuf, cx: &mut Context<Self>) {
+        self.databases.profile_dir = Some(dir.clone());
+        let _ = std::fs::create_dir_all(dir.join("databases"));
+        if let Ok(bytes) = std::fs::read(dir.join(STATE_FILE)) {
+            match serde_json::from_slice::<DatabaseProfileState>(&bytes) {
+                Ok(state) => self.databases.state = state,
+                Err(error) => {
+                    self.databases.error = format!("{}: {error}", t("Database settings invalid"));
+                }
+            }
+        }
+        self.databases.reference = self.databases.state.reference.clone();
+        self.refresh_database_list(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn refresh_database_list(&mut self, cx: &mut Context<Self>) {
+        let managed_dir = self.database_dir();
+        let mut paths: Vec<PathBuf> = Vec::new();
+        if let Some(dir) = &managed_dir
+            && let Ok(entries) = std::fs::read_dir(dir)
+        {
+            let mut found: Vec<PathBuf> = entries
+                .filter_map(|entry| entry.ok())
+                .map(|entry| entry.path())
+                .filter(|path| {
+                    path.extension().is_some_and(|ext| {
+                        ext.eq_ignore_ascii_case("duckdb") || ext.eq_ignore_ascii_case("db3")
+                    })
+                })
+                .collect();
+            found.sort();
+            paths.extend(found);
+        }
+        for path in &self.databases.state.opened {
+            if !paths.contains(path) {
+                paths.push(path.clone());
+            }
+        }
+        paths.sort();
+        paths.dedup();
+        let generation = {
+            self.databases.list_generation += 1;
+            self.databases.list_loading = true;
+            self.databases.list_generation
+        };
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        // Databases outside the GPUI profile belong to the user or the Tauri
+        // app: DuckDB opens them read-only, so no code path can change them.
+        for path in &paths {
+            let managed = managed_dir
+                .as_ref()
+                .is_some_and(|dir| path.starts_with(dir));
+            if let Err(error) = db.set_read_only(path, !managed) {
+                self.databases.error = db_error_text(&error);
+            }
+        }
+        let managed_dir_for_task = managed_dir.clone();
+        spawn_db_future(
+            cx,
+            &service,
+            async move {
+                let mut entries = Vec::new();
+                for path in paths {
+                    let managed = managed_dir_for_task
+                        .as_ref()
+                        .is_some_and(|dir| path.starts_with(dir));
+                    match db.get_db_info(path.clone()).await {
+                        Ok(info) => entries.push(DatabaseEntry {
+                            path,
+                            info: Some(info),
+                            error: String::new(),
+                            managed,
+                        }),
+                        Err(error) => entries.push(DatabaseEntry {
+                            path,
+                            info: None,
+                            error: db_error_text(&error),
+                            managed,
+                        }),
+                    }
+                }
+                (generation, entries)
+            },
+            |view, (generation, entries), cx| {
+                if view.databases.list_generation != generation {
+                    return;
+                }
+                view.databases.list_loading = false;
+                view.databases.entries = entries;
+                if let Some(selected) = view.databases.selected.clone()
+                    && !view
+                        .databases
+                        .entries
+                        .iter()
+                        .any(|entry| entry.path == selected)
+                {
+                    view.databases.selected = None;
+                }
+                if let Some(reference) = view.databases.reference.clone()
+                    && !view
+                        .databases
+                        .entries
+                        .iter()
+                        .any(|entry| entry.path == reference && entry.ready().is_some())
+                {
+                    view.databases.reference = None;
+                    view.persist_database_state();
+                }
+                if let Some(entry) = view.databases.selected.clone().and_then(|selected| {
+                    view.databases
+                        .entries
+                        .iter()
+                        .find(|entry| entry.path == selected)
+                        .cloned()
+                }) {
+                    view.fill_edit_fields(&entry, cx);
+                }
+            },
+        );
+    }
+
+    pub(crate) fn show_databases_page(&mut self, cx: &mut Context<Self>) {
+        self.page = Page::Databases;
+        self.refresh_database_list(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn database_open_add_dialog(&mut self, cx: &mut Context<Self>) {
+        if self.databases.job.is_some() {
+            return;
+        }
+        self.databases.add_open = true;
+        self.databases.add_error.clear();
+        self.databases.add_files.clear();
+        self.databases
+            .add_title
+            .update(cx, |field, cx| field.set_text(String::new(), cx));
+        self.databases
+            .add_description
+            .update(cx, |field, cx| field.set_text(String::new(), cx));
+        cx.notify();
+    }
+
+    pub(crate) fn database_close_add_dialog(&mut self, cx: &mut Context<Self>) {
+        if self.databases.job.is_some() {
+            return;
+        }
+        self.databases.add_open = false;
+        self.databases.add_error.clear();
+        cx.notify();
+    }
+
+    fn database_add_dialog_tab(&mut self, tab: AddTab, cx: &mut Context<Self>) {
+        self.databases.add_tab = tab;
+        self.databases.add_error.clear();
+        cx.notify();
+    }
+
+    pub(crate) fn database_pick_pgn_files(&mut self, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: Some(t("Select PGN files").into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let result = paths.await;
+            this.update(cx, |view, cx| match result {
+                Ok(Ok(Some(paths))) => {
+                    if !paths.is_empty() {
+                        view.databases.add_files = paths.clone();
+                        let title = view.databases.add_title.read(cx).text();
+                        if title.trim().is_empty()
+                            && let Some(first) = paths.first()
+                        {
+                            let name = first
+                                .file_name()
+                                .map(|name| name.to_string_lossy().into_owned())
+                                .unwrap_or_default();
+                            let lower = name.to_ascii_lowercase();
+                            let trimmed =
+                                if lower.ends_with(".pgn.zst") || lower.ends_with(".pgn.bz2") {
+                                    &name[..name.len() - 8]
+                                } else if lower.ends_with(".pgn") {
+                                    &name[..name.len() - 4]
+                                } else {
+                                    name.as_str()
+                                };
+                            let title = trimmed.replace(['_', '-'], " ").trim().to_string();
+                            let mut chars = title.chars();
+                            let title = match chars.next() {
+                                Some(first) => {
+                                    format!("{}{}", first.to_uppercase(), chars.as_str())
+                                }
+                                None => title,
+                            };
+                            view.databases.add_title.update(cx, |field, cx| {
+                                field.set_text(title, cx);
+                            });
+                        }
+                    }
+                    view.databases.add_error.clear();
+                    cx.notify();
+                }
+                Ok(Err(error)) => {
+                    view.databases.add_error =
+                        format!("{}: {error}", t("Could not open file picker"));
+                    cx.notify();
+                }
+                _ => {}
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(crate) fn database_pick_existing(&mut self, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(t("Open database file").into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let result = paths.await;
+            this.update(cx, |view, cx| match result {
+                Ok(Ok(Some(mut paths))) => {
+                    if let Some(path) = paths.pop() {
+                        view.database_add_existing(path, cx);
+                    }
+                }
+                Ok(Err(error)) => {
+                    view.databases.add_error =
+                        format!("{}: {error}", t("Could not open file picker"));
+                    cx.notify();
+                }
+                _ => {}
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(crate) fn database_add_existing(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let extension_ok = path.extension().is_some_and(|ext| {
+            ext.eq_ignore_ascii_case("duckdb") || ext.eq_ignore_ascii_case("db3")
+        });
+        if !extension_ok {
+            self.databases.add_error = t("Select a .duckdb or .db3 database file.").to_string();
+            cx.notify();
+            return;
+        }
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        let task_path = path.clone();
+        spawn_db_future(
+            cx,
+            &service,
+            async move { db.get_db_info(task_path).await },
+            move |view, result, cx| match result {
+                Ok(_info) => {
+                    view.databases.add_error.clear();
+                    let managed = view.is_managed_path(&path);
+                    if !managed && !view.databases.state.opened.contains(&path) {
+                        view.databases.state.opened.push(path.clone());
+                    }
+                    view.databases.selected = Some(path.clone());
+                    view.databases.add_open = false;
+                    view.persist_database_state();
+                    view.refresh_database_list(cx);
+                }
+                Err(error) => {
+                    view.databases.add_error = db_error_text(&error);
+                }
+            },
+        );
+        cx.notify();
+    }
+
+    fn unique_database_path(&self, source: &Path, extension: &str) -> Option<PathBuf> {
+        let dir = self.database_dir()?;
+        let _ = std::fs::create_dir_all(&dir);
+        let stem = sanitize_filename(
+            source
+                .file_stem()
+                .and_then(|value| value.to_str())
+                .unwrap_or("database"),
+        );
+        let mut candidate = dir.join(format!("{stem}.{extension}"));
+        let mut suffix = 1u32;
+        while candidate.exists() {
+            candidate = dir.join(format!("{stem} ({suffix}).{extension}"));
+            suffix += 1;
+        }
+        Some(candidate)
+    }
+
+    pub(crate) fn database_start_import(&mut self, cx: &mut Context<Self>) {
+        let title = self.databases.add_title.read(cx).text().trim().to_string();
+        let description = self
+            .databases
+            .add_description
+            .read(cx)
+            .text()
+            .trim()
+            .to_string();
+        let files = self.databases.add_files.clone();
+        if title.is_empty() {
+            self.databases.add_error = t("Name is required").to_string();
+            cx.notify();
+            return;
+        }
+        if files.is_empty() {
+            self.databases.add_error = t("Path is required").to_string();
+            cx.notify();
+            return;
+        }
+        if self
+            .databases
+            .entries
+            .iter()
+            .filter_map(|entry| entry.info.as_ref())
+            .any(|info| !info.needs_conversion && info.title == title)
+        {
+            self.databases.add_error = t("Name already used").to_string();
+            cx.notify();
+            return;
+        }
+        let Some(dir) = self.database_dir() else {
+            self.databases.add_error = t("Database storage error").to_string();
+            cx.notify();
+            return;
+        };
+        let _ = std::fs::create_dir_all(&dir);
+        let stem = sanitize_filename(&title);
+        let mut dest = dir.join(format!("{stem}.duckdb"));
+        let mut suffix = 1u32;
+        while dest.exists() {
+            dest = dir.join(format!("{stem} ({suffix}).duckdb"));
+            suffix += 1;
+        }
+        self.databases.add_error.clear();
+        let description_opt = if description.is_empty() {
+            None
+        } else {
+            Some(description)
+        };
+        self.start_import_job(files, dest, title, description_opt, cx);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn database_start_import_files(
+        &mut self,
+        files: Vec<PathBuf>,
+        title: String,
+        description: String,
+        cx: &mut Context<Self>,
+    ) {
+        let title = title.trim().to_string();
+        if title.is_empty() {
+            self.databases.add_error = t("Name is required").to_string();
+            cx.notify();
+            return;
+        }
+        if files.is_empty() {
+            self.databases.add_error = t("Path is required").to_string();
+            cx.notify();
+            return;
+        }
+        let Some(dir) = self.database_dir() else {
+            self.databases.add_error = t("Database storage error").to_string();
+            cx.notify();
+            return;
+        };
+        let _ = std::fs::create_dir_all(&dir);
+        let stem = sanitize_filename(&title);
+        let mut dest = dir.join(format!("{stem}.duckdb"));
+        let mut suffix = 1u32;
+        while dest.exists() {
+            dest = dir.join(format!("{stem} ({suffix}).duckdb"));
+            suffix += 1;
+        }
+        self.databases.add_error.clear();
+        let description_opt = if description.trim().is_empty() {
+            None
+        } else {
+            Some(description.trim().to_string())
+        };
+        self.start_import_job(files, dest, title, description_opt, cx);
+    }
+
+    fn start_import_job(
+        &mut self,
+        files: Vec<PathBuf>,
+        dest: PathBuf,
+        title: String,
+        description: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let job_id = {
+            self.databases.job_counter += 1;
+            self.databases.job_counter
+        };
+        let token = CancelToken::new();
+        let label = files
+            .first()
+            .and_then(|path| path.file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| title.clone());
+        self.databases.job = Some(DatabaseJob {
+            id: job_id,
+            kind: JobKind::Import { dest: dest.clone() },
+            label,
+            cancel: token.clone(),
+            cancelling: false,
+            progress_games: 0,
+            progress_elapsed: 0,
+            progress_name: None,
+            started: Instant::now(),
+            _temp_dir: None,
+        });
+        #[cfg(test)]
+        let cancel_after = self.databases.cancel_after_games.take();
+        #[cfg(not(test))]
+        let cancel_after: Option<u32> = None;
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        let dest_task = dest.clone();
+        let title_task = title.clone();
+        spawn_progress_task(
+            cx,
+            &service,
+            token,
+            cancel_after,
+            move |sink, cancel| async move {
+                db.convert_pgn(
+                    files,
+                    dest_task,
+                    None,
+                    title_task,
+                    description,
+                    sink,
+                    cancel,
+                )
+                .await
+            },
+            move |view, event| {
+                if let Some(job) = &mut view.databases.job
+                    && job.id == job_id
+                    && let DbProgressEvent::Convert {
+                        games,
+                        elapsed,
+                        name,
+                    } = event
+                {
+                    job.progress_games = games;
+                    job.progress_elapsed = elapsed;
+                    if name.is_some() {
+                        job.progress_name = name;
+                    }
+                }
+            },
+            move |view, result, cx| {
+                let outcome = match result {
+                    Ok(()) => JobOutcome::Done,
+                    Err(DbError::Cancelled) => JobOutcome::Cancelled,
+                    Err(error) => JobOutcome::Failed(db_error_text(&error)),
+                };
+                view.finish_database_job(job_id, outcome, cx);
+            },
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn database_convert_legacy(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if self.databases.job.is_some() {
+            return;
+        }
+        let Some(dest) = self.unique_database_path(&path, "duckdb") else {
+            self.databases.error = t("Database storage error").to_string();
+            cx.notify();
+            return;
+        };
+        let temp_dir = match tempfile::tempdir() {
+            Ok(dir) => dir,
+            Err(error) => {
+                self.databases.error = format!("{}: {error}", t("Database error"));
+                cx.notify();
+                return;
+            }
+        };
+        let copy_path = temp_dir.path().join("legacy-copy.db3");
+        let job_id = {
+            self.databases.job_counter += 1;
+            self.databases.job_counter
+        };
+        let token = CancelToken::new();
+        let label = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.display().to_string());
+        self.databases.job = Some(DatabaseJob {
+            id: job_id,
+            kind: JobKind::Legacy { dest: dest.clone() },
+            label,
+            cancel: token.clone(),
+            cancelling: false,
+            progress_games: 0,
+            progress_elapsed: 0,
+            progress_name: None,
+            started: Instant::now(),
+            _temp_dir: Some(temp_dir),
+        });
+        self.databases.add_open = false;
+        #[cfg(test)]
+        let cancel_after = self.databases.cancel_after_games.take();
+        #[cfg(not(test))]
+        let cancel_after: Option<u32> = None;
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        let source_task = path.clone();
+        let dest_task = dest.clone();
+        spawn_progress_task(
+            cx,
+            &service,
+            token,
+            cancel_after,
+            move |sink, cancel| async move {
+                let copy_for_task = copy_path.clone();
+                tokio::task::spawn_blocking(move || std::fs::copy(&source_task, &copy_for_task))
+                    .await
+                    .map_err(|error| DbError::Io(std::io::Error::other(error.to_string())))?
+                    .map_err(DbError::Io)?;
+                db.convert_legacy_database(copy_path, dest_task, sink, cancel)
+                    .await
+            },
+            move |view, event| {
+                if let Some(job) = &mut view.databases.job
+                    && job.id == job_id
+                    && let DbProgressEvent::Convert {
+                        games,
+                        elapsed,
+                        name,
+                    } = event
+                {
+                    job.progress_games = games;
+                    job.progress_elapsed = elapsed;
+                    if name.is_some() {
+                        job.progress_name = name;
+                    }
+                }
+            },
+            move |view, result, cx| {
+                let outcome = match result {
+                    Ok(()) => JobOutcome::Done,
+                    Err(DbError::Cancelled) => JobOutcome::Cancelled,
+                    Err(error) => JobOutcome::Failed(db_error_text(&error)),
+                };
+                view.finish_database_job(job_id, outcome, cx);
+            },
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn database_cancel_job(&mut self, cx: &mut Context<Self>) {
+        if let Some(job) = &mut self.databases.job {
+            job.cancel.cancel();
+            job.cancelling = true;
+            cx.notify();
+        }
+    }
+
+    fn finish_database_job(&mut self, id: u64, outcome: JobOutcome, cx: &mut Context<Self>) {
+        let Some(job) = self.databases.job.take() else {
+            return;
+        };
+        if job.id != id {
+            self.databases.job = Some(job);
+            return;
+        }
+        let dest = match &job.kind {
+            JobKind::Import { dest } | JobKind::Legacy { dest } | JobKind::AddGames { dest } => {
+                dest.clone()
+            }
+        };
+        match outcome {
+            JobOutcome::Done => {
+                let games = job.progress_games;
+                match &job.kind {
+                    JobKind::Import { .. } => {
+                        self.databases.selected = Some(dest);
+                        self.databases.add_open = false;
+                        self.databases.error.clear();
+                        self.databases.message = format!("{} {games}", t("Imported games:"));
+                    }
+                    JobKind::Legacy { .. } => {
+                        self.databases.selected = Some(dest);
+                        self.databases.add_open = false;
+                        self.databases.error.clear();
+                        self.databases.message = t("Database converted").to_string();
+                    }
+                    JobKind::AddGames { .. } => {
+                        self.databases.error.clear();
+                        self.databases.message = format!("{} {games}", t("Added games:"));
+                    }
+                }
+                self.refresh_database_list(cx);
+            }
+            JobOutcome::Cancelled => {
+                if dest.exists() {
+                    self.databases.selected = Some(dest);
+                }
+                self.databases.add_open = false;
+                self.databases.error = t("Import cancelled.").to_string();
+                self.refresh_database_list(cx);
+            }
+            JobOutcome::Failed(error) => {
+                self.databases.add_open = false;
+                self.databases.error = format!("{}: {error}", t("Database error"));
+                self.refresh_database_list(cx);
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn database_select_entry(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.databases.selected = Some(path.clone());
+        if let Some(entry) = self
+            .databases
+            .entries
+            .iter()
+            .find(|entry| entry.path == path)
+            .cloned()
+        {
+            self.fill_edit_fields(&entry, cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn database_set_reference(&mut self, path: Option<PathBuf>, cx: &mut Context<Self>) {
+        if let Some(path) = &path
+            && !self
+                .databases
+                .entries
+                .iter()
+                .any(|entry| entry.path == *path && entry.ready().is_some())
+        {
+            return;
+        }
+        self.databases.reference = path;
+        self.persist_database_state();
+        self.sync_database_panel(cx);
+        cx.notify();
+    }
+
+    fn readonly_error(&mut self) -> bool {
+        self.databases.error =
+            t("This database was opened read-only outside the GPUI profile.").to_string();
+        true
+    }
+
+    pub(crate) fn database_save_info(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = self.databases.selected.clone() else {
+            return;
+        };
+        if !self.is_managed_path(&path) && self.readonly_error() {
+            cx.notify();
+            return;
+        }
+        let title = self.databases.edit_title.read(cx).text().trim().to_string();
+        if title.is_empty() {
+            self.databases.error = t("Name is required").to_string();
+            cx.notify();
+            return;
+        }
+        let description = self.databases.edit_description.read(cx).text();
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        spawn_db_future(
+            cx,
+            &service,
+            async move { db.edit_db_info(path, Some(title), Some(description)).await },
+            |view, result, cx| match result {
+                Ok(()) => {
+                    view.databases.error.clear();
+                    view.databases.message = t("Database info saved").to_string();
+                    view.refresh_database_list(cx);
+                }
+                Err(error) => {
+                    view.databases.error = format!("{}: {error}", t("Database error"));
+                }
+            },
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn database_compact(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if !self.is_managed_path(&path) && self.readonly_error() {
+            cx.notify();
+            return;
+        }
+        let has_open = self.documents.iter().any(|doc| {
+            doc.read(cx)
+                .database
+                .as_ref()
+                .is_some_and(|origin| origin.path == path)
+        });
+        if has_open {
+            self.databases.error =
+                t("Close games opened from this database before compacting it.").to_string();
+            cx.notify();
+            return;
+        }
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        spawn_db_future(
+            cx,
+            &service,
+            async move { db.compact_database(path).await },
+            |view, result, cx| match result {
+                Ok(()) => {
+                    view.databases.error.clear();
+                    view.databases.message = t("Database compacted").to_string();
+                    view.refresh_database_list(cx);
+                }
+                Err(error) => {
+                    view.databases.error = format!("{}: {error}", t("Database error"));
+                }
+            },
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn database_remove_duplicates(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if !self.is_managed_path(&path) && self.readonly_error() {
+            cx.notify();
+            return;
+        }
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        spawn_db_future(
+            cx,
+            &service,
+            async move { db.delete_duplicated_games(path).await },
+            |view, result, cx| match result {
+                Ok(()) => {
+                    view.databases.error.clear();
+                    view.databases.message = t("Duplicate games removed").to_string();
+                    view.refresh_database_list(cx);
+                    view.reload_current_view(cx);
+                }
+                Err(error) => {
+                    view.databases.error = format!("{}: {error}", t("Database error"));
+                }
+            },
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn database_remove_empty(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if !self.is_managed_path(&path) && self.readonly_error() {
+            cx.notify();
+            return;
+        }
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        spawn_db_future(
+            cx,
+            &service,
+            async move { db.delete_empty_games(path).await },
+            |view, result, cx| match result {
+                Ok(()) => {
+                    view.databases.error.clear();
+                    view.databases.message = t("Empty games removed").to_string();
+                    view.refresh_database_list(cx);
+                    view.reload_current_view(cx);
+                }
+                Err(error) => {
+                    view.databases.error = format!("{}: {error}", t("Database error"));
+                }
+            },
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn database_merge_players(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if !self.is_managed_path(&path) && self.readonly_error() {
+            cx.notify();
+            return;
+        }
+        let player1 = self
+            .databases
+            .merge_player1
+            .read(cx)
+            .text()
+            .trim()
+            .to_string();
+        let player2 = self
+            .databases
+            .merge_player2
+            .read(cx)
+            .text()
+            .trim()
+            .to_string();
+        if player1.is_empty() || player2.is_empty() || player1 == player2 {
+            self.databases.error = t("Enter two different player names.").to_string();
+            cx.notify();
+            return;
+        }
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        spawn_db_future(
+            cx,
+            &service,
+            async move { db.merge_players(path, player1, player2).await },
+            |view, result, cx| match result {
+                Ok(()) => {
+                    view.databases.error.clear();
+                    view.databases.message = t("Players merged").to_string();
+                    view.refresh_database_list(cx);
+                    view.reload_current_view(cx);
+                }
+                Err(error) => {
+                    view.databases.error = format!("{}: {error}", t("Database error"));
+                }
+            },
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn database_request_delete(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if !self.is_managed_path(&path) && self.readonly_error() {
+            cx.notify();
+            return;
+        }
+        self.databases.delete_confirm = Some(path);
+        cx.notify();
+    }
+
+    pub(crate) fn database_cancel_delete(&mut self, cx: &mut Context<Self>) {
+        self.databases.delete_confirm = None;
+        cx.notify();
+    }
+
+    pub(crate) fn database_confirm_delete(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = self.databases.delete_confirm.take() else {
+            return;
+        };
+        if !self.is_managed_path(&path) && self.readonly_error() {
+            cx.notify();
+            return;
+        }
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        let path_task = path.clone();
+        spawn_db_future(
+            cx,
+            &service,
+            async move { db.delete_database(path_task).await },
+            move |view, result, cx| match result {
+                Ok(()) => {
+                    view.databases.error.clear();
+                    view.databases.message = t("Database deleted").to_string();
+                    view.databases.state.opened.retain(|item| item != &path);
+                    if view.databases.selected.as_ref() == Some(&path) {
+                        view.databases.selected = None;
+                        view.databases.view = None;
+                    }
+                    if view.databases.reference.as_ref() == Some(&path) {
+                        view.databases.reference = None;
+                    }
+                    view.persist_database_state();
+                    view.refresh_database_list(cx);
+                }
+                Err(error) => {
+                    view.databases.error = format!("{}: {error}", t("Database error"));
+                }
+            },
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn database_add_games_picker(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if self.databases.job.is_some() {
+            return;
+        }
+        if !self.is_managed_path(&path) && self.readonly_error() {
+            cx.notify();
+            return;
+        }
+        let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: Some(t("Select PGN files").into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let result = paths.await;
+            this.update(cx, |view, cx| match result {
+                Ok(Ok(Some(files))) if !files.is_empty() => {
+                    view.database_add_games(path.clone(), files, cx);
+                }
+                Ok(Err(error)) => {
+                    view.databases.error = format!("{}: {error}", t("Could not open file picker"));
+                    cx.notify();
+                }
+                _ => {}
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(crate) fn database_add_games(
+        &mut self,
+        path: PathBuf,
+        files: Vec<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.is_managed_path(&path) && self.readonly_error() {
+            cx.notify();
+            return;
+        }
+        if files.is_empty() || self.databases.job.is_some() {
+            return;
+        }
+        let job_id = {
+            self.databases.job_counter += 1;
+            self.databases.job_counter
+        };
+        let token = CancelToken::new();
+        let label = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        self.databases.job = Some(DatabaseJob {
+            id: job_id,
+            kind: JobKind::AddGames { dest: path.clone() },
+            label,
+            cancel: token.clone(),
+            cancelling: false,
+            progress_games: 0,
+            progress_elapsed: 0,
+            progress_name: None,
+            started: Instant::now(),
+            _temp_dir: None,
+        });
+        #[cfg(test)]
+        let cancel_after = self.databases.cancel_after_games.take();
+        #[cfg(not(test))]
+        let cancel_after: Option<u32> = None;
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        let dest_task = path.clone();
+        spawn_progress_task(
+            cx,
+            &service,
+            token,
+            cancel_after,
+            move |sink, cancel| async move {
+                db.convert_pgn(files, dest_task, None, String::new(), None, sink, cancel)
+                    .await
+            },
+            move |view, event| {
+                if let Some(job) = &mut view.databases.job
+                    && job.id == job_id
+                    && let DbProgressEvent::Convert {
+                        games,
+                        elapsed,
+                        name,
+                    } = event
+                {
+                    job.progress_games = games;
+                    job.progress_elapsed = elapsed;
+                    if name.is_some() {
+                        job.progress_name = name;
+                    }
+                }
+            },
+            move |view, result, cx| {
+                let outcome = match result {
+                    Ok(()) => JobOutcome::Done,
+                    Err(DbError::Cancelled) => JobOutcome::Cancelled,
+                    Err(error) => JobOutcome::Failed(db_error_text(&error)),
+                };
+                view.finish_database_job(job_id, outcome, cx);
+            },
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn database_export_picker(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let folder = self
+            .databases
+            .profile_dir
+            .clone()
+            .or_else(std::env::home_dir)
+            .unwrap_or_else(|| PathBuf::from("."));
+        let suggested = path
+            .file_stem()
+            .map(|stem| format!("{}.pgn", stem.to_string_lossy()))
+            .unwrap_or_else(|| "database.pgn".into());
+        let prompt = cx.prompt_for_new_path(&folder, Some(&suggested));
+        cx.spawn(async move |this, cx| {
+            let result = prompt.await;
+            this.update(cx, |view, cx| match result {
+                Ok(Ok(Some(dest))) => {
+                    view.export_database_to_pgn(path.clone(), dest, cx);
+                }
+                Ok(Err(error)) => {
+                    view.databases.error = format!("{}: {error}", t("Export failed"));
+                    cx.notify();
+                }
+                _ => {}
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(crate) fn export_database_to_pgn(
+        &mut self,
+        file: PathBuf,
+        dest: PathBuf,
+        cx: &mut Context<Self>,
+    ) {
+        let dest = ensure_pgn_path(dest);
+        if dest.exists() {
+            self.databases.error =
+                t("Choose a new output file; existing files are not overwritten.").to_string();
+            cx.notify();
+            return;
+        }
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        let dest_task = dest.clone();
+        spawn_db_future(
+            cx,
+            &service,
+            async move { db.export_to_pgn(file, dest_task).await },
+            move |view, result, _cx| match result {
+                Ok(()) => {
+                    view.databases.error.clear();
+                    view.databases.message = format!("{} {}", t("Exported to"), dest.display());
+                }
+                Err(error) => {
+                    view.databases.error = format!("{}: {error}", t("Export failed"));
+                }
+            },
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn database_open_view(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let Some(entry) = self
+            .databases
+            .entries
+            .iter()
+            .find(|entry| entry.path == path)
+            .cloned()
+        else {
+            return;
+        };
+        if entry.ready().is_none() {
+            return;
+        }
+        let title = entry.title();
+        let managed = entry.managed;
+        self.databases.selected = Some(path.clone());
+        self.databases.view = Some(DatabaseViewState::new(path, title, managed));
+        self.reset_view_filters(cx);
+        self.page = Page::DatabaseView;
+        self.reload_games(cx);
+        self.sync_database_panel(cx);
+        cx.notify();
+    }
+
+    fn reset_view_filters(&mut self, cx: &mut Context<Self>) {
+        for field in [
+            &self.databases.game_filter_fields.player1,
+            &self.databases.game_filter_fields.player2,
+            &self.databases.game_filter_fields.elo1_min,
+            &self.databases.game_filter_fields.elo1_max,
+            &self.databases.game_filter_fields.elo2_min,
+            &self.databases.game_filter_fields.elo2_max,
+            &self.databases.game_filter_fields.event,
+            &self.databases.game_filter_fields.from,
+            &self.databases.game_filter_fields.to,
+            &self.databases.player_filter_fields.min_elo,
+            &self.databases.player_filter_fields.max_elo,
+            &self.databases.players_search,
+            &self.databases.tournaments_search,
+        ] {
+            field.update(cx, |field, cx| field.set_text(String::new(), cx));
+        }
+        self.databases.filter_sides = Sides::WhiteBlack;
+        self.databases.filter_outcome = None;
+    }
+
+    pub(crate) fn database_back_to_list(&mut self, cx: &mut Context<Self>) {
+        self.databases.view = None;
+        self.databases.collection_dialog = None;
+        self.databases.delete_game_confirm = None;
+        self.page = Page::Databases;
+        self.refresh_database_list(cx);
+        cx.notify();
+    }
+
+    fn database_select_view_tab(&mut self, tab: DbTab, cx: &mut Context<Self>) {
+        let Some(view) = &mut self.databases.view else {
+            return;
+        };
+        if view.tab == tab {
+            return;
+        }
+        view.tab = tab;
+        match tab {
+            DbTab::Games => self.reload_games(cx),
+            DbTab::Players => self.reload_players(cx),
+            DbTab::Tournaments => self.reload_tournaments(cx),
+        }
+        cx.notify();
+    }
+
+    fn reload_current_view(&mut self, cx: &mut Context<Self>) {
+        let Some(tab) = self.databases.view.as_ref().map(|view| view.tab) else {
+            return;
+        };
+        match tab {
+            DbTab::Games => self.reload_games(cx),
+            DbTab::Players => {
+                self.reload_players(cx);
+                if let Some(name) = self
+                    .databases
+                    .view
+                    .as_ref()
+                    .and_then(|view| view.selected_player_name.clone())
+                {
+                    self.start_player_info(name, cx);
+                }
+            }
+            DbTab::Tournaments => {
+                self.reload_tournaments(cx);
+                if self
+                    .databases
+                    .view
+                    .as_ref()
+                    .is_some_and(|view| view.selected_tournament_name.is_some())
+                {
+                    self.reload_tournament_games(cx);
+                }
+            }
+        }
+    }
+
+    fn database_game_query(&self, cx: &App) -> Result<GameQuery, String> {
+        let Some(view) = self.databases.view.as_ref() else {
+            return Err(t("No database selected").to_string());
+        };
+        let text = |field: &Entity<TextField>| field.read(cx).text().trim().to_string();
+        let fields = &self.databases.game_filter_fields;
+        let player1 = text(&fields.player1);
+        let player2 = text(&fields.player2);
+        let event = text(&fields.event);
+        let range1 = parse_elo_range(&text(&fields.elo1_min), &text(&fields.elo1_max))?;
+        let range2 = parse_elo_range(&text(&fields.elo2_min), &text(&fields.elo2_max))?;
+        let start_date = normalize_date(&text(&fields.from))?;
+        let end_date = normalize_date(&text(&fields.to))?;
+        if let (Some(start), Some(end)) = (&start_date, &end_date)
+            && start > end
+        {
+            return Err(t("The start date must be before the end date.").to_string());
+        }
+        Ok(GameQuery {
+            options: Some(QueryOptions {
+                skip_count: false,
+                page: Some(view.games_page),
+                page_size: Some(view.games_page_size),
+                sort: view.games_sort.clone(),
+                direction: view.games_direction.clone(),
+            }),
+            player1: (!player1.is_empty()).then_some(player1),
+            player2: (!player2.is_empty()).then_some(player2),
+            tournament: (!event.is_empty()).then_some(event),
+            start_date,
+            end_date,
+            range1,
+            range2,
+            sides: Some(view.filter_sides.clone()),
+            outcome: view.filter_outcome.clone(),
+            position: None,
+            wanted_result: None,
+        })
+    }
+
+    fn database_collection_query(&self, cx: &App) -> Result<GameQuery, String> {
+        let mut query = self.database_game_query(cx)?;
+        query.options = Some(QueryOptions {
+            skip_count: true,
+            page: None,
+            page_size: None,
+            sort: GameSort::Id,
+            direction: SortDirection::Asc,
+        });
+        Ok(query)
+    }
+
+    pub(crate) fn database_apply_filters(&mut self, cx: &mut Context<Self>) {
+        let Some(view) = &mut self.databases.view else {
+            return;
+        };
+        view.games_page = 1;
+        view.selected_game = None;
+        view.selected_game_id = None;
+        view.preview_tree = None;
+        view.games_selection = GameSelection::default();
+        self.reload_games(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn database_cycle_sides(&mut self, cx: &mut Context<Self>) {
+        self.databases.filter_sides = match self.databases.filter_sides {
+            Sides::WhiteBlack => Sides::BlackWhite,
+            Sides::BlackWhite => Sides::Any,
+            Sides::Any => Sides::WhiteBlack,
+        };
+        if let Some(view) = &mut self.databases.view {
+            view.filter_sides = self.databases.filter_sides.clone();
+        }
+        self.database_apply_filters(cx);
+    }
+
+    pub(crate) fn database_cycle_outcome(&mut self, cx: &mut Context<Self>) {
+        self.databases.filter_outcome = outcome_cycle(&self.databases.filter_outcome);
+        if let Some(view) = &mut self.databases.view {
+            view.filter_outcome = self.databases.filter_outcome.clone();
+        }
+        self.database_apply_filters(cx);
+    }
+
+    pub(crate) fn database_clear_filters(&mut self, cx: &mut Context<Self>) {
+        for field in [
+            &self.databases.game_filter_fields.player1,
+            &self.databases.game_filter_fields.player2,
+            &self.databases.game_filter_fields.elo1_min,
+            &self.databases.game_filter_fields.elo1_max,
+            &self.databases.game_filter_fields.elo2_min,
+            &self.databases.game_filter_fields.elo2_max,
+            &self.databases.game_filter_fields.event,
+            &self.databases.game_filter_fields.from,
+            &self.databases.game_filter_fields.to,
+        ] {
+            field.update(cx, |field, cx| field.set_text(String::new(), cx));
+        }
+        self.databases.filter_sides = Sides::WhiteBlack;
+        self.databases.filter_outcome = None;
+        if let Some(view) = &mut self.databases.view {
+            view.filter_sides = Sides::WhiteBlack;
+            view.filter_outcome = None;
+        }
+        self.database_apply_filters(cx);
+    }
+
+    fn reload_games(&mut self, cx: &mut Context<Self>) {
+        let Some(view) = self.databases.view.as_ref() else {
+            return;
+        };
+        let path = view.path.clone();
+        let query = match self.database_game_query(cx) {
+            Ok(query) => query,
+            Err(error) => {
+                if let Some(view) = &mut self.databases.view {
+                    view.games_loading = false;
+                    view.games_error = error;
+                }
+                cx.notify();
+                return;
+            }
+        };
+        let previous_selected = self
+            .databases
+            .view
+            .as_ref()
+            .and_then(|view| view.selected_game_id);
+        let generation = {
+            let view = self.databases.view.as_mut().unwrap();
+            view.games_generation += 1;
+            view.games_loading = true;
+            view.games_error.clear();
+            view.games_generation
+        };
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        spawn_db_future(
+            cx,
+            &service,
+            async move { db.get_games(path, query).await },
+            move |view, result, _cx| {
+                let Some(state) = view.databases.view.as_mut() else {
+                    return;
+                };
+                if state.games_generation != generation {
+                    return;
+                }
+                state.games_loading = false;
+                match result {
+                    Ok(response) => {
+                        state.games = response.data;
+                        state.games_count = response.count;
+                        state.preview_tree = None;
+                        state.selected_game = None;
+                        state.selected_game_id = None;
+                        if let Some(id) = previous_selected
+                            && let Some(index) = state.games.iter().position(|game| game.id == id)
+                        {
+                            state.selected_game = Some(index);
+                            state.selected_game_id = Some(id);
+                            state.preview_tree = tree_from_game(&state.games[index]).ok();
+                        }
+                    }
+                    Err(error) => {
+                        state.games_error =
+                            format!("{}: {}", t("Database error"), db_error_text(&error));
+                    }
+                }
+            },
+        );
+    }
+
+    pub(crate) fn database_games_page(&mut self, page: i32, cx: &mut Context<Self>) {
+        if let Some(view) = &mut self.databases.view {
+            if page < 1 {
+                return;
+            }
+            view.games_page = page;
+            view.selected_game = None;
+            view.selected_game_id = None;
+            view.preview_tree = None;
+        }
+        self.reload_games(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn database_games_page_size(&mut self, size: i32, cx: &mut Context<Self>) {
+        if let Some(view) = &mut self.databases.view {
+            view.games_page_size = size.max(1);
+            view.games_page = 1;
+            view.selected_game = None;
+            view.selected_game_id = None;
+            view.preview_tree = None;
+        }
+        self.reload_games(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn database_sort_games(&mut self, sort: GameSort, cx: &mut Context<Self>) {
+        let Some(view) = &mut self.databases.view else {
+            return;
+        };
+        if view.games_sort == sort {
+            view.games_direction = match view.games_direction {
+                SortDirection::Asc => SortDirection::Desc,
+                SortDirection::Desc => SortDirection::Asc,
+            };
+        } else {
+            view.games_sort = sort;
+            view.games_direction = SortDirection::Desc;
+        }
+        view.games_page = 1;
+        self.reload_games(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn database_select_game(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(view) = &mut self.databases.view else {
+            return;
+        };
+        let Some(game) = view.games.get(index).cloned() else {
+            return;
+        };
+        view.selected_game = Some(index);
+        view.selected_game_id = Some(game.id);
+        view.preview_tree = tree_from_game(&game).ok();
+        if let Some(tree) = &mut view.preview_tree {
+            select_mainline_end(tree);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn database_open_game_index(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some((path, managed, title, game)) = self.databases.view.as_ref().and_then(|view| {
+            view.games
+                .get(index)
+                .cloned()
+                .map(|game| (view.path.clone(), view.managed, view.title.clone(), game))
+        }) else {
+            return;
+        };
+        self.open_database_game(&path, &game, managed, &title, cx);
+    }
+
+    pub(crate) fn database_open_selected_game(&mut self, cx: &mut Context<Self>) {
+        if let Some(index) = self
+            .databases
+            .view
+            .as_ref()
+            .and_then(|view| view.selected_game)
+        {
+            self.database_open_game_index(index, cx);
+        }
+    }
+
+    pub(crate) fn open_database_game(
+        &mut self,
+        path: &Path,
+        game: &NormalizedGame,
+        managed: bool,
+        title: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let tree = match tree_from_game(game) {
+            Ok(tree) => tree,
+            Err(error) => {
+                self.databases.error = format!("{}: {error}", t("Could not load game"));
+                cx.notify();
+                return;
+            }
+        };
+        let white = if game.white.trim().is_empty() {
+            "?"
+        } else {
+            game.white.trim()
+        };
+        let black = if game.black.trim().is_empty() {
+            "?"
+        } else {
+            game.black.trim()
+        };
+        let mut doc = Document::new(tree, None, 0, None);
+        doc.database = Some(DatabaseOrigin {
+            path: path.to_path_buf(),
+            game_id: game.id,
+            managed,
+            title: format!("{white} - {black}"),
+        });
+        if doc.database.as_ref().is_some_and(|origin| !origin.managed) {
+            let _ = title;
+        }
+        self.add_tab(doc, cx);
+    }
+
+    pub(crate) fn save_document_to_database(&mut self, cx: &mut Context<Self>) {
+        let Some(target) = self.documents.get(self.game).cloned() else {
+            return;
+        };
+        let origin = target.read(cx).database.clone();
+        let Some(origin) = origin else {
+            return;
+        };
+        if !origin.managed {
+            self.message =
+                t("This database was opened read-only. Use Save As to export a copy.").to_string();
+            cx.notify();
+            return;
+        }
+        if target.read(cx).saving || !self.remember_note(cx) {
+            return;
+        }
+        let tree = target.read(cx).tree.clone();
+        let revision = target.update(cx, |doc, _| {
+            doc.saving = true;
+            doc.revision
+        });
+        let pgn = tree.to_pgn();
+        self.message = t("Saving to database…").to_string();
+        cx.notify();
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        let path = origin.path.clone();
+        spawn_db_future(
+            cx,
+            &service,
+            async move { db.write_db_game(path, origin.game_id, pgn).await },
+            move |view, result, cx| {
+                target.update(cx, |doc, _| {
+                    doc.saving = false;
+                    if result.is_ok() {
+                        doc.saved = revision;
+                    }
+                });
+                match result {
+                    Ok(()) => {
+                        view.message = t("Saved to database").to_string();
+                        if view
+                            .databases
+                            .view
+                            .as_ref()
+                            .is_some_and(|state| state.path == origin.path)
+                        {
+                            view.reload_current_view(cx);
+                        }
+                    }
+                    Err(error) => {
+                        view.message = format!("{}: {}", t("Database error"), db_error_text(&error))
+                    }
+                }
+            },
+        );
+    }
+
+    pub(crate) fn database_toggle_game_selected(&mut self, id: i32, cx: &mut Context<Self>) {
+        if let Some(view) = &mut self.databases.view {
+            if !view.games_selection.ids.remove(&id) {
+                view.games_selection.ids.insert(id);
+            }
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn database_clear_selection(&mut self, cx: &mut Context<Self>) {
+        if let Some(view) = &mut self.databases.view {
+            view.games_selection.ids.clear();
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn database_select_all_matching(&mut self, cx: &mut Context<Self>) {
+        let Some(view) = self.databases.view.as_ref() else {
+            return;
+        };
+        let path = view.path.clone();
+        let query = match self.database_collection_query(cx) {
+            Ok(query) => query,
+            Err(error) => {
+                self.databases.error = error;
+                cx.notify();
+                return;
+            }
+        };
+        let generation = view.games_generation;
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        spawn_db_future(
+            cx,
+            &service,
+            async move { db.collection_ids(path, query).await },
+            move |view, result, cx| {
+                let Some(state) = view.databases.view.as_mut() else {
+                    return;
+                };
+                if state.games_generation != generation {
+                    return;
+                }
+                match result {
+                    Ok(ids) => {
+                        state.games_selection.ids = ids.into_iter().collect();
+                        view.databases.error.clear();
+                    }
+                    Err(error) => {
+                        view.databases.error =
+                            format!("{}: {}", t("Database error"), db_error_text(&error));
+                    }
+                }
+                cx.notify();
+            },
+        );
+        cx.notify();
+    }
+
+    fn selected_game_ids(&self) -> Vec<i32> {
+        let Some(view) = self.databases.view.as_ref() else {
+            return Vec::new();
+        };
+        let mut ids: Vec<i32> = view.games_selection.ids.iter().copied().collect();
+        ids.sort_unstable();
+        ids
+    }
+
+    pub(crate) fn database_export_selection_picker(&mut self, cx: &mut Context<Self>) {
+        let Some(view) = self.databases.view.as_ref() else {
+            return;
+        };
+        let ids = self.selected_game_ids();
+        if ids.is_empty() {
+            return;
+        }
+        let file = view.path.clone();
+        let folder = self
+            .databases
+            .profile_dir
+            .clone()
+            .or_else(std::env::home_dir)
+            .unwrap_or_else(|| PathBuf::from("."));
+        let prompt = cx.prompt_for_new_path(&folder, Some("collection.pgn"));
+        cx.spawn(async move |this, cx| {
+            let result = prompt.await;
+            this.update(cx, |view, cx| match result {
+                Ok(Ok(Some(dest))) => {
+                    view.export_collection_to_pgn(file.clone(), ids.clone(), dest, cx);
+                }
+                Ok(Err(error)) => {
+                    view.databases.error = format!("{}: {error}", t("Export failed"));
+                    cx.notify();
+                }
+                _ => {}
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(crate) fn export_collection_to_pgn(
+        &mut self,
+        file: PathBuf,
+        ids: Vec<i32>,
+        dest: PathBuf,
+        cx: &mut Context<Self>,
+    ) {
+        let dest = ensure_pgn_path(dest);
+        if dest.exists() {
+            self.databases.error =
+                t("Choose a new output file; existing files are not overwritten.").to_string();
+            cx.notify();
+            return;
+        }
+        if ids.is_empty() {
+            return;
+        }
+        let count = ids.len();
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        let dest_task = dest.clone();
+        spawn_db_future(
+            cx,
+            &service,
+            async move { db.export_collection(file, ids, dest_task).await },
+            move |view, result, _cx| match result {
+                Ok(()) => {
+                    view.databases.error.clear();
+                    view.databases.message = format!(
+                        "{} {count} {} {}",
+                        t("Exported games:"),
+                        t("to"),
+                        dest.display()
+                    );
+                }
+                Err(error) => {
+                    view.databases.error = format!("{}: {error}", t("Export failed"));
+                }
+            },
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn database_copy_selection_dialog(&mut self, cx: &mut Context<Self>) {
+        let Some(view) = self.databases.view.as_ref() else {
+            return;
+        };
+        let ids = self.selected_game_ids();
+        if ids.is_empty() {
+            return;
+        }
+        let file = view.path.clone();
+        let title = view.title.clone();
+        self.databases.collection_dialog = Some(CollectionDialog {
+            kind: CollectionDialogKind::Copy,
+            file,
+            ids,
+            title,
+            create_new: false,
+            destination: None,
+            error: String::new(),
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn database_delete_selection_dialog(&mut self, cx: &mut Context<Self>) {
+        let Some(view) = self.databases.view.as_ref() else {
+            return;
+        };
+        let managed = view.managed;
+        let ids = self.selected_game_ids();
+        if ids.is_empty() {
+            return;
+        }
+        let file = view.path.clone();
+        let title = view.title.clone();
+        if !managed && self.readonly_error() {
+            cx.notify();
+            return;
+        }
+        self.databases.collection_dialog = Some(CollectionDialog {
+            kind: CollectionDialogKind::Delete,
+            file,
+            ids,
+            title,
+            create_new: false,
+            destination: None,
+            error: String::new(),
+        });
+        cx.notify();
+    }
+
+    pub(crate) fn database_collection_dialog_cancel(&mut self, cx: &mut Context<Self>) {
+        self.databases.collection_dialog = None;
+        cx.notify();
+    }
+
+    pub(crate) fn database_copy_dialog_mode(&mut self, create_new: bool, cx: &mut Context<Self>) {
+        if let Some(dialog) = &mut self.databases.collection_dialog {
+            dialog.create_new = create_new;
+            dialog.destination = None;
+            dialog.error.clear();
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn database_copy_dialog_destination(
+        &mut self,
+        destination: PathBuf,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(dialog) = &mut self.databases.collection_dialog {
+            dialog.destination = Some(destination);
+            dialog.create_new = false;
+            dialog.error.clear();
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn database_copy_dialog_pick_new(&mut self, cx: &mut Context<Self>) {
+        let folder = self
+            .database_dir()
+            .or_else(|| self.databases.profile_dir.clone())
+            .or_else(std::env::home_dir)
+            .unwrap_or_else(|| PathBuf::from("."));
+        let prompt = cx.prompt_for_new_path(&folder, Some("collection.duckdb"));
+        cx.spawn(async move |this, cx| {
+            let result = prompt.await;
+            this.update(cx, |view, cx| match result {
+                Ok(Ok(Some(path))) => {
+                    if let Some(dialog) = &mut view.databases.collection_dialog {
+                        dialog.create_new = true;
+                        dialog.destination = Some(path);
+                        dialog.error.clear();
+                        cx.notify();
+                    }
+                }
+                Ok(Err(error)) => {
+                    if let Some(dialog) = &mut view.databases.collection_dialog {
+                        dialog.error = error.to_string();
+                        cx.notify();
+                    }
+                }
+                _ => {}
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(crate) fn database_confirm_collection_dialog(&mut self, cx: &mut Context<Self>) {
+        let Some(dialog) = self.databases.collection_dialog.take() else {
+            return;
+        };
+        match dialog.kind {
+            CollectionDialogKind::Delete => {
+                let file = dialog.file.clone();
+                let title = dialog.title.clone();
+                let ids = dialog.ids.clone();
+                let service = Arc::clone(&self.databases.service);
+                let db = service.db.clone();
+                spawn_db_future(
+                    cx,
+                    &service,
+                    async move { db.delete_collection(file, ids).await },
+                    move |view, result, cx| match result {
+                        Ok(changed) => {
+                            view.databases.error.clear();
+                            view.databases.message = format!("{} {changed}", t("Deleted games:"));
+                            if let Some(state) = &mut view.databases.view {
+                                state.games_selection.ids.clear();
+                                state.selected_game = None;
+                                state.selected_game_id = None;
+                                state.preview_tree = None;
+                            }
+                            view.refresh_database_list(cx);
+                            view.reload_current_view(cx);
+                        }
+                        Err(error) => {
+                            view.databases.error = format!("{}: {error}", t("Database error"));
+                        }
+                    },
+                );
+                let _ = title;
+            }
+            CollectionDialogKind::Copy => {
+                let Some(destination) = dialog.destination.clone() else {
+                    self.databases.collection_dialog = Some(dialog);
+                    return;
+                };
+                if !self.is_managed_path(&destination) {
+                    self.readonly_error();
+                    self.databases.collection_dialog = Some(dialog);
+                    cx.notify();
+                    return;
+                }
+                if dialog.create_new && destination.exists() {
+                    let mut dialog = dialog;
+                    dialog.error =
+                        t("The new database already exists. Choose another name.").to_string();
+                    self.databases.collection_dialog = Some(dialog);
+                    cx.notify();
+                    return;
+                }
+                let file = dialog.file.clone();
+                let ids = dialog.ids.clone();
+                let create = dialog.create_new;
+                let dest_for_message = destination.clone();
+                let service = Arc::clone(&self.databases.service);
+                let db = service.db.clone();
+                spawn_db_future(
+                    cx,
+                    &service,
+                    async move { db.copy_collection(file, ids, destination, create).await },
+                    move |view, result, cx| match result {
+                        Ok(count) => {
+                            view.databases.error.clear();
+                            view.databases.message = format!(
+                                "{} {count} {} {}",
+                                t("Copied games:"),
+                                t("to"),
+                                dest_for_message.display()
+                            );
+                            view.refresh_database_list(cx);
+                        }
+                        Err(error) => {
+                            view.databases.error = format!("{}: {error}", t("Database error"));
+                        }
+                    },
+                );
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn database_request_delete_game(
+        &mut self,
+        file: PathBuf,
+        id: i32,
+        title: String,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.is_managed_path(&file) && self.readonly_error() {
+            cx.notify();
+            return;
+        }
+        self.databases.delete_game_confirm = Some((file, id, title));
+        cx.notify();
+    }
+
+    pub(crate) fn database_cancel_delete_game(&mut self, cx: &mut Context<Self>) {
+        self.databases.delete_game_confirm = None;
+        cx.notify();
+    }
+
+    pub(crate) fn database_confirm_delete_game(&mut self, cx: &mut Context<Self>) {
+        let Some((file, id, _title)) = self.databases.delete_game_confirm.take() else {
+            return;
+        };
+        if !self.is_managed_path(&file) && self.readonly_error() {
+            cx.notify();
+            return;
+        }
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        spawn_db_future(
+            cx,
+            &service,
+            async move { db.delete_db_game(file, id).await },
+            |view, result, cx| match result {
+                Ok(()) => {
+                    view.databases.error.clear();
+                    view.databases.message = t("Game deleted").to_string();
+                    view.refresh_database_list(cx);
+                    view.reload_current_view(cx);
+                }
+                Err(error) => {
+                    view.databases.error = format!("{}: {error}", t("Database error"));
+                }
+            },
+        );
+        cx.notify();
+    }
+
+    pub(crate) fn database_preview_move(&mut self, id: usize, cx: &mut Context<Self>) {
+        if let Some(view) = &mut self.databases.view
+            && let Some(tree) = &mut view.preview_tree
+        {
+            if id < tree.nodes().len() {
+                tree.select(id);
+            }
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn database_preview_nav(&mut self, back: bool, cx: &mut Context<Self>) {
+        if let Some(view) = &mut self.databases.view
+            && let Some(tree) = &mut view.preview_tree
+        {
+            if back {
+                tree.back();
+            } else {
+                tree.forward();
+            }
+            cx.notify();
+        }
+    }
+
+    fn database_player_query(&self, cx: &App) -> Result<PlayerQuery, String> {
+        let Some(view) = self.databases.view.as_ref() else {
+            return Err(t("No database selected").to_string());
+        };
+        let name = self
+            .databases
+            .players_search
+            .read(cx)
+            .text()
+            .trim()
+            .to_string();
+        let range = parse_elo_range(
+            &self.databases.player_filter_fields.min_elo.read(cx).text(),
+            &self.databases.player_filter_fields.max_elo.read(cx).text(),
+        )?;
+        Ok(PlayerQuery {
+            options: QueryOptions {
+                skip_count: false,
+                page: Some(view.players_page),
+                page_size: Some(view.players_page_size),
+                sort: view.players_sort.clone(),
+                direction: view.players_direction.clone(),
+            },
+            name: (!name.is_empty()).then_some(name),
+            range,
+        })
+    }
+
+    pub(crate) fn reload_players(&mut self, cx: &mut Context<Self>) {
+        let Some(view) = self.databases.view.as_ref() else {
+            return;
+        };
+        let path = view.path.clone();
+        let query = match self.database_player_query(cx) {
+            Ok(query) => query,
+            Err(error) => {
+                if let Some(view) = &mut self.databases.view {
+                    view.players_loading = false;
+                    view.players_error = error;
+                }
+                cx.notify();
+                return;
+            }
+        };
+        let generation = {
+            let view = self.databases.view.as_mut().unwrap();
+            view.players_generation += 1;
+            view.players_loading = true;
+            view.players_error.clear();
+            view.players_generation
+        };
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        spawn_db_future(
+            cx,
+            &service,
+            async move { db.get_players(path, query).await },
+            move |view, result, _cx| {
+                let Some(state) = view.databases.view.as_mut() else {
+                    return;
+                };
+                if state.players_generation != generation {
+                    return;
+                }
+                state.players_loading = false;
+                match result {
+                    Ok(response) => {
+                        state.players = response.data;
+                        state.players_count = response.count;
+                        if let Some(name) = state.selected_player_name.clone() {
+                            if let Some(index) = state
+                                .players
+                                .iter()
+                                .position(|player| player.name.as_deref() == Some(name.as_str()))
+                            {
+                                state.selected_player = Some(index);
+                            } else {
+                                state.selected_player = None;
+                                state.selected_player_name = None;
+                                state.player_info = None;
+                                state.player_info_loading = false;
+                            }
+                        } else {
+                            state.selected_player = None;
+                        }
+                    }
+                    Err(error) => {
+                        state.players_error =
+                            format!("{}: {}", t("Database error"), db_error_text(&error));
+                    }
+                }
+            },
+        );
+    }
+
+    pub(crate) fn database_player_search_changed(&mut self, cx: &mut Context<Self>) {
+        if self.page != Page::DatabaseView {
+            return;
+        }
+        let token = {
+            let Some(view) = &mut self.databases.view else {
+                return;
+            };
+            if view.tab != DbTab::Players {
+                cx.notify();
+                return;
+            }
+            view.players_page = 1;
+            view.players_debounce += 1;
+            view.players_debounce
+        };
+        let executor = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            executor.timer(Duration::from_millis(160)).await;
+            this.update(cx, |view, cx| {
+                let matches = view.databases.view.as_ref().is_some_and(|state| {
+                    state.players_debounce == token && state.tab == DbTab::Players
+                });
+                if matches && view.page == Page::DatabaseView {
+                    view.reload_players(cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn database_apply_player_filters(&mut self, cx: &mut Context<Self>) {
+        if let Some(view) = &mut self.databases.view {
+            view.players_page = 1;
+        }
+        self.reload_players(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn database_players_page(&mut self, page: i32, cx: &mut Context<Self>) {
+        if page < 1 {
+            return;
+        }
+        if let Some(view) = &mut self.databases.view {
+            view.players_page = page;
+            view.selected_player = None;
+            view.selected_player_name = None;
+            view.player_info = None;
+            view.player_info_loading = false;
+            view.player_info_error.clear();
+        }
+        self.reload_players(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn database_players_sort(&mut self, sort: PlayerSort, cx: &mut Context<Self>) {
+        let Some(view) = &mut self.databases.view else {
+            return;
+        };
+        if view.players_sort == sort {
+            view.players_direction = match view.players_direction {
+                SortDirection::Asc => SortDirection::Desc,
+                SortDirection::Desc => SortDirection::Asc,
+            };
+        } else {
+            view.players_sort = sort;
+            view.players_direction = SortDirection::Asc;
+        }
+        view.players_page = 1;
+        self.reload_players(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn database_select_player(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(name) = self.databases.view.as_mut().and_then(|view| {
+            let player = view.players.get(index).cloned()?;
+            view.selected_player = Some(index);
+            view.selected_player_name = player.name.clone();
+            Some(player.name)
+        }) else {
+            return;
+        };
+        if let Some(name) = name {
+            self.start_player_info(name, cx);
+        }
+        cx.notify();
+    }
+
+    fn start_player_info(&mut self, name: String, cx: &mut Context<Self>) {
+        let Some(view) = self.databases.view.as_ref() else {
+            return;
+        };
+        let file = view.path.clone();
+        let generation = {
+            let view = self.databases.view.as_mut().unwrap();
+            view.player_info_generation += 1;
+            view.player_info_loading = true;
+            view.player_info_error.clear();
+            view.player_info = None;
+            view.player_progress = Some(0.0);
+            view.player_info_generation
+        };
+        let token = CancelToken::new();
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        let name_task = name.clone();
+        let name_event = name.clone();
+        spawn_progress_task(
+            cx,
+            &service,
+            token,
+            None,
+            move |sink, _cancel| async move { db.get_players_game_info(file, name_task, sink).await },
+            move |view, event| {
+                if let Some(state) = &mut view.databases.view
+                    && state.player_info_generation == generation
+                    && state.selected_player_name.as_deref() == Some(name_event.as_str())
+                    && let DbProgressEvent::Database(progress) = event
+                {
+                    state.player_progress = Some(progress.progress);
+                }
+            },
+            move |view, result, _cx| {
+                let Some(state) = &mut view.databases.view else {
+                    return;
+                };
+                if state.player_info_generation != generation
+                    || state.selected_player_name.as_deref() != Some(name.as_str())
+                {
+                    return;
+                }
+                state.player_info_loading = false;
+                state.player_progress = None;
+                match result {
+                    Ok(info) => {
+                        state.player_info_error.clear();
+                        state.player_info = Some(info);
+                    }
+                    Err(error) => {
+                        state.player_info_error = db_error_text(&error);
+                    }
+                }
+            },
+        );
+        cx.notify();
+    }
+
+    fn database_tournament_query(&self, cx: &App) -> Result<TournamentQuery, String> {
+        let Some(view) = self.databases.view.as_ref() else {
+            return Err(t("No database selected").to_string());
+        };
+        let name = self
+            .databases
+            .tournaments_search
+            .read(cx)
+            .text()
+            .trim()
+            .to_string();
+        Ok(TournamentQuery {
+            options: QueryOptions {
+                skip_count: false,
+                page: Some(view.tournaments_page),
+                page_size: Some(view.tournaments_page_size),
+                sort: view.tournaments_sort.clone(),
+                direction: view.tournaments_direction.clone(),
+            },
+            name: (!name.is_empty()).then_some(name),
+        })
+    }
+
+    pub(crate) fn reload_tournaments(&mut self, cx: &mut Context<Self>) {
+        let Some(view) = self.databases.view.as_ref() else {
+            return;
+        };
+        let path = view.path.clone();
+        let query = match self.database_tournament_query(cx) {
+            Ok(query) => query,
+            Err(error) => {
+                if let Some(view) = &mut self.databases.view {
+                    view.tournaments_loading = false;
+                    view.tournaments_error = error;
+                }
+                cx.notify();
+                return;
+            }
+        };
+        let generation = {
+            let view = self.databases.view.as_mut().unwrap();
+            view.tournaments_generation += 1;
+            view.tournaments_loading = true;
+            view.tournaments_error.clear();
+            view.tournaments_generation
+        };
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        spawn_db_future(
+            cx,
+            &service,
+            async move { db.get_tournaments(path, query).await },
+            move |view, result, _cx| {
+                let Some(state) = view.databases.view.as_mut() else {
+                    return;
+                };
+                if state.tournaments_generation != generation {
+                    return;
+                }
+                state.tournaments_loading = false;
+                match result {
+                    Ok(response) => {
+                        state.tournaments = response.data;
+                        state.tournaments_count = response.count;
+                        if let Some(name) = state.selected_tournament_name.clone() {
+                            if let Some(index) = state
+                                .tournaments
+                                .iter()
+                                .position(|event| event.name.as_deref() == Some(name.as_str()))
+                            {
+                                state.selected_tournament = Some(index);
+                            } else {
+                                state.selected_tournament = None;
+                                state.selected_tournament_name = None;
+                                state.tournament_games.clear();
+                            }
+                        } else {
+                            state.selected_tournament = None;
+                        }
+                    }
+                    Err(error) => {
+                        state.tournaments_error =
+                            format!("{}: {}", t("Database error"), db_error_text(&error));
+                    }
+                }
+            },
+        );
+    }
+
+    pub(crate) fn database_tournament_search_changed(&mut self, cx: &mut Context<Self>) {
+        if self.page != Page::DatabaseView {
+            return;
+        }
+        let token = {
+            let Some(view) = &mut self.databases.view else {
+                return;
+            };
+            if view.tab != DbTab::Tournaments {
+                cx.notify();
+                return;
+            }
+            view.tournaments_page = 1;
+            view.tournaments_debounce += 1;
+            view.tournaments_debounce
+        };
+        let executor = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            executor.timer(Duration::from_millis(160)).await;
+            this.update(cx, |view, cx| {
+                let matches = view.databases.view.as_ref().is_some_and(|state| {
+                    state.tournaments_debounce == token && state.tab == DbTab::Tournaments
+                });
+                if matches && view.page == Page::DatabaseView {
+                    view.reload_tournaments(cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn database_tournaments_page(&mut self, page: i32, cx: &mut Context<Self>) {
+        if page < 1 {
+            return;
+        }
+        if let Some(view) = &mut self.databases.view {
+            view.tournaments_page = page;
+            view.selected_tournament = None;
+            view.selected_tournament_name = None;
+            view.tournament_games.clear();
+        }
+        self.reload_tournaments(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn database_tournaments_sort(
+        &mut self,
+        sort: TournamentSort,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(view) = &mut self.databases.view else {
+            return;
+        };
+        if view.tournaments_sort == sort {
+            view.tournaments_direction = match view.tournaments_direction {
+                SortDirection::Asc => SortDirection::Desc,
+                SortDirection::Desc => SortDirection::Asc,
+            };
+        } else {
+            view.tournaments_sort = sort;
+            view.tournaments_direction = SortDirection::Desc;
+        }
+        view.tournaments_page = 1;
+        self.reload_tournaments(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn database_select_tournament(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(name) = self.databases.view.as_mut().and_then(|view| {
+            let event = view.tournaments.get(index).cloned()?;
+            view.selected_tournament = Some(index);
+            view.selected_tournament_name = event.name.clone();
+            view.tournament_tab = TournamentTab::Games;
+            view.tournament_page = 1;
+            Some(event.name)
+        }) else {
+            return;
+        };
+        if name.is_some() {
+            self.reload_tournament_games(cx);
+        }
+        cx.notify();
+    }
+
+    fn reload_tournament_games(&mut self, cx: &mut Context<Self>) {
+        let Some(view) = self.databases.view.as_ref() else {
+            return;
+        };
+        let Some(name) = view.selected_tournament_name.clone() else {
+            return;
+        };
+        let path = view.path.clone();
+        let generation = {
+            let view = self.databases.view.as_mut().unwrap();
+            view.tournament_games_generation += 1;
+            view.tournament_games_loading = true;
+            view.tournament_games_error.clear();
+            view.tournament_games_generation
+        };
+        let query = GameQuery {
+            options: Some(QueryOptions {
+                skip_count: true,
+                page: None,
+                page_size: None,
+                sort: GameSort::Date,
+                direction: SortDirection::Asc,
+            }),
+            tournament: Some(name),
+            ..Default::default()
+        };
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        spawn_db_future(
+            cx,
+            &service,
+            async move { db.get_games(path, query).await },
+            move |view, result, _cx| {
+                let Some(state) = view.databases.view.as_mut() else {
+                    return;
+                };
+                if state.tournament_games_generation != generation {
+                    return;
+                }
+                state.tournament_games_loading = false;
+                match result {
+                    Ok(response) => {
+                        state.tournament_games = response.data;
+                        sort_tournament_games(
+                            &mut state.tournament_games,
+                            state.tournament_sort,
+                            &state.tournament_direction,
+                        );
+                    }
+                    Err(error) => {
+                        state.tournament_games_error = db_error_text(&error);
+                    }
+                }
+            },
+        );
+    }
+
+    fn database_tournament_tab(&mut self, tab: TournamentTab, cx: &mut Context<Self>) {
+        if let Some(view) = &mut self.databases.view {
+            view.tournament_tab = tab;
+            cx.notify();
+        }
+    }
+
+    fn database_tournament_game_sort(
+        &mut self,
+        field: TournamentSortField,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(view) = &mut self.databases.view {
+            if view.tournament_sort == field {
+                view.tournament_direction = match view.tournament_direction {
+                    SortDirection::Asc => SortDirection::Desc,
+                    SortDirection::Desc => SortDirection::Asc,
+                };
+            } else {
+                view.tournament_sort = field;
+                view.tournament_direction = SortDirection::Asc;
+            }
+            view.tournament_page = 1;
+            let direction = view.tournament_direction.clone();
+            let sort = view.tournament_sort;
+            sort_tournament_games(&mut view.tournament_games, sort, &direction);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn database_tournament_page(&mut self, page: i32, cx: &mut Context<Self>) {
+        if let Some(view) = &mut self.databases.view {
+            view.tournament_page = page.max(1);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn database_open_tournament_game(&mut self, id: i32, cx: &mut Context<Self>) {
+        let Some((path, managed, title, game)) = self.databases.view.as_ref().and_then(|view| {
+            view.tournament_games
+                .iter()
+                .find(|game| game.id == id)
+                .cloned()
+                .map(|game| (view.path.clone(), view.managed, view.title.clone(), game))
+        }) else {
+            return;
+        };
+        self.open_database_game(&path, &game, managed, &title, cx);
+    }
+
+    pub(crate) fn databases_cancel_panel(&mut self) {
+        if let Some(token) = self.databases.panel.cancel.take() {
+            token.cancel();
+        }
+        self.databases.panel.generation += 1;
+        self.databases.panel.games_generation += 1;
+        self.databases.panel.loading_stats = false;
+        self.databases.panel.loading_games = false;
+        self.databases.panel.stats_done = None;
+        self.databases.panel.games_done = None;
+    }
+
+    pub(crate) fn shutdown_databases(&mut self) {
+        self.databases_cancel_panel();
+        if let Some(job) = &self.databases.job {
+            job.cancel.cancel();
+        }
+    }
+
+    pub(crate) fn sync_database_panel(&mut self, cx: &mut Context<Self>) {
+        let active = self.page == Page::Board
+            && self.panel_tab == PanelTab::Database
+            && !self.documents[self.game].read(cx).is_play();
+        if !active {
+            if self.databases.panel.cancel.is_some()
+                || self.databases.panel.loading_stats
+                || self.databases.panel.loading_games
+            {
+                self.databases_cancel_panel();
+            }
+            return;
+        }
+        let fen = self.tree(cx).fen();
+        let reference = self.databases.reference.clone().filter(|path| {
+            self.databases
+                .entries
+                .iter()
+                .any(|entry| entry.path == *path && entry.ready().is_some())
+        });
+        let changed = self.databases.panel.fen != fen
+            || self.databases.panel.reference != reference
+            || self.databases.panel.stats_done.is_none()
+                && self.databases.service.extension.is_some()
+                && reference.is_some();
+        if changed {
+            if let Some(token) = self.databases.panel.cancel.take() {
+                token.cancel();
+            }
+            let panel = &mut self.databases.panel;
+            panel.generation += 1;
+            panel.games_generation += 1;
+            panel.fen = fen.clone();
+            panel.reference = reference.clone();
+            panel.stats.clear();
+            panel.games.clear();
+            panel.games_count = None;
+            panel.games_page = 1;
+            panel.stats_error = None;
+            panel.games_error = None;
+            panel.loading_stats = false;
+            panel.loading_games = false;
+            panel.stats_done = None;
+            panel.games_done = None;
+            panel.selected_game = None;
+            panel.selected_game_id = None;
+        }
+        let Some(path) = reference else {
+            return;
+        };
+        if self.databases.service.extension.is_none() {
+            let message = format!(
+                "{} {}",
+                t(
+                    "Position search needs the AIX extension, which is not available on this platform."
+                ),
+                self.databases
+                    .service
+                    .extension_error
+                    .clone()
+                    .unwrap_or_default()
+            );
+            let panel = &mut self.databases.panel;
+            if panel.stats_done.is_none() {
+                panel.stats_error = Some(message.clone());
+                panel.games_error = Some(message);
+                panel.stats_done = Some((path.clone(), fen.clone()));
+                panel.games_done = Some((path, fen, panel.games_page));
+            }
+            return;
+        }
+        let stats_done =
+            self.databases.panel.stats_done.as_ref() == Some(&(path.clone(), fen.clone()));
+        if !stats_done && !self.databases.panel.loading_stats {
+            self.start_panel_stats(cx);
+        }
+        if self.databases.panel.tab == DbPanelTab::Games {
+            let games_done = self.databases.panel.games_done.as_ref()
+                == Some(&(path.clone(), fen.clone(), self.databases.panel.games_page));
+            if !games_done && !self.databases.panel.loading_games {
+                self.start_panel_games(cx);
+            }
+        }
+    }
+
+    fn start_panel_stats(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = self.databases.panel.reference.clone() else {
+            return;
+        };
+        let fen = self.databases.panel.fen.clone();
+        if fen.trim().is_empty() {
+            return;
+        }
+        let generation = self.databases.panel.generation;
+        if let Some(token) = self.databases.panel.cancel.take() {
+            token.cancel();
+        }
+        let token = CancelToken::new();
+        self.databases.panel.cancel = Some(token.clone());
+        self.databases.panel.loading_stats = true;
+        self.databases.panel.stats_error = None;
+        let query = GameQuery {
+            position: Some(PositionQueryJs {
+                fen: fen.clone(),
+                type_: "exact".into(),
+            }),
+            sides: Some(Sides::WhiteBlack),
+            ..Default::default()
+        };
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        let path_task = path.clone();
+        spawn_db_future(
+            cx,
+            &service,
+            async move { db.search_position(path_task, query, token).await },
+            move |view, result, _cx| {
+                let panel = &mut view.databases.panel;
+                if panel.generation != generation {
+                    return;
+                }
+                panel.loading_stats = false;
+                panel.cancel = None;
+                match result {
+                    Ok((mut stats, _)) => {
+                        stats.sort_by_key(|stat| std::cmp::Reverse(stat.total));
+                        panel.stats = stats;
+                        panel.stats_error = None;
+                    }
+                    Err(DbError::Cancelled) => {}
+                    Err(error) => {
+                        panel.stats_error = Some(db_error_text(&error));
+                    }
+                }
+                panel.stats_done = Some((path, fen));
+            },
+        );
+        cx.notify();
+    }
+
+    fn start_panel_games(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = self.databases.panel.reference.clone() else {
+            return;
+        };
+        let fen = self.databases.panel.fen.clone();
+        if fen.trim().is_empty() {
+            return;
+        }
+        let page = self.databases.panel.games_page;
+        let generation = {
+            let panel = &mut self.databases.panel;
+            panel.games_generation += 1;
+            panel.loading_games = true;
+            panel.games_error = None;
+            panel.games_done = None;
+            panel.games_generation
+        };
+        let query = GameQuery {
+            options: Some(QueryOptions {
+                skip_count: false,
+                page: Some(page),
+                page_size: Some(20),
+                sort: GameSort::AverageElo,
+                direction: SortDirection::Desc,
+            }),
+            position: Some(PositionQueryJs {
+                fen: fen.clone(),
+                type_: "exact".into(),
+            }),
+            sides: Some(Sides::WhiteBlack),
+            ..Default::default()
+        };
+        let service = Arc::clone(&self.databases.service);
+        let db = service.db.clone();
+        let path_task = path.clone();
+        spawn_db_future(
+            cx,
+            &service,
+            async move { db.get_games(path_task, query).await },
+            move |view, result, _cx| {
+                let panel = &mut view.databases.panel;
+                if panel.games_generation != generation {
+                    return;
+                }
+                panel.loading_games = false;
+                match result {
+                    Ok(response) => {
+                        panel.games = response.data;
+                        panel.games_count = response.count;
+                        panel.games_error = None;
+                        panel.selected_game = None;
+                        panel.selected_game_id = None;
+                    }
+                    Err(error) => {
+                        panel.games_error = Some(db_error_text(&error));
+                    }
+                }
+                panel.games_done = Some((path, fen, page));
+            },
+        );
+        cx.notify();
+    }
+
+    fn database_panel_tab(&mut self, tab: DbPanelTab, cx: &mut Context<Self>) {
+        self.databases.panel.tab = tab;
+        self.sync_database_panel(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn database_panel_page(&mut self, page: i32, cx: &mut Context<Self>) {
+        let page = page.max(1);
+        if self.databases.panel.games_page == page {
+            return;
+        }
+        self.databases.panel.games_page = page;
+        self.databases.panel.games_done = None;
+        self.databases.panel.loading_games = false;
+        self.databases.panel.games_generation += 1;
+        self.sync_database_panel(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn database_panel_select_game(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(game) = self.databases.panel.games.get(index).cloned() {
+            self.databases.panel.selected_game = Some(index);
+            self.databases.panel.selected_game_id = Some(game.id);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn database_panel_open_game(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(game) = self.databases.panel.games.get(index).cloned() else {
+            return;
+        };
+        let Some(path) = self.databases.panel.reference.clone() else {
+            return;
+        };
+        let Some(entry) = self
+            .databases
+            .entries
+            .iter()
+            .find(|entry| entry.path == path)
+            .cloned()
+        else {
+            return;
+        };
+        let title = entry.title();
+        self.open_database_game(&path, &game, entry.managed, &title, cx);
+    }
+
+    fn database_filtered_entries(&self, cx: &App) -> Vec<DatabaseEntry> {
+        let query = self.databases.search.read(cx).text().trim().to_lowercase();
+        self.databases
+            .entries
+            .iter()
+            .filter(|entry| {
+                if query.is_empty() {
+                    return true;
+                }
+                let title = entry.title().to_lowercase();
+                let description = entry.description().to_lowercase();
+                let filename = entry.filename().to_lowercase();
+                let path = entry.path.to_string_lossy().to_lowercase();
+                title.contains(&query)
+                    || description.contains(&query)
+                    || filename.contains(&query)
+                    || path.contains(&query)
+            })
+            .cloned()
+            .collect()
+    }
+
+    pub(crate) fn databases_key(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+        if self.databases.add_open
+            || self.databases.delete_confirm.is_some()
+            || self.databases.delete_game_confirm.is_some()
+            || self.databases.collection_dialog.is_some()
+        {
+            return false;
+        }
+        match self.page {
+            Page::Databases => {
+                let filtered = self.database_filtered_entries(cx);
+                if filtered.is_empty() {
+                    return false;
+                }
+                let current =
+                    self.databases.selected.as_ref().and_then(|selected| {
+                        filtered.iter().position(|entry| entry.path == *selected)
+                    });
+                match key {
+                    "down" => {
+                        let next = match current {
+                            Some(index) => (index + 1).min(filtered.len() - 1),
+                            None => 0,
+                        };
+                        self.database_select_entry(filtered[next].path.clone(), cx);
+                        true
+                    }
+                    "up" => {
+                        if let Some(index) = current {
+                            self.database_select_entry(
+                                filtered[index.saturating_sub(1)].path.clone(),
+                                cx,
+                            );
+                        }
+                        true
+                    }
+                    "enter" => {
+                        if let Some(index) = current
+                            && let Some(entry) = filtered.get(index)
+                            && entry.ready().is_some()
+                        {
+                            self.database_open_view(entry.path.clone(), cx);
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    _ => false,
+                }
+            }
+            Page::DatabaseView => {
+                let Some(tab) = self.databases.view.as_ref().map(|view| view.tab) else {
+                    return false;
+                };
+                match tab {
+                    DbTab::Games => match key {
+                        "down" | "up" => {
+                            let Some(view) = self.databases.view.as_ref() else {
+                                return false;
+                            };
+                            if view.games.is_empty() {
+                                return false;
+                            }
+                            let next = match (key, view.selected_game) {
+                                ("down", None) => Some(0),
+                                ("down", Some(index)) => {
+                                    Some((index + 1).min(view.games.len() - 1))
+                                }
+                                ("up", Some(index)) => Some(index.saturating_sub(1)),
+                                _ => None,
+                            };
+                            if let Some(index) = next {
+                                self.database_select_game(index, cx);
+                            }
+                            true
+                        }
+                        "enter" => {
+                            self.database_open_selected_game(cx);
+                            true
+                        }
+                        _ => false,
+                    },
+                    DbTab::Players => match key {
+                        "down" | "up" => {
+                            let Some(view) = self.databases.view.as_ref() else {
+                                return false;
+                            };
+                            if view.players.is_empty() {
+                                return false;
+                            }
+                            let next = match (key, view.selected_player) {
+                                ("down", None) => Some(0),
+                                ("down", Some(index)) => {
+                                    Some((index + 1).min(view.players.len() - 1))
+                                }
+                                ("up", Some(index)) => Some(index.saturating_sub(1)),
+                                _ => None,
+                            };
+                            if let Some(index) = next {
+                                self.database_select_player(index, cx);
+                            }
+                            true
+                        }
+                        "enter" => true,
+                        _ => false,
+                    },
+                    DbTab::Tournaments => match key {
+                        "down" | "up" => {
+                            let Some(view) = self.databases.view.as_ref() else {
+                                return false;
+                            };
+                            if view.tournaments.is_empty() {
+                                return false;
+                            }
+                            let next = match (key, view.selected_tournament) {
+                                ("down", None) => Some(0),
+                                ("down", Some(index)) => {
+                                    Some((index + 1).min(view.tournaments.len() - 1))
+                                }
+                                ("up", Some(index)) => Some(index.saturating_sub(1)),
+                                _ => None,
+                            };
+                            if let Some(index) = next {
+                                self.database_select_tournament(index, cx);
+                            }
+                            true
+                        }
+                        "enter" => true,
+                        _ => false,
+                    },
+                }
+            }
+            Page::Board if self.panel_tab == PanelTab::Database => {
+                if self.databases.panel.tab != DbPanelTab::Games {
+                    return false;
+                }
+                match key {
+                    "down" | "up" => {
+                        let panel = &self.databases.panel;
+                        if panel.games.is_empty() {
+                            return false;
+                        }
+                        let next = match (key, panel.selected_game) {
+                            ("down", None) => Some(0),
+                            ("down", Some(index)) => Some((index + 1).min(panel.games.len() - 1)),
+                            ("up", Some(index)) => Some(index.saturating_sub(1)),
+                            _ => None,
+                        };
+                        if let Some(index) = next {
+                            self.database_panel_select_game(index, cx);
+                        }
+                        true
+                    }
+                    "enter" => {
+                        if let Some(index) = self.databases.panel.selected_game {
+                            self.database_panel_open_game(index, cx);
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    _ => false,
+                }
+            }
+            _ => false,
+        }
+    }
+
+    pub(crate) fn databases_escape(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.databases.delete_confirm.is_some() {
+            self.database_cancel_delete(cx);
+            return true;
+        }
+        if self.databases.delete_game_confirm.is_some() {
+            self.database_cancel_delete_game(cx);
+            return true;
+        }
+        if self.databases.collection_dialog.is_some() {
+            self.databases.collection_dialog = None;
+            cx.notify();
+            return true;
+        }
+        if self.databases.add_open {
+            if self.databases.job.is_none() {
+                self.database_close_add_dialog(cx);
+                return true;
+            }
+            return false;
+        }
+        if self.page == Page::DatabaseView {
+            self.database_back_to_list(cx);
+            return true;
+        }
+        false
+    }
+}
+
+fn labeled_field(label: &'static str, field: Entity<TextField>, width: f32) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(2.))
+        .w(px(width))
+        .flex_none()
+        .child(
+            div()
+                .whitespace_nowrap()
+                .truncate()
+                .text_size(px(theme::FONT_XS))
+                .text_color(theme::dimmed())
+                .child(t(label)),
+        )
+        .child(field)
+}
+
+fn labeled_field_flex(label: &'static str, field: Entity<TextField>) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(2.))
+        .flex_1()
+        .min_w(px(120.))
+        .child(
+            div()
+                .whitespace_nowrap()
+                .truncate()
+                .text_size(px(theme::FONT_XS))
+                .text_color(theme::dimmed())
+                .child(t(label)),
+        )
+        .child(field)
+}
+
+fn divider_label(label: &'static str) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .child(div().flex_1().h(px(1.)).bg(theme::border()))
+        .child(
+            div()
+                .text_size(px(theme::FONT_XS))
+                .text_color(theme::dimmed())
+                .child(t(label)),
+        )
+        .child(div().flex_1().h(px(1.)).bg(theme::border()))
+}
+
+fn stat_tile(label: &'static str, value: String) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(1.))
+        .flex_1()
+        .min_w_0()
+        .px(px(4.))
+        .py(px(4.))
+        .child(
+            div()
+                .text_size(px(10.))
+                .font_weight(theme::WEIGHT_BOLD)
+                .text_color(theme::dimmed())
+                .child(t(label).to_uppercase()),
+        )
+        .child(
+            div()
+                .whitespace_nowrap()
+                .text_size(px(theme::FONT_SM))
+                .font_weight(theme::WEIGHT_SEMIBOLD)
+                .text_color(theme::text_bright())
+                .child(value),
+        )
+}
+
+fn progress_bar(fraction: Option<f32>) -> Div {
+    let width = fraction.unwrap_or(0.35).clamp(0.03, 1.);
+    div()
+        .w_full()
+        .h(px(8.))
+        .rounded_full()
+        .bg(theme::surface_hover())
+        .overflow_hidden()
+        .child(
+            div()
+                .h_full()
+                .w(relative(width))
+                .rounded_full()
+                .bg(theme::primary_5()),
+        )
+}
+
+fn badge(text: String, color: gpui::Rgba) -> Div {
+    div()
+        .px(px(6.))
+        .py(px(1.))
+        .rounded(px(theme::RADIUS_SM))
+        .border_1()
+        .border_color(color.opacity(0.5))
+        .bg(color.opacity(0.12))
+        .text_size(px(10.))
+        .font_weight(theme::WEIGHT_MEDIUM)
+        .text_color(color)
+        .child(text)
+}
+
+fn alert_box(message: String, color: gpui::Rgba, icon_name: Option<&'static str>) -> Div {
+    let mut row = div()
+        .flex()
+        .items_start()
+        .gap(px(8.))
+        .p(px(8.))
+        .rounded(px(theme::RADIUS_SM))
+        .border_1()
+        .border_color(color.opacity(0.5))
+        .bg(color.opacity(0.1))
+        .text_size(px(theme::FONT_XS))
+        .text_color(color);
+    if let Some(name) = icon_name {
+        row = row.child(icon(name, 16., color));
+    }
+    row.child(div().flex_1().min_w_0().child(message))
+}
+
+fn ellipsis_text(text: impl Into<String>, size: f32, color: gpui::Rgba) -> Div {
+    div()
+        .min_w_0()
+        .truncate()
+        .text_size(px(size))
+        .text_color(color)
+        .child(text.into())
+}
+
+impl Workspace {
+    pub(crate) fn databases_page(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let filtered = self.database_filtered_entries(cx);
+        let selected_entry = self.databases.selected.as_ref().and_then(|selected| {
+            self.databases
+                .entries
+                .iter()
+                .find(|entry| entry.path == *selected)
+                .cloned()
+        });
+        let query = self.databases.search.read(cx).text().trim().to_string();
+        let job_snapshot = self.databases.job.as_ref().map(|job| {
+            (
+                job.label.clone(),
+                job.progress_games,
+                job.progress_elapsed,
+                job.progress_name.clone(),
+                job.cancelling,
+                job.started.elapsed().as_millis() as u32,
+            )
+        });
+
+        let mut page = div()
+            .id("databases-page")
+            .debug_selector(|| "databases-page".into())
+            .relative()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .h_full()
+            .px(px(12.))
+            .pt(px(8.))
+            .gap(px(8.));
+
+        let mut header = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(8.))
+            .flex_none()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(icon("database", 22., theme::text()))
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_XL))
+                            .font_weight(theme::WEIGHT_BOLD)
+                            .text_color(theme::text())
+                            .child(t("Databases")),
+                    ),
+            )
+            .child(
+                button("Add database…")
+                    .debug_selector(|| "db-add".into())
+                    .when(self.databases.job.is_some(), |d| d.opacity(0.5))
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        if view.databases.job.is_none() {
+                            view.database_open_add_dialog(cx);
+                        }
+                    })),
+            );
+        if let Some((label, games, elapsed, name, cancelling, _live_elapsed)) = job_snapshot {
+            let subject = name.unwrap_or(label);
+            let seconds = elapsed as f32 / 1000.;
+            let rate = if games > 0 && seconds > 0.5 {
+                format!(" · {:.0} games/s", games as f32 / seconds)
+            } else {
+                String::new()
+            };
+            let progress_text = if games > 0 {
+                format!("{games} {} · {:.1}s{rate}", t("games"), seconds.max(0.1))
+            } else {
+                t("Working…").to_string()
+            };
+            header = header.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(progress_text),
+                    )
+                    .child(
+                        button(if cancelling {
+                            "Cancelling…"
+                        } else {
+                            "Cancel"
+                        })
+                        .debug_selector(|| "db-job-cancel".into())
+                        .when(cancelling, |d| d.opacity(0.5))
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            view.database_cancel_job(cx);
+                        })),
+                    ),
+            );
+            let _ = subject;
+        }
+        page = page.child(header);
+        if let Some(job) = &self.databases.job {
+            page = page.child(
+                card()
+                    .flex_none()
+                    .gap(px(6.))
+                    .p(px(10.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(icon("database", 16., theme::primary_light_text()))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(theme::FONT_SM))
+                                    .child(format!(
+                                        "{} {}",
+                                        t("Importing:"),
+                                        job.progress_name
+                                            .clone()
+                                            .unwrap_or_else(|| job.label.clone())
+                                    )),
+                            ),
+                    )
+                    .child(progress_bar(None)),
+            );
+        }
+        if !self.databases.error.is_empty() {
+            page = page.child(alert_box(
+                self.databases.error.clone(),
+                theme::danger(),
+                Some("alert-triangle"),
+            ));
+        } else if !self.databases.message.is_empty() {
+            page = page.child(
+                div()
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::success())
+                    .child(self.databases.message.clone()),
+            );
+        }
+
+        // Left panel: search and database cards.
+        let mut left = card().flex_1().min_w_0().min_h_0().overflow_hidden().child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .p(px(8.))
+                .flex_none()
+                .border_b_1()
+                .border_color(theme::border())
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(self.databases.search.clone()),
+                )
+                .child(
+                    icon_button("db-add-plus", "plus", "Add database", false, 32.)
+                        .debug_selector(|| "db-add-plus".into())
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            view.database_open_add_dialog(cx);
+                        })),
+                ),
+        );
+        if self.databases.list_loading && self.databases.entries.is_empty() {
+            left = left.child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(8.))
+                    .text_size(px(theme::FONT_SM))
+                    .text_color(theme::dimmed())
+                    .child(t("Loading databases…")),
+            );
+        } else if filtered.is_empty() {
+            let has_search = !query.is_empty();
+            left = left.child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(8.))
+                    .p(px(16.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(64.))
+                            .rounded_full()
+                            .bg(theme::surface_hover())
+                            .child(icon("database", 32., theme::dimmed())),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_SM))
+                            .font_weight(theme::WEIGHT_MEDIUM)
+                            .text_color(theme::dimmed())
+                            .child(if has_search {
+                                t("No results")
+                            } else {
+                                t("No databases installed")
+                            }),
+                    )
+                    .when(!has_search, |d| {
+                        d.child(
+                            div()
+                                .text_size(px(theme::FONT_XS))
+                                .text_color(theme::dimmed())
+                                .child(t("Add a database to get started")),
+                        )
+                    }),
+            );
+        } else {
+            let mut list = div()
+                .id("databases-list")
+                .flex()
+                .flex_wrap()
+                .content_start()
+                .gap(px(8.))
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .p(px(8.));
+            for (index, entry) in filtered.iter().enumerate() {
+                let path = entry.path.clone();
+                let ready = entry.ready().is_some();
+                let is_selected = self.databases.selected.as_ref() == Some(&entry.path);
+                let is_reference = self.databases.reference.as_ref() == Some(&entry.path);
+                let title = entry.title();
+                let description = entry.description();
+                let info = entry.info.as_ref();
+                let title_for_click = path.clone();
+                let path_for_star = path.clone();
+                let path_dbg = path.clone();
+                let games_label = info
+                    .filter(|info| !info.needs_conversion)
+                    .map(|info| format_number(info.game_count))
+                    .unwrap_or_else(|| "???".into());
+                let players_label = info
+                    .filter(|info| !info.needs_conversion)
+                    .map(|info| format_number(info.player_count))
+                    .unwrap_or_else(|| "???".into());
+                let storage_label = info
+                    .map(|info| format_bytes(info.storage_size))
+                    .unwrap_or_else(|| "???".into());
+                let mut card_div = div()
+                    .id(("db-card", index))
+                    .debug_selector(move || {
+                        format!(
+                            "db-card-{}",
+                            path_dbg
+                                .file_name()
+                                .map(|name| name.to_string_lossy().into_owned())
+                                .unwrap_or_default()
+                        )
+                    })
+                    .role(Role::Button)
+                    .aria_label(format!("{}: {games_label} {}", title, t("games")))
+                    .aria_selected(is_selected)
+                    .tab_index(0)
+                    .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .p(px(10.))
+                    .w(px(220.))
+                    .flex_none()
+                    .rounded(px(theme::RADIUS_MD))
+                    .border_1()
+                    .border_color(if is_selected {
+                        theme::primary()
+                    } else {
+                        theme::border()
+                    })
+                    .bg(if is_selected {
+                        theme::primary_light()
+                    } else {
+                        theme::surface()
+                    })
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme::surface_hover()))
+                    .on_click(
+                        cx.listener(move |view, event: &gpui::ClickEvent, window, cx| {
+                            view.focus.focus(window, cx);
+                            if event.click_count() >= 2 && ready {
+                                view.database_select_entry(title_for_click.clone(), cx);
+                                view.database_open_view(title_for_click.clone(), cx);
+                            } else {
+                                view.database_select_entry(title_for_click.clone(), cx);
+                            }
+                        }),
+                    );
+                let mut top = div().flex().items_start().justify_between().gap(px(6.));
+                let mut title_col = div()
+                    .flex()
+                    .items_start()
+                    .gap(px(8.))
+                    .flex_1()
+                    .min_w_0()
+                    .child(icon(
+                        "database",
+                        22.,
+                        if is_selected {
+                            theme::primary_light_text()
+                        } else {
+                            theme::text()
+                        },
+                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .flex_1()
+                            .min_w_0()
+                            .child(ellipsis_text(
+                                title.clone(),
+                                theme::FONT_SM,
+                                theme::text_bright(),
+                            ))
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_XS))
+                                    .text_color(if entry.is_error() {
+                                        theme::danger()
+                                    } else {
+                                        theme::dimmed()
+                                    })
+                                    .child(description.clone()),
+                            ),
+                    );
+                title_col = title_col.when(entry.is_error(), |d| {
+                    d.child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(t("Check if the file exists and that it is not corrupted.")),
+                    )
+                });
+                top = top.child(title_col);
+                if ready {
+                    top = top.child(
+                        div()
+                            .id(("db-ref", index))
+                            .role(Role::Button)
+                            .aria_label(t("Reference database"))
+                            .aria_toggled(if is_reference {
+                                gpui::Toggled::True
+                            } else {
+                                gpui::Toggled::False
+                            })
+                            .tab_index(0)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(24.))
+                            .rounded(px(theme::RADIUS_SM))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(theme::surface_hover()))
+                            .child(icon(
+                                "flag",
+                                16.,
+                                if is_reference {
+                                    theme::warning()
+                                } else {
+                                    theme::dimmed()
+                                },
+                            ))
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                cx.stop_propagation();
+                                view.focus.focus(window, cx);
+                                let is_ref =
+                                    view.databases.reference.as_ref() == Some(&path_for_star);
+                                view.database_set_reference(
+                                    if is_ref {
+                                        None
+                                    } else {
+                                        Some(path_for_star.clone())
+                                    },
+                                    cx,
+                                );
+                            })),
+                    );
+                }
+                card_div = card_div.child(top);
+                if entry.is_legacy() || !entry.managed && !entry.is_error() {
+                    let mut badges = div().flex().flex_wrap().content_start().gap(px(4.));
+                    if entry.is_legacy() {
+                        badges = badges.child(badge(
+                            t("Conversion required").to_string(),
+                            theme::warning(),
+                        ));
+                    }
+                    if is_reference {
+                        badges = badges.child(badge(t("Reference").to_string(), theme::warning()));
+                    }
+                    if !entry.managed && !entry.is_legacy() {
+                        badges = badges.child(badge(t("Read-only").to_string(), theme::dimmed()));
+                    }
+                    card_div = card_div.child(badges);
+                }
+                card_div = card_div.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .child(stat_tile("Storage", storage_label))
+                        .child(stat_tile("Games", games_label))
+                        .child(stat_tile("Players", players_label)),
+                );
+                list = list.child(card_div);
+            }
+            left = left.child(list);
+        }
+        if !self.databases.error.is_empty() || !self.databases.message.is_empty() {
+            // Messages are also shown above the panels; keep the list clean.
+        }
+
+        // Right panel: selected database settings and actions.
+        let mut right = card().w(px(360.)).flex_none().min_h_0().overflow_hidden();
+        if selected_entry.is_none() {
+            right = right.child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(80.))
+                            .rounded_full()
+                            .bg(theme::surface_hover())
+                            .child(icon("database", 40., theme::dimmed())),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_MD))
+                            .font_weight(theme::WEIGHT_MEDIUM)
+                            .text_color(theme::dimmed())
+                            .child(t("No database selected")),
+                    ),
+            );
+        }
+        if let Some(entry) = selected_entry {
+            let path = entry.path.clone();
+            let mut body = div()
+                .id("db-selected-panel")
+                .flex()
+                .flex_col()
+                .gap(px(10.))
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .p(px(14.));
+            body = body.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .flex_1()
+                            .min_w_0()
+                            .child(icon("database", 20., theme::text()))
+                            .child(ellipsis_text(
+                                entry.title(),
+                                theme::FONT_MD,
+                                theme::text_bright(),
+                            )),
+                    )
+                    .children(if !entry.managed && entry.ready().is_some() {
+                        Some(badge(t("Read-only").to_string(), theme::dimmed()))
+                    } else {
+                        None
+                    }),
+            );
+            body = body.child(
+                div()
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::dimmed())
+                    .child(entry.path.display().to_string()),
+            );
+            if entry.is_error() {
+                body = body
+                    .child(divider_label("General settings"))
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_MD))
+                            .font_weight(theme::WEIGHT_BOLD)
+                            .child(t("There was an error loading this database")),
+                    )
+                    .child(alert_box(
+                        format!("{}: {}", t("Reason"), entry.error),
+                        theme::danger(),
+                        Some("alert-triangle"),
+                    ))
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(t("Check if the file exists and that it is not corrupted.")),
+                    );
+            } else if entry.is_legacy() {
+                body = body
+                    .child(
+                        alert_box(
+                            t("This database uses an older En Croissant format. Convert it to use it in this version. A new database will be created and the original file will be kept.")
+                                .to_string(),
+                            theme::warning(),
+                            Some("alert-triangle"),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_SM))
+                            .font_weight(theme::WEIGHT_MEDIUM)
+                            .child(t("Conversion required")),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(t(
+                                "The source is copied first and never modified; the converted database is created in the GPUI profile.",
+                            )),
+                    )
+                    .child(
+                        button("Convert database")
+                            .debug_selector(|| "db-convert-legacy".into())
+                            .when(self.databases.job.is_some(), |d| d.opacity(0.5))
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                if view.databases.job.is_none() {
+                                    view.database_convert_legacy(path.clone(), cx);
+                                }
+                            })),
+                    );
+            } else if entry.ready().is_some() {
+                let info = entry.info.as_ref().unwrap();
+                body = body.child(divider_label("General settings"));
+                if entry.managed {
+                    body = body
+                        .child(labeled_field_flex(
+                            "Name",
+                            self.databases.edit_title.clone(),
+                        ))
+                        .child(labeled_field_flex(
+                            "Description",
+                            self.databases.edit_description.clone(),
+                        ))
+                        .child(
+                            div().flex().child(
+                                button("Save changes")
+                                    .debug_selector(|| "db-save-info".into())
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.focus.focus(window, cx);
+                                        view.database_save_info(cx);
+                                    })),
+                            ),
+                        );
+                } else {
+                    let title = entry.title();
+                    let description = info.description.clone();
+                    body = body
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.))
+                                .child(
+                                    div()
+                                        .text_size(px(theme::FONT_XS))
+                                        .text_color(theme::dimmed())
+                                        .child(t("Name")),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(theme::FONT_SM))
+                                        .text_color(theme::text_bright())
+                                        .child(title),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.))
+                                .child(
+                                    div()
+                                        .text_size(px(theme::FONT_XS))
+                                        .text_color(theme::dimmed())
+                                        .child(t("Description")),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(theme::FONT_SM))
+                                        .text_color(theme::text())
+                                        .child(if description.is_empty() {
+                                            "—".to_string()
+                                        } else {
+                                            description
+                                        }),
+                                ),
+                        )
+                        .child(alert_box(
+                            format!(
+                                "{} {}",
+                                t("Read-only:"),
+                                t("opened outside the GPUI profile. Writing to shared libraries is disabled until the migration gate.")
+                            ),
+                            theme::warning(),
+                            Some("info-circle"),
+                        ));
+                }
+                let is_reference = self.databases.reference.as_ref() == Some(&entry.path);
+                let toggle_path = entry.path.clone();
+                body = body.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .text_color(theme::text())
+                                .child(t("Reference database")),
+                        )
+                        .child(
+                            crate::ui::switch(
+                                "db-reference-toggle",
+                                "Reference database",
+                                is_reference,
+                            )
+                            .debug_selector(|| "db-reference".into())
+                            .on_click(cx.listener(
+                                move |view, _, window, cx| {
+                                    view.focus.focus(window, cx);
+                                    view.database_set_reference(
+                                        if is_reference {
+                                            None
+                                        } else {
+                                            Some(toggle_path.clone())
+                                        },
+                                        cx,
+                                    );
+                                },
+                            )),
+                        ),
+                );
+                body = body
+                    .child(divider_label("Data"))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.))
+                            .child(stat_tile("Games", format_number(info.game_count)))
+                            .child(stat_tile("Players", format_number(info.player_count)))
+                            .child(stat_tile("Events", format_number(info.event_count))),
+                    )
+                    .child(
+                        light_button("db-explore", "Explore", "Explore database")
+                            .debug_selector(|| "db-explore".into())
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                view.database_open_view(path.clone(), cx);
+                            })),
+                    );
+                body = body.child(divider_label("Advanced tools"));
+                if entry.managed {
+                    let merge_path = entry.path.clone();
+                    body = body
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .font_weight(theme::WEIGHT_MEDIUM)
+                                .child(t("Merge Players")),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_XS))
+                                .text_color(theme::dimmed())
+                                .child(t(
+                                    "Replace all occurrences of the first player with the second player in the database.",
+                                )),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_end()
+                                .gap(px(6.))
+                                .child(labeled_field_flex(
+                                    "Player 1",
+                                    self.databases.merge_player1.clone(),
+                                ))
+                                .child(
+                                    button("Merge")
+                                        .debug_selector(|| "db-merge".into())
+                                        .on_click(cx.listener(move |view, _, window, cx| {
+                                            view.focus.focus(window, cx);
+                                            view.database_merge_players(merge_path.clone(), cx);
+                                        })),
+                                )
+                                .child(labeled_field_flex(
+                                    "Player 2",
+                                    self.databases.merge_player2.clone(),
+                                )),
+                        );
+                    let dup_path = entry.path.clone();
+                    let empty_path = entry.path.clone();
+                    body = body
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .font_weight(theme::WEIGHT_MEDIUM)
+                                .child(t("Batch Delete")),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_XS))
+                                .text_color(theme::dimmed())
+                                .child(t(
+                                    "These actions will irreversibly remove games from the database. Use with caution.",
+                                )),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .content_start()
+                                .gap(px(6.))
+                                .child(
+                                    button("Remove Duplicates")
+                                        .debug_selector(|| "db-remove-dups".into())
+                                        .on_click(cx.listener(move |view, _, window, cx| {
+                                            view.focus.focus(window, cx);
+                                            view.database_remove_duplicates(dup_path.clone(), cx);
+                                        })),
+                                )
+                                .child(
+                                    button("Remove Empty Games")
+                                        .debug_selector(|| "db-remove-empty".into())
+                                        .on_click(cx.listener(move |view, _, window, cx| {
+                                            view.focus.focus(window, cx);
+                                            view.database_remove_empty(empty_path.clone(), cx);
+                                        })),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .font_weight(theme::WEIGHT_MEDIUM)
+                                .child(t("Compact database")),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_XS))
+                                .text_color(theme::dimmed())
+                                .child(t("Compact the database to save disk space.")),
+                        );
+                    let compact_path = entry.path.clone();
+                    let open_games = self.documents.iter().any(|doc| {
+                        doc.read(cx)
+                            .database
+                            .as_ref()
+                            .is_some_and(|origin| origin.path == compact_path)
+                    });
+                    if open_games {
+                        body = body.child(
+                            div()
+                                .text_size(px(theme::FONT_XS))
+                                .text_color(theme::dimmed())
+                                .child(t(
+                                    "Close games opened from this database before compacting it.",
+                                )),
+                        );
+                    }
+                    body = body.child(
+                        div().flex().child(
+                            button("Compact database")
+                                .debug_selector(|| "db-compact".into())
+                                .when(open_games, |d| d.opacity(0.5))
+                                .on_click(cx.listener(move |view, _, window, cx| {
+                                    view.focus.focus(window, cx);
+                                    view.database_compact(compact_path.clone(), cx);
+                                })),
+                        ),
+                    );
+                } else {
+                    body = body.child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(t(
+                                "Advanced tools and editing are disabled for databases opened outside the GPUI profile.",
+                            )),
+                    );
+                }
+                body = body.child(divider_label("Actions"));
+                let add_games_path = entry.path.clone();
+                let export_path = entry.path.clone();
+                let delete_path = entry.path.clone();
+                body = body.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .content_start()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(
+                            button("Add Games")
+                                .debug_selector(|| "db-add-games".into())
+                                .when(!entry.managed || self.databases.job.is_some(), |d| {
+                                    d.opacity(0.45)
+                                })
+                                .on_click(cx.listener(move |view, _, window, cx| {
+                                    view.focus.focus(window, cx);
+                                    view.database_add_games_picker(add_games_path.clone(), cx);
+                                })),
+                        )
+                        .child(
+                            button("Export to PGN")
+                                .debug_selector(|| "db-export".into())
+                                .on_click(cx.listener(move |view, _, window, cx| {
+                                    view.focus.focus(window, cx);
+                                    view.database_export_picker(export_path.clone(), cx);
+                                })),
+                        )
+                        .child(
+                            button("Delete")
+                                .debug_selector(|| "db-delete".into())
+                                .text_color(theme::danger())
+                                .border_color(theme::danger().opacity(0.6))
+                                .when(!entry.managed || self.databases.job.is_some(), |d| {
+                                    d.opacity(0.45)
+                                })
+                                .on_click(cx.listener(move |view, _, window, cx| {
+                                    view.focus.focus(window, cx);
+                                    view.database_request_delete(delete_path.clone(), cx);
+                                })),
+                        ),
+                );
+            }
+            right = right.child(body);
+        }
+
+        page = page.child(
+            div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .gap(px(12.))
+                .child(left)
+                .child(right),
+        );
+
+        // Add database dialog.
+        if self.databases.add_open {
+            let job_snapshot = self.databases.job.as_ref().map(|job| {
+                (
+                    job.progress_games,
+                    job.progress_elapsed,
+                    job.progress_name
+                        .clone()
+                        .unwrap_or_else(|| job.label.clone()),
+                    job.cancelling,
+                )
+            });
+            let mut dialog = div()
+                .id("db-add-dialog")
+                .debug_selector(|| "db-add-dialog".into())
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(theme::dim_black())
+                .child(
+                    card()
+                        .w(px(520.))
+                        .max_h(px(540.))
+                        .overflow_hidden()
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .p(px(theme::SPACE_MD))
+                                .border_b_1()
+                                .border_color(theme::border())
+                                .child(
+                                    div()
+                                        .text_size(px(theme::FONT_LG))
+                                        .font_weight(theme::WEIGHT_BOLD)
+                                        .child(t("Add Database")),
+                                )
+                                .child(
+                                    icon_button("db-add-close", "x", "Close", false, 28.)
+                                        .debug_selector(|| "db-add-close".into())
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            view.focus.focus(window, cx);
+                                            view.database_close_add_dialog(cx);
+                                        })),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(2.))
+                                .px(px(theme::SPACE_MD))
+                                .pt(px(8.))
+                                .child(
+                                    div()
+                                        .id("db-add-tab-import")
+                                        .debug_selector(|| "db-add-tab-import".into())
+                                        .role(Role::Tab)
+                                        .aria_label(t("Import PGN"))
+                                        .aria_selected(self.databases.add_tab == AddTab::Import)
+                                        .tab_index(0)
+                                        .px(px(12.))
+                                        .py(px(6.))
+                                        .rounded(px(theme::RADIUS_SM))
+                                        .border_b_2()
+                                        .border_color(if self.databases.add_tab == AddTab::Import {
+                                            theme::primary()
+                                        } else {
+                                            theme::border().opacity(0.0)
+                                        })
+                                        .text_size(px(theme::FONT_SM))
+                                        .text_color(if self.databases.add_tab == AddTab::Import {
+                                            theme::text_bright()
+                                        } else {
+                                            theme::dimmed()
+                                        })
+                                        .cursor_pointer()
+                                        .hover(|s| s.bg(theme::surface_hover()))
+                                        .child(t("Import PGN"))
+                                        .on_click(cx.listener(|view, _, _, cx| {
+                                            cx.stop_propagation();
+                                            view.database_add_dialog_tab(AddTab::Import, cx);
+                                        })),
+                                )
+                                .child(
+                                    div()
+                                        .id("db-add-tab-open")
+                                        .debug_selector(|| "db-add-tab-open".into())
+                                        .role(Role::Tab)
+                                        .aria_label(t("Open database"))
+                                        .aria_selected(self.databases.add_tab == AddTab::Open)
+                                        .tab_index(0)
+                                        .px(px(12.))
+                                        .py(px(6.))
+                                        .rounded(px(theme::RADIUS_SM))
+                                        .border_b_2()
+                                        .border_color(if self.databases.add_tab == AddTab::Open {
+                                            theme::primary()
+                                        } else {
+                                            theme::border().opacity(0.0)
+                                        })
+                                        .text_size(px(theme::FONT_SM))
+                                        .text_color(if self.databases.add_tab == AddTab::Open {
+                                            theme::text_bright()
+                                        } else {
+                                            theme::dimmed()
+                                        })
+                                        .cursor_pointer()
+                                        .hover(|s| s.bg(theme::surface_hover()))
+                                        .child(t("Open database"))
+                                        .on_click(cx.listener(|view, _, _, cx| {
+                                            cx.stop_propagation();
+                                            view.database_add_dialog_tab(AddTab::Open, cx);
+                                        })),
+                                ),
+                        ),
+                );
+            let mut content = div()
+                .id("db-add-dialog-content")
+                .flex()
+                .flex_col()
+                .gap(px(10.))
+                .p(px(theme::SPACE_MD))
+                .overflow_y_scroll();
+            if let Some((games, elapsed, subject, cancelling)) = job_snapshot {
+                content = content
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_SM))
+                            .child(format!("{} {subject}", t("Importing:"))),
+                    )
+                    .child(progress_bar(None))
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(format!(
+                                "{games} {} · {:.1}s",
+                                t("games"),
+                                elapsed as f32 / 1000.
+                            )),
+                    )
+                    .child(
+                        div().flex().justify_end().child(
+                            button(if cancelling {
+                                "Cancelling…"
+                            } else {
+                                "Cancel"
+                            })
+                            .debug_selector(|| "db-dialog-cancel-job".into())
+                            .on_click(cx.listener(
+                                |view, _, window, cx| {
+                                    view.focus.focus(window, cx);
+                                    view.database_cancel_job(cx);
+                                },
+                            )),
+                        ),
+                    );
+            } else {
+                match self.databases.add_tab {
+                    AddTab::Import => {
+                        let files_label = if self.databases.add_files.is_empty() {
+                            t("Click to select the PGN file").to_string()
+                        } else {
+                            let names: Vec<String> = self
+                                .databases
+                                .add_files
+                                .iter()
+                                .map(|path| {
+                                    path.file_name()
+                                        .map(|name| name.to_string_lossy().into_owned())
+                                        .unwrap_or_else(|| path.display().to_string())
+                                })
+                                .collect();
+                            if names.len() > 1 {
+                                format!("{} (+{})", names[0], names.len() - 1)
+                            } else {
+                                names[0].clone()
+                            }
+                        };
+                        content = content
+                            .child(labeled_field_flex("Name", self.databases.add_title.clone()))
+                            .child(labeled_field_flex(
+                                "Description",
+                                self.databases.add_description.clone(),
+                            ))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(4.))
+                                    .child(
+                                        div()
+                                            .text_size(px(theme::FONT_XS))
+                                            .text_color(theme::dimmed())
+                                            .child(t("PGN file")),
+                                    )
+                                    .child(
+                                        div()
+                                            .id("db-add-files")
+                                            .debug_selector(|| "db-add-files".into())
+                                            .role(Role::Button)
+                                            .aria_label(files_label.clone())
+                                            .tab_index(0)
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(8.))
+                                            .px(px(10.))
+                                            .h(px(theme::CONTROL_HEIGHT))
+                                            .rounded(px(theme::RADIUS_SM))
+                                            .border_1()
+                                            .border_color(theme::border())
+                                            .bg(theme::background())
+                                            .cursor_pointer()
+                                            .hover(|s| s.bg(theme::surface_hover()))
+                                            .child(icon("folder-open", 16., theme::dimmed()))
+                                            .child(ellipsis_text(
+                                                files_label,
+                                                theme::FONT_SM,
+                                                if self.databases.add_files.is_empty() {
+                                                    theme::placeholder()
+                                                } else {
+                                                    theme::text()
+                                                },
+                                            ))
+                                            .on_click(cx.listener(|view, _, window, cx| {
+                                                view.focus.focus(window, cx);
+                                                view.database_pick_pgn_files(cx);
+                                            })),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(theme::FONT_XS))
+                                            .text_color(theme::dimmed())
+                                            .child(t("Click to select the PGN file")),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_XS))
+                                    .text_color(theme::dimmed())
+                                    .child(t(
+                                        "New databases are created in the GPUI profile's databases directory.",
+                                    )),
+                            );
+                        if !self.databases.add_error.is_empty() {
+                            content = content.child(alert_box(
+                                self.databases.add_error.clone(),
+                                theme::danger(),
+                                Some("alert-triangle"),
+                            ));
+                        }
+                        content = content.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_end()
+                                .gap(px(8.))
+                                .child(
+                                    button("Cancel")
+                                        .debug_selector(|| "db-add-cancel".into())
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            view.focus.focus(window, cx);
+                                            view.database_close_add_dialog(cx);
+                                        })),
+                                )
+                                .child(
+                                    button("Convert")
+                                        .debug_selector(|| "db-convert".into())
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            view.focus.focus(window, cx);
+                                            view.database_start_import(cx);
+                                        })),
+                                ),
+                        );
+                    }
+                    AddTab::Open => {
+                        content = content
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_SM))
+                                    .text_color(theme::text())
+                                    .child(t(
+                                        "Open an existing DuckDB or legacy .db3 database read-only. The file is not modified.",
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_XS))
+                                    .text_color(theme::dimmed())
+                                    .child(t(
+                                        "Opened files are remembered in the GPUI profile and can be converted from copies if they use the legacy format.",
+                                    )),
+                            );
+                        if !self.databases.add_error.is_empty() {
+                            content = content.child(alert_box(
+                                self.databases.add_error.clone(),
+                                theme::danger(),
+                                Some("alert-triangle"),
+                            ));
+                        }
+                        content = content.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .child(
+                                    button("Choose database file…")
+                                        .debug_selector(|| "db-open-file".into())
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            view.focus.focus(window, cx);
+                                            view.database_pick_existing(cx);
+                                        })),
+                                )
+                                .child(
+                                    button("Cancel")
+                                        .debug_selector(|| "db-open-cancel".into())
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            view.focus.focus(window, cx);
+                                            view.database_close_add_dialog(cx);
+                                        })),
+                                ),
+                        );
+                    }
+                }
+            }
+            dialog = dialog.child(content);
+            page = page.child(dialog);
+        }
+
+        if let Some(path) = self.databases.delete_confirm.clone() {
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.display().to_string());
+            let dialog = div()
+                .id("db-delete-dialog")
+                .debug_selector(|| "db-delete-dialog".into())
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(theme::dim_black())
+                .child(
+                    card()
+                        .w(px(400.))
+                        .gap(px(theme::SPACE_SM))
+                        .p(px(theme::SPACE_LG))
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_LG))
+                                .font_weight(theme::WEIGHT_BOLD)
+                                .text_color(theme::text_bright())
+                                .child(t("Delete Database")),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .text_color(theme::text())
+                                .child(t("Are you sure you want to delete this database?")),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_XS))
+                                .text_color(theme::dimmed())
+                                .child(name),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_end()
+                                .gap(px(8.))
+                                .child(
+                                    button("Cancel")
+                                        .debug_selector(|| "db-cancel-delete".into())
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            view.focus.focus(window, cx);
+                                            view.database_cancel_delete(cx);
+                                        })),
+                                )
+                                .child(
+                                    button("Delete")
+                                        .text_color(theme::danger())
+                                        .border_color(theme::danger().opacity(0.6))
+                                        .debug_selector(|| "db-confirm-delete".into())
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            view.focus.focus(window, cx);
+                                            view.database_confirm_delete(cx);
+                                        })),
+                                ),
+                        ),
+                );
+            page = page.child(dialog);
+        }
+        page
+    }
+}
+
+fn chip_button(id: &'static str, label: String, active: bool) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .aria_selected(active)
+        .tab_index(0)
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(4.))
+        .h(px(30.))
+        .px(px(9.))
+        .rounded(px(theme::RADIUS_SM))
+        .border_1()
+        .border_color(if active {
+            theme::primary()
+        } else {
+            theme::border()
+        })
+        .bg(if active {
+            theme::primary_light()
+        } else {
+            theme::surface()
+        })
+        .cursor_pointer()
+        .focus(|s| s.border_color(theme::focus_ring()))
+        .hover(|s| s.bg(theme::surface_hover()))
+        .text_size(px(theme::FONT_XS))
+        .text_color(if active {
+            theme::primary_light_text()
+        } else {
+            theme::text()
+        })
+        .child(label)
+}
+
+impl Workspace {
+    pub(crate) fn database_view_page(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let mut page = div()
+            .id("database-view-page")
+            .debug_selector(|| "database-view-page".into())
+            .relative()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .h_full()
+            .px(px(12.))
+            .pt(px(8.))
+            .gap(px(8.));
+        let Some(view) = self.databases.view.as_ref() else {
+            return page.child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(theme::FONT_SM))
+                    .text_color(theme::dimmed())
+                    .child(t("No database selected")),
+            );
+        };
+        let entry_info = self
+            .databases
+            .entries
+            .iter()
+            .find(|entry| entry.path == view.path)
+            .and_then(|entry| entry.info.clone());
+        let mut header = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(10.))
+            .flex_none()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        icon_button("db-back", "arrow-back-up", "Back to databases", false, 32.)
+                            .debug_selector(|| "db-back".into())
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                view.database_back_to_list(cx);
+                            })),
+                    )
+                    .child(icon("database", 20., theme::text()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(theme::FONT_XL))
+                            .font_weight(theme::WEIGHT_BOLD)
+                            .text_color(theme::text())
+                            .child(view.title.clone()),
+                    )
+                    .when(!view.managed, |d| {
+                        d.child(badge(t("Read-only").to_string(), theme::dimmed()))
+                    }),
+            );
+        if let Some(info) = &entry_info {
+            header = header.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .flex_none()
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::dimmed())
+                    .child(format!(
+                        "{} {} · {} {} · {} {}",
+                        format_number(info.game_count),
+                        t("games"),
+                        format_number(info.player_count),
+                        t("players"),
+                        format_number(info.event_count),
+                        t("events")
+                    )),
+            );
+        }
+        page = page.child(header);
+        if !self.databases.error.is_empty() {
+            page = page.child(alert_box(
+                self.databases.error.clone(),
+                theme::danger(),
+                Some("alert-triangle"),
+            ));
+        } else if !self.databases.message.is_empty() {
+            page = page.child(
+                div()
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::success())
+                    .child(self.databases.message.clone()),
+            );
+        }
+        let mut tabs = div()
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .flex_none()
+            .border_b_1()
+            .border_color(theme::border());
+        for (tab, label, icon_name, debug) in [
+            (DbTab::Games, "Games", "chess", "db-tab-games"),
+            (DbTab::Players, "Players", "user", "db-tab-players"),
+            (DbTab::Tournaments, "Events", "flag", "db-tab-tournaments"),
+        ] {
+            let active = view.tab == tab;
+            tabs = tabs.child(
+                div()
+                    .id(debug)
+                    .debug_selector(move || debug.into())
+                    .role(Role::Tab)
+                    .aria_label(t(label))
+                    .aria_selected(active)
+                    .tab_index(0)
+                    .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .h(px(38.))
+                    .px(px(theme::SPACE_MD))
+                    .cursor_pointer()
+                    .text_color(if active {
+                        theme::text_bright()
+                    } else {
+                        theme::text()
+                    })
+                    .border_b_2()
+                    .border_color(if active {
+                        theme::primary()
+                    } else {
+                        theme::border().opacity(0.0)
+                    })
+                    .hover(|s| s.bg(theme::surface_hover()))
+                    .child(icon(
+                        icon_name,
+                        16.,
+                        if active {
+                            theme::text_bright()
+                        } else {
+                            theme::dimmed()
+                        },
+                    ))
+                    .child(t(label))
+                    .on_click(cx.listener(move |view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        view.database_select_view_tab(tab, cx);
+                    })),
+            );
+        }
+        page = page.child(tabs);
+
+        let left = match view.tab {
+            DbTab::Games => self.database_games_pane(view, cx),
+            DbTab::Players => self.database_players_pane(view, cx),
+            DbTab::Tournaments => self.database_tournaments_pane(view, cx),
+        };
+        let preview = match view.tab {
+            DbTab::Games => self.database_game_preview(view, cx),
+            DbTab::Players => self.database_player_preview(view, cx),
+            DbTab::Tournaments => self.database_tournament_preview(view, cx),
+        };
+        page = page.child(
+            div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .gap(px(12.))
+                .child(left)
+                .child(
+                    div()
+                        .w(px(360.))
+                        .flex_none()
+                        .min_h_0()
+                        .flex()
+                        .flex_col()
+                        .child(preview),
+                ),
+        );
+
+        if let Some(dialog) = &self.databases.collection_dialog {
+            let is_delete = matches!(dialog.kind, CollectionDialogKind::Delete);
+            let title = if is_delete {
+                t("Delete games")
+            } else {
+                t("Copy games")
+            };
+            let mut body = div()
+                .flex()
+                .flex_col()
+                .gap(px(10.))
+                .p(px(theme::SPACE_MD))
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_LG))
+                        .font_weight(theme::WEIGHT_BOLD)
+                        .text_color(theme::text_bright())
+                        .child(title),
+                );
+            if is_delete {
+                body = body
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_SM))
+                            .text_color(theme::text())
+                            .child(format!(
+                                "{} {} {} “{}”? {}",
+                                t("Delete exactly"),
+                                dialog.ids.len(),
+                                t("games from"),
+                                dialog.title,
+                                t("This cannot be undone.")
+                            )),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(dialog.file.display().to_string()),
+                    );
+            } else {
+                body = body
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_SM))
+                            .text_color(theme::text())
+                            .child(format!(
+                                "{} {} {}",
+                                t("Choose where to copy"),
+                                dialog.ids.len(),
+                                t("selected games.")
+                            )),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(
+                                chip_button(
+                                    "db-copy-mode-existing",
+                                    t("Existing database").to_string(),
+                                    !dialog.create_new,
+                                )
+                                .on_click(cx.listener(
+                                    |view, _, _, cx| {
+                                        view.database_copy_dialog_mode(false, cx);
+                                    },
+                                )),
+                            )
+                            .child(
+                                chip_button(
+                                    "db-copy-mode-new",
+                                    t("New database").to_string(),
+                                    dialog.create_new,
+                                )
+                                .on_click(cx.listener(
+                                    |view, _, _, cx| {
+                                        view.database_copy_dialog_mode(true, cx);
+                                    },
+                                )),
+                            ),
+                    );
+                if dialog.create_new {
+                    body = body
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_XS))
+                                .text_color(theme::dimmed())
+                                .child(t(
+                                    "Choose a name and location for the new database in the GPUI profile.",
+                                )),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .child(
+                                    button("Choose database path…")
+                                        .debug_selector(|| "db-copy-new-path".into())
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            view.focus.focus(window, cx);
+                                            view.database_copy_dialog_pick_new(cx);
+                                        })),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_size(px(theme::FONT_XS))
+                                        .text_color(theme::dimmed())
+                                        .child(
+                                            dialog
+                                                .destination
+                                                .as_ref()
+                                                .map(|path| path.display().to_string())
+                                                .unwrap_or_default(),
+                                        ),
+                                ),
+                        );
+                } else {
+                    let destinations: Vec<DatabaseEntry> = self
+                        .databases
+                        .entries
+                        .iter()
+                        .filter(|entry| {
+                            entry.managed && entry.ready().is_some() && entry.path != dialog.file
+                        })
+                        .cloned()
+                        .collect();
+                    if destinations.is_empty() {
+                        body = body.child(
+                            div()
+                                .text_size(px(theme::FONT_XS))
+                                .text_color(theme::dimmed())
+                                .child(t(
+                                    "No other databases available. Choose New database to create one.",
+                                )),
+                        );
+                    } else {
+                        let mut list = div()
+                            .id("db-copy-destinations")
+                            .flex()
+                            .flex_col()
+                            .gap(px(4.))
+                            .max_h(px(160.))
+                            .overflow_y_scroll();
+                        for entry in destinations {
+                            let active = !dialog.create_new
+                                && dialog.destination.as_ref() == Some(&entry.path);
+                            let path = entry.path.clone();
+                            let debug_path = path.clone();
+                            list = list.child(
+                                chip_button("db-copy-destination", entry.title(), active)
+                                    .debug_selector(move || {
+                                        format!("db-copy-dest-{}", debug_path.display())
+                                    })
+                                    .on_click(cx.listener(move |view, _, _, cx| {
+                                        view.database_copy_dialog_destination(path.clone(), cx);
+                                    })),
+                            );
+                        }
+                        body = body.child(list);
+                    }
+                }
+            }
+            if !dialog.error.is_empty() {
+                body = body.child(alert_box(
+                    dialog.error.clone(),
+                    theme::danger(),
+                    Some("alert-triangle"),
+                ));
+            }
+            body = body.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap(px(8.))
+                    .child(
+                        button("Cancel")
+                            .debug_selector(|| "db-collection-cancel".into())
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                view.database_collection_dialog_cancel(cx);
+                            })),
+                    )
+                    .child(if is_delete {
+                        button("Delete")
+                            .text_color(theme::danger())
+                            .border_color(theme::danger().opacity(0.6))
+                            .debug_selector(|| "db-collection-confirm".into())
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                view.database_confirm_collection_dialog(cx);
+                            }))
+                    } else {
+                        button("Copy games")
+                            .debug_selector(|| "db-collection-confirm".into())
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                view.database_confirm_collection_dialog(cx);
+                            }))
+                    }),
+            );
+            page = page.child(
+                div()
+                    .id("db-collection-dialog")
+                    .debug_selector(|| "db-collection-dialog".into())
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(theme::dim_black())
+                    .child(card().w(px(460.)).child(body)),
+            );
+        }
+        if let Some((path, _id, title)) = &self.databases.delete_game_confirm {
+            let dialog = div()
+                .id("db-delete-game-dialog")
+                .debug_selector(|| "db-delete-game-dialog".into())
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(theme::dim_black())
+                .child(
+                    card()
+                        .w(px(420.))
+                        .gap(px(theme::SPACE_SM))
+                        .p(px(theme::SPACE_LG))
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_LG))
+                                .font_weight(theme::WEIGHT_BOLD)
+                                .text_color(theme::text_bright())
+                                .child(t("Delete game")),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .text_color(theme::text())
+                                .child(format!(
+                                    "{} “{}”? {}",
+                                    t("Delete exactly 1 game from"),
+                                    title,
+                                    t("This cannot be undone.")
+                                )),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_XS))
+                                .text_color(theme::dimmed())
+                                .child(path.display().to_string()),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_end()
+                                .gap(px(8.))
+                                .child(
+                                    button("Cancel")
+                                        .debug_selector(|| "db-cancel-delete-game".into())
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            view.focus.focus(window, cx);
+                                            view.database_cancel_delete_game(cx);
+                                        })),
+                                )
+                                .child(
+                                    button("Delete")
+                                        .text_color(theme::danger())
+                                        .border_color(theme::danger().opacity(0.6))
+                                        .debug_selector(|| "db-confirm-delete-game".into())
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            view.focus.focus(window, cx);
+                                            view.database_confirm_delete_game(cx);
+                                        })),
+                                ),
+                        ),
+                );
+            page = page.child(dialog);
+        }
+        page
+    }
+
+    fn database_games_pane(&self, view: &DatabaseViewState, cx: &mut Context<Self>) -> Div {
+        let fields = &self.databases.game_filter_fields;
+        let sides_active = view.filter_sides != Sides::WhiteBlack;
+        let outcome_active = view.filter_outcome.is_some();
+        let filters = card().flex_none().gap(px(6.)).p(px(8.)).child(
+            div()
+                .flex()
+                .flex_wrap()
+                .content_start()
+                .items_end()
+                .gap(px(6.))
+                .child(labeled_field("Player 1", fields.player1.clone(), 132.))
+                .child(labeled_field("Player 2", fields.player2.clone(), 132.))
+                .child(labeled_field("Elo 1 min", fields.elo1_min.clone(), 72.))
+                .child(labeled_field("Elo 1 max", fields.elo1_max.clone(), 72.))
+                .child(labeled_field("Elo 2 min", fields.elo2_min.clone(), 72.))
+                .child(labeled_field("Elo 2 max", fields.elo2_max.clone(), 72.))
+                .child(labeled_field("Event", fields.event.clone(), 136.))
+                .child(labeled_field("From", fields.from.clone(), 86.))
+                .child(labeled_field("To", fields.to.clone(), 86.))
+                .child(
+                    chip_button(
+                        "db-filter-sides",
+                        format!("{}: {}", t("Sides"), t(sides_label(&view.filter_sides))),
+                        sides_active,
+                    )
+                    .debug_selector(|| "db-filter-sides".into())
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        view.database_cycle_sides(cx);
+                    })),
+                )
+                .child(
+                    chip_button(
+                        "db-filter-result",
+                        format!(
+                            "{}: {}",
+                            t("Result"),
+                            outcome_cycle_label(&view.filter_outcome)
+                        ),
+                        outcome_active,
+                    )
+                    .debug_selector(|| "db-filter-result".into())
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        view.database_cycle_outcome(cx);
+                    })),
+                )
+                .child(
+                    button("Apply")
+                        .debug_selector(|| "db-apply-filters".into())
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            view.database_apply_filters(cx);
+                        })),
+                )
+                .child(
+                    button("Clear filters")
+                        .debug_selector(|| "db-clear-filters".into())
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            view.database_clear_filters(cx);
+                        })),
+                ),
+        );
+        let count = view.games_count.unwrap_or(view.games.len() as i32);
+        let selected_count = view.games_selection.ids.len();
+        let mut count_row = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(8.))
+            .flex_wrap()
+            .content_start()
+            .px(px(2.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::dimmed())
+                    .child(format!("{} {}", format_number(count), t("games")))
+                    .when(view.games_loading, |d| d.child(t("Loading…"))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .flex_wrap()
+                    .content_start()
+                    .when(selected_count > 0, |d| {
+                        d.child(
+                            div()
+                                .text_size(px(theme::FONT_XS))
+                                .text_color(theme::text())
+                                .child(format!("{} {}", selected_count, t("selected"))),
+                        )
+                        .child(
+                            icon_button("db-clear-selection", "x", "Clear selection", false, 24.)
+                                .debug_selector(|| "db-clear-selection".into())
+                                .on_click(cx.listener(|view, _, _, cx| {
+                                    view.database_clear_selection(cx);
+                                })),
+                        )
+                        .child(
+                            button("Export to PGN")
+                                .h(px(26.))
+                                .px(px(8.))
+                                .debug_selector(|| "db-export-selection".into())
+                                .on_click(cx.listener(|view, _, window, cx| {
+                                    view.focus.focus(window, cx);
+                                    view.database_export_selection_picker(cx);
+                                })),
+                        )
+                        .child(
+                            button("Copy to database…")
+                                .h(px(26.))
+                                .px(px(8.))
+                                .debug_selector(|| "db-copy-selection".into())
+                                .on_click(cx.listener(|view, _, window, cx| {
+                                    view.focus.focus(window, cx);
+                                    view.database_copy_selection_dialog(cx);
+                                })),
+                        )
+                        .child(
+                            button("Delete selected")
+                                .h(px(26.))
+                                .px(px(8.))
+                                .text_color(theme::danger())
+                                .border_color(theme::danger().opacity(0.6))
+                                .debug_selector(|| "db-delete-selection".into())
+                                .on_click(cx.listener(|view, _, window, cx| {
+                                    view.focus.focus(window, cx);
+                                    view.database_delete_selection_dialog(cx);
+                                })),
+                        )
+                    })
+                    .child(
+                        button("Select all matching")
+                            .h(px(26.))
+                            .px(px(8.))
+                            .debug_selector(|| "db-select-all".into())
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                view.database_select_all_matching(cx);
+                            })),
+                    ),
+            );
+        if !view.games_error.is_empty() {
+            count_row = count_row.child(alert_box(
+                view.games_error.clone(),
+                theme::danger(),
+                Some("alert-triangle"),
+            ));
+        }
+        let active_sort = view.games_sort.clone();
+        let active_dir = view.games_direction.clone();
+        let header = div()
+            .flex()
+            .items_center()
+            .h(px(32.))
+            .px(px(6.))
+            .gap(px(4.))
+            .flex_none()
+            .border_b_1()
+            .border_color(theme::border())
+            .bg(theme::background())
+            .child(div().w(px(24.)).flex_none())
+            .child(self.sort_header_cell(
+                "db-sort-white",
+                "White",
+                active_sort == GameSort::WhiteElo,
+                &active_dir,
+                true,
+                None,
+                false,
+                cx,
+                |view, cx| view.database_sort_games(GameSort::WhiteElo, cx),
+            ))
+            .child(self.sort_header_cell(
+                "db-sort-black",
+                "Black",
+                active_sort == GameSort::BlackElo,
+                &active_dir,
+                true,
+                None,
+                false,
+                cx,
+                |view, cx| view.database_sort_games(GameSort::BlackElo, cx),
+            ))
+            .child(self.sort_header_cell(
+                "db-sort-date",
+                "Date",
+                active_sort == GameSort::Date,
+                &active_dir,
+                false,
+                Some(78.),
+                false,
+                cx,
+                |view, cx| view.database_sort_games(GameSort::Date, cx),
+            ))
+            .child(self.header_cell(t("Result").to_string(), false, Some(48.), false))
+            .child(self.header_cell(t("Event").to_string(), true, None, false))
+            .child(self.sort_header_cell(
+                "db-sort-plies",
+                "Plies",
+                active_sort == GameSort::PlyCount,
+                &active_dir,
+                false,
+                Some(42.),
+                false,
+                cx,
+                |view, cx| view.database_sort_games(GameSort::PlyCount, cx),
+            ))
+            .child(self.header_cell(t("Site").to_string(), true, None, false));
+        let table_body: Div = if view.games.is_empty() {
+            div()
+                .flex()
+                .flex_1()
+                .items_center()
+                .justify_center()
+                .text_size(px(theme::FONT_SM))
+                .text_color(theme::dimmed())
+                .child(if view.games_loading {
+                    t("Loading…")
+                } else {
+                    t("No games found")
+                })
+        } else {
+            let rows = cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
+                let snapshot: Vec<(usize, NormalizedGame, bool, bool)> = {
+                    let Some(view) = this.databases.view.as_ref() else {
+                        return Vec::new();
+                    };
+                    range
+                        .filter_map(|index| {
+                            view.games.get(index).map(|game| {
+                                (
+                                    index,
+                                    game.clone(),
+                                    view.selected_game == Some(index),
+                                    view.games_selection.ids.contains(&game.id),
+                                )
+                            })
+                        })
+                        .collect()
+                };
+                snapshot
+                    .into_iter()
+                    .map(|(index, game, selected, checked)| {
+                        this.database_game_row(index, &game, selected, checked, cx)
+                    })
+                    .collect()
+            });
+            div().flex().flex_1().min_h_0().min_w_0().child(
+                uniform_list("db-games-list", view.games.len(), rows)
+                    .size_full()
+                    .track_scroll(&self.databases.game_scroll),
+            )
+        };
+        let total = view.games_count.unwrap_or(view.games.len() as i32).max(0);
+        let page_size = view.games_page_size.max(1);
+        let pages = ((total + page_size - 1) / page_size).max(1);
+        let pagination =
+            self.pagination_bar(view.games_page, pages, total, page_size, view.tab, cx);
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .gap(px(6.))
+            .child(filters)
+            .child(count_row)
+            .child(
+                card()
+                    .flex_1()
+                    .min_h_0()
+                    .flex_col()
+                    .overflow_hidden()
+                    .child(header)
+                    .child(table_body)
+                    .child(pagination),
+            )
+    }
+
+    fn pagination_bar(
+        &self,
+        page: i32,
+        pages: i32,
+        total: i32,
+        page_size: i32,
+        tab: DbTab,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let mut row = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(8.))
+            .flex_wrap()
+            .content_start()
+            .px(px(8.))
+            .py(px(6.))
+            .flex_none()
+            .border_t_1()
+            .border_color(theme::border())
+            .text_size(px(theme::FONT_XS))
+            .text_color(theme::dimmed());
+        let mut sizes = div().flex().items_center().gap(px(4.));
+        for size in [10, 25, 50] {
+            let active = page_size == size;
+            sizes = sizes.child(
+                chip_button(
+                    match size {
+                        10 => "db-page-size-10",
+                        25 => "db-page-size-25",
+                        _ => "db-page-size-50",
+                    },
+                    size.to_string(),
+                    active,
+                )
+                .debug_selector(move || format!("db-page-size-{size}"))
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    if view.databases.view.is_none() {
+                        return;
+                    }
+                    match tab {
+                        DbTab::Games => view.database_games_page_size(size, cx),
+                        DbTab::Players => view.database_players_page_size(size, cx),
+                        DbTab::Tournaments => view.database_tournaments_page_size(size, cx),
+                    }
+                })),
+            );
+        }
+        row = row
+            .child(sizes)
+            .child(div().child(format!(
+                "{} {} / {} · {} {}",
+                t("Page"),
+                page,
+                pages,
+                format_number(total),
+                t("games")
+            )))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(
+                        icon_button("db-page-prev", "chevron-left", "Previous page", false, 26.)
+                            .debug_selector(|| "db-page-prev".into())
+                            .when(page <= 1, |d| d.opacity(0.35))
+                            .on_click(cx.listener(move |view, _, _, cx| {
+                                if page <= 1 {
+                                    return;
+                                }
+                                match tab {
+                                    DbTab::Games => view.database_games_page(page - 1, cx),
+                                    DbTab::Players => view.database_players_page(page - 1, cx),
+                                    DbTab::Tournaments => {
+                                        view.database_tournaments_page(page - 1, cx)
+                                    }
+                                }
+                            })),
+                    )
+                    .child(
+                        icon_button("db-page-next", "chevron-right", "Next page", false, 26.)
+                            .debug_selector(|| "db-page-next".into())
+                            .when(page >= pages, |d| d.opacity(0.35))
+                            .on_click(cx.listener(move |view, _, _, cx| {
+                                if page >= pages {
+                                    return;
+                                }
+                                match tab {
+                                    DbTab::Games => view.database_games_page(page + 1, cx),
+                                    DbTab::Players => view.database_players_page(page + 1, cx),
+                                    DbTab::Tournaments => {
+                                        view.database_tournaments_page(page + 1, cx)
+                                    }
+                                }
+                            })),
+                    ),
+            );
+        row
+    }
+
+    pub(crate) fn database_players_page_size(&mut self, size: i32, cx: &mut Context<Self>) {
+        if let Some(view) = &mut self.databases.view {
+            view.players_page_size = size.max(1);
+            view.players_page = 1;
+        }
+        self.reload_players(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn database_tournaments_page_size(&mut self, size: i32, cx: &mut Context<Self>) {
+        if let Some(view) = &mut self.databases.view {
+            view.tournaments_page_size = size.max(1);
+            view.tournaments_page = 1;
+        }
+        self.reload_tournaments(cx);
+        cx.notify();
+    }
+
+    fn database_players_pane(&self, view: &DatabaseViewState, cx: &mut Context<Self>) -> Div {
+        let filters = card().flex_none().p(px(8.)).gap(px(6.)).child(
+            div()
+                .flex()
+                .flex_wrap()
+                .content_start()
+                .items_end()
+                .gap(px(6.))
+                .child(labeled_field_flex(
+                    "Search",
+                    self.databases.players_search.clone(),
+                ))
+                .child(labeled_field(
+                    "Min ELO",
+                    self.databases.player_filter_fields.min_elo.clone(),
+                    96.,
+                ))
+                .child(labeled_field(
+                    "Max ELO",
+                    self.databases.player_filter_fields.max_elo.clone(),
+                    96.,
+                ))
+                .child(
+                    button("Apply")
+                        .debug_selector(|| "db-players-apply".into())
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            view.database_apply_player_filters(cx);
+                        })),
+                ),
+        );
+        let active_sort = view.players_sort.clone();
+        let active_dir = view.players_direction.clone();
+        let header = div()
+            .flex()
+            .items_center()
+            .h(px(32.))
+            .px(px(6.))
+            .gap(px(4.))
+            .flex_none()
+            .border_b_1()
+            .border_color(theme::border())
+            .bg(theme::background())
+            .child(self.sort_header_cell(
+                "db-sort-player-name",
+                "Name",
+                active_sort == PlayerSort::Name,
+                &active_dir,
+                true,
+                None,
+                false,
+                cx,
+                |view, cx| view.database_players_sort(PlayerSort::Name, cx),
+            ))
+            .child(self.sort_header_cell(
+                "db-sort-player-elo",
+                "Elo",
+                active_sort == PlayerSort::Elo,
+                &active_dir,
+                false,
+                Some(80.),
+                false,
+                cx,
+                |view, cx| view.database_players_sort(PlayerSort::Elo, cx),
+            ));
+        let body: Div = if view.players.is_empty() {
+            div()
+                .flex()
+                .flex_1()
+                .items_center()
+                .justify_center()
+                .text_size(px(theme::FONT_SM))
+                .text_color(theme::dimmed())
+                .child(if view.players_loading {
+                    t("Loading…").to_string()
+                } else if !view.players_error.is_empty() {
+                    view.players_error.clone()
+                } else {
+                    t("No players found").to_string()
+                })
+        } else {
+            let rows = cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
+                let snapshot: Vec<(usize, Player, bool)> = {
+                    let Some(view) = this.databases.view.as_ref() else {
+                        return Vec::new();
+                    };
+                    range
+                        .filter_map(|index| {
+                            view.players.get(index).map(|player| {
+                                (index, player.clone(), view.selected_player == Some(index))
+                            })
+                        })
+                        .collect()
+                };
+                snapshot
+                    .into_iter()
+                    .map(|(index, player, selected)| {
+                        this.database_player_row(index, &player, selected, cx)
+                    })
+                    .collect()
+            });
+            div().flex().flex_1().min_h_0().min_w_0().child(
+                uniform_list("db-players-list", view.players.len(), rows)
+                    .size_full()
+                    .track_scroll(&self.databases.player_scroll),
+            )
+        };
+        let total = view
+            .players_count
+            .unwrap_or(view.players.len() as i32)
+            .max(0);
+        let page_size = view.players_page_size.max(1);
+        let pages = ((total + page_size - 1) / page_size).max(1);
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .gap(px(6.))
+            .child(filters)
+            .when(!view.players_error.is_empty(), |d| {
+                d.child(alert_box(
+                    view.players_error.clone(),
+                    theme::danger(),
+                    Some("alert-triangle"),
+                ))
+            })
+            .child(
+                card()
+                    .flex_1()
+                    .min_h_0()
+                    .flex_col()
+                    .overflow_hidden()
+                    .child(header)
+                    .child(body)
+                    .child(self.pagination_bar(
+                        view.players_page,
+                        pages,
+                        total,
+                        page_size,
+                        DbTab::Players,
+                        cx,
+                    )),
+            )
+    }
+
+    fn database_tournaments_pane(&self, view: &DatabaseViewState, cx: &mut Context<Self>) -> Div {
+        let filters = card().flex_none().p(px(8.)).gap(px(6.)).child(
+            div()
+                .flex()
+                .flex_wrap()
+                .content_start()
+                .items_end()
+                .gap(px(6.))
+                .child(labeled_field_flex(
+                    "Search",
+                    self.databases.tournaments_search.clone(),
+                )),
+        );
+        let active_sort = view.tournaments_sort.clone();
+        let active_dir = view.tournaments_direction.clone();
+        let header = div()
+            .flex()
+            .items_center()
+            .h(px(32.))
+            .px(px(6.))
+            .gap(px(4.))
+            .flex_none()
+            .border_b_1()
+            .border_color(theme::border())
+            .bg(theme::background())
+            .child(self.sort_header_cell(
+                "db-sort-event-name",
+                "Name",
+                active_sort == TournamentSort::Name,
+                &active_dir,
+                true,
+                None,
+                false,
+                cx,
+                |view, cx| view.database_tournaments_sort(TournamentSort::Name, cx),
+            ))
+            .child(self.sort_header_cell(
+                "db-sort-event-games",
+                "Games",
+                active_sort == TournamentSort::GamesCount,
+                &active_dir,
+                false,
+                Some(80.),
+                false,
+                cx,
+                |view, cx| view.database_tournaments_sort(TournamentSort::GamesCount, cx),
+            ));
+        let body: Div = if view.tournaments.is_empty() {
+            div()
+                .flex()
+                .flex_1()
+                .items_center()
+                .justify_center()
+                .text_size(px(theme::FONT_SM))
+                .text_color(theme::dimmed())
+                .child(if view.tournaments_loading {
+                    t("Loading…").to_string()
+                } else if !view.tournaments_error.is_empty() {
+                    view.tournaments_error.clone()
+                } else {
+                    t("No tournaments found").to_string()
+                })
+        } else {
+            let rows = cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
+                let snapshot: Vec<(usize, Event, bool)> = {
+                    let Some(view) = this.databases.view.as_ref() else {
+                        return Vec::new();
+                    };
+                    range
+                        .filter_map(|index| {
+                            view.tournaments.get(index).map(|event| {
+                                (
+                                    index,
+                                    event.clone(),
+                                    view.selected_tournament == Some(index),
+                                )
+                            })
+                        })
+                        .collect()
+                };
+                snapshot
+                    .into_iter()
+                    .map(|(index, event, selected)| {
+                        this.database_tournament_row(index, &event, selected, cx)
+                    })
+                    .collect()
+            });
+            div().flex().flex_1().min_h_0().min_w_0().child(
+                uniform_list("db-tournaments-list", view.tournaments.len(), rows)
+                    .size_full()
+                    .track_scroll(&self.databases.tournament_scroll),
+            )
+        };
+        let total = view
+            .tournaments_count
+            .unwrap_or(view.tournaments.len() as i32)
+            .max(0);
+        let page_size = view.tournaments_page_size.max(1);
+        let pages = ((total + page_size - 1) / page_size).max(1);
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .gap(px(6.))
+            .child(filters)
+            .when(!view.tournaments_error.is_empty(), |d| {
+                d.child(alert_box(
+                    view.tournaments_error.clone(),
+                    theme::danger(),
+                    Some("alert-triangle"),
+                ))
+            })
+            .child(
+                card()
+                    .flex_1()
+                    .min_h_0()
+                    .flex_col()
+                    .overflow_hidden()
+                    .child(header)
+                    .child(body)
+                    .child(self.pagination_bar(
+                        view.tournaments_page,
+                        pages,
+                        total,
+                        page_size,
+                        DbTab::Tournaments,
+                        cx,
+                    )),
+            )
+    }
+
+    fn database_game_preview(&self, view: &DatabaseViewState, cx: &mut Context<Self>) -> Div {
+        let container = card().flex_1().min_h_0().overflow_hidden();
+        let Some(index) = view.selected_game else {
+            return container.child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(theme::FONT_SM))
+                    .text_color(theme::dimmed())
+                    .child(t("No game selected")),
+            );
+        };
+        let Some(game) = view.games.get(index).cloned() else {
+            return container.child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(theme::FONT_SM))
+                    .text_color(theme::dimmed())
+                    .child(t("No game selected")),
+            );
+        };
+        let symbols = self.notation_symbols();
+        let mut body = div()
+            .id("db-game-preview-body")
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .p(px(theme::SPACE_SM));
+        body = body
+            .child(self.database_game_header(&game))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.))
+                    .child(
+                        button("Analyze game")
+                            .debug_selector(|| "db-analyze-game".into())
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                view.database_open_game_index(index, cx);
+                            })),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .when(!view.managed, |d| {
+                                d.child(badge(t("Read-only").to_string(), theme::dimmed()))
+                            })
+                            .when(view.managed, |d| {
+                                let file = view.path.clone();
+                                let title = view.title.clone();
+                                d.child(
+                                    icon_button(
+                                        "db-delete-game",
+                                        "trash",
+                                        "Delete game",
+                                        false,
+                                        28.,
+                                    )
+                                    .debug_selector(|| "db-delete-game".into())
+                                    .on_click(cx.listener(
+                                        move |view, _, window, cx| {
+                                            view.focus.focus(window, cx);
+                                            view.database_request_delete_game(
+                                                file.clone(),
+                                                game.id,
+                                                title.clone(),
+                                                cx,
+                                            );
+                                        },
+                                    )),
+                                )
+                            }),
+                    ),
+            )
+            .child(div().h(px(1.)).bg(theme::border()));
+        if let Some(tree) = &view.preview_tree {
+            body = body
+                .child(
+                    div()
+                        .flex()
+                        .justify_center()
+                        .child(self.database_preview_board(tree, 220.)),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(6.))
+                        .child(
+                            icon_button(
+                                "db-preview-prev",
+                                "chevron-left",
+                                "Previous move",
+                                false,
+                                26.,
+                            )
+                            .debug_selector(|| "db-preview-prev".into())
+                            .on_click(cx.listener(|view, _, _, cx| {
+                                view.database_preview_nav(true, cx);
+                            })),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_XS))
+                                .text_color(theme::dimmed())
+                                .child(t("Moves")),
+                        )
+                        .child(
+                            icon_button(
+                                "db-preview-next",
+                                "chevron-right",
+                                "Next move",
+                                false,
+                                26.,
+                            )
+                            .debug_selector(|| "db-preview-next".into())
+                            .on_click(cx.listener(|view, _, _, cx| {
+                                view.database_preview_nav(false, cx);
+                            })),
+                        ),
+                );
+            let tokens = crate::pages::board::inline_moves_with(tree, symbols);
+            let current = tree.current();
+            let mut moves = div()
+                .id("db-preview-moves")
+                .flex()
+                .flex_wrap()
+                .content_start()
+                .items_center()
+                .gap(px(2.))
+                .max_h(px(160.))
+                .overflow_y_scroll()
+                .p(px(6.))
+                .rounded(px(theme::RADIUS_SM))
+                .border_1()
+                .border_color(theme::border())
+                .bg(theme::background())
+                .text_size(px(theme::FONT_SM))
+                .text_color(theme::text());
+            for token in tokens {
+                match token.id {
+                    None => {
+                        moves = moves.child(
+                            div()
+                                .px(px(2.))
+                                .text_color(theme::dimmed())
+                                .child(token.text),
+                        );
+                    }
+                    Some(id) => {
+                        let selected = id == current;
+                        moves = moves.child(
+                            div()
+                                .id(("db-preview-move", id))
+                                .role(Role::Button)
+                                .aria_label(token.aria)
+                                .aria_selected(selected)
+                                .tab_index(0)
+                                .px(px(4.))
+                                .py(px(2.))
+                                .rounded(px(theme::RADIUS_SM))
+                                .cursor_pointer()
+                                .when(selected, |d| d.bg(theme::surface_hover()))
+                                .hover(|d| d.bg(theme::surface_hover()))
+                                .child(token.text)
+                                .on_click(cx.listener(move |view, _, _, cx| {
+                                    view.database_preview_move(id, cx);
+                                })),
+                        );
+                    }
+                }
+            }
+            body = body.child(moves);
+        }
+        container.child(body)
+    }
+
+    fn database_player_preview(&self, view: &DatabaseViewState, cx: &mut Context<Self>) -> Div {
+        let _ = cx;
+        let container = card().flex_1().min_h_0().overflow_hidden();
+        let Some(name) = view.selected_player_name.clone() else {
+            return container.child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(theme::FONT_SM))
+                    .text_color(theme::dimmed())
+                    .child(t("No player selected")),
+            );
+        };
+        let mut body = div()
+            .id("db-player-preview-body")
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .p(px(theme::SPACE_SM))
+            .child(
+                div()
+                    .text_size(px(theme::FONT_LG))
+                    .font_weight(theme::WEIGHT_BOLD)
+                    .text_color(theme::text_bright())
+                    .child(name),
+            );
+        if view.player_info_loading {
+            let fraction = view.player_progress.unwrap_or(0.) as f32 / 100.;
+            body = body
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_SM))
+                        .text_color(theme::text())
+                        .child(t("Processing player data...")),
+                )
+                .child(progress_bar(Some(fraction)));
+        } else if !view.player_info_error.is_empty() {
+            body = body.child(alert_box(
+                view.player_info_error.clone(),
+                theme::danger(),
+                Some("alert-triangle"),
+            ));
+        } else if let Some(info) = &view.player_info {
+            let (games, wins, draws, losses, sites) = player_summary(info);
+            if games == 0 {
+                body = body.child(
+                    div()
+                        .text_size(px(theme::FONT_SM))
+                        .text_color(theme::dimmed())
+                        .child(t("No games found")),
+                );
+            } else {
+                body = body
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.))
+                            .child(stat_tile("Games", format_number(games as i32)))
+                            .child(stat_tile("Wins", format_number(wins as i32)))
+                            .child(stat_tile("Draws", format_number(draws as i32)))
+                            .child(stat_tile("Losses", format_number(losses as i32))),
+                    )
+                    .child(divider_label("Sites"));
+                let mut list = div()
+                    .id("db-player-sites")
+                    .flex()
+                    .flex_col()
+                    .gap(px(3.))
+                    .max_h(px(260.))
+                    .overflow_y_scroll();
+                for (site, count, peak) in sites {
+                    list = list.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(8.))
+                            .px(px(6.))
+                            .py(px(4.))
+                            .rounded(px(theme::RADIUS_SM))
+                            .bg(theme::background())
+                            .text_size(px(theme::FONT_XS))
+                            .child(ellipsis_text(site, theme::FONT_XS, theme::text()))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.))
+                                    .text_color(theme::dimmed())
+                                    .child(format!(
+                                        "{} {}",
+                                        format_number(count as i32),
+                                        t("games")
+                                    ))
+                                    .when(peak.is_some(), |d| {
+                                        d.child(format!(
+                                            "{} {}",
+                                            t("Peak"),
+                                            peak.unwrap_or_default()
+                                        ))
+                                    }),
+                            ),
+                    );
+                }
+                body = body.child(list);
+            }
+        }
+        container.child(body)
+    }
+
+    fn database_tournament_preview(&self, view: &DatabaseViewState, cx: &mut Context<Self>) -> Div {
+        let container = card().flex_1().min_h_0().overflow_hidden();
+        let Some(name) = view.selected_tournament_name.clone() else {
+            return container.child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(theme::FONT_SM))
+                    .text_color(theme::dimmed())
+                    .child(t("No tournament selected")),
+            );
+        };
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .flex_1()
+            .min_h_0()
+            .p(px(theme::SPACE_SM))
+            .child(
+                div()
+                    .text_size(px(theme::FONT_LG))
+                    .font_weight(theme::WEIGHT_BOLD)
+                    .text_color(theme::text_bright())
+                    .child(if name.trim().is_empty() {
+                        "—".to_string()
+                    } else {
+                        name
+                    }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(
+                        chip_button(
+                            "db-tournament-tab-games",
+                            t("Games").to_string(),
+                            view.tournament_tab == TournamentTab::Games,
+                        )
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            view.database_tournament_tab(TournamentTab::Games, cx);
+                        })),
+                    )
+                    .child(
+                        chip_button(
+                            "db-tournament-tab-leaderboard",
+                            t("Leaderboard").to_string(),
+                            view.tournament_tab == TournamentTab::Leaderboard,
+                        )
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            view.database_tournament_tab(TournamentTab::Leaderboard, cx);
+                        })),
+                    ),
+            );
+        if view.tournament_games_loading {
+            body = body.child(
+                div()
+                    .text_size(px(theme::FONT_SM))
+                    .text_color(theme::dimmed())
+                    .child(t("Loading…")),
+            );
+        } else if !view.tournament_games_error.is_empty() {
+            body = body.child(alert_box(
+                view.tournament_games_error.clone(),
+                theme::danger(),
+                Some("alert-triangle"),
+            ));
+        } else {
+            match view.tournament_tab {
+                TournamentTab::Games => {
+                    let header = div()
+                        .flex()
+                        .items_center()
+                        .h(px(28.))
+                        .gap(px(4.))
+                        .child(div().w(px(18.)).flex_none())
+                        .child(self.header_cell(t("Players").to_string(), true, None, false))
+                        .child(self.sort_header_cell(
+                            "db-tournament-sort-date",
+                            "Date",
+                            view.tournament_sort == TournamentSortField::Date,
+                            &view.tournament_direction,
+                            false,
+                            Some(72.),
+                            false,
+                            cx,
+                            |view, cx| {
+                                view.database_tournament_game_sort(TournamentSortField::Date, cx);
+                            },
+                        ))
+                        .child(self.header_cell(t("Result").to_string(), false, Some(34.), false))
+                        .child(self.sort_header_cell(
+                            "db-tournament-sort-plies",
+                            "Plies",
+                            view.tournament_sort == TournamentSortField::PlyCount,
+                            &view.tournament_direction,
+                            false,
+                            Some(38.),
+                            false,
+                            cx,
+                            |view, cx| {
+                                view.database_tournament_game_sort(
+                                    TournamentSortField::PlyCount,
+                                    cx,
+                                );
+                            },
+                        ));
+                    let page_size = view.tournament_page_size.max(1) as usize;
+                    let total = view.tournament_games.len();
+                    let pages = total.div_ceil(page_size).max(1);
+                    let page = view.tournament_page.clamp(1, pages as i32) as usize;
+                    let start = (page - 1) * page_size;
+                    let end = (start + page_size).min(total);
+                    let mut list = div()
+                        .id("db-tournament-games")
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll();
+                    for game in view.tournament_games.iter().skip(start).take(end - start) {
+                        list = list.child(self.database_tournament_game_row(game.id, game, cx));
+                    }
+                    if total == 0 {
+                        list = list.child(
+                            div()
+                                .p(px(8.))
+                                .text_size(px(theme::FONT_SM))
+                                .text_color(theme::dimmed())
+                                .child(t("No games found")),
+                        );
+                    }
+                    body =
+                        body.child(header)
+                            .child(div().h(px(1.)).bg(theme::border()))
+                            .child(list)
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap(px(6.))
+                                    .text_size(px(theme::FONT_XS))
+                                    .text_color(theme::dimmed())
+                                    .child(format!("{} / {}", page, pages))
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(4.))
+                                            .child(
+                                                icon_button(
+                                                    "db-tournament-prev",
+                                                    "chevron-left",
+                                                    "Previous page",
+                                                    false,
+                                                    24.,
+                                                )
+                                                .when(page <= 1, |d| d.opacity(0.35))
+                                                .on_click(cx.listener(move |view, _, _, cx| {
+                                                    if page > 1 {
+                                                        view.database_tournament_page(
+                                                            page as i32 - 1,
+                                                            cx,
+                                                        );
+                                                    }
+                                                })),
+                                            )
+                                            .child(
+                                                icon_button(
+                                                    "db-tournament-next",
+                                                    "chevron-right",
+                                                    "Next page",
+                                                    false,
+                                                    24.,
+                                                )
+                                                .when(page >= pages, |d| d.opacity(0.35))
+                                                .on_click(cx.listener(move |view, _, _, cx| {
+                                                    if page < pages {
+                                                        view.database_tournament_page(
+                                                            page as i32 + 1,
+                                                            cx,
+                                                        );
+                                                    }
+                                                })),
+                                            ),
+                                    ),
+                            );
+                }
+                TournamentTab::Leaderboard => {
+                    let rows = tournament_leaderboard(&view.tournament_games);
+                    let mut list = div()
+                        .id("db-tournament-leaderboard")
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll();
+                    if rows.is_empty() {
+                        list = list.child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .text_color(theme::dimmed())
+                                .child(t("No players found")),
+                        );
+                    }
+                    for (index, (player, points)) in rows.into_iter().enumerate() {
+                        list = list.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .px(px(6.))
+                                .py(px(4.))
+                                .rounded(px(theme::RADIUS_SM))
+                                .bg(if index % 2 == 0 {
+                                    theme::background()
+                                } else {
+                                    theme::surface()
+                                })
+                                .text_size(px(theme::FONT_XS))
+                                .child(
+                                    div()
+                                        .w(px(22.))
+                                        .text_color(theme::dimmed())
+                                        .child(format!("{}", index + 1)),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_color(theme::text())
+                                        .child(player),
+                                )
+                                .child(
+                                    div()
+                                        .text_color(theme::text_bright())
+                                        .font_weight(theme::WEIGHT_MEDIUM)
+                                        .child(format_points(points)),
+                                ),
+                        );
+                    }
+                    body = body.child(list);
+                }
+            }
+        }
+        container.child(body)
+    }
+}
+
+fn format_points(points: f64) -> String {
+    if (points - points.round()).abs() < f64::EPSILON {
+        format!("{:.0}", points)
+    } else {
+        format!("{points:.1}")
+    }
+}
+
+impl Workspace {
+    pub(crate) fn database_panel(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let panel = &self.databases.panel;
+        let can_search = self.databases.service.extension.is_some();
+        let ready: Vec<DatabaseEntry> = self
+            .databases
+            .entries
+            .iter()
+            .filter(|entry| entry.ready().is_some())
+            .cloned()
+            .collect();
+        let mut root = div()
+            .id("db-panel")
+            .debug_selector(|| "db-panel".into())
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .flex_1()
+            .min_h_0();
+        let mut reference_row = div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .flex_wrap()
+            .content_start()
+            .child(
+                div()
+                    .text_size(px(theme::FONT_XS))
+                    .font_weight(theme::WEIGHT_MEDIUM)
+                    .text_color(theme::dimmed())
+                    .child(t("Local")),
+            );
+        for (index, entry) in ready.iter().enumerate() {
+            let active = self.databases.reference.as_ref() == Some(&entry.path);
+            let path = entry.path.clone();
+            let title = entry.title();
+            reference_row = reference_row.child(
+                chip_button("db-panel-reference", title, active)
+                    .debug_selector(move || format!("db-panel-ref-{index}"))
+                    .on_click(cx.listener(move |view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        view.database_set_reference(Some(path.clone()), cx);
+                    })),
+            );
+        }
+        root = root.child(reference_row);
+        if self.databases.reference.is_none() || panel.reference.is_none() {
+            let mut warning = div()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_SM))
+                        .text_color(theme::text())
+                        .child(t("No reference database selected.")),
+                )
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_XS))
+                        .text_color(theme::dimmed())
+                        .child(t("Add a database and mark it as the reference.")),
+                );
+            if ready.is_empty() {
+                warning = warning.child(
+                    button("Add a database")
+                        .debug_selector(|| "db-panel-add".into())
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            view.navigate_sidebar(Page::Databases, cx);
+                        })),
+                );
+            }
+            return root.child(warning);
+        }
+        let mut tabs = div().flex().items_center().gap(px(4.));
+        tabs = tabs
+            .child(
+                chip_button(
+                    "db-panel-tab-stats",
+                    t("Stats").to_string(),
+                    panel.tab == DbPanelTab::Stats,
+                )
+                .debug_selector(|| "db-panel-tab-stats".into())
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    view.database_panel_tab(DbPanelTab::Stats, cx);
+                })),
+            )
+            .child(
+                chip_button(
+                    "db-panel-tab-games",
+                    t("Games").to_string(),
+                    panel.tab == DbPanelTab::Games,
+                )
+                .debug_selector(|| "db-panel-tab-games".into())
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    view.database_panel_tab(DbPanelTab::Games, cx);
+                })),
+            );
+        let matches = if panel.tab == DbPanelTab::Stats {
+            panel
+                .stats
+                .iter()
+                .map(|stat| stat.total.max(0))
+                .sum::<i32>()
+        } else {
+            panel.games_count.unwrap_or(panel.games.len() as i32)
+        };
+        tabs = tabs.child(
+            div().flex_1().min_w_0().flex().justify_end().child(
+                div()
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::dimmed())
+                    .child(format!("{} {}", format_number(matches), t("matches"))),
+            ),
+        );
+        root = root.child(tabs);
+        if !can_search {
+            let message = format!(
+                "{} {}",
+                t(
+                    "Position search needs the AIX extension, which is not available on this platform."
+                ),
+                self.databases
+                    .service
+                    .extension_error
+                    .clone()
+                    .unwrap_or_default()
+            );
+            return root.child(alert_box(message, theme::warning(), Some("alert-triangle")));
+        }
+        let error = if panel.tab == DbPanelTab::Stats {
+            panel.stats_error.clone()
+        } else {
+            panel.games_error.clone()
+        };
+        if let Some(error) = error {
+            root = root.child(alert_box(error, theme::danger(), Some("alert-triangle")));
+        }
+        match panel.tab {
+            DbPanelTab::Stats => {
+                if panel.loading_stats {
+                    root = root.child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(t("Searching…")),
+                    );
+                }
+                if panel.stats.is_empty() {
+                    if !panel.loading_stats && panel.stats_error.is_none() {
+                        root = root.child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .text_color(theme::dimmed())
+                                .child(t("No games found")),
+                        );
+                    }
+                    return root;
+                }
+                let total: i32 = panel.stats.iter().map(|stat| stat.total.max(0)).sum();
+                let mut table = div()
+                    .id("db-panel-stats")
+                    .debug_selector(|| "db-panel-stats".into())
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll();
+                table = table.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .px(px(6.))
+                        .py(px(4.))
+                        .border_b_1()
+                        .border_color(theme::border())
+                        .text_size(px(theme::FONT_XS))
+                        .font_weight(theme::WEIGHT_MEDIUM)
+                        .text_color(theme::dimmed())
+                        .child(div().w(px(64.)).flex_none().child(t("Move")))
+                        .child(div().w(px(74.)).flex_none().child(t("Games")))
+                        .child(div().flex_1().min_w_0().child(t("Results"))),
+                );
+                for stat in &panel.stats {
+                    let total_for_move = stat.white + stat.draw + stat.black;
+                    let percent = if total > 0 {
+                        stat.total as f32 / total as f32 * 100.
+                    } else {
+                        0.
+                    };
+                    let white_fraction = if total_for_move > 0 {
+                        stat.white as f32 / total_for_move as f32
+                    } else {
+                        0.
+                    };
+                    let draw_fraction = if total_for_move > 0 {
+                        stat.draw as f32 / total_for_move as f32
+                    } else {
+                        0.
+                    };
+                    let black_fraction = if total_for_move > 0 {
+                        stat.black as f32 / total_for_move as f32
+                    } else {
+                        0.
+                    };
+                    let result_bar = div()
+                        .flex()
+                        .items_center()
+                        .h(px(12.))
+                        .w_full()
+                        .rounded(px(theme::RADIUS_SM))
+                        .overflow_hidden()
+                        .bg(theme::surface_hover())
+                        .when(white_fraction > 0., |d| {
+                            d.child(
+                                div()
+                                    .h_full()
+                                    .w(relative(white_fraction))
+                                    .bg(gpui::rgb(theme::DARK_0)),
+                            )
+                        })
+                        .when(draw_fraction > 0., |d| {
+                            d.child(
+                                div()
+                                    .h_full()
+                                    .w(relative(draw_fraction))
+                                    .bg(gpui::rgb(theme::DARK_2)),
+                            )
+                        })
+                        .when(black_fraction > 0., |d| {
+                            d.child(
+                                div()
+                                    .h_full()
+                                    .w(relative(black_fraction))
+                                    .bg(gpui::rgb(theme::DARK_4)),
+                            )
+                        });
+                    let move_text = if stat.move_ == "*" {
+                        t("Game end").to_string()
+                    } else {
+                        stat.move_.clone()
+                    };
+                    table = table.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .px(px(6.))
+                            .py(px(3.))
+                            .rounded(px(theme::RADIUS_XS))
+                            .hover(|s| s.bg(theme::surface_hover()))
+                            .text_size(px(theme::FONT_SM))
+                            .child(
+                                div()
+                                    .w(px(64.))
+                                    .flex_none()
+                                    .font_weight(theme::WEIGHT_MEDIUM)
+                                    .text_color(theme::text_bright())
+                                    .child(move_text),
+                            )
+                            .child(
+                                div()
+                                    .w(px(74.))
+                                    .flex_none()
+                                    .text_size(px(theme::FONT_XS))
+                                    .text_color(theme::text())
+                                    .child(format!(
+                                        "{} ({:.0}%)",
+                                        format_number(stat.total),
+                                        percent
+                                    )),
+                            )
+                            .child(div().flex_1().min_w_0().child(result_bar)),
+                    );
+                }
+                let white_total: i32 = panel.stats.iter().map(|s| s.white).sum();
+                let draw_total: i32 = panel.stats.iter().map(|s| s.draw).sum();
+                let black_total: i32 = panel.stats.iter().map(|s| s.black).sum();
+                table = table.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .px(px(6.))
+                        .py(px(5.))
+                        .border_t_1()
+                        .border_color(theme::border())
+                        .text_size(px(theme::FONT_XS))
+                        .font_weight(theme::WEIGHT_BOLD)
+                        .child(div().w(px(64.)).flex_none().child(t("Total")))
+                        .child(div().w(px(74.)).flex_none().child(format_number(total)))
+                        .child(div().flex_1().min_w_0().child(format!(
+                            "{} {} · {} {} · {} {}",
+                            t("White"),
+                            format_number(white_total),
+                            t("Draw"),
+                            format_number(draw_total),
+                            t("Black"),
+                            format_number(black_total)
+                        ))),
+                );
+                root.child(table)
+            }
+            DbPanelTab::Games => {
+                if panel.loading_games {
+                    root = root.child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(t("Searching…")),
+                    );
+                }
+                if panel.games.is_empty() {
+                    if !panel.loading_games && panel.games_error.is_none() {
+                        root = root.child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .text_color(theme::dimmed())
+                                .child(t("No games found")),
+                        );
+                    }
+                    return root;
+                }
+                let mut list = div()
+                    .id("db-panel-games")
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll();
+                for (index, game) in panel.games.iter().enumerate() {
+                    list = list.child(self.database_panel_game_row(
+                        index,
+                        game,
+                        panel.selected_game == Some(index),
+                        cx,
+                    ));
+                }
+                let page = panel.games_page.max(1);
+                let page_size = 20;
+                let total = panel.games_count.unwrap_or(panel.games.len() as i32).max(0);
+                let pages = ((total + page_size - 1) / page_size).max(1);
+                root = root.child(list).child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(6.))
+                        .text_size(px(theme::FONT_XS))
+                        .text_color(theme::dimmed())
+                        .child(format!("{} / {}", page, pages))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(4.))
+                                .child(
+                                    icon_button(
+                                        "db-panel-prev",
+                                        "chevron-left",
+                                        "Previous page",
+                                        false,
+                                        24.,
+                                    )
+                                    .when(page <= 1, |d| d.opacity(0.35))
+                                    .on_click(cx.listener(
+                                        move |view, _, _, cx| {
+                                            if page > 1 {
+                                                view.database_panel_page(page - 1, cx);
+                                            }
+                                        },
+                                    )),
+                                )
+                                .child(
+                                    icon_button(
+                                        "db-panel-next",
+                                        "chevron-right",
+                                        "Next page",
+                                        false,
+                                        24.,
+                                    )
+                                    .when(page >= pages, |d| d.opacity(0.35))
+                                    .on_click(cx.listener(
+                                        move |view, _, _, cx| {
+                                            if page < pages {
+                                                view.database_panel_page(page + 1, cx);
+                                            }
+                                        },
+                                    )),
+                                ),
+                        ),
+                );
+                root
+            }
+        }
+    }
+
+    fn header_cell(
+        &self,
+        label: String,
+        flex_1: bool,
+        width: Option<f32>,
+        align_right: bool,
+    ) -> Div {
+        let mut cell = div()
+            .flex()
+            .items_center()
+            .h_full()
+            .px(px(4.))
+            .text_size(px(theme::FONT_XS))
+            .font_weight(theme::WEIGHT_MEDIUM)
+            .text_color(theme::dimmed())
+            .child(label);
+        if flex_1 {
+            cell = cell.flex_1().min_w_0();
+        }
+        if let Some(width) = width {
+            cell = cell.w(px(width)).flex_none();
+        }
+        if align_right {
+            cell = cell.justify_end();
+        }
+        cell
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn sort_header_cell(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        active: bool,
+        direction: &SortDirection,
+        flex_1: bool,
+        width: Option<f32>,
+        align_right: bool,
+        cx: &mut Context<Self>,
+        action: impl Fn(&mut Workspace, &mut Context<Workspace>) + 'static,
+    ) -> Stateful<Div> {
+        let arrow = if active {
+            match direction {
+                SortDirection::Asc => " ▲",
+                SortDirection::Desc => " ▼",
+            }
+        } else {
+            ""
+        };
+        let mut cell = div()
+            .id(id)
+            .role(Role::ColumnHeader)
+            .aria_label(t(label))
+            .tab_index(0)
+            .focus(|s| s.border_1().border_color(theme::focus_ring()))
+            .flex()
+            .items_center()
+            .h_full()
+            .px(px(4.))
+            .cursor_pointer()
+            .rounded(px(theme::RADIUS_XS))
+            .hover(|s| s.bg(theme::surface_hover()))
+            .text_size(px(theme::FONT_XS))
+            .font_weight(theme::WEIGHT_MEDIUM)
+            .text_color(if active {
+                theme::text_bright()
+            } else {
+                theme::dimmed()
+            })
+            .child(format!("{}{arrow}", t(label)))
+            .on_click(cx.listener(move |view, _, window, cx| {
+                view.focus.focus(window, cx);
+                action(view, cx);
+            }));
+        if flex_1 {
+            cell = cell.flex_1().min_w_0();
+        }
+        if let Some(width) = width {
+            cell = cell.w(px(width)).flex_none();
+        }
+        if align_right {
+            cell = cell.justify_end();
+        }
+        cell
+    }
+
+    fn database_game_row(
+        &self,
+        index: usize,
+        game: &NormalizedGame,
+        selected: bool,
+        checked: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let id = game.id;
+        let label = format!(
+            "{} {} vs {} {}, {} {}",
+            game.white,
+            game.white_elo.unwrap_or_default(),
+            game.black,
+            game.black_elo.unwrap_or_default(),
+            outcome_text(&game.result),
+            game.date.clone().unwrap_or_default()
+        );
+        let mut row = div()
+            .id(("db-game-row", index))
+            .debug_selector(move || format!("db-game-row-{index}"))
+            .role(Role::Row)
+            .aria_label(label)
+            .aria_selected(selected)
+            .tab_index(0)
+            .focus(|s| s.border_1().border_color(theme::focus_ring()))
+            .flex()
+            .items_center()
+            .w_full()
+            .h(px(GAME_ROW_HEIGHT))
+            .px(px(6.))
+            .gap(px(4.))
+            .border_b_1()
+            .border_color(theme::border_subtle())
+            .cursor_pointer()
+            .when(selected, |d| d.bg(theme::primary_light()))
+            .when(!selected, |d| d.hover(|s| s.bg(theme::surface_hover())))
+            .on_click(
+                cx.listener(move |view, event: &gpui::ClickEvent, window, cx| {
+                    view.focus.focus(window, cx);
+                    if event.click_count() >= 2 {
+                        view.database_open_game_index(index, cx);
+                    } else {
+                        view.database_select_game(index, cx);
+                    }
+                }),
+            );
+        let checkbox = div()
+            .id(("db-game-check", id as usize))
+            .debug_selector(move || format!("db-game-check-{id}"))
+            .role(Role::CheckBox)
+            .aria_label(format!(
+                "{} {} {}",
+                t("Select game"),
+                game.white,
+                game.black
+            ))
+            .aria_toggled(if checked {
+                gpui::Toggled::True
+            } else {
+                gpui::Toggled::False
+            })
+            .tab_index(0)
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(16.))
+            .flex_none()
+            .rounded(px(theme::RADIUS_XS))
+            .border_1()
+            .border_color(if checked {
+                theme::primary()
+            } else {
+                theme::border()
+            })
+            .bg(if checked {
+                theme::primary()
+            } else {
+                theme::background()
+            })
+            .cursor_pointer()
+            .when(checked, |d| {
+                d.child(div().size(px(8.)).rounded(px(1.)).bg(theme::text_bright()))
+            })
+            .on_click(cx.listener(move |view, _, window, cx| {
+                cx.stop_propagation();
+                view.focus.focus(window, cx);
+                view.database_toggle_game_selected(id, cx);
+            }));
+        row = row.child(
+            div()
+                .w(px(24.))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(checkbox),
+        );
+        let white_elo = game
+            .white_elo
+            .map(|elo| {
+                if elo == 0 {
+                    t("Unrated").to_string()
+                } else {
+                    elo.to_string()
+                }
+            })
+            .unwrap_or_else(|| t("Unrated").to_string());
+        let black_elo = game
+            .black_elo
+            .map(|elo| {
+                if elo == 0 {
+                    t("Unrated").to_string()
+                } else {
+                    elo.to_string()
+                }
+            })
+            .unwrap_or_else(|| t("Unrated").to_string());
+        row = row
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .px(px(4.))
+                    .child(ellipsis_text(
+                        if game.white.trim().is_empty() {
+                            "?"
+                        } else {
+                            game.white.trim()
+                        },
+                        theme::FONT_SM,
+                        theme::text_bright(),
+                    ))
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(white_elo),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .px(px(4.))
+                    .child(ellipsis_text(
+                        if game.black.trim().is_empty() {
+                            "?"
+                        } else {
+                            game.black.trim()
+                        },
+                        theme::FONT_SM,
+                        theme::text_bright(),
+                    ))
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(black_elo),
+                    ),
+            )
+            .child(
+                div()
+                    .w(px(78.))
+                    .flex_none()
+                    .px(px(4.))
+                    .truncate()
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::text())
+                    .child(game.date.clone().unwrap_or_else(|| "—".into())),
+            )
+            .child(
+                div()
+                    .w(px(48.))
+                    .flex_none()
+                    .px(px(4.))
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::text_bright())
+                    .child(result_display(&game.result)),
+            )
+            .child(div().flex_1().min_w_0().px(px(4.)).child(ellipsis_text(
+                if game.event.trim().is_empty() {
+                    "—"
+                } else {
+                    game.event.trim()
+                },
+                theme::FONT_XS,
+                theme::text(),
+            )))
+            .child(
+                div()
+                    .w(px(42.))
+                    .flex_none()
+                    .px(px(4.))
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::text())
+                    .child(
+                        game.ply_count
+                            .map(|count| count.to_string())
+                            .unwrap_or_else(|| "—".into()),
+                    ),
+            )
+            .child(div().flex_1().min_w_0().px(px(4.)).child(ellipsis_text(
+                if game.site.trim().is_empty() {
+                    "—"
+                } else {
+                    game.site.trim()
+                },
+                theme::FONT_XS,
+                theme::dimmed(),
+            )));
+        row
+    }
+
+    fn database_player_row(
+        &self,
+        index: usize,
+        player: &Player,
+        selected: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let name = player.name.clone().unwrap_or_default();
+        div()
+            .id(("db-player-row", index))
+            .debug_selector(move || format!("db-player-row-{index}"))
+            .role(Role::Row)
+            .aria_label(name.clone())
+            .aria_selected(selected)
+            .tab_index(0)
+            .focus(|s| s.border_1().border_color(theme::focus_ring()))
+            .flex()
+            .items_center()
+            .w_full()
+            .h(px(PLAYER_ROW_HEIGHT))
+            .px(px(6.))
+            .gap(px(4.))
+            .border_b_1()
+            .border_color(theme::border_subtle())
+            .cursor_pointer()
+            .when(selected, |d| d.bg(theme::primary_light()))
+            .when(!selected, |d| d.hover(|s| s.bg(theme::surface_hover())))
+            .on_click(cx.listener(move |view, _, window, cx| {
+                view.focus.focus(window, cx);
+                view.database_select_player(index, cx);
+            }))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .px(px(4.))
+                    .truncate()
+                    .text_size(px(theme::FONT_SM))
+                    .text_color(theme::text_bright())
+                    .child(name),
+            )
+            .child(
+                div()
+                    .w(px(80.))
+                    .flex_none()
+                    .px(px(4.))
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::text())
+                    .child(
+                        player
+                            .elo
+                            .map(|elo| elo.to_string())
+                            .unwrap_or_else(|| "—".into()),
+                    ),
+            )
+    }
+
+    fn database_tournament_row(
+        &self,
+        index: usize,
+        event: &Event,
+        selected: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let name = event.name.clone().unwrap_or_default();
+        div()
+            .id(("db-tournament-row", index))
+            .debug_selector(move || format!("db-tournament-row-{index}"))
+            .role(Role::Row)
+            .aria_label(name.clone())
+            .aria_selected(selected)
+            .tab_index(0)
+            .focus(|s| s.border_1().border_color(theme::focus_ring()))
+            .flex()
+            .items_center()
+            .w_full()
+            .h(px(TOURNAMENT_ROW_HEIGHT))
+            .px(px(6.))
+            .gap(px(4.))
+            .border_b_1()
+            .border_color(theme::border_subtle())
+            .cursor_pointer()
+            .when(selected, |d| d.bg(theme::primary_light()))
+            .when(!selected, |d| d.hover(|s| s.bg(theme::surface_hover())))
+            .on_click(cx.listener(move |view, _, window, cx| {
+                view.focus.focus(window, cx);
+                view.database_select_tournament(index, cx);
+            }))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .px(px(4.))
+                    .truncate()
+                    .text_size(px(theme::FONT_SM))
+                    .text_color(theme::text_bright())
+                    .child(if name.trim().is_empty() {
+                        "—".to_string()
+                    } else {
+                        name
+                    }),
+            )
+            .child(
+                div()
+                    .w(px(80.))
+                    .flex_none()
+                    .px(px(4.))
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::text())
+                    .child(format_number(event.games_count)),
+            )
+    }
+
+    fn database_tournament_game_row(
+        &self,
+        id: i32,
+        game: &NormalizedGame,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let white = if game.white.trim().is_empty() {
+            "?"
+        } else {
+            game.white.trim()
+        };
+        let black = if game.black.trim().is_empty() {
+            "?"
+        } else {
+            game.black.trim()
+        };
+        div()
+            .id(("db-tournament-game", id as usize))
+            .debug_selector(move || format!("db-tournament-game-{id}"))
+            .role(Role::Row)
+            .aria_label(format!("{white} vs {black}"))
+            .tab_index(0)
+            .focus(|s| s.border_1().border_color(theme::focus_ring()))
+            .flex()
+            .items_center()
+            .w_full()
+            .gap(px(4.))
+            .h(px(34.))
+            .px(px(6.))
+            .border_b_1()
+            .border_color(theme::border_subtle())
+            .cursor_pointer()
+            .hover(|s| s.bg(theme::surface_hover()))
+            .on_click(cx.listener(move |view, _, window, cx| {
+                view.focus.focus(window, cx);
+                view.database_open_tournament_game(id, cx);
+            }))
+            .child(icon("eye", 14., theme::primary_light_text()))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::text_bright())
+                    .child(format!("{white} – {black}")),
+            )
+            .child(
+                div()
+                    .w(px(72.))
+                    .flex_none()
+                    .truncate()
+                    .text_size(px(10.))
+                    .text_color(theme::dimmed())
+                    .child(game.date.clone().unwrap_or_default()),
+            )
+            .child(
+                div()
+                    .w(px(34.))
+                    .flex_none()
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::text())
+                    .child(result_display(&game.result)),
+            )
+    }
+
+    fn database_panel_game_row(
+        &self,
+        index: usize,
+        game: &NormalizedGame,
+        selected: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let white = if game.white.trim().is_empty() {
+            "?"
+        } else {
+            game.white.trim()
+        };
+        let black = if game.black.trim().is_empty() {
+            "?"
+        } else {
+            game.black.trim()
+        };
+        div()
+            .id(("db-panel-game", index))
+            .debug_selector(move || format!("db-panel-game-{index}"))
+            .role(Role::Row)
+            .aria_label(format!("{white} vs {black}"))
+            .aria_selected(selected)
+            .tab_index(0)
+            .focus(|s| s.border_1().border_color(theme::focus_ring()))
+            .flex()
+            .items_center()
+            .w_full()
+            .gap(px(4.))
+            .h(px(34.))
+            .px(px(6.))
+            .border_b_1()
+            .border_color(theme::border_subtle())
+            .cursor_pointer()
+            .when(selected, |d| d.bg(theme::primary_light()))
+            .when(!selected, |d| d.hover(|s| s.bg(theme::surface_hover())))
+            .on_click(
+                cx.listener(move |view, event: &gpui::ClickEvent, window, cx| {
+                    view.focus.focus(window, cx);
+                    if event.click_count() >= 2 {
+                        view.database_panel_open_game(index, cx);
+                    } else {
+                        view.database_panel_select_game(index, cx);
+                    }
+                }),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::text_bright())
+                    .child(format!("{white} – {black}")),
+            )
+            .child(
+                div()
+                    .w(px(38.))
+                    .flex_none()
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::text())
+                    .child(result_display(&game.result)),
+            )
+            .child(
+                div()
+                    .w(px(72.))
+                    .flex_none()
+                    .truncate()
+                    .text_size(px(10.))
+                    .text_color(theme::dimmed())
+                    .child(game.date.clone().unwrap_or_default()),
+            )
+            .child(
+                div()
+                    .id(("db-panel-open", index))
+                    .role(Role::Button)
+                    .aria_label(t("Analyze game"))
+                    .tab_index(0)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(px(24.))
+                    .rounded(px(theme::RADIUS_SM))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme::surface_hover()))
+                    .child(icon("zoom-check", 14., theme::text()))
+                    .on_click(cx.listener(move |view, _, window, cx| {
+                        cx.stop_propagation();
+                        view.focus.focus(window, cx);
+                        view.database_panel_open_game(index, cx);
+                    })),
+            )
+    }
+
+    fn database_preview_board(&self, tree: &Tree, width: f32) -> Div {
+        let (light, dark) = self.theme.colors();
+        let piece_set = self.piece_set();
+        let pieces = position(&tree.fen());
+        let last = crate::pages::board::last_move_squares(tree);
+        let side = px(width / 8.);
+        let side_px = f32::from(side);
+        let mut board = div()
+            .flex()
+            .flex_col()
+            .size(px(width))
+            .flex_none()
+            .rounded(px(theme::RADIUS_SM))
+            .overflow_hidden()
+            .border_1()
+            .border_color(theme::border());
+        for rank in 0..8 {
+            let mut row = div().flex().h(side);
+            for file in 0..8 {
+                let i = index(rank * 8 + file, false);
+                let piece = pieces[i];
+                let base = if (rank + file) % 2 == 0 { light } else { dark };
+                let is_last = last.is_some_and(|(from, to)| from == i || to == i);
+                let color = if is_last {
+                    theme::mix(base, theme::BLUE_5, theme::LAST_MOVE_ALPHA)
+                } else {
+                    base
+                };
+                let mut tile = div()
+                    .relative()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(side)
+                    .bg(gpui::rgb(color));
+                if piece != ' ' {
+                    tile = tile.child(gpui::img(piece_path(piece_set, piece)).size(px(side_px)));
+                }
+                row = row.child(tile);
+            }
+            board = board.child(row);
+        }
+        board
+    }
+
+    fn database_game_header(&self, game: &NormalizedGame) -> Div {
+        let white_elo = game
+            .white_elo
+            .filter(|elo| *elo > 0)
+            .map(|elo| format!(" ({elo})"))
+            .unwrap_or_else(|| format!(" ({})", t("Unrated")));
+        let black_elo = game
+            .black_elo
+            .filter(|elo| *elo > 0)
+            .map(|elo| format!(" ({elo})"))
+            .unwrap_or_else(|| format!(" ({})", t("Unrated")));
+        let mut details = Vec::new();
+        if !game.event.trim().is_empty() {
+            details.push(game.event.trim().to_string());
+        }
+        if !game.site.trim().is_empty() {
+            details.push(game.site.trim().to_string());
+        }
+        if let Some(date) = &game.date
+            && !date.trim().is_empty()
+        {
+            details.push(date.clone());
+        }
+        if let Some(round) = &game.round
+            && !round.trim().is_empty()
+        {
+            details.push(format!("{} {round}", t("Round")));
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .size(px(12.))
+                                    .rounded(px(2.))
+                                    .border_1()
+                                    .border_color(theme::border())
+                                    .bg(gpui::rgb(theme::DARK_0)),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(theme::FONT_SM))
+                                    .font_weight(theme::WEIGHT_SEMIBOLD)
+                                    .text_color(theme::text_bright())
+                                    .child(format!(
+                                        "{}{white_elo}",
+                                        if game.white.trim().is_empty() {
+                                            "?"
+                                        } else {
+                                            game.white.trim()
+                                        }
+                                    )),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_SM))
+                            .font_weight(theme::WEIGHT_SEMIBOLD)
+                            .text_color(theme::text_bright())
+                            .child(result_display(&game.result)),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .size(px(12.))
+                            .rounded(px(2.))
+                            .border_1()
+                            .border_color(theme::border())
+                            .bg(gpui::rgb(theme::DARK_9)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(theme::FONT_SM))
+                            .font_weight(theme::WEIGHT_SEMIBOLD)
+                            .text_color(theme::text_bright())
+                            .child(format!(
+                                "{}{black_elo}",
+                                if game.black.trim().is_empty() {
+                                    "?"
+                                } else {
+                                    game.black.trim()
+                                }
+                            )),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(px(theme::FONT_XS))
+                    .text_color(theme::dimmed())
+                    .child(details.join(" · ")),
+            )
+    }
+}
+
+fn sort_tournament_games(
+    games: &mut [NormalizedGame],
+    sort: TournamentSortField,
+    direction: &SortDirection,
+) {
+    games.sort_by(|a, b| {
+        let ordering = match sort {
+            TournamentSortField::Date => match (&a.date, &b.date) {
+                (Some(left), Some(right)) => left.cmp(right),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => a.id.cmp(&b.id),
+            },
+            TournamentSortField::PlyCount => a
+                .ply_count
+                .unwrap_or_default()
+                .cmp(&b.ply_count.unwrap_or_default()),
+        }
+        .then_with(|| a.id.cmp(&b.id));
+        match direction {
+            SortDirection::Asc => ordering,
+            SortDirection::Desc => ordering.reverse(),
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bind_keys;
+    use gpui::{Entity, TestAppContext, VisualTestContext};
+    use std::path::Path;
+
+    const FIXTURE_PGN: &str = r#"[Event "Alpha"]
+[Site "Lisboa"]
+[White "Carlsen"]
+[Black "Kasparov"]
+[Date "2026.01.10"]
+[WhiteElo "2800"]
+[BlackElo "2851"]
+[Result "1-0"]
+
+1. e4 e5 1-0
+
+[Event "Alpha"]
+[Site "https://lichess.org/abcdefgh"]
+[White "Nakamura"]
+[Black "Carlsen"]
+[Date "2026.02.10"]
+[WhiteElo "3100"]
+[BlackElo "2800"]
+[Result "0-1"]
+
+1. e4 e5 0-1
+
+[Event "Beta"]
+[Site "Chess.com"]
+[White "Carlsen"]
+[Black "Caruana"]
+[Date "2026.03.10"]
+[WhiteElo "2800"]
+[BlackElo "2750"]
+[Result "1/2-1/2"]
+
+1. e4 e5 1/2-1/2
+"#;
+
+    fn write_fixture(dir: &Path) -> PathBuf {
+        let path = dir.join("fixture.pgn");
+        std::fs::write(&path, FIXTURE_PGN).unwrap();
+        path
+    }
+
+    fn open_workspace<'a>(
+        cx: &'a mut TestAppContext,
+        profile: &Path,
+    ) -> (Entity<Workspace>, &'a mut VisualTestContext) {
+        cx.update(bind_keys);
+        cx.add_window_view(|window, cx| {
+            let mut view = Workspace::new(cx);
+            view.load_database_state_from_dir(profile.to_path_buf(), cx);
+            view.focus.focus(window, cx);
+            view
+        })
+    }
+
+    #[track_caller]
+    fn wait_until(
+        cx: &mut VisualTestContext,
+        workspace: &Entity<Workspace>,
+        mut check: impl FnMut(&Workspace, &App) -> bool,
+    ) {
+        let caller = std::panic::Location::caller();
+        let deadline = Instant::now() + Duration::from_secs(40);
+        loop {
+            cx.executor().advance_clock(Duration::from_millis(25));
+            cx.run_until_parked();
+            if workspace.read_with(cx, |view, app| check(view, app)) {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for database state (line {})",
+                caller.line()
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn start_import_and_wait(
+        workspace: &Entity<Workspace>,
+        cx: &mut VisualTestContext,
+        pgn: &Path,
+        title: &str,
+        description: &str,
+    ) -> PathBuf {
+        workspace.update(cx, |view, cx| {
+            view.database_start_import_files(
+                vec![pgn.to_path_buf()],
+                title.to_string(),
+                description.to_string(),
+                cx,
+            );
+        });
+        wait_until(cx, workspace, |view, _| {
+            view.databases.job.is_none()
+                && !view.databases.list_loading
+                && view.databases.entries.iter().any(|entry| {
+                    entry
+                        .info
+                        .as_ref()
+                        .is_some_and(|info| !info.needs_conversion && info.title == title)
+                })
+        });
+        workspace.read_with(cx, |view, _| {
+            view.databases
+                .entries
+                .iter()
+                .find(|entry| {
+                    entry
+                        .info
+                        .as_ref()
+                        .is_some_and(|info| !info.needs_conversion && info.title == title)
+                })
+                .unwrap()
+                .path
+                .clone()
+        })
+    }
+
+    fn all_games_query() -> GameQuery {
+        GameQuery {
+            options: Some(QueryOptions {
+                skip_count: true,
+                page: None,
+                page_size: None,
+                sort: GameSort::Id,
+                direction: SortDirection::Asc,
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn blocking_games(
+        workspace: &Entity<Workspace>,
+        cx: &VisualTestContext,
+        path: &Path,
+        query: GameQuery,
+    ) -> Vec<NormalizedGame> {
+        let service = workspace.read_with(cx, |view, _| Arc::clone(&view.databases.service));
+        service
+            .runtime
+            .block_on(service.db.get_games(path.to_path_buf(), query))
+            .unwrap()
+            .data
+    }
+
+    fn blocking_info(
+        workspace: &Entity<Workspace>,
+        cx: &VisualTestContext,
+        path: &Path,
+    ) -> DatabaseInfo {
+        let service = workspace.read_with(cx, |view, _| Arc::clone(&view.databases.service));
+        service
+            .runtime
+            .block_on(service.db.get_db_info(path.to_path_buf()))
+            .unwrap()
+    }
+
+    fn set_game_field(
+        workspace: &Entity<Workspace>,
+        cx: &mut VisualTestContext,
+        which: &str,
+        value: &str,
+    ) {
+        workspace.update(cx, |view, cx| {
+            let field = match which {
+                "player1" => &view.databases.game_filter_fields.player1,
+                "player2" => &view.databases.game_filter_fields.player2,
+                "elo1_min" => &view.databases.game_filter_fields.elo1_min,
+                "elo1_max" => &view.databases.game_filter_fields.elo1_max,
+                "elo2_min" => &view.databases.game_filter_fields.elo2_min,
+                "elo2_max" => &view.databases.game_filter_fields.elo2_max,
+                "event" => &view.databases.game_filter_fields.event,
+                "from" => &view.databases.game_filter_fields.from,
+                "to" => &view.databases.game_filter_fields.to,
+                _ => panic!("unknown field"),
+            };
+            field.update(cx, |field, cx| field.set_text(value.to_string(), cx));
+            view.database_apply_filters(cx);
+        });
+    }
+
+    #[gpui::test]
+    fn import_browse_sort_filter_open_edit_export_and_delete(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let pgn = write_fixture(scratch.path());
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        let db_path = start_import_and_wait(&workspace, cx, &pgn, "Imported DB", "Test database");
+        assert!(db_path.starts_with(profile.path().join("databases")));
+        let info = blocking_info(&workspace, cx, &db_path);
+        assert_eq!(info.title, "Imported DB");
+        assert_eq!(info.description, "Test database");
+        assert_eq!(info.game_count, 3);
+        assert_eq!(info.player_count, 4);
+        assert_eq!(info.event_count, 2);
+        assert!(info.storage_size > 0);
+
+        // Open the database view and check default sort (date descending).
+        workspace.update(cx, |view, cx| view.database_open_view(db_path.clone(), cx));
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 3)
+        });
+        let order = workspace.read_with(cx, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .unwrap()
+                .games
+                .iter()
+                .map(|game| (game.white.clone(), game.black.clone()))
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(order[0], ("Carlsen".into(), "Caruana".into()));
+        assert_eq!(order[2], ("Carlsen".into(), "Kasparov".into()));
+
+        // Sort by white Elo and toggle the direction.
+        workspace.update(cx, |view, cx| {
+            view.database_sort_games(GameSort::WhiteElo, cx)
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games[0].white == "Nakamura")
+        });
+        workspace.update(cx, |view, cx| {
+            view.database_sort_games(GameSort::WhiteElo, cx)
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.view.as_ref().is_some_and(|view| {
+                !view.games_loading
+                    && view.games_sort == GameSort::WhiteElo
+                    && view.games_direction == SortDirection::Asc
+            })
+        });
+
+        // Filters: player name, event + date range, Elo range and result cycle.
+        set_game_field(&workspace, cx, "player1", "Carlsen");
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 2)
+        });
+        workspace.update(cx, |view, cx| {
+            view.databases
+                .game_filter_fields
+                .player1
+                .update(cx, |field, cx| field.set_text(String::new(), cx));
+        });
+        set_game_field(&workspace, cx, "event", "Alpha");
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 2)
+        });
+        set_game_field(&workspace, cx, "from", "2026-02-01");
+        set_game_field(&workspace, cx, "to", "2026-02-28");
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 1)
+        });
+        let filtered = workspace.read_with(cx, |view, _| {
+            view.databases.view.as_ref().unwrap().games[0].white.clone()
+        });
+        assert_eq!(filtered, "Nakamura");
+        workspace.update(cx, |view, cx| {
+            view.database_clear_filters(cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 3)
+        });
+        set_game_field(&workspace, cx, "elo1_min", "3000");
+        set_game_field(&workspace, cx, "elo1_max", "3200");
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 1)
+        });
+        workspace.update(cx, |view, cx| {
+            view.database_clear_filters(cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 3)
+        });
+        workspace.update(cx, |view, cx| view.database_cycle_outcome(cx));
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 1)
+        });
+        workspace.update(cx, |view, cx| view.database_cycle_outcome(cx));
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.view.as_ref().is_some_and(|view| {
+                !view.games_loading
+                    && view.filter_outcome.as_deref() == Some("0-1")
+                    && view.games.len() == 1
+            })
+        });
+        workspace.update(cx, |view, cx| view.database_clear_filters(cx));
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 3)
+        });
+        set_game_field(&workspace, cx, "elo1_min", "500");
+        set_game_field(&workspace, cx, "elo1_max", "100");
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.view.as_ref().is_some_and(|view| {
+                !view.games_loading && view.games_error.contains("Invalid ELO range")
+            })
+        });
+        workspace.update(cx, |view, cx| view.database_clear_filters(cx));
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 3)
+        });
+
+        // Players tab and player detail.
+        workspace.update(cx, |view, cx| {
+            view.database_select_view_tab(DbTab::Players, cx)
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.players_loading && view.players.len() == 4)
+        });
+        workspace.update(cx, |view, cx| view.database_select_player(0, cx));
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.view.as_ref().is_some_and(|view| {
+                !view.player_info_loading
+                    && view.player_info.is_some()
+                    && view.selected_player_name.as_deref() == view.players[0].name.as_deref()
+            })
+        });
+
+        // Tournaments tab and tournament game list.
+        workspace.update(cx, |view, cx| {
+            view.database_select_view_tab(DbTab::Tournaments, cx)
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.tournaments_loading && view.tournaments.len() == 2)
+        });
+        workspace.update(cx, |view, cx| view.database_select_tournament(0, cx));
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.view.as_ref().is_some_and(|view| {
+                !view.tournament_games_loading && !view.tournament_games.is_empty()
+            })
+        });
+
+        // Back to games for collection selection and export.
+        workspace.update(cx, |view, cx| {
+            view.database_select_view_tab(DbTab::Games, cx)
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 3)
+        });
+        let first_id = workspace.read_with(cx, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .unwrap()
+                .games
+                .iter()
+                .find(|game| game.event == "Beta")
+                .unwrap()
+                .id
+        });
+        workspace.update(cx, |view, cx| {
+            view.database_toggle_game_selected(first_id, cx)
+        });
+        let export_dir = tempfile::tempdir().unwrap();
+        let collection_path = export_dir.path().join("collection.pgn");
+        workspace.update(cx, |view, cx| {
+            view.export_collection_to_pgn(
+                db_path.clone(),
+                vec![first_id],
+                collection_path.clone(),
+                cx,
+            )
+        });
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !collection_path.exists() && Instant::now() < deadline {
+            cx.executor().advance_clock(Duration::from_millis(25));
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(collection_path.exists());
+        let exported_collection = std::fs::read_to_string(&collection_path).unwrap();
+        assert!(exported_collection.contains("[Event \"Beta\"]"));
+        assert!(exported_collection.contains("1. e4 e5"));
+        workspace.update(cx, |view, cx| {
+            view.databases.error.clear();
+            view.export_collection_to_pgn(
+                db_path.clone(),
+                vec![first_id],
+                collection_path.clone(),
+                cx,
+            );
+        });
+        the_error_contains(&workspace, cx, "not overwritten");
+
+        // Open a game into an analysis tab, edit it and save back to DuckDB.
+        let target_index = workspace.read_with(cx, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .unwrap()
+                .games
+                .iter()
+                .position(|game| game.white == "Carlsen" && game.black == "Kasparov")
+                .unwrap()
+        });
+        workspace.update(cx, |view, cx| {
+            view.database_open_game_index(target_index, cx)
+        });
+        wait_until(cx, &workspace, |view, app| {
+            view.page == Page::Board
+                && view.documents.len() == 2
+                && view.documents.last().unwrap().read(app).database.is_some()
+        });
+        let game_id = workspace.read_with(cx, |view, cx| {
+            let doc = view.documents[view.game].read(cx);
+            assert!(!doc.database.is_none(), "database origin missing");
+            doc.database.as_ref().unwrap().game_id
+        });
+        workspace.update(cx, |view, cx| {
+            let doc = view.documents[view.game].clone();
+            let mut tree = doc.read(cx).tree.clone();
+            while let Some(&child) = tree.nodes()[tree.current()].children.first() {
+                tree.select(child);
+            }
+            doc.update(cx, |doc, _| doc.tree = tree);
+            view.play("Nf3", cx);
+            view.save_document_to_database(cx);
+        });
+        wait_until(cx, &workspace, |view, cx| {
+            let doc = view.documents[view.game].read(cx);
+            !doc.saving && !doc.dirty()
+        });
+        let saved_games = blocking_games(&workspace, cx, &db_path, all_games_query());
+        let saved = saved_games
+            .iter()
+            .find(|game| game.id == game_id)
+            .expect("saved game");
+        assert!(saved.moves.contains("Nf3"), "moves: {}", saved.moves);
+
+        // Export the whole database to a new PGN file only.
+        let database_export = export_dir.path().join("database.pgn");
+        workspace.update(cx, |view, cx| {
+            view.databases.message.clear();
+            view.export_database_to_pgn(db_path.clone(), database_export.clone(), cx)
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.message.starts_with("Exported to")
+        });
+        assert!(database_export.exists());
+        let exported = std::fs::read_to_string(&database_export).unwrap();
+        assert_eq!(exported.matches("[Event ").count(), 3);
+        assert!(exported.contains("Nf3"));
+
+        // Edit database info.
+        workspace.update(cx, |view, cx| {
+            view.databases.selected = Some(db_path.clone());
+            view.database_select_entry(db_path.clone(), cx);
+            view.databases
+                .edit_title
+                .update(cx, |field, cx| field.set_text("Renamed DB".into(), cx));
+            view.databases.edit_description.update(cx, |field, cx| {
+                field.set_text("Edited description".into(), cx)
+            });
+            view.database_save_info(cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.entries.iter().any(|entry| {
+                entry.path == db_path
+                    && entry
+                        .info
+                        .as_ref()
+                        .is_some_and(|info| info.title == "Renamed DB")
+            })
+        });
+        let renamed = blocking_info(&workspace, cx, &db_path);
+        assert_eq!(renamed.description, "Edited description");
+
+        // Compact (the open database tab no longer pins the file).
+        workspace.update(cx, |view, cx| {
+            let doc = view.documents[view.game].clone();
+            doc.update(cx, |doc, _| doc.database = None);
+            view.databases.message.clear();
+            view.database_compact(db_path.clone(), cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.message == "Database compacted"
+        });
+        assert_eq!(blocking_info(&workspace, cx, &db_path).game_count, 3);
+
+        // Delete confirmation: cancel keeps the file, confirm removes it.
+        workspace.update(cx, |view, cx| {
+            view.database_request_delete(db_path.clone(), cx)
+        });
+        assert!(workspace.read_with(cx, |view, _| view.databases.delete_confirm.is_some()));
+        workspace.update(cx, |view, cx| view.database_cancel_delete(cx));
+        assert!(db_path.exists());
+        workspace.update(cx, |view, cx| {
+            view.database_request_delete(db_path.clone(), cx);
+            view.database_confirm_delete(cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            !db_path.exists()
+                && !view.databases.list_loading
+                && !view
+                    .databases
+                    .entries
+                    .iter()
+                    .any(|entry| entry.path == db_path)
+        });
+    }
+
+    fn the_error_contains(workspace: &Entity<Workspace>, cx: &VisualTestContext, needle: &str) {
+        let error = workspace.read_with(cx, |view, _| view.databases.error.clone());
+        assert!(error.contains(needle), "error was: {error}");
+    }
+
+    #[gpui::test]
+    fn cancel_import_mid_way_and_reopen(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let pgn_path = scratch.path().join("many.pgn");
+        let mut pgn = String::new();
+        for _ in 0..10_050 {
+            pgn.push_str("[White \"A\"]\n[Black \"B\"]\n[Result \"*\"]\n\n1. e4 *\n\n");
+        }
+        std::fs::write(&pgn_path, pgn).unwrap();
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        workspace.update(cx, |view, cx| {
+            view.databases.cancel_after_games = Some(10_000);
+            view.database_start_import_files(
+                vec![pgn_path],
+                "Cancelled DB".into(),
+                String::new(),
+                cx,
+            );
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.job.is_none()
+                && !view.databases.list_loading
+                && view.databases.entries.iter().any(|entry| {
+                    entry.info.as_ref().is_some_and(|info| {
+                        info.title == "Cancelled DB" && info.game_count == 10_000
+                    })
+                })
+        });
+        let db_path = workspace.read_with(cx, |view, _| {
+            view.databases
+                .entries
+                .iter()
+                .find(|entry| {
+                    entry
+                        .info
+                        .as_ref()
+                        .is_some_and(|info| info.title == "Cancelled DB")
+                })
+                .unwrap()
+                .path
+                .clone()
+        });
+        assert!(db_path.exists());
+        workspace.update(cx, |view, cx| view.database_open_view(db_path.clone(), cx));
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.view.as_ref().is_some_and(|view| {
+                !view.games_loading && view.games_count == Some(10_000) && view.games.len() == 25
+            })
+        });
+    }
+
+    fn create_legacy_sqlite(path: &Path) {
+        let db = rusqlite::Connection::open(path).unwrap();
+        db.execute_batch(
+            "CREATE TABLE Info (Name TEXT, Value TEXT);
+             INSERT INTO Info VALUES ('Title', 'Legacy title'), ('Description', 'Old games');
+             CREATE TABLE Players (ID INTEGER, Name TEXT);
+             INSERT INTO Players VALUES (1, 'White'), (2, 'Black');
+             CREATE TABLE Events (ID INTEGER, Name TEXT);
+             INSERT INTO Events VALUES (1, 'Test');
+             CREATE TABLE Sites (ID INTEGER, Name TEXT);
+             INSERT INTO Sites VALUES (1, 'Lisboa');
+             CREATE TABLE Games (ID INTEGER, EventID INTEGER, SiteID INTEGER, Date TEXT,
+                UTCTime TEXT, Round INTEGER, WhiteID INTEGER, BlackID INTEGER, WhiteElo INTEGER,
+                BlackElo INTEGER, Result TEXT, TimeControl TEXT, ECO TEXT, FEN TEXT, Moves BLOB);
+             INSERT INTO Games VALUES (42, 1, 1, '2020.??.??', '12:34:56', 3, 1, 2,
+                2400, 2300, '1-0', '300+3', 'C20', NULL, X'0C');",
+        )
+        .unwrap();
+    }
+
+    #[gpui::test]
+    fn legacy_conversion_works_on_a_copy(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let original = scratch.path().join("original.db3");
+        let copy = scratch.path().join("copy.db3");
+        create_legacy_sqlite(&original);
+        std::fs::copy(&original, &copy).unwrap();
+        let original_bytes = std::fs::read(&original).unwrap();
+        let copy_bytes = std::fs::read(&copy).unwrap();
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        workspace.update(cx, |view, cx| view.database_add_existing(copy.clone(), cx));
+        wait_until(cx, &workspace, |view, _| {
+            !view.databases.list_loading
+                && view.databases.entries.iter().any(|entry| {
+                    entry.path == copy && entry.is_legacy() && entry.title() == "Legacy title"
+                })
+        });
+        workspace.update(cx, |view, cx| {
+            view.database_select_entry(copy.clone(), cx);
+            view.databases.error.clear();
+            view.database_save_info(cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.error.contains("read-only")
+        });
+        assert_eq!(std::fs::read(&original).unwrap(), original_bytes);
+        assert_eq!(std::fs::read(&copy).unwrap(), copy_bytes);
+
+        workspace.update(cx, |view, cx| {
+            view.database_convert_legacy(copy.clone(), cx)
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.job.is_none()
+                && !view.databases.list_loading
+                && view.databases.entries.iter().any(|entry| {
+                    entry.managed
+                        && entry.path != copy
+                        && entry
+                            .info
+                            .as_ref()
+                            .is_some_and(|info| !info.needs_conversion && info.game_count == 1)
+                })
+        });
+        let converted = workspace.read_with(cx, |view, _| {
+            view.databases
+                .entries
+                .iter()
+                .find(|entry| entry.managed && entry.path != copy)
+                .unwrap()
+                .path
+                .clone()
+        });
+        assert!(converted.starts_with(profile.path().join("databases")));
+        assert_eq!(std::fs::read(&original).unwrap(), original_bytes);
+        assert_eq!(std::fs::read(&copy).unwrap(), copy_bytes);
+        let games = blocking_games(&workspace, cx, &converted, all_games_query());
+        assert_eq!(games.len(), 1);
+        assert!(games[0].moves.contains("e4"));
+    }
+
+    #[gpui::test]
+    fn external_database_stays_read_only(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let pgn = write_fixture(scratch.path());
+        let external = scratch.path().join("external.duckdb");
+        let service = ec_db::DbService::default();
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime
+            .block_on(service.convert_pgn(
+                vec![pgn],
+                external.clone(),
+                None,
+                "External DB".into(),
+                Some("Shared library".into()),
+                Arc::new(ec_db::NoopProgressSink),
+                CancelToken::new(),
+            ))
+            .unwrap();
+        drop(runtime);
+        let before = std::fs::read(&external).unwrap();
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        workspace.update(cx, |view, cx| {
+            view.database_add_existing(external.clone(), cx)
+        });
+        wait_until(cx, &workspace, |view, _| {
+            !view.databases.list_loading
+                && view
+                    .databases
+                    .entries
+                    .iter()
+                    .any(|entry| entry.path == external && entry.ready().is_some())
+        });
+        assert!(workspace.read_with(cx, |view, _| {
+            !view
+                .databases
+                .entries
+                .iter()
+                .find(|entry| entry.path == external)
+                .unwrap()
+                .managed
+        }));
+        workspace.update(cx, |view, cx| {
+            view.database_select_entry(external.clone(), cx);
+            view.databases
+                .edit_title
+                .update(cx, |field, cx| field.set_text("Changed".into(), cx));
+            view.databases.error.clear();
+            view.database_save_info(cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.error.contains("read-only")
+        });
+        workspace.update(cx, |view, cx| {
+            view.databases.error.clear();
+            view.database_request_delete(external.clone(), cx);
+        });
+        assert!(workspace.read_with(cx, |view, _| view.databases.delete_confirm.is_none()));
+        assert!(workspace.read_with(cx, |view, _| { view.databases.error.contains("read-only") }));
+        workspace.update(cx, |view, cx| view.database_open_view(external.clone(), cx));
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 3)
+        });
+        workspace.update(cx, |view, cx| {
+            view.database_open_game_index(0, cx);
+            view.play("Nf3", cx);
+            view.save_document_to_database(cx);
+        });
+        assert!(workspace.read_with(cx, |view, _| { view.message.contains("read-only") }));
+        let export_path = scratch.path().join("external-export.pgn");
+        workspace.update(cx, |view, cx| {
+            view.export_database_to_pgn(external.clone(), export_path.clone(), cx)
+        });
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !export_path.exists() && Instant::now() < deadline {
+            cx.executor().advance_clock(Duration::from_millis(25));
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(export_path.exists());
+        // Below the UI checks, DuckDB itself holds the file read-only.
+        let db = workspace.read_with(cx, |view, _| view.databases.service.db.clone());
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        assert!(
+            runtime
+                .block_on(db.edit_db_info(external.clone(), Some("Bypass".into()), None))
+                .is_err()
+        );
+        assert_eq!(std::fs::read(&external).unwrap(), before);
+    }
+
+    #[test]
+    fn service_level_ec_db_import_query_export() {
+        let scratch = tempfile::tempdir().unwrap();
+        let pgn = write_fixture(scratch.path());
+        let db_path = scratch.path().join("service.duckdb");
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let service = ec_db::DbService::default();
+        runtime.block_on(async {
+            service
+                .convert_pgn(
+                    vec![pgn],
+                    db_path.clone(),
+                    None,
+                    "Service DB".into(),
+                    Some("Round trip".into()),
+                    Arc::new(ec_db::NoopProgressSink),
+                    CancelToken::new(),
+                )
+                .await
+                .unwrap();
+            let info = service.get_db_info(db_path.clone()).await.unwrap();
+            assert_eq!(info.game_count, 3);
+            assert_eq!(info.player_count, 4);
+            let query = GameQuery {
+                options: Some(QueryOptions {
+                    skip_count: false,
+                    page: Some(1),
+                    page_size: Some(2),
+                    sort: GameSort::Date,
+                    direction: SortDirection::Desc,
+                }),
+                sides: Some(Sides::WhiteBlack),
+                player1: Some("Carlsen".into()),
+                outcome: Some("1/2-1/2".into()),
+                ..Default::default()
+            };
+            let response = service.get_games(db_path.clone(), query).await.unwrap();
+            assert_eq!(response.count, Some(1));
+            assert_eq!(response.data[0].black, "Caruana");
+            let ids = service
+                .collection_ids(db_path.clone(), all_games_query())
+                .await
+                .unwrap();
+            assert_eq!(ids.len(), 3);
+            let collection = scratch.path().join("service-collection.pgn");
+            service
+                .export_collection(db_path.clone(), vec![ids[0]], collection.clone())
+                .await
+                .unwrap();
+            assert!(std::fs::read_to_string(&collection).unwrap().contains("e4"));
+            let full = scratch.path().join("service-full.pgn");
+            service
+                .export_to_pgn(db_path.clone(), full.clone())
+                .await
+                .unwrap();
+            assert_eq!(
+                std::fs::read_to_string(&full)
+                    .unwrap()
+                    .matches("[Event ")
+                    .count(),
+                3
+            );
+        });
+    }
+
+    #[gpui::test]
+    fn position_search_without_extension_shows_message(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let pgn = write_fixture(scratch.path());
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        let db_path = start_import_and_wait(&workspace, cx, &pgn, "Search DB", "");
+        let has_extension =
+            workspace.read_with(cx, |view, _| view.databases.service.extension.is_some());
+        if has_extension {
+            eprintln!("SKIP position_search_without_extension_shows_message: host can load AIX");
+            return;
+        }
+        workspace.update(cx, |view, cx| {
+            view.database_set_reference(Some(db_path), cx);
+            view.page = Page::Board;
+            view.panel_tab = PanelTab::Database;
+            view.refresh(false, cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.panel.stats_error.is_some()
+        });
+        let error = workspace.read_with(cx, |view, _| {
+            view.databases.panel.stats_error.clone().unwrap()
+        });
+        assert!(error.contains("AIX extension"), "{error}");
+    }
+
+    #[gpui::test]
+    fn position_search_stats_and_games(cx: &mut TestAppContext) {
+        let extension = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .map(|root| root.join("aixchess.duckdb_extension"))
+            .unwrap();
+        if let Err(error) = DatabaseService::probe(&extension) {
+            eprintln!(
+                "SKIP position_search_stats_and_games: AIX extension at {} cannot be loaded on this target ({error})",
+                extension.display()
+            );
+            return;
+        }
+        let profile = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let pgn = write_fixture(scratch.path());
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        let db_path = start_import_and_wait(&workspace, cx, &pgn, "Search DB", "");
+        workspace.update(cx, |view, cx| {
+            view.configure_database_extension(extension);
+            view.database_set_reference(Some(db_path), cx);
+            let doc = view.documents[view.game].clone();
+            let mut tree = Tree::parse("1. e4 e5 *").unwrap();
+            let child = tree.nodes()[0].children[0];
+            tree.select(child);
+            doc.update(cx, |doc, _| doc.tree = tree);
+            view.page = Page::Board;
+            view.panel_tab = PanelTab::Database;
+            view.refresh(false, cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.panel.stats_done.is_some() && !view.databases.panel.loading_stats
+        });
+        let stats = workspace.read_with(cx, |view, _| view.databases.panel.stats.clone());
+        assert!(!stats.is_empty(), "expected position stats");
+        assert!(
+            stats
+                .iter()
+                .any(|stat| stat.move_ == "e5" && stat.total >= 1)
+        );
+        workspace.update(cx, |view, cx| {
+            view.database_panel_tab(DbPanelTab::Games, cx)
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.panel.games_done.is_some() && !view.databases.panel.loading_games
+        });
+        let count = workspace.read_with(cx, |view, _| view.databases.panel.games.len());
+        assert!(count > 0);
+        workspace.update(cx, |view, cx| view.database_panel_open_game(0, cx));
+        wait_until(cx, &workspace, |view, app| {
+            view.page == Page::Board
+                && view
+                    .documents
+                    .last()
+                    .is_some_and(|doc| doc.read(app).database.is_some())
+        });
+    }
+
+    #[gpui::test]
+    fn sidebar_page_tabs_keyboard_and_panel_open(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let pgn = write_fixture(scratch.path());
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        let db_path = start_import_and_wait(&workspace, cx, &pgn, "Listed DB", "");
+        let sidebar = cx.debug_bounds("sidebar-databases").unwrap().center();
+        cx.simulate_click(sidebar, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| assert!(view.page == Page::Databases));
+        assert!(cx.debug_bounds("databases-page").is_some());
+
+        workspace.update(cx, |view, cx| {
+            view.database_select_entry(db_path.clone(), cx);
+        });
+        cx.run_until_parked();
+        let explore = cx.debug_bounds("db-explore").unwrap().center();
+        cx.simulate_click(explore, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| assert!(view.page == Page::DatabaseView));
+        wait_until(cx, &workspace, |view, _| {
+            view.databases
+                .view
+                .as_ref()
+                .is_some_and(|view| !view.games_loading && view.games.len() == 3)
+        });
+        assert!(cx.debug_bounds("database-view-page").is_some());
+
+        let players_tab = cx.debug_bounds("db-tab-players").unwrap().center();
+        cx.simulate_click(players_tab, Default::default());
+        cx.run_until_parked();
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.view.as_ref().is_some_and(|view| {
+                view.tab == DbTab::Players && !view.players_loading && view.players.len() == 4
+            })
+        });
+        let tournaments_tab = cx.debug_bounds("db-tab-tournaments").unwrap().center();
+        cx.simulate_click(tournaments_tab, Default::default());
+        cx.run_until_parked();
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.view.as_ref().is_some_and(|view| {
+                view.tab == DbTab::Tournaments
+                    && !view.tournaments_loading
+                    && view.tournaments.len() == 2
+            })
+        });
+        let games_tab = cx.debug_bounds("db-tab-games").unwrap().center();
+        cx.simulate_click(games_tab, Default::default());
+        cx.run_until_parked();
+        wait_until(cx, &workspace, |view, _| {
+            view.databases.view.as_ref().is_some_and(|view| {
+                view.tab == DbTab::Games && !view.games_loading && view.games.len() == 3
+            })
+        });
+
+        cx.simulate_keystrokes("down");
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(view.databases.view.as_ref().unwrap().selected_game, Some(0));
+        });
+        cx.simulate_keystrokes("down");
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(view.databases.view.as_ref().unwrap().selected_game, Some(1));
+        });
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, cx| {
+            assert!(view.page == Page::Board);
+            assert_eq!(view.documents.len(), 2);
+            assert!(view.documents.last().unwrap().read(cx).database.is_some());
+        });
+        let panel_tab = cx.debug_bounds("panel-tab-database").unwrap().center();
+        cx.simulate_click(panel_tab, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert!(view.panel_tab == PanelTab::Database);
+        });
+        assert!(cx.debug_bounds("db-panel").is_some());
+    }
+}

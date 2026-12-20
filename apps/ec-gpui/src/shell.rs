@@ -105,6 +105,14 @@ impl Workspace {
                 Page::Puzzles,
                 cx,
             ))
+            .child(sidebar_item(
+                "sidebar-databases",
+                "database",
+                "Databases",
+                matches!(self.page, Page::Databases | Page::DatabaseView),
+                Page::Databases,
+                cx,
+            ))
             .child(div().flex_1())
             .child(sidebar_item(
                 "sidebar-settings",
@@ -136,7 +144,7 @@ impl Workspace {
             let close_label = format!("{}: {title}", t("Close tab"));
             let tab_icon = if tab.read(cx).is_play() {
                 "swords"
-            } else if tab.read(cx).source.is_some() {
+            } else if tab.read(cx).source.is_some() || tab.read(cx).database.is_some() {
                 "chess"
             } else {
                 "zoom-check"
@@ -294,6 +302,8 @@ impl Workspace {
                 Page::Report => "Click a column to open a position · Esc returns to the board",
                 Page::Play => "Play: click or drag a piece, type a move (e2e4) and press Enter · Esc cancels",
                 Page::Puzzles => "Puzzles: click or drag a move · Get a Hint or View Solution · Esc clears the selection",
+                Page::Databases => "Databases: select a database, double-click or Enter opens it · Esc closes dialogs",
+                Page::DatabaseView => "Database: select rows with the arrow keys · Enter or double-click opens a game · Esc returns to Databases",
                 Page::Home => "Open a PGN or an exported SVG · Esc returns to the board",
                 Page::Settings => "Preview settings · Esc returns to the board",
                 Page::Board if split => "Click the second board to swap sides · Join hides it without closing its tab",
@@ -378,6 +388,18 @@ impl Render for Workspace {
                     .min_w_0()
                     .child(self.puzzle_page(board_width, cx))
             }
+            Page::Databases => div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .child(self.databases_page(cx)),
+            Page::DatabaseView => div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .child(self.database_view_page(cx)),
             Page::Home => div().flex().flex_1().min_h_0().child(self.home_page(cx)),
             Page::Settings => div()
                 .flex()

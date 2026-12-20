@@ -454,6 +454,21 @@ impl Workspace {
             save,
             "action-save"
         );
+        if self.documents[self.game]
+            .read(cx)
+            .database
+            .as_ref()
+            .is_some_and(|origin| origin.managed)
+        {
+            bar = bar.child(
+                icon_button("save-database", "database", "Save to database", false, 28.)
+                    .debug_selector(|| "action-save-database".into())
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.focus.focus(window, cx);
+                        view.save_document_to_database(cx);
+                    })),
+            );
+        }
         action!(
             "setup",
             "edit",
@@ -718,7 +733,7 @@ impl Workspace {
                 .filter(|value| !value.is_empty())
                 .unwrap_or_else(|| "—".into())
         };
-        let fields = [
+        let mut fields = vec![
             (t("White"), value("White")),
             (t("Black"), value("Black")),
             (t("Event"), value("Event")),
@@ -728,6 +743,16 @@ impl Workspace {
             (t("White Elo"), elo("WhiteElo")),
             (t("Black Elo"), elo("BlackElo")),
         ];
+        if let Some(origin) = self.documents[self.game].read(cx).database.clone() {
+            fields.push((
+                t("Database"),
+                if origin.managed {
+                    format!("{} · {}", origin.title, t("editable"))
+                } else {
+                    format!("{} · {}", origin.title, t("read-only"))
+                },
+            ));
+        }
         let mut header = div()
             .flex()
             .flex_col()
@@ -813,6 +838,12 @@ impl Workspace {
                 "panel-tab-annotate",
             ),
             (PanelTab::Info, "Info", "info-circle", "panel-tab-info"),
+            (
+                PanelTab::Database,
+                "Database",
+                "database",
+                "panel-tab-database",
+            ),
         ] {
             let active = self.panel_tab == tab;
             tabs = tabs.child(
@@ -853,16 +884,19 @@ impl Workspace {
                         },
                     ))
                     .child(t(label))
-                    .on_click(cx.listener(move |view, _, _, cx| {
+                    .on_click(cx.listener(move |view, _, window, cx| {
+                        view.focus.focus(window, cx);
                         view.panel_tab = tab;
+                        view.sync_database_panel(cx);
                         cx.notify();
                     })),
             );
         }
-        let body = match self.panel_tab {
-            PanelTab::Analysis => self.analysis_panel(cx),
-            PanelTab::Annotate => self.annotate_panel(cx),
-            PanelTab::Info => self.info_panel(cx),
+        let body: gpui::AnyElement = match self.panel_tab {
+            PanelTab::Analysis => self.analysis_panel(cx).into_any_element(),
+            PanelTab::Annotate => self.annotate_panel(cx).into_any_element(),
+            PanelTab::Info => self.info_panel(cx).into_any_element(),
+            PanelTab::Database => self.database_panel(cx).into_any_element(),
         };
         panel()
             .id("top-panel")

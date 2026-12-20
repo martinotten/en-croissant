@@ -2,6 +2,7 @@
 //! a sidebar entry and its `Workspace::page_*` render method.
 
 pub mod board;
+pub mod databases;
 pub mod home;
 pub mod play;
 pub mod puzzles;

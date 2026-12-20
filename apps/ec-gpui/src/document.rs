@@ -9,6 +9,15 @@ struct Snapshot {
     revision: u64,
 }
 
+/// Origin of a game opened from a DuckDB chess database.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DatabaseOrigin {
+    pub path: PathBuf,
+    pub game_id: i32,
+    pub managed: bool,
+    pub title: String,
+}
+
 #[derive(Default)]
 pub struct Document {
     pub scores: std::collections::HashMap<String, f32>,
@@ -17,6 +26,7 @@ pub struct Document {
     pub source: Option<Arc<Collection>>,
     pub index: usize,
     pub path: Option<PathBuf>,
+    pub database: Option<DatabaseOrigin>,
     pub flipped: bool,
     pub engine: Option<PathBuf>,
     pub lines: u16,
@@ -60,6 +70,9 @@ impl Document {
     pub fn title(&self, cx: &App) -> String {
         if let Some(play) = &self.play {
             return play.read(cx).title();
+        }
+        if let Some(origin) = &self.database {
+            return origin.title.clone();
         }
         let name = self
             .path

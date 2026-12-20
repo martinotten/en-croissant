@@ -43,6 +43,8 @@ enum Page {
     Board,
     Play,
     Puzzles,
+    Databases,
+    DatabaseView,
     Home,
     Settings,
     Setup,
@@ -54,6 +56,7 @@ enum PanelTab {
     Analysis,
     Annotate,
     Info,
+    Database,
 }
 
 #[derive(PartialEq, Eq, Clone, Copy)]
@@ -159,12 +162,14 @@ struct Workspace {
     play_sessions: Vec<Arc<std::sync::Mutex<Option<String>>>>,
     play_counter: u64,
     puzzles: pages::puzzles::Puzzles,
+    databases: pages::databases::Databases,
 }
 
 impl Drop for Workspace {
     fn drop(&mut self) {
         self.finish_analysis();
         self.shutdown_play_games();
+        self.shutdown_databases();
     }
 }
 
@@ -180,6 +185,7 @@ impl Workspace {
         cx.on_app_quit(|view, _| {
             view.finish_analysis();
             view.shutdown_play_games();
+            view.shutdown_databases();
             // Pending background writes are cancelled; write the final state.
             view.writes = None;
             if view.profile_error.is_none() && view.dirty_preferences {
@@ -194,6 +200,17 @@ impl Workspace {
         cx.observe(&settings_search, |_, _, cx| cx.notify())
             .detach();
         let puzzles = pages::puzzles::Puzzles::new(cx);
+        let databases = pages::databases::Databases::new(cx);
+        cx.observe(&databases.search, |_, _, cx| cx.notify())
+            .detach();
+        cx.observe(&databases.players_search, |view, _, cx| {
+            view.database_player_search_changed(cx);
+        })
+        .detach();
+        cx.observe(&databases.tournaments_search, |view, _, cx| {
+            view.database_tournament_search_changed(cx);
+        })
+        .detach();
         let mut view = Self {
             comparison: None,
             setup_board: setup::Setup::new(&Tree::default().fen()),
@@ -233,9 +250,11 @@ impl Workspace {
             play_sessions: Vec::new(),
             play_counter: 0,
             puzzles,
+            databases,
         };
         if let Ok(dir) = preferences::profile_dir_path() {
-            view.load_puzzle_state_from_dir(dir, cx);
+            view.load_puzzle_state_from_dir(dir.clone(), cx);
+            view.load_database_state_from_dir(dir, cx);
         }
         view
     }
@@ -287,6 +306,7 @@ impl Workspace {
         self.editor
             .update(cx, |editor, cx| editor.set_text(note, cx));
         self.analyse(cx);
+        self.sync_database_panel(cx);
         cx.notify();
     }
 
@@ -533,6 +553,11 @@ impl Workspace {
     }
 
     fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.page, Page::Databases | Page::DatabaseView) && self.databases_escape(cx) {
+            self.focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
         if self.page == Page::Play {
             self.move_input.clear();
             self.selected = None;
@@ -561,6 +586,7 @@ impl Workspace {
         self.selected = None;
         self.promotion = None;
         self.message.clear();
+        self.sync_database_panel(cx);
         self.focus.focus(window, cx);
         cx.notify();
     }
@@ -578,11 +604,18 @@ impl Workspace {
             || mods.platform
             || mods.alt
             || self.confirming
-            || !matches!(self.page, Page::Board | Page::Play | Page::Puzzles)
+            || !matches!(
+                self.page,
+                Page::Board | Page::Play | Page::Puzzles | Page::Databases | Page::DatabaseView
+            )
         {
             return;
         }
         let key = stroke.key.as_str();
+        if matches!(self.page, Page::Databases | Page::DatabaseView) && self.databases_key(key, cx)
+        {
+            return;
+        }
         if self.page == Page::Puzzles {
             let promotion = self.puzzles.promotion.is_some();
             if promotion {
