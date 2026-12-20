@@ -1668,6 +1668,7 @@ impl Workspace {
             cx.notify();
         })
         .detach();
+        let saved_tab_id = self.documents[self.game].read(cx).saved_tab_id.clone();
         let blank = {
             let doc = self.documents[self.game].read(cx);
             doc.play.is_none()
@@ -1681,6 +1682,7 @@ impl Workspace {
         if blank {
             let mut doc = Document::new(Tree::default(), None, 0, None);
             doc.play = Some(play);
+            doc.saved_tab_id = saved_tab_id;
             let entity = cx.new(|_| doc);
             self.observe_document(&entity, cx);
             self.documents[self.game] = entity;

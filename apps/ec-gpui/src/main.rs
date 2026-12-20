@@ -52,7 +52,7 @@ pub(crate) use pages::board::player_label;
 pub(crate) use pages::board::{player_parts, player_row};
 pub(crate) use ui::button;
 
-#[derive(PartialEq, Eq, Clone, Copy)]
+#[derive(PartialEq, Eq, Clone, Copy, Debug)]
 enum Page {
     Board,
     Play,
@@ -308,7 +308,7 @@ impl Workspace {
         profile_dir: Option<PathBuf>,
     ) -> Self {
         i18n::activate(&preferences.locale);
-        let mut initial = Document::new(Tree::default(), None, 0, None);
+        let mut initial = Document::new_tab_home();
         initial.lines = preferences.lines.clamp(1, 5);
         cx.on_app_quit(|view, cx| {
             view.finish_analysis();
@@ -656,13 +656,22 @@ impl Workspace {
     }
 
     fn refresh(&mut self, _rebuild: bool, cx: &mut Context<Self>) {
+        let active = self.documents[self.game].clone();
+        if active.read(cx).new_tab && active.read(cx).tree != Tree::default() {
+            active.update(cx, |doc, _| doc.new_tab = false);
+        }
         self.drawing = None;
         self.move_input.clear();
         self.selected = None;
         self.promotion = None;
         self.message.clear();
-        let play = self.documents[self.game].read(cx).is_play();
+        let play = active.read(cx).is_play();
+        let new_tab = active.read(cx).new_tab;
         self.page = if play { Page::Play } else { Page::Board };
+        if new_tab {
+            self.panel_tab = PanelTab::Annotate;
+            self.prune_recent(cx);
+        }
         if self.panel_tab == PanelTab::Practice && !self.practice_is_repertoire_active(cx) {
             self.panel_tab = PanelTab::Annotate;
         }
@@ -808,12 +817,31 @@ impl Workspace {
         .detach();
     }
 
+    pub(crate) fn open_in_current_tab(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.load_game_with_mode(Some(path), 0, true, cx);
+    }
+
     fn load_game(&mut self, path: Option<PathBuf>, game: usize, cx: &mut Context<Self>) {
+        self.load_game_with_mode(path, game, false, cx);
+    }
+
+    fn load_game_with_mode(
+        &mut self,
+        path: Option<PathBuf>,
+        game: usize,
+        replace_new_tab: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.load = None;
         if let Some(path) = path.as_ref().filter(|p| diagram::supports(p)) {
             self.open_diagram(path.clone(), cx);
             return;
         }
+        let target = self.documents.get(self.game).cloned().filter(|doc| {
+            let doc = doc.read(cx);
+            doc.is_untouched_new_tab() || (replace_new_tab && doc.new_tab)
+        });
+        let replace_new_tab = target.is_some();
         let doc = self.documents[self.game].read(cx);
         let collection = doc.source.clone();
         let origin = path.clone().or_else(|| doc.path.clone());
@@ -874,7 +902,25 @@ impl Workspace {
                     if is_repertoire {
                         view.panel_tab = PanelTab::Practice;
                     }
-                    view.add_tab(doc, cx);
+                    if replace_new_tab
+                        && let Some(target) = target.as_ref()
+                        && let Some(position) = view
+                            .documents
+                            .iter()
+                            .position(|document| document == target)
+                        && view.documents[position].read(cx).is_untouched_new_tab()
+                    {
+                        let saved_id = view.documents[position].read(cx).saved_tab_id.clone();
+                        doc.saved_tab_id = saved_id;
+                        view.documents[position].update(cx, |slot, _| *slot = doc);
+                        if view.game == position {
+                            view.refresh(true, cx);
+                        } else {
+                            cx.notify();
+                        }
+                    } else {
+                        view.add_tab(doc, cx);
+                    }
                 }
                 Err(error) => {
                     view.message = error;
@@ -1062,7 +1108,7 @@ impl Workspace {
             cx.notify();
             return;
         }
-        if self.page == Page::Home && self.accounts.home_import_open {
+        if self.accounts.home_import_open && (self.page == Page::Home || self.page == Page::Board) {
             self.home_import_close(cx);
             self.focus.focus(window, cx);
             cx.notify();
@@ -1174,6 +1220,9 @@ impl Workspace {
                 Page::Board | Page::Play | Page::Puzzles | Page::Databases | Page::DatabaseView
             )
         {
+            return;
+        }
+        if self.page == Page::Board && self.documents[self.game].read(cx).new_tab {
             return;
         }
         if self.page == Page::Board
@@ -1565,10 +1614,20 @@ fn main() {
 mod tests {
     use super::*;
 
+    /// Legacy UI tests expect an empty analysis board on startup; the New Tab
+    /// chooser is exercised by the dedicated new-tab tests below.
+    fn test_workspace(cx: &mut Context<Workspace>) -> Workspace {
+        let mut view = Workspace::new(cx);
+        if view.active_is_new_tab(cx) {
+            view.convert_new_tab_to_analysis(None, cx);
+        }
+        view
+    }
+
     #[gpui::test]
     fn right_drag_annotations_are_undoable(cx: &mut gpui::TestAppContext) {
         cx.update(bind_keys);
-        let (workspace, cx) = cx.add_window_view(|_, cx| Workspace::new(cx));
+        let (workspace, cx) = cx.add_window_view(|_, cx| test_workspace(cx));
         cx.run_until_parked();
         let from = cx.debug_bounds("e2").unwrap().center();
         let to = cx.debug_bounds("e4").unwrap().center();
@@ -1589,7 +1648,7 @@ mod tests {
     fn setup_and_report_preserve_active_game(cx: &mut gpui::TestAppContext) {
         cx.update(bind_keys);
         let (workspace, cx) = cx.add_window_view(|window, cx| {
-            let view = Workspace::new(cx);
+            let view = test_workspace(cx);
             view.focus.focus(window, cx);
             view
         });
@@ -1623,7 +1682,7 @@ mod tests {
     fn keyboard_play_and_comment_focus(cx: &mut gpui::TestAppContext) {
         cx.update(bind_keys);
         let (workspace, cx) = cx.add_window_view(|window, cx| {
-            let view = Workspace::new(cx);
+            let view = test_workspace(cx);
             view.focus.focus(window, cx);
             view
         });
@@ -1641,7 +1700,7 @@ mod tests {
     ) -> (Entity<Workspace>, &mut gpui::VisualTestContext) {
         cx.update(bind_keys);
         cx.add_window_view(|window, cx| {
-            let view = Workspace::new(cx);
+            let view = test_workspace(cx);
             view.focus.focus(window, cx);
             view
         })
@@ -1912,7 +1971,7 @@ mod tests {
     fn tab_edits_survive_reordering_and_export(cx: &mut gpui::TestAppContext) {
         cx.update(bind_keys);
         let (workspace, cx) = cx.add_window_view(|window, cx| {
-            let view = Workspace::new(cx);
+            let view = test_workspace(cx);
             view.focus.focus(window, cx);
             view
         });
@@ -1955,7 +2014,7 @@ mod tests {
     #[gpui::test]
     fn drag_and_edit_unicode_comment(cx: &mut gpui::TestAppContext) {
         cx.update(bind_keys);
-        let (workspace, cx) = cx.add_window_view(|_, cx| Workspace::new(cx));
+        let (workspace, cx) = cx.add_window_view(|_, cx| test_workspace(cx));
         cx.simulate_scale_factor_change(1.5);
         cx.run_until_parked();
         let from = cx.debug_bounds("e2").unwrap().center();
@@ -2035,7 +2094,7 @@ mod tests {
     fn navigation_jumps_to_start_and_end(cx: &mut gpui::TestAppContext) {
         cx.update(bind_keys);
         let (workspace, cx) = cx.add_window_view(|window, cx| {
-            let view = Workspace::new(cx);
+            let view = test_workspace(cx);
             view.focus.focus(window, cx);
             view
         });
@@ -2054,7 +2113,7 @@ mod tests {
     fn tab_close_button_closes_by_index(cx: &mut gpui::TestAppContext) {
         cx.update(bind_keys);
         let (workspace, cx) = cx.add_window_view(|window, cx| {
-            let view = Workspace::new(cx);
+            let view = test_workspace(cx);
             view.focus.focus(window, cx);
             view
         });
@@ -2097,10 +2156,45 @@ mod tests {
     }
 
     #[gpui::test]
-    fn panels_and_settings_sections_switch(cx: &mut gpui::TestAppContext) {
+    fn closing_last_tab_opens_new_tab(cx: &mut gpui::TestAppContext) {
         cx.update(bind_keys);
         let (workspace, cx) = cx.add_window_view(|window, cx| {
             let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| {
+            assert!(view.documents[0].read(cx).new_tab);
+            view.convert_new_tab_to_analysis(None, cx);
+            assert!(!view.documents[0].read(cx).new_tab);
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes(shortcut!("w"));
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.documents.len(), 1);
+            assert_eq!(view.game, 0);
+            assert!(view.documents[0].read(cx).new_tab);
+            assert_eq!(view.documents[0].read(cx).title(cx), t("New Tab"));
+            assert!(!view.dirty(0, cx));
+        });
+        assert!(cx.debug_bounds("newtab-page").is_some());
+
+        // The tab-bar `+` button creates another New Tab.
+        let plus = cx.debug_bounds("tab-new").unwrap().center();
+        cx.simulate_click(plus, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.documents.len(), 2);
+            assert!(view.documents[view.game].read(cx).new_tab);
+        });
+    }
+
+    #[gpui::test]
+    fn panels_and_settings_sections_switch(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = test_workspace(cx);
             view.focus.focus(window, cx);
             view
         });
@@ -2129,7 +2223,7 @@ mod tests {
     #[gpui::test]
     fn fractional_board_hits_and_stale_results(cx: &mut gpui::TestAppContext) {
         cx.update(bind_keys);
-        let (workspace, cx) = cx.add_window_view(|_, cx| Workspace::new(cx));
+        let (workspace, cx) = cx.add_window_view(|_, cx| test_workspace(cx));
         cx.simulate_scale_factor_change(1.25);
         cx.run_until_parked();
         for (flipped, from, to) in [(false, "e2", "e4"), (true, "e7", "e5")] {
@@ -2200,7 +2294,7 @@ mod tests {
         let pgn = dir.path().join("cli game.pgn");
         std::fs::write(&pgn, "[Event \"CLI\"]\n\n1. d4 d5 *").unwrap();
         let (workspace, cx) = cx.add_window_view(|window, cx| {
-            let view = Workspace::new(cx);
+            let view = test_workspace(cx);
             view.focus.focus(window, cx);
             view
         });
@@ -2235,7 +2329,7 @@ mod tests {
         player.set_collection("piano");
         let player_for_view = Arc::clone(&player);
         let (workspace, cx) = cx.add_window_view(move |window, cx| {
-            let mut view = Workspace::new(cx);
+            let mut view = test_workspace(cx);
             view.set_sound(player_for_view);
             view.preferences.sound_collection = "piano".into();
             view.preferences.sound_volume = 0.8;
@@ -2342,7 +2436,7 @@ mod tests {
     fn settings_search_filters_rows(cx: &mut gpui::TestAppContext) {
         cx.update(bind_keys);
         let (workspace, cx) = cx.add_window_view(|window, cx| {
-            let view = Workspace::new(cx);
+            let view = test_workspace(cx);
             view.focus.focus(window, cx);
             view
         });
@@ -2365,7 +2459,7 @@ mod tests {
     fn alt_and_ctrl_number_selects_tabs(cx: &mut gpui::TestAppContext) {
         cx.update(bind_keys);
         let (workspace, cx) = cx.add_window_view(|window, cx| {
-            let view = Workspace::new(cx);
+            let view = test_workspace(cx);
             view.focus.focus(window, cx);
             view
         });
@@ -2404,7 +2498,7 @@ mod tests {
         let txt = dir.path().join("notes.txt");
         std::fs::write(&txt, "not a game").unwrap();
         let (workspace, cx) = cx.add_window_view(|window, cx| {
-            let view = Workspace::new(cx);
+            let view = test_workspace(cx);
             view.focus.focus(window, cx);
             view
         });

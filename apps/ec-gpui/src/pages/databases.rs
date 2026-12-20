@@ -9943,6 +9943,9 @@ mod tests {
         }
         workspace.update(cx, |view, cx| {
             view.database_set_reference(Some(db_path), cx);
+            if view.active_is_new_tab(cx) {
+                view.convert_new_tab_to_analysis(None, cx);
+            }
             view.page = Page::Board;
             view.panel_tab = PanelTab::Database;
             view.refresh(false, cx);

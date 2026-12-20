@@ -78,6 +78,68 @@ impl Workspace {
         self.refresh(true, cx);
     }
 
+    /// Whether the active tab is the per-tab "New Tab" chooser.
+    #[cfg(test)]
+    pub(crate) fn active_is_new_tab(&self, cx: &App) -> bool {
+        self.documents
+            .get(self.game)
+            .is_some_and(|doc| doc.read(cx).new_tab)
+    }
+
+    /// Converts the active "New Tab" in place (keeping tab identity and
+    /// order), or adds a new tab when conversion was not requested from a
+    /// New Tab. Used by URL imports and file loading initiated from the
+    /// chooser.
+    pub(crate) fn add_or_convert_new_tab(&mut self, mut doc: Document, cx: &mut Context<Self>) {
+        if let Some(entity) = self.documents.get(self.game).cloned()
+            && entity.read(cx).is_untouched_new_tab()
+        {
+            let saved_id = entity.read(cx).saved_tab_id.clone();
+            doc.saved_tab_id = saved_id;
+            self.report_dialog = None;
+            entity.update(cx, |slot, _| *slot = doc);
+            self.refresh(true, cx);
+        } else {
+            self.add_tab(doc, cx);
+        }
+    }
+
+    /// Converts the active New Tab into an empty analysis board in place.
+    pub(crate) fn convert_new_tab_to_analysis(
+        &mut self,
+        title: Option<&'static str>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(entity) = self.documents.get(self.game).cloned()
+            && entity.read(cx).new_tab
+        {
+            entity.update(cx, |doc, _| {
+                doc.new_tab = false;
+                if let Some(title) = title {
+                    doc.custom_title = Some(crate::i18n::text(title).to_string());
+                }
+            });
+            self.page = Page::Board;
+            self.refresh(true, cx);
+        }
+    }
+
+    /// Opens the Puzzles page from the New Tab card, converting the tab in
+    /// place so returning to the board does not show the chooser again.
+    pub(crate) fn open_puzzles_from_new_tab(&mut self, cx: &mut Context<Self>) {
+        if let Some(entity) = self.documents.get(self.game).cloned()
+            && entity.read(cx).new_tab
+        {
+            entity.update(cx, |doc, _| {
+                doc.new_tab = false;
+                doc.custom_title = Some(crate::i18n::text("Puzzle Training").to_string());
+            });
+            self.page = Page::Board;
+            self.refresh(true, cx);
+        }
+        self.navigate_sidebar(Page::Puzzles, cx);
+    }
+
     pub(super) fn switch(&mut self, index: usize, cx: &mut Context<Self>) {
         if index >= self.documents.len() || !self.remember_note(cx) {
             return;
@@ -102,7 +164,7 @@ impl Workspace {
     }
 
     pub(super) fn new_game(&mut self, _: &New, _: &mut Window, cx: &mut Context<Self>) {
-        self.add_tab(Document::new(Tree::default(), None, 0, None), cx);
+        self.add_tab(Document::new_tab_home(), cx);
     }
     pub(super) fn next(&mut self, _: &NextTab, _: &mut Window, cx: &mut Context<Self>) {
         if self.documents.len() > 1 {
@@ -307,7 +369,7 @@ impl Workspace {
             self.comparison = None;
         }
         if self.documents.is_empty() {
-            let blank = cx.new(|_| Document::new(Tree::default(), None, 0, None));
+            let blank = cx.new(|_| Document::new_tab_home());
             self.observe_document(&blank, cx);
             self.documents.push(blank);
         }
@@ -1383,7 +1445,10 @@ mod tests {
     fn open(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext) {
         cx.update(bind_keys);
         cx.add_window_view(|window, cx| {
-            let view = Workspace::new(cx);
+            let mut view = Workspace::new(cx);
+            if view.active_is_new_tab(cx) {
+                view.convert_new_tab_to_analysis(None, cx);
+            }
             view.focus.focus(window, cx);
             view
         })

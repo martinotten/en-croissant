@@ -657,6 +657,14 @@ fn select_tree_path(tree: &mut Tree, path: &[usize]) {
 }
 
 pub(crate) fn document_from_saved(tab: &SavedTab) -> Option<Document> {
+    if tab.kind == "new" {
+        let mut document = Document::new_tab_home();
+        if !tab.name.trim().is_empty() {
+            document.custom_title = Some(tab.name.clone());
+        }
+        document.saved_tab_id = Some(tab.id.clone());
+        return Some(document);
+    }
     let pgn = tab.pgn.as_ref()?;
     let mut tree = Tree::parse(pgn).ok()?;
     select_tree_path(&mut tree, &tab.position);
@@ -756,6 +764,7 @@ impl Workspace {
             && {
                 let doc = self.documents[0].read(cx);
                 doc.saved_tab_id.is_none()
+                    && doc.custom_title.is_none()
                     && !doc.dirty()
                     && doc.source.is_none()
                     && doc.database.is_none()

@@ -5,8 +5,8 @@ use crate::theme::{self, SIDEBAR_ITEM, TAB_HEIGHT};
 use crate::ui::{button, icon, icon_button, tooltip};
 use crate::{Page, SIDEBAR_WIDTH, Workspace};
 use gpui::{
-    AnyElement, Context, Div, ExternalPaths, IntoElement, MouseButton, Render, Stateful, Window,
-    div, prelude::*, px,
+    AnyElement, App, Context, Div, ExternalPaths, IntoElement, MouseButton, Render, Stateful,
+    Window, div, prelude::*, px,
 };
 use std::path::PathBuf;
 
@@ -99,6 +99,14 @@ impl Workspace {
             .border_r_1()
             .border_color(theme::border())
             .child(sidebar_item(
+                "sidebar-home",
+                "home",
+                "Home",
+                self.page == Page::Home,
+                Page::Home,
+                cx,
+            ))
+            .child(sidebar_item(
                 "sidebar-board",
                 "chess",
                 "Board",
@@ -128,14 +136,6 @@ impl Workspace {
                 "Accounts",
                 self.page == Page::Accounts,
                 Page::Accounts,
-                cx,
-            ))
-            .child(sidebar_item(
-                "sidebar-home",
-                "home",
-                "Home",
-                self.page == Page::Home,
-                Page::Home,
                 cx,
             ))
             .child(sidebar_item(
@@ -217,12 +217,14 @@ impl Workspace {
                 title.clone()
             };
             let close_label = format!("{}: {title}", t("Close tab"));
-            let tab_icon = if tab.read(cx).is_play() {
-                "swords"
+            let tab_icon = if tab.read(cx).new_tab {
+                None
+            } else if tab.read(cx).is_play() {
+                Some("swords")
             } else if tab.read(cx).source.is_some() || tab.read(cx).database.is_some() {
-                "chess"
+                Some("chess")
             } else {
-                "zoom-check"
+                Some("zoom-check")
             };
             let active = i == self.game;
             let renaming = self
@@ -293,15 +295,17 @@ impl Workspace {
                             .pl(px(theme::SPACE_SM))
                             .min_w_0()
                             .cursor_pointer()
-                            .child(icon(
-                                tab_icon,
-                                14.,
-                                if active {
-                                    theme::text()
-                                } else {
-                                    theme::dimmed()
-                                },
-                            ))
+                            .children(tab_icon.map(|name| {
+                                icon(
+                                    name,
+                                    14.,
+                                    if active {
+                                        theme::text()
+                                    } else {
+                                        theme::dimmed()
+                                    },
+                                )
+                            }))
                             .child(title_element)
                             .on_click(cx.listener(
                                 move |view, event: &gpui::ClickEvent, window, cx| {
@@ -365,7 +369,7 @@ impl Workspace {
                 .id("+")
                 .debug_selector(|| "tab-new".into())
                 .role(gpui::Role::Button)
-                .aria_label(t("New game"))
+                .aria_label(t("New Tab"))
                 .tab_index(0)
                 .focus(|s| s.border_color(theme::focus_ring()))
                 .flex()
@@ -378,7 +382,7 @@ impl Workspace {
                 .bg(theme::background())
                 .cursor_pointer()
                 .hover(|d| d.bg(theme::surface()))
-                .tooltip(tooltip("New game"))
+                .tooltip(tooltip("New Tab"))
                 .child(icon("plus", 16., theme::text()))
                 .on_click(cx.listener(|view, _, window, cx| {
                     view.focus.focus(window, cx);
@@ -421,7 +425,7 @@ impl Workspace {
             )
     }
 
-    pub(crate) fn status_line(&self, window: &Window) -> String {
+    pub(crate) fn status_line(&self, window: &Window, cx: &App) -> String {
         if !self.move_input.is_empty() && self.focus.is_focused(window) {
             t("Move: {input} · Enter to play · Esc to cancel").replace("{input}", &self.move_input)
         } else if let Some(job) = self.active_report_job() {
@@ -430,6 +434,7 @@ impl Workspace {
                 .replace("{total}", &job.total.to_string())
         } else if self.message.is_empty() {
             let split = self.comparison.is_some();
+            let new_tab = self.documents[self.game].read(cx).new_tab;
             t(match self.page {
                 Page::Setup => "Choose a piece and click a square · Apply opens a new tab · Esc cancels",
                 Page::Play => "Play: click or drag a piece, type a move (e2e4) and press Enter · Esc cancels",
@@ -441,6 +446,7 @@ impl Workspace {
                 Page::Files => "Files: select a file, Enter opens it, Delete asks before deleting, type to search · Esc closes dialogs",
                 Page::Home => "Open a PGN or an exported SVG · Esc returns to the board",
                 Page::Settings => "Preview settings · Esc returns to the board",
+                Page::Board if new_tab => "Choose an action or open a recent file · Esc returns to the board",
                 Page::Board if split => "Click the second board to swap sides · Join hides it without closing its tab",
                 Page::Board => "Type a move (e2e4) and press Enter · Tab for comments · Ctrl/Cmd+S saves to the file · Save As creates a copy",
             })
@@ -470,7 +476,7 @@ impl Render for Workspace {
             })
             .min(f32::from(viewport.height) - 165.)
             .max(140.);
-        let status = self.status_line(window);
+        let status = self.status_line(window, cx);
         let promotion = self.promotion.as_ref().map(|prefix| {
             let choices = [
                 ("Queen", 'q'),
@@ -498,6 +504,12 @@ impl Render for Workspace {
                 self.piece_set(),
                 cx,
             ),
+            Page::Board if self.documents[self.game].read(cx).new_tab => div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .child(self.new_tab_page(cx)),
             Page::Board => self.board_page_canvas(width, cx),
             Page::Play => {
                 let play_width = ((f32::from(viewport.width) - sidebar_width) * 0.44)
@@ -703,5 +715,48 @@ impl Render for Workspace {
             })
             .children(self.report_dialog_overlay(cx))
             .children(self.fide_dialog_overlay(cx))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bind_keys;
+
+    #[gpui::test]
+    fn sidebar_places_home_first_and_keeps_relative_order(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (_workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        let ids = [
+            "sidebar-home",
+            "sidebar-board",
+            "sidebar-play",
+            "sidebar-puzzles",
+            "sidebar-accounts",
+            "sidebar-files",
+            "sidebar-databases",
+            "sidebar-engines",
+        ];
+        let ys: Vec<f32> = ids
+            .iter()
+            .map(|id| {
+                let bounds = cx
+                    .debug_bounds(id)
+                    .unwrap_or_else(|| panic!("missing sidebar entry {id}"));
+                f32::from(bounds.origin.y)
+            })
+            .collect();
+        assert!(
+            ys.windows(2).all(|pair| pair[0] < pair[1]),
+            "sidebar order: {ys:?}"
+        );
+        // Settings stays pinned at the bottom, below Engines.
+        let settings = f32::from(cx.debug_bounds("sidebar-settings").unwrap().origin.y);
+        assert!(settings > *ys.last().unwrap(), "settings y {settings}");
     }
 }

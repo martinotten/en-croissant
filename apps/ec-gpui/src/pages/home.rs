@@ -7,7 +7,8 @@ use crate::theme;
 use crate::ui::{
     button, card, home_card, icon, light_button, primary_button, segment, segment_group,
 };
-use crate::{New, PanelTab, Workspace};
+use crate::{Document, PanelTab, Workspace};
+use ec_domain::Tree;
 use gpui::{Context, Div, Stateful, div, prelude::*, px};
 use std::path::Path;
 
@@ -81,7 +82,7 @@ impl Workspace {
         }
     }
 
-    fn home_repertoire_dialog(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(crate) fn home_repertoire_dialog(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let mut body = div()
             .flex()
             .flex_col()
@@ -212,7 +213,7 @@ impl Workspace {
             .debug_selector(|| "home-new".into())
             .on_click(cx.listener(|view, _, window, cx| {
                 view.focus.focus(window, cx);
-                view.new_game(&New, window, cx);
+                view.add_tab(Document::new(Tree::default(), None, 0, None), cx);
             }));
         let repertoire = light_button("home-repertoire", "Create", "New Repertoire")
             .debug_selector(|| "home-repertoire".into())
@@ -462,7 +463,8 @@ mod tests {
         cx.simulate_click(row, Default::default());
         cx.run_until_parked();
         workspace.update(cx, |view, cx| {
-            assert_eq!(view.documents.len(), 2);
+            assert_eq!(view.documents.len(), 1);
+            assert_eq!(view.game, 0);
             assert_eq!(view.tree(cx).nodes()[1].san, "e4");
         });
     }
@@ -509,7 +511,8 @@ mod tests {
         let text = std::fs::read_to_string(&file).unwrap();
         assert!(text.contains("[Orientation \"black\"]"));
         workspace.update(cx, |view, cx| {
-            assert_eq!(view.documents.len(), 2);
+            assert_eq!(view.documents.len(), 1);
+            assert_eq!(view.game, 0);
             assert_eq!(view.panel_tab, PanelTab::Practice);
             assert_eq!(
                 view.documents[view.game].read(cx).path.as_deref(),

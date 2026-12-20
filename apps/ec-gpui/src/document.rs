@@ -30,6 +30,9 @@ pub struct Document {
     pub database: Option<DatabaseOrigin>,
     pub custom_title: Option<String>,
     pub saved_tab_id: Option<String>,
+    /// A per-tab "New Tab" chooser (React `type: "new"`). Clicking one of
+    /// its cards (or a recent file) converts this tab in place.
+    pub new_tab: bool,
     pub flipped: bool,
     pub engine: Option<PathBuf>,
     pub lines: u16,
@@ -89,8 +92,27 @@ impl Document {
         }
     }
 
+    /// Creates the empty "New Tab" chooser (five cards + recent files).
+    pub fn new_tab_home() -> Self {
+        let mut doc = Self::new(Tree::default(), None, 0, None);
+        doc.new_tab = true;
+        doc
+    }
+
     pub fn is_play(&self) -> bool {
         self.play.is_some()
+    }
+
+    /// An untouched New Tab chooser (React `type: "new"`): opening a file or
+    /// URL while it is active converts it in place instead of adding a tab.
+    pub fn is_untouched_new_tab(&self) -> bool {
+        self.new_tab
+            && self.source.is_none()
+            && self.path.is_none()
+            && self.database.is_none()
+            && self.play.is_none()
+            && self.tree == Tree::default()
+            && !self.dirty()
     }
 
     pub fn title(&self, cx: &App) -> String {
@@ -99,6 +121,9 @@ impl Document {
         }
         if let Some(title) = &self.custom_title {
             return title.clone();
+        }
+        if self.new_tab {
+            return crate::i18n::text("New Tab").to_string();
         }
         if let Some(origin) = &self.database {
             return origin.title.clone();
@@ -142,6 +167,7 @@ impl Document {
         copy.database = self.database.clone();
         copy.file_state = self.file_state.clone();
         copy.custom_title = self.custom_title.clone();
+        copy.new_tab = self.new_tab;
         copy.saved_tab_id = self.saved_tab_id.clone();
         copy.flipped = self.flipped;
         copy.engine = self.engine.clone();

@@ -785,7 +785,7 @@ mod tests {
         });
         cx.run_until_parked();
         workspace.update(cx, |view, cx| {
-            assert_eq!(view.documents.len(), 2);
+            assert_eq!(view.documents.len(), 1);
             assert_eq!(view.tree(cx).nodes()[1].san, "e4");
             let doc = view.documents[view.game].read(cx);
             assert_eq!(doc.custom_title.as_deref(), Some("Alice - Bob"));

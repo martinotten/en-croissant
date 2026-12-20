@@ -1654,7 +1654,7 @@ impl Workspace {
                     Ok(pgn) => match Tree::parse(&pgn) {
                         Ok(tree) => {
                             view.accounts.home_import_open = false;
-                            view.add_tab(Document::new(tree, None, 0, None), cx);
+                            view.add_or_convert_new_tab(Document::new(tree, None, 0, None), cx);
                         }
                         Err(error) => {
                             view.accounts.home_import_error =
@@ -1697,7 +1697,7 @@ impl Workspace {
                 Ok(pgn) => match Tree::parse(&pgn) {
                     Ok(tree) => {
                         view.message = t("Imported game link.").to_string();
-                        view.add_tab(Document::new(tree, None, 0, None), cx);
+                        view.add_or_convert_new_tab(Document::new(tree, None, 0, None), cx);
                     }
                     Err(error) => {
                         view.message = format!("{}: {error}", t("Invalid PGN"));
@@ -4077,12 +4077,17 @@ mod tests {
         workspace.update(cx, |view, cx| {
             view.import_game_url_to_tab("https://lichess.org/game/export/abcdefgh".into(), cx);
         });
-        wait_until(cx, &workspace, |view, _| view.documents.len() == 2);
+        wait_until(cx, &workspace, |view, cx| {
+            view.documents.len() == 1
+                && !view.documents[0].read(cx).new_tab
+                && view.tree(cx).nodes().len() > 1
+        });
         assert_eq!(
             http.requests()[0].url,
             "https://lichess.org/game/export/abcdefgh"
         );
         workspace.read_with(cx, |view, cx| {
+            assert_eq!(view.documents.len(), 1);
             assert_eq!(view.tree(cx).nodes()[1].san, "c4");
             assert_eq!(view.tree(cx).nodes()[2].san, "e5");
         });
@@ -4110,8 +4115,10 @@ mod tests {
             });
         });
         click(cx, "home-import-submit");
-        wait_until(cx, &workspace, |view, _| {
-            view.documents.len() == 2 && !view.accounts.home_import_loading
+        wait_until(cx, &workspace, |view, cx| {
+            view.documents.len() == 1
+                && !view.documents[0].read(cx).new_tab
+                && !view.accounts.home_import_loading
         });
         assert_eq!(
             http.requests()[0].url,
@@ -4120,6 +4127,7 @@ mod tests {
         workspace.read_with(cx, |view, cx| {
             assert!(view.page == Page::Board);
             assert!(!view.accounts.home_import_open);
+            assert_eq!(view.documents.len(), 1);
             assert_eq!(view.tree(cx).nodes()[1].san, "d4");
             assert_eq!(view.tree(cx).nodes()[2].san, "d5");
         });

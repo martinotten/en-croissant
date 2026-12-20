@@ -18,13 +18,14 @@ on startup. Saved engines are never started automatically. The Tauri profile is
 never modified; there is no update feed.
 
 The window follows the Tauri structure: a narrow left sidebar switches between
-Board, Play, Puzzles, Accounts, Home, Files, Databases, Engines and Settings
-(bottom); tabs have per-tab close buttons and a
-`+` new-game button; the board shows player names and Elo, with Analysis,
+Home (top), Board, Play, Puzzles, Accounts, Files, Databases, Engines and
+Settings (bottom); tabs have per-tab close buttons and a
+`+` New Tab button; the board shows player names and Elo, with Analysis,
 Annotate, Info, Database and (for repertoire files) Practice panels above an
 inline move list and
-start/previous/next/end navigation. Home uses five cards (Play Chess, Analysis Board, New Repertoire, Import Game,
-Puzzles) plus recent files (missing files are pruned and `.pgn` is hidden);
+start/previous/next/end navigation. The per-tab New Tab chooser (`type: new`) uses five cards (Play Chess, Analysis
+Board, New Repertoire, Import Game, Puzzles) plus recent files and converts the
+tab in place; Home uses the same cards (missing files are pruned and `.pgn` is hidden);
 New Repertoire creates a PGN + `.info` sidecar in the document directory and
 opens Practice. Files browses the document directory, and Settings uses
 section navigation with title/description rows, a search box that filters rows,
@@ -78,7 +79,7 @@ are embedded in the combined `AssetSource`.
 - `src/files.rs`: document-directory resolution (`directories.json` key
   `document-dir`), recursive PGN scanning, `.info` metadata sidecars, sorting,
   type filtering/search and no-clobber create/rename/duplicate/delete helpers.
-- `src/pages/`: one module per page (`board.rs`, `play.rs`, `puzzles.rs`,
+- `src/pages/`: one module per page (`board.rs`, `new_tab.rs`, `play.rs`, `puzzles.rs`,
   `accounts.rs`, `engines.rs`, `databases.rs`, `files.rs`, `home.rs`,
   `practice.rs`, `settings.rs`).
   Setup remains in `setup.rs`; the Generate report dialog, background report
@@ -145,7 +146,9 @@ the executable (Windows/dev), `Contents/Resources` (macOS `.app`),
 development builds.
 
 - Open (Ctrl/Cmd+O) and collection rows open games in tabs; PGN files can also
-  be dragged onto the window. Ctrl/Cmd+T (and Ctrl/Cmd+N) creates a game.
+  be dragged onto the window. Ctrl/Cmd+T (and Ctrl/Cmd+N) opens a New Tab chooser
+  (also the `+` button, File → New Tab, last-tab close and first start). Opening a
+  file or URL replaces an active untouched New Tab in place.
   Ctrl+Tab and Ctrl+Shift+Tab cycle tabs, Alt/Ctrl+1..9 select tabs, and
   Cmd/Ctrl+Shift+B / T toggle the sidebar and tab bar. Tabs can be renamed
   inline with F2 or double-click, duplicated, closed with middle-click, or
@@ -194,8 +197,9 @@ development builds.
   unsupported `tabs.json` is moved to `tabs.json.corrupt-<timestamp>` (never
   deleted), the problem is reported in the status area, and the app starts with
   a blank analysis tab.
-- Home shows cards for a new analysis board, importing a game, starting from a
-  clipboard FEN, and the session's recent files.
+- The New Tab chooser shows Play Chess (play setup), Analysis Board, New
+  Repertoire, Import Game and Puzzles cards plus Recent Files; cards convert the
+  tab in place. The Home sidebar page shows the same cards and recent files.
   FEN copies the current position. SVG exports the current board colors and orientation.
   Open can recover the position and orientation from the embedded FEN in these
   SVGs. PNG, JPEG, WebP and BMP board images are recognized with the bundled

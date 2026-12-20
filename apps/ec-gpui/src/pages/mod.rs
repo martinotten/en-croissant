@@ -7,6 +7,7 @@ pub mod databases;
 pub mod engines;
 pub mod files;
 pub mod home;
+pub mod new_tab;
 pub mod play;
 pub mod practice;
 pub mod puzzles;

@@ -660,6 +660,51 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Échec de la négociation du moteur",
         ),
         ("Engine added", "Engine hinzugefügt", "Moteur ajouté"),
+        // New-tab chooser cards and recent files (React NewTabHome).
+        (
+            "Analyze a game or position",
+            "Ein Spiel oder eine Stellung analysieren",
+            "Analyser une partie ou une position",
+        ),
+        (
+            "Build and practice your opening repertoire",
+            "Anlegen eines Repertoires",
+            "Créer et travailler votre répertoire d’ouvertures",
+        ),
+        ("Create", "Erstellen", "Créer"),
+        (
+            "Import a game from a PGN",
+            "Ein Spiel aus einer PGN importieren",
+            "Importer une partie depuis un PGN",
+        ),
+        (
+            "Recent Files",
+            "Zuletzt verwendete Dateien",
+            "Fichiers récents",
+        ),
+        (
+            "No files open recently",
+            "Keine Dateien kürzlich geöffnet",
+            "Aucun fichier ouvert récemment",
+        ),
+        (
+            "Puzzle Training",
+            "Puzzletraining",
+            "Problèmes d’entraînement",
+        ),
+        ("just now", "gerade eben", "à l’instant"),
+        (
+            "Choose an action or open a recent file · Esc returns to the board",
+            "Aktion wählen oder zuletzt verwendete Datei öffnen · Esc kehrt zum Brett zurück",
+            "Choisissez une action ou ouvrez un fichier récent · Échap revient à l’échiquier",
+        ),
+        (
+            "{minutes}m ago",
+            "vor {minutes} Min.",
+            "il y a {minutes} min",
+        ),
+        ("{hours}h ago", "vor {hours} Std.", "il y a {hours} h"),
+        ("{days}d ago", "vor {days} Tagen", "il y a {days} j"),
     ]
 }
 

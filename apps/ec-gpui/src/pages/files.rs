@@ -1815,7 +1815,7 @@ mod tests {
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
         workspace.read_with(cx, |view, cx| {
-            assert_eq!(view.documents.len(), 2);
+            assert_eq!(view.documents.len(), 1);
             assert!(view.page == crate::Page::Board);
             assert_eq!(view.tree(cx).nodes()[1].san, "d4");
         });

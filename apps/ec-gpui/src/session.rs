@@ -184,10 +184,35 @@ impl Workspace {
         for index in 0..self.documents.len() {
             let entity = self.documents[index].clone();
             let id = self.ensure_saved_tab_id(index, cx);
-            let (is_play, play) = {
+            let (is_play, is_new_tab, play) = {
                 let document = entity.read(cx);
-                (document.play.is_some(), document.play.clone())
+                (
+                    document.play.is_some(),
+                    document.new_tab,
+                    document.play.clone(),
+                )
             };
+            if is_new_tab {
+                let title = entity.read(cx).title(cx);
+                if index == active_index {
+                    active_id = Some(id.clone());
+                }
+                tabs.push(SavedTab {
+                    id,
+                    name: title,
+                    kind: "new".into(),
+                    origin: "none".into(),
+                    pgn: None,
+                    dirty: false,
+                    position: Vec::new(),
+                    practice_path: None,
+                    origin_path: None,
+                    game: 0,
+                    flipped: false,
+                    fingerprint: None,
+                });
+                continue;
+            }
             if is_play {
                 // Live games are persisted as analysis snapshots of the moves
                 // so the position can be reviewed after a restart. Clocks,
@@ -351,8 +376,8 @@ mod tests {
         });
         cx.run_until_parked();
         workspace.update(cx, |view, cx| {
-            // Drop the startup blank tab, leaving just the file tab.
-            view.discard(0, cx);
+            // The opened file replaced the untouched startup New Tab.
+            assert_eq!(view.documents.len(), 1);
             // Second tab: edit + dirty, custom title + flipped.
             view.add_tab(
                 Document::new(
@@ -449,7 +474,6 @@ mod tests {
         });
         cx.run_until_parked();
         workspace.update(cx, |view, cx| {
-            view.discard(0, cx);
             view.write_session_now(cx);
         });
         std::fs::remove_file(&file).unwrap();
@@ -582,7 +606,6 @@ mod tests {
         workspace.update(cx, |view, cx| view.load_game(Some(open_file), 0, cx));
         cx.run_until_parked();
         workspace.update(cx, |view, cx| {
-            view.discard(0, cx);
             select_mainline_end(view, cx);
             view.play("Nf3", cx);
             view.write_session_now(cx);
@@ -726,5 +749,60 @@ mod tests {
                 .unwrap()
                 .contains("1. d4 d5 *")
         );
+    }
+
+    #[gpui::test]
+    fn session_round_trips_new_tab_and_loads_legacy_file(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        cx.update(bind_keys);
+        let (workspace, cx1) = open_profile_workspace(cx, profile.path().to_path_buf());
+        cx1.run_until_parked();
+        workspace.update(cx1, |view, cx| {
+            assert_eq!(view.documents.len(), 1);
+            assert!(view.documents[0].read(cx).new_tab);
+            assert_eq!(view.documents[0].read(cx).title(cx), t("New Tab"));
+            view.write_session_now(cx);
+        });
+        let stored = migration::read_saved_tabs(profile.path()).unwrap();
+        assert_eq!(stored.tabs.len(), 1);
+        assert_eq!(stored.tabs[0].kind, "new");
+        assert_eq!(stored.tabs[0].name, t("New Tab"));
+        assert!(stored.tabs[0].pgn.is_none());
+        assert_eq!(stored.active.as_deref(), Some(stored.tabs[0].id.as_str()));
+
+        let (restarted, cx2) = open_profile_workspace(cx1, profile.path().to_path_buf());
+        cx2.run_until_parked();
+        restarted.update(cx2, |view, cx| {
+            assert_eq!(view.documents.len(), 1);
+            assert!(view.documents[0].read(cx).new_tab);
+            assert_eq!(view.documents[0].read(cx).title(cx), t("New Tab"));
+            assert!(!view.dirty(0, cx));
+        });
+
+        // Legacy version-1 tabs.json without `panel`, `fingerprint` or new-tab
+        // fields still loads as an analysis tab.
+        let legacy_profile = tempfile::tempdir().unwrap();
+        let legacy_json = r#"{
+            "version": 1,
+            "tabs": [{
+                "id": "legacy-tab",
+                "name": "Legacy Game",
+                "kind": "analysis",
+                "origin": "none",
+                "pgn": "[White \"Alice\"]\n[Black \"Bob\"]\n\n1. e4 e5 *"
+            }],
+            "active": "legacy-tab"
+        }"#;
+        std::fs::write(legacy_profile.path().join("tabs.json"), legacy_json).unwrap();
+        let (legacy, cx3) = open_profile_workspace(cx2, legacy_profile.path().to_path_buf());
+        cx3.run_until_parked();
+        legacy.update(cx3, |view, cx| {
+            assert_eq!(view.documents.len(), 1);
+            let doc = view.documents[0].read(cx);
+            assert!(!doc.new_tab);
+            assert_eq!(doc.title(cx), "Legacy Game");
+            assert_eq!(doc.tree.nodes()[1].san, "e4");
+            assert_eq!(doc.saved_tab_id.as_deref(), Some("legacy-tab"));
+        });
     }
 }
