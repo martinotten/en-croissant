@@ -1,0 +1,860 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use ec_migration::keys::{local_key_metadata, KeyDisposition};
+use ec_migration::tree::{classify_board_shape, ShapeIssue};
+use ec_migration::{
+    plan_import_json, plan_import_value, plan_tauri_app_data_dir, ApplyFault, BoardShape,
+    DirectoryKey, FileProfileWriter, ImportPlan, MigrationError, ProfileWriter, RecentFileKind,
+    SkipReason, UnsupportedKind, LOCAL_STORAGE_ALLOWLIST,
+};
+use ec_practice::PracticeAutoDifficulty;
+use serde_json::Value;
+
+const FULL: &str = include_str!("../fixtures/snapshot-v1-full.json");
+const SESSION: &str = include_str!("../fixtures/snapshot-v1-session.json");
+const MINIMAL: &str = include_str!("../fixtures/snapshot-v1-minimal.json");
+const INVALID: &str = include_str!("../fixtures/snapshot-v1-invalid.json");
+const TOKEN: &str = include_str!("../fixtures/snapshot-v1-token.json");
+const UNKNOWN_VERSION: &str = include_str!("../fixtures/snapshot-v1-unknown-version.json");
+const WRONG_FORMAT: &str = include_str!("../fixtures/snapshot-wrong-format.json");
+const TREE_FIXTURE: &str = include_str!("../fixtures/tree-session-v0.json");
+const LEGACY_SHAPE: &str = include_str!("../fixtures/legacy-shape-a0.json");
+
+static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(name: &str) -> Self {
+        let counter = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir()
+            .join("ec-migration-tests")
+            .join(format!("{}-{counter}-{name}", std::process::id()));
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn write_file(path: &Path, contents: &str) {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).unwrap();
+    }
+    fs::write(path, contents).unwrap();
+}
+
+fn snapshot_value(text: &str) -> Value {
+    serde_json::from_str(text).unwrap()
+}
+
+fn set_local(value: &mut Value, key: &str, raw: &str) {
+    value["localStorage"]
+        .as_object_mut()
+        .unwrap()
+        .insert(key.to_string(), Value::String(raw.to_string()));
+}
+
+fn skipped_has(plan: &ImportPlan, key: &str, predicate: impl Fn(&SkipReason) -> bool) -> bool {
+    plan.report
+        .skipped
+        .iter()
+        .any(|item| item.key == key && predicate(&item.reason))
+}
+
+#[test]
+fn full_snapshot_maps_allowlisted_preferences_and_reports_gaps() {
+    let snapshot = snapshot_value(FULL);
+    let local = snapshot["localStorage"].as_object().unwrap();
+    for key in LOCAL_STORAGE_ALLOWLIST {
+        assert!(local.contains_key(*key), "full fixture is missing `{key}`");
+        assert!(local_key_metadata(key).is_some(), "no metadata for `{key}`");
+    }
+
+    let plan = plan_import_json(FULL).unwrap();
+    assert_eq!(
+        plan.exported_at.as_deref(),
+        Some("2026-12-19T12:34:56.000Z")
+    );
+
+    // Mapped GPUI preference patch.
+    assert_eq!(plan.preferences.theme.as_deref(), Some("walnut"));
+    assert_eq!(plan.preferences.piece_set.as_deref(), Some("cburnett"));
+    assert_eq!(plan.preferences.notation.as_deref(), Some("letters"));
+    assert_eq!(plan.preferences.show_dests, Some(false));
+    assert_eq!(plan.preferences.move_highlight, Some(false));
+    assert_eq!(plan.preferences.locale, None);
+
+    let shortcuts = plan.preferences.shortcuts.as_ref().unwrap();
+    let expected = [
+        ("new", "cmd-t"),
+        ("close", "cmd-w"),
+        ("open", "cmd-o"),
+        ("save", "cmd-s"),
+        ("flip", "f"),
+        ("forward", "right"),
+        ("back", "left"),
+        ("go-start", "shift-up"),
+        ("go-end", "shift-down"),
+        ("delete-move", "delete"),
+        ("next-tab", "ctrl-tab"),
+        ("previous-tab", "ctrl-shift-tab"),
+        ("report", "f12"),
+    ];
+    assert_eq!(shortcuts.len(), expected.len());
+    for (action, binding) in expected {
+        assert_eq!(
+            shortcuts.get(action).map(String::as_str),
+            Some(binding),
+            "action {action}"
+        );
+    }
+
+    // Puzzle settings mapped into GPUI's puzzles.json model.
+    assert_eq!(
+        plan.puzzles.selected,
+        Some(Some(PathBuf::from("/puzzles/standard.duckdb")))
+    );
+    assert_eq!(plan.puzzles.min_rating, Some(1200));
+    assert_eq!(plan.puzzles.max_rating, Some(1800));
+    assert_eq!(plan.puzzles.theme, Some(Some("fork".to_string())));
+    assert_eq!(plan.puzzles.hide_rating, Some(true));
+    assert_eq!(plan.puzzles.progressive, Some(true));
+    assert_eq!(plan.puzzles.jump_immediately, Some(false));
+    assert_eq!(plan.puzzles.track_time, Some(false));
+
+    // Practice data mapped using ec-practice types.
+    assert_eq!(plan.practice.coverage_min_games, Some(25));
+    assert_eq!(
+        plan.practice.auto_difficulty,
+        Some(PracticeAutoDifficulty::Good)
+    );
+
+    // Database reference mapped into GPUI's databases.json model.
+    assert_eq!(
+        plan.databases.reference,
+        Some(Some(PathBuf::from("/databases/ref.duckdb")))
+    );
+
+    // Custom directories are all present in the plan with missing detection.
+    assert_eq!(plan.custom_directories.len(), 4);
+    let document = plan
+        .custom_directories
+        .iter()
+        .find(|directory| directory.key == DirectoryKey::Document)
+        .unwrap();
+    assert_eq!(document.path, PathBuf::from("/nonexistent/documents"));
+    assert!(!document.exists);
+
+    // Recent file is parsed but reported as missing.
+    assert_eq!(plan.recent_files.len(), 1);
+    assert_eq!(plan.recent_files[0].kind, RecentFileKind::Game);
+    assert!(!plan.recent_files[0].exists);
+    assert!(skipped_has(
+        &plan,
+        "localStorage.recent-files[0]",
+        |reason| matches!(reason, SkipReason::MissingPath(_))
+    ));
+
+    // Unsupported mapped-value gaps and key dispositions.
+    assert!(plan.report.unsupported.iter().any(|item| {
+        item.key == "localStorage.native-bar" && item.kind == UnsupportedKind::Obsolete
+    }));
+    assert!(plan.report.unsupported.iter().any(|item| {
+        item.key == "localStorage.sound-volume" && item.kind == UnsupportedKind::NotYetSupported
+    }));
+    assert!(plan.report.unsupported.iter().any(|item| {
+        item.key == "localStorage.keybinds.COPY_PGN"
+            && item.kind == UnsupportedKind::NotYetSupported
+    }));
+
+    // Mapped keys are imported, obsolete/future keys are not silently dropped.
+    assert!(plan
+        .report
+        .imported
+        .iter()
+        .any(|item| item.key == "localStorage.piece-set"));
+    assert!(plan
+        .report
+        .imported
+        .iter()
+        .any(|item| item.key == "localStorage.puzzle-ratings"));
+    assert_eq!(
+        local_key_metadata("native-bar").unwrap().disposition,
+        KeyDisposition::Obsolete
+    );
+
+    // Resolving against defaults produces valid GPUI preferences.
+    let resolved = plan.resolve_preferences(&Default::default());
+    assert_eq!(resolved.theme, "walnut");
+    assert_eq!(resolved.piece_set, "cburnett");
+    assert_eq!(resolved.notation, "letters");
+    assert!(!resolved.show_dests);
+    assert!(!resolved.move_highlight);
+    resolved.validate().unwrap();
+    assert_eq!(
+        plan.report.summary(),
+        ec_migration::ImportReportSummary {
+            imported: plan.report.imported.len(),
+            skipped: plan.report.skipped.len(),
+            unsupported: plan.report.unsupported.len(),
+        }
+    );
+}
+
+#[test]
+fn invalid_values_are_skipped_individually_without_aborting() {
+    let plan = plan_import_json(INVALID).unwrap();
+    assert_eq!(plan.preferences.move_highlight, Some(false));
+    assert_eq!(plan.preferences.piece_set, None);
+    assert_eq!(plan.preferences.notation, None);
+    assert_eq!(plan.preferences.show_dests, None);
+    assert_eq!(plan.preferences.theme, None);
+    assert_eq!(plan.puzzles.theme, Some(Some("fork".to_string())));
+    assert_eq!(plan.puzzles.min_rating, None);
+
+    assert_eq!(
+        plan.preferences
+            .shortcuts
+            .as_ref()
+            .unwrap()
+            .get("new")
+            .map(String::as_str),
+        Some("cmd-t")
+    );
+
+    for key in [
+        "localStorage.piece-set",
+        "localStorage.board-image",
+        "localStorage.move-notation",
+        "localStorage.show-dests",
+        "localStorage.sound-volume",
+        "localStorage.puzzle-ratings",
+        "localStorage.coverage-min-games",
+        "localStorage.practice-auto-difficulty",
+        "localStorage.document-dir",
+        "localStorage.databases-dir",
+        "localStorage.mantine-color-scheme",
+        "localStorage.windowsState",
+        "localStorage.recent-files[0]",
+        "localStorage.recent-files[1]",
+        "localStorage.recent-files[2]",
+        "localStorage.keybinds.BROKEN",
+        "localStorage.keybinds.SAVE_FILE",
+    ] {
+        assert!(
+            plan.report.skipped.iter().any(|item| item.key == key),
+            "expected skipped item for {key}; got {:#?}",
+            plan.report.skipped
+        );
+    }
+    assert!(skipped_has(&plan, "localStorage.document-dir", |reason| {
+        matches!(reason, SkipReason::EmptyValue)
+    }));
+    assert!(skipped_has(
+        &plan,
+        "localStorage.keybinds.SAVE_FILE",
+        |reason| matches!(reason, SkipReason::InvalidValue(_))
+    ));
+}
+
+#[test]
+fn unknown_versions_formats_and_malformed_json_are_rejected() {
+    let error = plan_import_json(UNKNOWN_VERSION).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            MigrationError::UnsupportedVersion {
+                found: 2,
+                supported: 1
+            }
+        ),
+        "unexpected error: {error}"
+    );
+    let message = error.to_string();
+    assert!(message.contains("version 2"), "{message}");
+    assert!(message.contains("supports version 1"), "{message}");
+
+    let error = plan_import_json(WRONG_FORMAT).unwrap_err();
+    assert!(matches!(error, MigrationError::InvalidFormat { .. }));
+
+    let error = plan_import_json("{ not json").unwrap_err();
+    assert!(matches!(error, MigrationError::InvalidJson(_)));
+
+    let missing = r#"{"format":"encroissant-migration","localStorage":{}}"#;
+    assert!(matches!(
+        plan_import_json(missing),
+        Err(MigrationError::MalformedSnapshot(_))
+    ));
+    let value: Value = serde_json::from_str(
+        r#"{"format":"encroissant-migration","version":1,"exportedAt":"2026-12-19T12:34:56.000Z","localStorage":{}}"#,
+    )
+    .unwrap();
+    assert!(plan_import_value(&value).is_ok());
+}
+
+#[test]
+fn access_tokens_and_secret_fields_are_dropped_and_reported() {
+    let plan = plan_import_json(TOKEN).unwrap();
+    let report_json = plan.report.to_json_pretty().unwrap();
+    assert!(!report_json.contains("token-secret"));
+    let debug_plan = format!("{plan:?}");
+    assert!(!debug_plan.contains("token-secret"));
+    assert_eq!(plan.preferences.piece_set.as_deref(), Some("staunty"));
+    assert_eq!(
+        plan.preferences
+            .shortcuts
+            .as_ref()
+            .unwrap()
+            .get("new")
+            .map(String::as_str),
+        Some("cmd-t")
+    );
+    assert!(plan.tabs.tabs.is_empty());
+
+    for key in [
+        "localStorage.sessions",
+        "localStorage.access-token",
+        "localStorage.keybinds.LEAK",
+        "sessionStorage.sessionToken",
+        "trees.tab-1",
+        "topLevel.accessToken",
+    ] {
+        assert!(
+            skipped_has(&plan, key, |reason| matches!(
+                reason,
+                SkipReason::CredentialRejected
+            )),
+            "expected credential rejection for {key}: {:#?}",
+            plan.report.skipped
+        );
+    }
+}
+
+#[test]
+fn session_snapshot_imports_tabs_and_ec_domain_trees() {
+    let plan = plan_import_json(SESSION).unwrap();
+    assert_eq!(plan.tabs.tabs.len(), 3);
+    assert_eq!(plan.tabs.active.as_deref(), Some("tab-1"));
+    assert_eq!(plan.tabs.tabs[0].id, "tab-1");
+    assert_eq!(plan.tabs.tabs[0].name, "Game");
+    assert_eq!(plan.tabs.tabs[0].kind, ec_migration::TabKind::Analysis);
+
+    let tab1_tree = plan.tabs.tabs[0].tree.as_ref().unwrap();
+    assert!(!tab1_tree.dirty);
+    assert_eq!(tab1_tree.practice_path, None);
+    assert_eq!(tab1_tree.tree.nodes().len(), 2);
+    assert!(tab1_tree.tree.to_pgn().contains("1. e4"));
+    let mut tree = tab1_tree.tree.clone();
+    tree.forward();
+    assert_eq!(tree.nodes()[1].san, "e4");
+    assert!(tree.nodes()[1].fen.contains("4P3"));
+
+    let practice_tree = plan.tabs.tabs[1].tree.as_ref().unwrap();
+    assert!(practice_tree.dirty);
+    assert_eq!(practice_tree.practice_path, Some(vec![0]));
+
+    assert!(plan.tabs.tabs[2].tree.is_none());
+    assert!(skipped_has(&plan, "trees.tab-2", |reason| matches!(
+        reason,
+        SkipReason::MissingTree(id) if id == "tab-2"
+    )));
+
+    // Legacy a0 shapes and dtz scores are dropped and reported without
+    // rejecting the tree itself.
+    assert!(skipped_has(
+        &plan,
+        "trees.tab-1.state.root.children[0].shapes[0]",
+        |reason| matches!(reason, SkipReason::InvalidValue(message) if message.contains("a0"))
+    ));
+    assert!(plan.report.unsupported.iter().any(|item| {
+        item.key == "trees.tab-1.state.root.children[0].score" && item.reason.contains("dtz")
+    }));
+
+    // Stored tree fixture parses directly and rejects non-v0 versions.
+    let parsed = ec_migration::parse_stored_tree(TREE_FIXTURE).unwrap();
+    assert_eq!(parsed.version, Some(0));
+    let other_version = TREE_FIXTURE.replace("\"version\": 0", "\"version\": 7");
+    assert!(ec_migration::parse_stored_tree(&other_version).is_err());
+
+    // Per-tree invalid version is skipped, not fatal to the snapshot.
+    let mut value = snapshot_value(SESSION);
+    value["trees"]["tab-1"]["version"] = Value::from(9);
+    let plan = plan_import_value(&value).unwrap();
+    assert!(plan.tabs.tabs[0].tree.is_none());
+    assert!(skipped_has(&plan, "trees.tab-1", |reason| matches!(
+        reason,
+        SkipReason::UnsupportedTreeVersion(9)
+    )));
+}
+
+#[test]
+fn legacy_shape_fixture_is_recognized_and_rejected_for_gpui() {
+    let shape: BoardShape = serde_json::from_str(LEGACY_SHAPE).unwrap();
+    assert_eq!(shape.orig, "a0");
+    assert_eq!(shape.dest.as_deref(), Some("e4"));
+    assert_eq!(shape.brush.as_deref(), Some("green"));
+    assert!(shape.modifiers.is_some());
+    assert!(shape.piece.is_some());
+    assert!(shape.custom_svg.is_some());
+    assert!(shape.label.is_some());
+
+    let issue = classify_board_shape(&shape).unwrap_err();
+    assert!(matches!(issue, ShapeIssue::LegacySentinel(ref square) if square == "a0"));
+    assert!(issue.to_string().contains("a0"));
+
+    let modern = BoardShape {
+        orig: "e2".to_string(),
+        dest: Some("e4".to_string()),
+        brush: Some("green".to_string()),
+        modifiers: None,
+        piece: None,
+        custom_svg: None,
+        label: None,
+        below: None,
+    };
+    let markup = classify_board_shape(&modern).unwrap();
+    assert_eq!(markup.color, 'G');
+    assert_eq!(markup.orig, "e2");
+    assert_eq!(markup.dest.as_deref(), Some("e4"));
+
+    let invalid = BoardShape {
+        orig: "z9".to_string(),
+        dest: None,
+        brush: Some("red".to_string()),
+        modifiers: None,
+        piece: None,
+        custom_svg: None,
+        label: None,
+        below: None,
+    };
+    assert!(matches!(
+        classify_board_shape(&invalid),
+        Err(ShapeIssue::InvalidSquare(_))
+    ));
+}
+
+#[test]
+fn keybind_conversion_and_conflict_resolution() {
+    use ec_migration::keybinds::convert_tauri_keystroke;
+
+    assert_eq!(convert_tauri_keystroke("mod+t").unwrap(), "cmd-t");
+    assert_eq!(
+        convert_tauri_keystroke("ctrl+shift+tab").unwrap(),
+        "ctrl-shift-tab"
+    );
+    assert_eq!(
+        convert_tauri_keystroke("shift+arrowup").unwrap(),
+        "shift-up"
+    );
+    assert_eq!(convert_tauri_keystroke("super+o").unwrap(), "cmd-o");
+    assert_eq!(convert_tauri_keystroke("arrowright").unwrap(), "right");
+    assert_eq!(convert_tauri_keystroke("f12").unwrap(), "f12");
+    assert!(convert_tauri_keystroke("bad key").is_err());
+    assert!(convert_tauri_keystroke("ctrl+").is_err());
+    assert!(convert_tauri_keystroke("shift+ctrl").is_err());
+
+    let mut value = snapshot_value(MINIMAL);
+    set_local(
+        &mut value,
+        "keybinds",
+        r#"{"NEW_TAB":{"keys":"mod+t"},"CLOSE_TAB":{"keys":"mod+t"},"MYSTERY":{"keys":"mod+y"}}"#,
+    );
+    let plan = plan_import_value(&value).unwrap();
+    let shortcuts = plan.preferences.shortcuts.as_ref().unwrap();
+    // Sorted action order: CLOSE_TAB wins mod+t; NEW_TAB is reported as a conflict.
+    assert_eq!(shortcuts.len(), 1);
+    assert_eq!(shortcuts.get("close").map(String::as_str), Some("cmd-t"));
+    assert!(skipped_has(
+        &plan,
+        "localStorage.keybinds.NEW_TAB",
+        |reason| matches!(reason, SkipReason::Conflict { .. })
+    ));
+    assert!(skipped_has(
+        &plan,
+        "localStorage.keybinds.MYSTERY",
+        |reason| matches!(reason, SkipReason::UnknownAction(_))
+    ));
+}
+
+#[test]
+fn apply_is_idempotent_and_merges_recent_engines_tabs_and_directories() {
+    let profile_dir = TempDir::new("profile");
+    let existing_doc = TempDir::new("documents");
+    let existing_db = TempDir::new("databases");
+    let existing_engines = TempDir::new("engines");
+    let existing_puzzles = TempDir::new("puzzles");
+    let recent_file = existing_doc.path().join("game.pgn");
+    write_file(&recent_file, "[Event \"Recent\"]\n\n1. e4 *\n");
+    let engine_bin = existing_engines.path().join("stockfish");
+    write_file(&engine_bin, "#!/bin/sh\n");
+
+    // Snapshot with real existing directories and a real recent file.
+    let mut snapshot = snapshot_value(FULL);
+    set_local(
+        &mut snapshot,
+        "document-dir",
+        &serde_json::to_string(existing_doc.path().to_str().unwrap()).unwrap(),
+    );
+    set_local(
+        &mut snapshot,
+        "databases-dir",
+        &serde_json::to_string(existing_db.path().to_str().unwrap()).unwrap(),
+    );
+    set_local(
+        &mut snapshot,
+        "engines-dir",
+        &serde_json::to_string(existing_engines.path().to_str().unwrap()).unwrap(),
+    );
+    set_local(
+        &mut snapshot,
+        "puzzles-dir",
+        &serde_json::to_string(existing_puzzles.path().to_str().unwrap()).unwrap(),
+    );
+    set_local(
+        &mut snapshot,
+        "recent-files",
+        &serde_json::to_string(&serde_json::json!([{
+            "name": "game",
+            "path": recent_file.to_str().unwrap(),
+            "type": "game",
+            "lastOpened": 1766147696000i64,
+        }]))
+        .unwrap(),
+    );
+    let snapshot_plan = plan_import_value(&snapshot).unwrap();
+    let document = snapshot_plan
+        .custom_directories
+        .iter()
+        .find(|directory| directory.key == DirectoryKey::Document)
+        .unwrap();
+    assert!(document.exists);
+    assert!(snapshot_plan.recent_files[0].exists);
+
+    // Session plan for tabs/trees.
+    let session_plan = plan_import_json(SESSION).unwrap();
+
+    // Manual Tauri app-data folder for engines.
+    let app_data = TempDir::new("tauri-app-data");
+    write_file(
+        &app_data.path().join("engines/engines.json"),
+        &serde_json::to_string(&serde_json::json!([
+            {
+                "type": "local",
+                "id": "engine-1",
+                "name": "Stockfish",
+                "version": "16",
+                "path": engine_bin.to_str().unwrap(),
+                "enabled": true
+            },
+            {
+                "type": "local",
+                "name": "Missing",
+                "version": "1",
+                "path": existing_engines.path().join("missing-engine").to_str().unwrap()
+            },
+            {
+                "type": "lichess",
+                "name": "Lichess Cloud",
+                "url": "https://lichess.org"
+            }
+        ]))
+        .unwrap(),
+    );
+    let folder_plan = plan_tauri_app_data_dir(app_data.path()).unwrap();
+    assert_eq!(folder_plan.engines.len(), 2);
+    assert!(folder_plan.engines[0].exists);
+    assert!(!folder_plan.engines[1].exists);
+
+    let mut writer = FileProfileWriter::new(profile_dir.path());
+    writer.apply(&snapshot_plan).unwrap();
+    let first = writer.load().unwrap();
+    assert_eq!(first.preferences.theme, "walnut");
+    assert_eq!(first.preferences.piece_set, "cburnett");
+    assert_eq!(first.preferences.recent, vec![recent_file.clone()]);
+    assert_eq!(first.directories.len(), 4);
+    assert_eq!(
+        first.directories.get("document-dir"),
+        Some(&existing_doc.path().to_path_buf())
+    );
+
+    // Importing the same snapshot again yields exactly the same profile.
+    writer.apply(&snapshot_plan).unwrap();
+    assert_eq!(writer.load().unwrap(), first);
+
+    writer.apply(&session_plan).unwrap();
+    let with_tabs = writer.load().unwrap();
+    assert_eq!(with_tabs.tabs.len(), 3);
+    assert_eq!(with_tabs.active_tab.as_deref(), Some("tab-1"));
+    assert!(with_tabs.tabs[0].pgn.as_ref().unwrap().contains("1. e4"));
+    assert_eq!(with_tabs.tabs[1].practice_path, Some(vec![0]));
+    assert_eq!(with_tabs.practice.coverage_min_games, 25);
+    assert_eq!(
+        with_tabs.practice.auto_difficulty,
+        PracticeAutoDifficulty::Good
+    );
+
+    writer.apply(&session_plan).unwrap();
+    assert_eq!(writer.load().unwrap(), with_tabs);
+
+    writer.apply(&folder_plan).unwrap();
+    let with_engines = writer.load().unwrap();
+    assert_eq!(with_engines.preferences.engines, vec![engine_bin.clone()]);
+    writer.apply(&folder_plan).unwrap();
+    let repeated = writer.load().unwrap();
+    assert_eq!(repeated, with_engines);
+    assert_eq!(repeated.preferences.engines, vec![engine_bin]);
+    assert_eq!(repeated.preferences.recent.len(), 1);
+    assert_eq!(repeated.tabs.len(), 3);
+
+    // Merging a patch does not reset unrelated existing preferences.
+    let merge_dir = TempDir::new("merge");
+    let mut existing = ec_migration::ReferenceProfile::default();
+    existing.preferences.theme = "blue".to_string();
+    write_file(
+        &merge_dir.path().join("migration-profile.json"),
+        &serde_json::to_string(&existing).unwrap(),
+    );
+    let mut merge_writer = FileProfileWriter::new(merge_dir.path());
+    let mut partial = snapshot_value(FULL);
+    partial["localStorage"]
+        .as_object_mut()
+        .unwrap()
+        .remove("board-image");
+    let partial_plan = plan_import_value(&partial).unwrap();
+    assert_eq!(partial_plan.preferences.theme, None);
+    merge_writer.apply(&partial_plan).unwrap();
+    let merged = merge_writer.load().unwrap();
+    assert_eq!(merged.preferences.theme, "blue");
+    assert_eq!(merged.preferences.piece_set, "cburnett");
+
+    let minimal = plan_import_json(MINIMAL).unwrap();
+    merge_writer.apply(&minimal).unwrap();
+    assert_eq!(merge_writer.load().unwrap(), merged);
+}
+
+#[test]
+fn interrupted_writes_leave_old_or_new_consistent_profile() {
+    let profile_dir = TempDir::new("interrupt");
+    let mut snapshot_a = snapshot_value(FULL);
+    set_local(&mut snapshot_a, "board-image", "\"wood.jpg\"");
+    let plan_a = plan_import_value(&snapshot_a).unwrap();
+
+    let mut snapshot_b = snapshot_value(FULL);
+    set_local(&mut snapshot_b, "board-image", "\"green.png\"");
+    let plan_b = plan_import_value(&snapshot_b).unwrap();
+
+    let mut snapshot_c = snapshot_value(FULL);
+    set_local(&mut snapshot_c, "board-image", "\"gray.svg\"");
+    let plan_c = plan_import_value(&snapshot_c).unwrap();
+
+    let mut writer = FileProfileWriter::new(profile_dir.path());
+    writer.apply(&plan_a).unwrap();
+    let old = writer.load().unwrap();
+    assert_eq!(old.preferences.theme, "walnut");
+
+    writer.set_fault(Some(ApplyFault::BeforeWrite));
+    let error = writer.apply(&plan_b).unwrap_err();
+    assert!(matches!(
+        error,
+        MigrationError::SimulatedFailure(ApplyFault::BeforeWrite)
+    ));
+    assert_eq!(writer.load().unwrap(), old);
+
+    writer.set_fault(Some(ApplyFault::AfterTempWriteBeforeRename));
+    let error = writer.apply(&plan_b).unwrap_err();
+    assert!(matches!(
+        error,
+        MigrationError::SimulatedFailure(ApplyFault::AfterTempWriteBeforeRename)
+    ));
+    assert_eq!(writer.load().unwrap(), old);
+    let leftovers: Vec<_> = fs::read_dir(profile_dir.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .filter(|name| name != "migration-profile.json")
+        .collect();
+    assert!(leftovers.is_empty(), "temporary files left: {leftovers:?}");
+
+    writer.set_fault(None);
+    writer.apply(&plan_b).unwrap();
+    let new = writer.load().unwrap();
+    assert_eq!(new.preferences.theme, "sage");
+
+    // Failure after rename reports an interruption but leaves the complete new
+    // profile in place.
+    writer.set_fault(Some(ApplyFault::AfterRename));
+    let error = writer.apply(&plan_c).unwrap_err();
+    assert!(matches!(
+        error,
+        MigrationError::SimulatedFailure(ApplyFault::AfterRename)
+    ));
+    let newest = writer.load().unwrap();
+    assert_eq!(newest.preferences.theme, "gray");
+    assert_ne!(newest, new);
+
+    writer.set_fault(None);
+    writer.apply(&plan_c).unwrap();
+    assert_eq!(writer.load().unwrap(), newest);
+}
+
+#[test]
+fn manual_tauri_folder_import_reads_engines_and_databases_and_reports_storage() {
+    let app_data = TempDir::new("manual-folder");
+    let engine_bin = app_data.path().join("bin/stockfish");
+    write_file(&engine_bin, "#!/bin/sh\n");
+    write_file(
+        &app_data.path().join("engines/engines.json"),
+        &serde_json::to_string(&serde_json::json!([
+            {
+                "type": "local",
+                "name": "Stockfish",
+                "version": "16",
+                "path": engine_bin.to_str().unwrap()
+            },
+            {
+                "type": "local",
+                "name": "Gone",
+                "version": "1",
+                "path": app_data.path().join("bin/gone").to_str().unwrap()
+            },
+            {
+                "type": "lichess",
+                "name": "Cloud",
+                "url": "https://lichess.org"
+            },
+            {
+                "type": "local",
+                "name": "Leaky",
+                "path": app_data.path().join("bin/leak").to_str().unwrap(),
+                "accessToken": "token-secret"
+            },
+            {"type": "mystery"}
+        ]))
+        .unwrap(),
+    );
+    write_file(&app_data.path().join("puzzles/standard.duckdb"), "db");
+    write_file(&app_data.path().join("puzzles/extra.db3"), "db");
+    write_file(&app_data.path().join("puzzles/readme.txt"), "ignore");
+    write_file(&app_data.path().join("db/ref.duckdb"), "db");
+
+    let plan = plan_tauri_app_data_dir(app_data.path()).unwrap();
+    for key in ["localStorage", "sessionStorage", "trees"] {
+        assert!(
+            skipped_has(&plan, key, |reason| matches!(
+                reason,
+                SkipReason::UnavailableOffline(_)
+            )),
+            "offline storage must be reported for {key}"
+        );
+    }
+    let offline_message = plan
+        .report
+        .skipped
+        .iter()
+        .find(|item| item.key == "localStorage")
+        .map(|item| item.reason.to_string())
+        .unwrap();
+    assert!(offline_message.contains("cannot be read"));
+
+    assert_eq!(plan.engines.len(), 2);
+    assert_eq!(plan.engines[0].path, engine_bin);
+    assert!(plan.engines[0].exists);
+    assert!(!plan.engines[1].exists);
+    assert!(skipped_has(&plan, "engines/engines.json[1]", |reason| {
+        matches!(reason, SkipReason::MissingPath(_))
+    }));
+    assert!(plan.report.unsupported.iter().any(|item| {
+        item.key == "engines/engines.json[2]" && item.kind == UnsupportedKind::NotYetSupported
+    }));
+    assert!(skipped_has(&plan, "engines/engines.json[3]", |reason| {
+        matches!(reason, SkipReason::CredentialRejected)
+    }));
+    assert!(skipped_has(&plan, "engines/engines.json[4]", |reason| {
+        matches!(reason, SkipReason::InvalidValue(_))
+    }));
+    let report_json = plan.report.to_json_pretty().unwrap();
+    assert!(!report_json.contains("token-secret"));
+
+    assert_eq!(
+        plan.puzzles.databases,
+        Some(vec![
+            app_data.path().join("puzzles/extra.db3"),
+            app_data.path().join("puzzles/standard.duckdb"),
+        ])
+    );
+    assert_eq!(
+        plan.databases.opened,
+        vec![app_data.path().join("db/ref.duckdb")]
+    );
+    assert!(plan.preferences.is_empty());
+
+    // Missing engines/directories are reported, not fatal.
+    let empty = TempDir::new("empty-folder");
+    let plan = plan_tauri_app_data_dir(empty.path()).unwrap();
+    assert!(skipped_has(
+        &plan,
+        "engines/engines.json",
+        |reason| matches!(reason, SkipReason::MissingPath(_))
+    ));
+    assert!(skipped_has(&plan, "puzzles", |reason| {
+        matches!(reason, SkipReason::MissingDirectory(_))
+    }));
+    assert!(skipped_has(&plan, "db", |reason| matches!(
+        reason,
+        SkipReason::MissingDirectory(_)
+    )));
+
+    assert!(matches!(
+        plan_tauri_app_data_dir(&empty.path().join("nope")),
+        Err(MigrationError::Io(_))
+    ));
+}
+
+#[test]
+fn exporter_v1_serde_shape_roundtrips_all_snapshot_shapes() {
+    let full: ec_migration::MigrationExportV1 = serde_json::from_str(FULL).unwrap();
+    assert_eq!(full.format, "encroissant-migration");
+    assert_eq!(full.version, 1);
+    assert!(full.session_storage.is_none());
+    assert!(full.trees.is_none());
+    let roundtrip: ec_migration::MigrationExportV1 =
+        serde_json::from_str(&serde_json::to_string(&full).unwrap()).unwrap();
+    assert_eq!(roundtrip, full);
+
+    let session: ec_migration::MigrationExportV1 = serde_json::from_str(SESSION).unwrap();
+    assert!(session.session_storage.is_some());
+    assert_eq!(session.trees.as_ref().unwrap().len(), 2);
+    assert_eq!(session.missing_trees, Some(vec!["tab-2".to_string()]));
+    let tree = session.trees.as_ref().unwrap().get("tab-1").unwrap();
+    assert_eq!(tree.version, Some(0));
+    let roundtrip: ec_migration::MigrationExportV1 =
+        serde_json::from_str(&serde_json::to_string(&session).unwrap()).unwrap();
+    assert_eq!(roundtrip, session);
+}
+
+#[test]
+fn minimal_snapshot_plans_no_changes() {
+    let plan = plan_import_json(MINIMAL).unwrap();
+    assert!(plan.preferences.is_empty());
+    assert!(plan.recent_files.is_empty());
+    assert!(plan.custom_directories.is_empty());
+    assert!(plan.tabs.tabs.is_empty());
+    assert!(plan.report.skipped.is_empty());
+    assert!(plan.report.unsupported.is_empty());
+    assert!(plan.report.is_clean());
+    assert!(plan
+        .report
+        .to_json_pretty()
+        .unwrap()
+        .contains("\"skipped\": []"));
+}

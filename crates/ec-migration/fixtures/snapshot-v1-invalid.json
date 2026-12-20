@@ -1,0 +1,23 @@
+{
+  "format": "encroissant-migration",
+  "version": 1,
+  "exportedAt": "2026-12-19T12:34:56.000Z",
+  "localStorage": {
+    "board-image": "\"unknown.svg\"",
+    "coverage-min-games": "\"many\"",
+    "databases-dir": "42",
+    "document-dir": "\"\"",
+    "keybinds": "{\"NEW_TAB\":{\"keys\":\"mod+t\"},\"BROKEN\":{\"keys\":42},\"SAVE_FILE\":{\"keys\":\"bad key\"}}",
+    "mantine-color-scheme": "\"purple\"",
+    "move-highlight": "false",
+    "move-notation": "\"algebraic\"",
+    "piece-set": "\"nonexistent-set\"",
+    "practice-auto-difficulty": "\"9\"",
+    "puzzle-ratings": "[\"high\",2]",
+    "puzzle-theme": "\"fork\"",
+    "recent-files": "[{\"name\":\"bad\",\"path\":\"\",\"type\":\"game\",\"lastOpened\":1},{\"name\":\"wrong-type\",\"path\":\"/tmp/x.pgn\",\"type\":\"not-a-type\",\"lastOpened\":2},42]",
+    "show-dests": "\"yes\"",
+    "sound-volume": "2.5",
+    "windowsState": "[1,2]"
+  }
+}
