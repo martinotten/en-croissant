@@ -1806,8 +1806,15 @@ fn build_migration_export(
         "mantine-primary-color",
         json_storage_value(&prefs.accent_color)
     );
+    // Preferences with a React localStorage equivalent use React's storage
+    // key/shape so exports remain consumable by the Tauri app.
     put!("show-sidebar", json_storage_value(&prefs.show_sidebar));
     put!("show-tabbar", json_storage_value(&prefs.show_tab_bar));
+    // GPUI-only preferences are deliberately not emitted: React has no
+    // equivalent storage key for the analysis splitter ratio
+    // (`board_split_ratio`) or offline mode (`network_enabled`). Inventing
+    // keys here would leak GPUI internals into the React allowlist and still
+    // not round-trip; these values stay in GPUI's own `preferences.json`.
     put!(
         "telemetry-enabled",
         json_storage_value(&prefs.telemetry_enabled)
@@ -2679,6 +2686,10 @@ mod tests {
             move_method: "drag".into(),
             auto_promote: false,
             show_dests: false,
+            show_sidebar: false,
+            show_tab_bar: false,
+            network_enabled: false,
+            board_split_ratio: 0.62,
             telemetry_enabled: false,
             report: ReportSettings {
                 go_mode: ReportGoMode::Depth,
@@ -2811,7 +2822,13 @@ mod tests {
         assert_eq!(local["mantine-primary-color"], "\"violet\"");
         assert_eq!(local["font-size"], "130");
         assert_eq!(local["show-coordinates-v2"], "\"edge\"");
+        assert_eq!(local["show-sidebar"], "false");
+        assert_eq!(local["show-tabbar"], "false");
         assert_eq!(local["auto-promote"], "false");
+        assert!(!local.contains_key("board-split-ratio"));
+        assert!(!local.contains_key("board_split_ratio"));
+        assert!(!local.contains_key("network-enabled"));
+        assert!(!local.contains_key("network_enabled"));
         assert_eq!(local["telemetry-enabled"], "false");
         assert_eq!(local["i18nextLng"], "de");
         assert_eq!(local["sound-collection"], "\"piano\"");
