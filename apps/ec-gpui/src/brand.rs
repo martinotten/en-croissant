@@ -15,20 +15,75 @@ pub const USER_AGENT_REPO_URL: &str = ec_accounts::brand::HTTP_REPO_URL;
 pub const KEYRING_SERVICE: &str = ec_accounts::brand::KEYRING_SERVICE_NAME;
 pub const LICHESS_CLIENT_ID: &str = ec_accounts::brand::LICHESS_OAUTH_CLIENT_ID;
 
-/// User-facing product name (window, bundle and packaging).
-pub const DISPLAY_NAME: &str = "En Croissant Preview";
-/// Short product name shown in menus, About and messages.
-pub const SHORT_NAME: &str = "En Croissant";
-/// Bundle/application identifier.
-pub const BUNDLE_ID: &str = "org.encroissant.preview";
-/// Per-user configuration directory name in the OS config location.
-pub const PROFILE_DIR_NAME: &str = "ec-gpui-preview";
-/// Current preview deep-link scheme.
+/// Update feed / release-tag channel for this build. Preview reads
+/// `gpui-v*` releases, stable reads `v*` releases.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UpdateChannel {
+    Preview,
+    Stable,
+}
+
+impl UpdateChannel {
+    pub(crate) const fn tag_prefix(self) -> &'static str {
+        match self {
+            Self::Preview => "gpui-v",
+            Self::Stable => "v",
+        }
+    }
+}
+
+/// Historical preview profile directory used as the one-time migration source
+/// when the stable channel starts with a fresh profile.
+pub(crate) const PREVIEW_PROFILE_DIR_NAME: &str = "ec-gpui-preview";
+/// Historical preview deep-link scheme.
 pub const PREVIEW_DEEP_LINK_SCHEME: &str = "encroissant-preview";
-/// Legacy/Tauri-compatible deep-link scheme.
-pub const LEGACY_DEEP_LINK_SCHEME: &str = "encroissant";
-/// Recognized deep-link schemes in matching order.
-pub const DEEP_LINK_SCHEMES: &[&str] = &[PREVIEW_DEEP_LINK_SCHEME, LEGACY_DEEP_LINK_SCHEME];
+
+#[cfg(gpui_channel_preview)]
+mod identity {
+    use super::UpdateChannel;
+
+    pub const DISPLAY_NAME: &str = "En Croissant Preview";
+    pub const SHORT_NAME: &str = "En Croissant";
+    pub const BUNDLE_ID: &str = "org.encroissant.preview";
+    pub const PROFILE_DIR_NAME: &str = super::PREVIEW_PROFILE_DIR_NAME;
+    pub const LEGACY_DEEP_LINK_SCHEME: &str = "encroissant";
+    pub const DEEP_LINK_SCHEMES: &[&str] =
+        &[super::PREVIEW_DEEP_LINK_SCHEME, LEGACY_DEEP_LINK_SCHEME];
+    pub(crate) const UPDATE_CHANNEL: UpdateChannel = UpdateChannel::Preview;
+    pub(crate) const CHANNEL_NAME: &str = "preview";
+}
+
+// ===========================================================================
+// STABLE CHANNEL IDENTITY (DEFAULT SWITCH) -- SUBJECT TO PENDING RENAME
+// ===========================================================================
+// `EC_GPUI_CHANNEL=stable` selects the default-switch identity. All stable
+// values live in this block and intentionally match Tauri's current values
+// from docs/gpui/packaging.md (product `En Croissant`, bundle id
+// `org.encroissant.app`, scheme `encroissant://`). The final product rename
+// is still pending: if it lands, update this block together with the stable
+// values in scripts/gpui/configure-packager.mjs, the release workflow/docs.
+#[cfg(gpui_channel_stable)]
+mod identity {
+    use super::UpdateChannel;
+
+    pub const DISPLAY_NAME: &str = "En Croissant";
+    pub const SHORT_NAME: &str = "En Croissant";
+    pub const BUNDLE_ID: &str = "org.encroissant.app";
+    pub const PROFILE_DIR_NAME: &str = "en-croissant";
+    pub const LEGACY_DEEP_LINK_SCHEME: &str = "encroissant";
+    pub const DEEP_LINK_SCHEMES: &[&str] = &[LEGACY_DEEP_LINK_SCHEME];
+    pub(crate) const UPDATE_CHANNEL: UpdateChannel = UpdateChannel::Stable;
+    pub(crate) const CHANNEL_NAME: &str = "stable";
+}
+
+#[allow(unused_imports)]
+pub use identity::BUNDLE_ID;
+#[allow(unused_imports)]
+pub(crate) use identity::{CHANNEL_NAME, UPDATE_CHANNEL};
+pub use identity::{
+    DEEP_LINK_SCHEMES, DISPLAY_NAME, LEGACY_DEEP_LINK_SCHEME, PROFILE_DIR_NAME, SHORT_NAME,
+};
+
 /// Default documents subfolder under the user's Documents directory.
 pub const DOCUMENTS_FOLDER_NAME: &str = "EnCroissant";
 /// Native window title.
@@ -255,11 +310,31 @@ mod tests {
 
     #[test]
     fn brand_inventory_keeps_current_values() {
-        assert_eq!(DISPLAY_NAME, "En Croissant Preview");
-        assert_eq!(SHORT_NAME, "En Croissant");
-        assert_eq!(BUNDLE_ID, "org.encroissant.preview");
-        assert_eq!(PROFILE_DIR_NAME, "ec-gpui-preview");
-        assert_eq!(DEEP_LINK_SCHEMES, ["encroissant-preview", "encroissant"]);
+        #[cfg(gpui_channel_preview)]
+        {
+            assert_eq!(CHANNEL_NAME, "preview");
+            assert_eq!(UPDATE_CHANNEL, UpdateChannel::Preview);
+            assert_eq!(UPDATE_CHANNEL.tag_prefix(), "gpui-v");
+            assert_eq!(DISPLAY_NAME, "En Croissant Preview");
+            assert_eq!(SHORT_NAME, "En Croissant");
+            assert_eq!(BUNDLE_ID, "org.encroissant.preview");
+            assert_eq!(PROFILE_DIR_NAME, "ec-gpui-preview");
+            assert_eq!(DEEP_LINK_SCHEMES, ["encroissant-preview", "encroissant"]);
+            assert_eq!(WINDOW_TITLE, "En Croissant Preview");
+        }
+        #[cfg(gpui_channel_stable)]
+        {
+            assert_eq!(CHANNEL_NAME, "stable");
+            assert_eq!(UPDATE_CHANNEL, UpdateChannel::Stable);
+            assert_eq!(UPDATE_CHANNEL.tag_prefix(), "v");
+            assert_eq!(DISPLAY_NAME, "En Croissant");
+            assert_eq!(SHORT_NAME, "En Croissant");
+            assert_eq!(BUNDLE_ID, "org.encroissant.app");
+            assert_eq!(PROFILE_DIR_NAME, "en-croissant");
+            assert_ne!(PROFILE_DIR_NAME, PREVIEW_PROFILE_DIR_NAME);
+            assert_eq!(DEEP_LINK_SCHEMES, ["encroissant"]);
+            assert_eq!(WINDOW_TITLE, "En Croissant");
+        }
         assert_eq!(USER_AGENT_TOKEN, "EnCroissant");
         assert_eq!(
             USER_AGENT_REPO_URL,
@@ -268,7 +343,6 @@ mod tests {
         assert_eq!(LICHESS_CLIENT_ID, "org.encroissant.app");
         assert_eq!(KEYRING_SERVICE, "org.encroissant.accounts");
         assert_eq!(DOCUMENTS_FOLDER_NAME, "EnCroissant");
-        assert_eq!(WINDOW_TITLE, "En Croissant Preview");
         assert_eq!(UPSTREAM_NAME, "En Croissant");
         assert_eq!(UPSTREAM_AUTHOR, "Francisco Salgueiro");
         assert_eq!(

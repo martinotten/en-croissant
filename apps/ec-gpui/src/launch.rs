@@ -428,6 +428,7 @@ mod tests {
         assert!(parse_file_url("file:///").is_err());
     }
 
+    #[cfg(not(gpui_channel_stable))]
     #[test]
     fn parses_preview_and_legacy_import_deep_links() {
         let actions = parse_urls(&[
@@ -457,6 +458,37 @@ mod tests {
         assert!(
             matches!(bad_scheme.as_slice(), [LaunchAction::Error(message)] if message.contains("http"))
         );
+    }
+
+    #[cfg(gpui_channel_stable)]
+    #[test]
+    fn parses_stable_import_deep_links() {
+        let actions = parse_urls(&[
+            "encroissant://import?url=https%3A%2F%2Flichess.org%2Fabc123".into(),
+            "encroissant://import?url=https://www.chess.com/game/live/1&ignored=1".into(),
+        ]);
+        assert_eq!(
+            actions,
+            vec![
+                LaunchAction::ImportUrl("https://lichess.org/abc123".into()),
+                LaunchAction::ImportUrl("https://www.chess.com/game/live/1".into()),
+            ]
+        );
+        let actions = parse_urls(&["encroissant://settings".into()]);
+        assert!(matches!(actions.as_slice(), [LaunchAction::Error(_)]));
+        let missing = parse_urls(&["encroissant://import".into()]);
+        assert!(
+            matches!(missing.as_slice(), [LaunchAction::Error(message)] if message.contains("No URL parameter"))
+        );
+        let bad_scheme = parse_urls(&["encroissant://import?url=javascript%3Aalert(1)".into()]);
+        assert!(
+            matches!(bad_scheme.as_slice(), [LaunchAction::Error(message)] if message.contains("http"))
+        );
+        // The preview scheme is not registered in the stable channel.
+        let preview = parse_urls(&[
+            "encroissant-preview://import?url=https%3A%2F%2Flichess.org%2Fabc".into(),
+        ]);
+        assert!(matches!(preview.as_slice(), [LaunchAction::Error(_)]));
     }
 
     #[test]
