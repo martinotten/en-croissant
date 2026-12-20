@@ -1002,6 +1002,11 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
         ),
         ("Network access", "Netzwerkzugriff", "Accès réseau"),
         (
+            "No preview release has been published yet",
+            "Es wurde noch keine Vorschauversion veröffentlicht",
+            "Aucune version préliminaire n’a encore été publiée",
+        ),
+        (
             "Network access is off",
             "Netzwerkzugriff ist ausgeschaltet",
             "L’accès réseau est désactivé",
