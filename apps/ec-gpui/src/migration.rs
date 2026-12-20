@@ -278,6 +278,7 @@ fn from_import_preferences(preferences: &GpuiPreferences) -> Preferences {
         board_scroll: preferences.board_scroll,
         material_display: preferences.material_display.clone(),
         default_panel_tab: preferences.default_panel_tab.clone(),
+        detached_engine: String::new(),
         erase_drawables_on_click: preferences.erase_drawables_on_click,
         spell_check: preferences.spell_check,
         move_input: preferences.move_input,

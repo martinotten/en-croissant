@@ -21,6 +21,8 @@ ec-sound = { path = "../../crates/ec-sound" }
 getrandom = "0.2"
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "wayland", "x11"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+resvg = { version = "0.49", default-features = false }
 pgn-reader = "0.29"
 unicode-segmentation = "1"
 tempfile = "3"
