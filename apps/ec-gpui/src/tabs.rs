@@ -92,6 +92,7 @@ impl Workspace {
     /// New Tab. Used by URL imports and file loading initiated from the
     /// chooser.
     pub(crate) fn add_or_convert_new_tab(&mut self, mut doc: Document, cx: &mut Context<Self>) {
+        self.panel_tab = self.default_panel_tab();
         if let Some(entity) = self.documents.get(self.game).cloned()
             && entity.read(cx).is_untouched_new_tab()
         {
@@ -121,6 +122,7 @@ impl Workspace {
                 }
             });
             self.page = Page::Board;
+            self.panel_tab = self.default_panel_tab();
             self.refresh(true, cx);
         }
     }

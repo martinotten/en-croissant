@@ -110,6 +110,30 @@ pub fn half_moves_at(root_half_moves: i64, path: &[usize]) -> i64 {
     root_half_moves + path.len() as i64
 }
 
+/// Child-index path from the root to `node_index` (`position` in the React
+/// tree store). Returns the empty path for the root or an unknown node.
+pub fn node_path(tree: &Tree, node_index: usize) -> Vec<usize> {
+    fn walk(tree: &Tree, current: usize, target: usize, path: &mut Vec<usize>) -> bool {
+        if current == target {
+            return true;
+        }
+        for (index, &child) in tree.nodes()[current].children.iter().enumerate() {
+            path.push(index);
+            if walk(tree, child, target, path) {
+                return true;
+            }
+            path.pop();
+        }
+        false
+    }
+    let mut path = Vec::new();
+    if node_index < tree.nodes().len() && walk(tree, 0, node_index, &mut path) {
+        path
+    } else {
+        Vec::new()
+    }
+}
+
 /// Sound cue produced by advancing to a move node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SoundCue {

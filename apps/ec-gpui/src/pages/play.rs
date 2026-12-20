@@ -1,6 +1,7 @@
 //! Play page: live games backed by the authoritative `ec-game` service.
 
 use crate::board::{index, parse_square, piece_path, position, square};
+use crate::fonts::SymbolFallback;
 use crate::i18n::text as t;
 use crate::text_input::TextField;
 use crate::theme::{self, PieceSet};
@@ -170,6 +171,8 @@ pub(crate) struct PlayTab {
     result: Option<GameResult>,
     last_generation: u64,
     flipped: bool,
+    pub(crate) flip_after_move: bool,
+    pub(crate) auto_promote: bool,
     selected: Option<usize>,
     premove: Option<String>,
     pub(crate) promotion: Option<String>,
@@ -324,6 +327,8 @@ impl PlayTab {
             result: None,
             last_generation: 0,
             flipped: false,
+            flip_after_move: true,
+            auto_promote: true,
             selected: None,
             premove: None,
             promotion: None,
@@ -837,7 +842,11 @@ impl PlayTab {
                     tab.black_name = state.black_player.clone();
                     tab.phase = PlayPhase::Playing;
                     tab.apply_snapshot(state);
-                    tab.flipped = !tab.white_human && tab.black_human;
+                    tab.flipped = if tab.flip_after_move && tab.white_human && tab.black_human {
+                        tab.turn == "black"
+                    } else {
+                        !tab.white_human && tab.black_human
+                    };
                     tab.result = None;
                     tab.message.clear();
                     let queue = Arc::new(Mutex::new(VecDeque::<GameEvent>::new()));
@@ -954,6 +963,9 @@ impl PlayTab {
                 } else {
                     "white".into()
                 };
+                if self.flip_after_move && self.white_human && self.black_human {
+                    self.flipped = self.turn == "black";
+                }
                 self.premove = None;
                 self.promotion = None;
                 self.selected = None;
@@ -1011,6 +1023,9 @@ impl PlayTab {
             match result {
                 Ok(Some(state)) => {
                     tab.apply_snapshot(state);
+                    if tab.flip_after_move && tab.white_human && tab.black_human {
+                        tab.flipped = tab.turn == "black";
+                    }
                     tab.message.clear();
                 }
                 Ok(None) => {
@@ -1093,7 +1108,11 @@ impl PlayTab {
         let promotion = (piece == 'P' && cell / 8 == 0) || (piece == 'p' && cell / 8 == 7);
         let prefix = format!("{}{}", square(from), square(cell));
         if promotion {
-            self.promotion = Some(prefix);
+            if self.auto_promote {
+                self.attempt_uci(format!("{prefix}q"), cx);
+            } else {
+                self.promotion = Some(prefix);
+            }
         } else {
             self.attempt_uci(prefix, cx);
         }
@@ -1382,7 +1401,11 @@ impl PlayTab {
             let piece = pieces.get(from).copied().unwrap_or(' ');
             let promotion = (piece == 'P' && to / 8 == 0) || (piece == 'p' && to / 8 == 7);
             if promotion {
-                self.promotion = Some(uci);
+                if self.auto_promote {
+                    self.attempt_uci(format!("{uci}q"), cx);
+                } else {
+                    self.promotion = Some(uci);
+                }
                 self.selected = None;
                 cx.notify();
                 return;
@@ -2946,7 +2969,8 @@ impl Workspace {
                 .min_h_0()
                 .overflow_y_scroll()
                 .text_size(px(theme::scaled_font(theme::FONT_SM)))
-                .text_color(theme::text());
+                .text_color(theme::text())
+                .symbol_fallback();
             if view.moves.is_empty() {
                 move_list = move_list.child(
                     div()

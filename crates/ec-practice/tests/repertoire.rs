@@ -993,3 +993,29 @@ fn gap_label_resolves_node_and_guards_missing_data() {
     assert_eq!(gap_label(&root, Some(&[0, 0])), Some("1... e5".into()));
     assert_eq!(gap_label(&root, Some(&[99])), None);
 }
+
+#[test]
+fn node_path_returns_child_index_path_of_current_node() {
+    let mut tree = ec_domain::Tree::parse("1. e4 (1. d4 d5) e5 2. Nf3 *").unwrap();
+    assert_eq!(ec_practice::node_path(&tree, 0), Vec::<usize>::new());
+    let e4 = tree.nodes()[0].children[0];
+    let e5 = tree.nodes()[e4].children[0];
+    let nf3 = tree.nodes()[e5].children[0];
+    assert_eq!(ec_practice::node_path(&tree, e4), vec![0]);
+    assert_eq!(ec_practice::node_path(&tree, e5), vec![0, 0]);
+    assert_eq!(ec_practice::node_path(&tree, nf3), vec![0, 0, 0]);
+    tree.select(nf3);
+    assert_eq!(ec_practice::node_path(&tree, tree.current()), vec![0, 0, 0]);
+    // Variation "1. d4 d5" lives at child indices [1, 0].
+    let d4 = tree.nodes()[0].children[1];
+    assert_eq!(ec_practice::node_path(&tree, d4), vec![1]);
+    let d5 = tree.nodes()[d4].children[0];
+    assert_eq!(ec_practice::node_path(&tree, d5), vec![1, 0]);
+    // Unknown node index falls back to the root path.
+    assert_eq!(ec_practice::node_path(&tree, 999), Vec::<usize>::new());
+    tree.select(0);
+    assert_eq!(
+        ec_practice::node_path(&tree, tree.current()),
+        Vec::<usize>::new()
+    );
+}

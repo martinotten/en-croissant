@@ -1017,6 +1017,127 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Online-Anfragen an Lichess und andere Dienste erlauben",
             "Autoriser les requêtes en ligne vers Lichess et d'autres services",
         ),
+        // Stream A analysis panel / annotate / tablebase preview-only strings.
+        (
+            "Check the opponent's threat",
+            "Drohung des Gegners prüfen",
+            "Vérifier la menace adverse",
+        ),
+        (
+            "Pause engine",
+            "Engine pausieren",
+            "Mettre le moteur en pause",
+        ),
+        ("Start engine", "Engine starten", "Démarrer le moteur"),
+        ("Kill engine", "Engine beenden", "Arrêter le moteur"),
+        ("Engine selection", "Engine-Auswahl", "Sélection du moteur"),
+        ("Go mode", "Suchmodus", "Mode de recherche"),
+        (
+            "Game is over",
+            "Die Partie ist beendet",
+            "La partie est terminée",
+        ),
+        (
+            "Invalid position: {error}",
+            "Ungültige Stellung: {error}",
+            "Position invalide : {error}",
+        ),
+        ("Eval", "Bewertung", "Évaluation"),
+        ("More", "Mehr", "Plus"),
+        ("More glyphs", "Mehr Symbole", "Plus de symboles"),
+        ("Hide more glyphs", "Weniger Symbole", "Moins de symboles"),
+        (
+            "No engines installed",
+            "Keine Engines installiert",
+            "Aucun moteur installé",
+        ),
+        // Import dialog, position/Scoutfish search, player profiles.
+        ("game", "Partie", "partie"),
+        ("dates", "Daten", "dates"),
+        (
+            "Select PGN file",
+            "PGN-Datei auswählen",
+            "Choisir un fichier PGN",
+        ),
+        (
+            "Could not read file",
+            "Datei konnte nicht gelesen werden",
+            "Impossible de lire le fichier",
+        ),
+        (
+            "Enter a PGN or select a PGN file",
+            "PGN eingeben oder PGN-Datei auswählen",
+            "Saisissez un PGN ou sélectionnez un fichier PGN",
+        ),
+        ("Enter a FEN", "FEN eingeben", "Saisissez une FEN"),
+        ("Clear position", "Position löschen", "Effacer la position"),
+        ("Edit board", "Brett bearbeiten", "Modifier l’échiquier"),
+        ("Hide board", "Brett ausblenden", "Masquer l’échiquier"),
+        (
+            "Invalid board pattern. Editing starts from an empty board.",
+            "Ungültiges Brettmuster. Die Bearbeitung beginnt auf einem leeren Brett.",
+            "Motif d’échiquier invalide. L’édition repart d’un échiquier vide.",
+        ),
+        ("Query Mode", "Abfragemodus", "Mode de requête"),
+        ("Add Step", "Schritt hinzufügen", "Ajouter une étape"),
+        ("Add rule", "Regel hinzufügen", "Ajouter une règle"),
+        ("Remove rule", "Regel entfernen", "Supprimer la règle"),
+        (
+            "Remove condition",
+            "Bedingung entfernen",
+            "Supprimer la condition",
+        ),
+        (
+            "Duplicate rule type",
+            "Doppelter Regeltyp",
+            "Type de règle en double",
+        ),
+        (
+            "Each rule type can appear only once.",
+            "Jeder Regeltyp darf nur einmal vorkommen.",
+            "Chaque type de règle ne peut apparaître qu’une fois.",
+        ),
+        (
+            "Per step, remove or change the highlighted duplicates.",
+            "Entferne oder ändere die markierten Duplikate pro Schritt.",
+            "Supprimez ou modifiez les doublons surlignés par étape.",
+        ),
+        (
+            "In Simple mode, remove or change the highlighted duplicates.",
+            "Entferne oder ändere im Einfach-Modus die markierten Duplikate.",
+            "En mode Simple, supprimez ou modifiez les doublons surlignés.",
+        ),
+        (
+            "Matches any position",
+            "Passt auf jede Stellung",
+            "Correspond à toute position",
+        ),
+        ("Quiet move", "Ruhiger Zug", "Coup calme"),
+        ("Clear All", "Alles löschen", "Tout effacer"),
+        ("Show Query", "Abfrage anzeigen", "Afficher la requête"),
+        ("Hide Query", "Abfrage ausblenden", "Masquer la requête"),
+        ("Query Preview", "Abfragevorschau", "Aperçu de la requête"),
+        ("Apply Search", "Suche anwenden", "Appliquer la recherche"),
+        ("Step", "Schritt", "Étape"),
+        ("rule", "Regel", "règle"),
+        ("rules", "Regeln", "règles"),
+        ("Plies", "Halbzüge", "Demi-coups"),
+        ("PGN game", "PGN-Partie", "Partie PGN"),
+        ("Federation", "Verband", "Fédération"),
+        ("7 days", "7 Tage", "7 jours"),
+        ("30 days", "30 Tage", "30 jours"),
+        ("90 days", "90 Tage", "90 jours"),
+        (
+            "Ratings from games",
+            "Wertungen aus Partien",
+            "Classements issus des parties",
+        ),
+        (
+            "Saved to collection",
+            "In Sammlung gespeichert",
+            "Enregistré dans la collection",
+        ),
+        ("Alias renamed", "Alias umbenannt", "Alias renommé"),
     ]
 }
 
@@ -4294,5 +4415,28 @@ mod tests {
         for &(key, value) in FR {
             assert_eq!(tr("fr", key), value);
         }
+    }
+
+    #[test]
+    fn stream_a_strings_are_localized_in_german_and_french() {
+        activate("de-DE");
+        assert_eq!(text("Game is over"), "Die Partie ist beendet");
+        assert_eq!(text("Pause engine"), "Engine pausieren");
+        assert_eq!(text("Go mode"), "Suchmodus");
+        assert_eq!(text("Manage Engines"), "Engines verwalten");
+        assert_eq!(text("Engine isn't enabled"), "Engine ist nicht aktiviert");
+        assert_eq!(text("Tablebase"), "Endspieltabellen");
+        assert_eq!(text("Loading..."), "Lade");
+        activate("fr-FR");
+        assert_eq!(text("Game is over"), "La partie est terminée");
+        assert_eq!(text("Engine selection"), "Sélection du moteur");
+        assert_eq!(
+            text("Check the opponent's threat"),
+            "Vérifier la menace adverse"
+        );
+        assert_eq!(text("More glyphs"), "Plus de symboles");
+        assert_eq!(text("Tablebase"), "Table de finales");
+        activate("en");
+        assert_eq!(text("Game is over"), "Game is over");
     }
 }

@@ -1,13 +1,19 @@
 //! Accounts page: Lichess and Chess.com account cards, OAuth/token sign-in,
 //! ratings and activity panels, incremental game downloads into per-account
-//! DuckDB databases, sign-out, and the Home "Import game from URL" dialog.
+//! DuckDB databases, sign-out, and the Home Import Game dialog (PGN paste,
+//! PGN file, online link and FEN with board-image recognition).
+
+#[path = "accounts_import.rs"]
+mod accounts_import;
 
 use crate::Workspace;
 use crate::document::Document;
+use crate::files::{self, FileType};
 use crate::i18n::text as t;
+use crate::player_card::{PlayerCardData, PlayerCardSource, PlayerCardState, PlayerTab};
 use crate::text_input::TextField;
 use crate::theme;
-use crate::ui::{button, card, icon, icon_button, light_button, primary_button, switch};
+use crate::ui::{button, card, checkbox, icon, icon_button, light_button, primary_button, switch};
 use ec_accounts::{
     AccessToken, AccountProvider, AccountsError, AccountsService, CancelToken, CredentialStore,
     HttpClient, KeyringCredentialStore, LichessAccountInput, LichessSession, NetworkPolicy,
@@ -15,7 +21,7 @@ use ec_accounts::{
 };
 use ec_db::{
     CancelToken as DbCancelToken, DbProgressEvent, DbProgressSink, DbService, GameQuery, GameSort,
-    NoopProgressSink, NormalizedGame, QueryOptions, Sides, SiteStatsData, SortDirection, StatsData,
+    NoopProgressSink, NormalizedGame, QueryOptions, Sides, SiteStatsData, SortDirection,
 };
 use ec_domain::Tree;
 use gpui::{Context, Div, Entity, Role, Stateful, div, prelude::*, px, relative};
@@ -78,10 +84,18 @@ impl Website {
     }
 }
 
+type PersonalTab = PlayerTab;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum PersonalTab {
-    Overview,
-    Ratings,
+pub(crate) enum ImportTab {
+    Pgn,
+    Link,
+    Fen,
+}
+
+/// Registers scoped keybindings for the PGN paste textarea.
+pub(crate) fn init_import_keys(cx: &mut gpui::App) {
+    accounts_import::init(cx);
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -118,8 +132,7 @@ struct PersonalPanel {
     loading: bool,
     error: String,
     generation: u64,
-    overview_time_control: String,
-    ratings_time_control: String,
+    pub(crate) card: PlayerCardState,
 }
 
 impl Default for PersonalPanel {
@@ -131,8 +144,7 @@ impl Default for PersonalPanel {
             loading: false,
             error: String::new(),
             generation: 0,
-            overview_time_control: "any".into(),
-            ratings_time_control: "any".into(),
+            card: PlayerCardState::default(),
         }
     }
 }
@@ -182,12 +194,23 @@ pub(crate) struct AccountsState {
     auth_cancel: Option<CancelToken>,
     // Personal card panel.
     personal: PersonalPanel,
-    // Home import-from-URL dialog.
+    // Home Import Game dialog (PGN paste/file, online link, FEN + image).
     pub(crate) home_import_open: bool,
+    pub(crate) home_import_tab: ImportTab,
     pub(crate) home_import_loading: bool,
     pub(crate) home_import_error: String,
+    pub(crate) home_import_fen_error: String,
     home_import_url: Entity<TextField>,
+    pub(crate) home_import_pgn: Entity<accounts_import::PgnInput>,
+    pub(crate) home_import_file: Option<PathBuf>,
+    pub(crate) home_import_save: bool,
+    home_import_name: Entity<TextField>,
+    pub(crate) home_import_filetype: FileType,
+    pub(crate) home_import_fen: Entity<TextField>,
     home_import_generation: u64,
+    // Account card player alias rename.
+    pub(crate) renaming_player: Option<String>,
+    player_rename_field: Entity<TextField>,
 }
 
 fn field(
@@ -257,6 +280,44 @@ impl AccountsState {
         let service = AccountsService::new(http, credentials.clone(), databases_dir.clone())
             .with_user_agent_version(CLIENT_VERSION)
             .with_network_policy(policy);
+        let home_import_url = field(
+            cx,
+            "home-import-url",
+            "Game URL",
+            "https://lichess.org/… or https://chess.com/game/…",
+        );
+        let home_import_pgn = cx.new(|cx| {
+            accounts_import::PgnInput::new(cx, "Paste a PGN game here…")
+                .with_identity("home-import-pgn", "PGN game")
+        });
+        let home_import_name = field(cx, "home-import-name", "Name", "Enter your filename");
+        let home_import_fen = field(cx, "home-import-fen", "FEN", "FEN");
+        let player_rename_field = field(
+            cx,
+            "account-player-rename-input",
+            "Player name",
+            "Player name",
+        );
+        cx.observe(&player_rename_field, |view, _, cx| {
+            if view.accounts.renaming_player.is_some() {
+                cx.notify();
+            }
+        })
+        .detach();
+        for field in [&home_import_url, &home_import_name, &home_import_fen] {
+            cx.observe(field, |view, _, cx| {
+                if view.accounts.home_import_open {
+                    cx.notify();
+                }
+            })
+            .detach();
+        }
+        cx.observe(&home_import_pgn, |view, _, cx| {
+            if view.accounts.home_import_open {
+                cx.notify();
+            }
+        })
+        .detach();
         Self {
             runtime,
             service,
@@ -294,15 +355,20 @@ impl AccountsState {
             auth_cancel: None,
             personal: PersonalPanel::default(),
             home_import_open: false,
+            home_import_tab: ImportTab::Pgn,
             home_import_loading: false,
             home_import_error: String::new(),
-            home_import_url: field(
-                cx,
-                "home-import-url",
-                "Game URL",
-                "https://lichess.org/… or https://chess.com/game/…",
-            ),
+            home_import_fen_error: String::new(),
+            home_import_url,
+            home_import_pgn,
+            home_import_file: None,
+            home_import_save: false,
+            home_import_name,
+            home_import_filetype: FileType::Game,
+            home_import_fen,
             home_import_generation: 0,
+            renaming_player: None,
+            player_rename_field,
         }
     }
 
@@ -440,50 +506,6 @@ fn parse_game_date_ms(date: &str, time: Option<&str>) -> Option<i64> {
     Some((days_from_civil(year, month, day) * 86_400 + seconds) * 1000)
 }
 
-fn parse_date_days(date: &str) -> Option<i64> {
-    let normalized = date.replace('.', "-");
-    let mut parts = normalized.split('-');
-    let year: i64 = parts.next()?.parse().ok()?;
-    let month: i64 = parts.next()?.parse().ok()?;
-    let day: i64 = parts.next()?.parse().ok()?;
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
-        return None;
-    }
-    Some(days_from_civil(year, month, day))
-}
-
-fn get_time_control(website: &str, time_control: &str) -> &'static str {
-    if time_control.starts_with("1/") {
-        return "daily";
-    }
-    if time_control == "-" {
-        return "correspondence";
-    }
-    let mut pieces = time_control.split('+');
-    let initial: f64 = pieces.next().unwrap_or("0").trim().parse().unwrap_or(0.0);
-    let increment: f64 = pieces.next().unwrap_or("0").trim().parse().unwrap_or(0.0);
-    let total = initial + increment * 40.0;
-    if website == "Chess.com" {
-        if total < 180.0 {
-            "bullet"
-        } else if total <= 500.0 {
-            "blitz"
-        } else {
-            "rapid"
-        }
-    } else if total < 30.0 {
-        "ultra_bullet"
-    } else if total < 180.0 {
-        "bullet"
-    } else if total < 480.0 {
-        "blitz"
-    } else if total < 1500.0 {
-        "rapid"
-    } else {
-        "classical"
-    }
-}
-
 fn format_rating(value: f64) -> String {
     if (value - value.round()).abs() < 0.05 {
         format!("{value:.0}")
@@ -497,20 +519,6 @@ fn capitalize(label: &str) -> String {
     match chars.next() {
         Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
         None => String::new(),
-    }
-}
-
-fn time_control_label(key: &str) -> &'static str {
-    match key {
-        "any" => "All",
-        "ultra_bullet" => "UltraBullet",
-        "bullet" => "Bullet",
-        "blitz" => "Blitz",
-        "rapid" => "Rapid",
-        "classical" => "Classical",
-        "daily" => "Daily",
-        "correspondence" => "Correspondence",
-        _ => "All",
     }
 }
 
@@ -1048,11 +1056,12 @@ impl Workspace {
                 Ok(combined)
             }
         };
+        let fide_player = player.clone();
         spawn_runtime_call(
             cx,
             &self.accounts.runtime,
             future,
-            move |view, result, _cx| {
+            move |view, result, cx| {
                 if view.accounts.personal.generation != generation {
                     return;
                 }
@@ -1061,6 +1070,11 @@ impl Workspace {
                     Ok(data) => {
                         view.accounts.personal.info = Some(data);
                         view.accounts.personal.error.clear();
+                        view.player_card_start_fide_match(
+                            PlayerCardSource::Accounts,
+                            fide_player.clone(),
+                            cx,
+                        );
                     }
                     Err(error) => {
                         view.accounts.personal.error = error;
@@ -1592,31 +1606,139 @@ impl Workspace {
         if self.accounts.personal.player.as_ref() == Some(&player) {
             return;
         }
-        self.accounts.personal.player = Some(player);
+        self.accounts.personal.player = Some(player.clone());
+        self.player_card_start_fide_match(PlayerCardSource::Accounts, player, cx);
         self.refresh_accounts_personal(cx);
     }
 
-    fn personal_set_tab(&mut self, tab: PersonalTab, cx: &mut Context<Self>) {
+    pub(crate) fn accounts_personal_tab_changed(
+        &mut self,
+        tab: PlayerTab,
+        _cx: &mut Context<Self>,
+    ) {
         self.accounts.personal.tab = tab;
+    }
+
+    pub(crate) fn accounts_player_card_state(&self) -> &PlayerCardState {
+        &self.accounts.personal.card
+    }
+
+    pub(crate) fn accounts_player_card_state_mut(&mut self) -> &mut PlayerCardState {
+        &mut self.accounts.personal.card
+    }
+
+    fn account_player_websites(&self, player: &str) -> Vec<String> {
+        let mut websites = Vec::new();
+        for session in &self.accounts.sessions {
+            if session_player_name(session) != player {
+                continue;
+            }
+            if session.lichess.is_some() && !websites.contains(&"Lichess".to_string()) {
+                websites.push("Lichess".to_string());
+            }
+            if session.chess_com.is_some() && !websites.contains(&"Chess.com".to_string()) {
+                websites.push("Chess.com".to_string());
+            }
+        }
+        websites
+    }
+
+    fn account_opening_file(&self, player: &str) -> Option<PathBuf> {
+        for session in &self.accounts.sessions {
+            if session_player_name(session) != player {
+                continue;
+            }
+            if let Some(lichess) = &session.lichess {
+                let path = self
+                    .accounts
+                    .databases_dir
+                    .join(format!("{}_lichess.duckdb", lichess.username));
+                if path.is_file() {
+                    return Some(path);
+                }
+            }
+            if let Some(chess_com) = &session.chess_com {
+                let path = self
+                    .accounts
+                    .databases_dir
+                    .join(format!("{}_chesscom.duckdb", chess_com.username));
+                if path.is_file() {
+                    return Some(path);
+                }
+            }
+        }
+        None
+    }
+
+    fn account_start_rename_player(&mut self, player: String, cx: &mut Context<Self>) {
+        self.accounts.renaming_player = Some(player.clone());
+        self.accounts
+            .player_rename_field
+            .update(cx, |field, cx| field.set_text(player, cx));
         cx.notify();
     }
 
-    fn personal_set_time_control(&mut self, overview: bool, value: String, cx: &mut Context<Self>) {
-        if overview {
-            self.accounts.personal.overview_time_control = value;
-        } else {
-            self.accounts.personal.ratings_time_control = value;
+    fn account_cancel_rename_player(&mut self, cx: &mut Context<Self>) {
+        self.accounts.renaming_player = None;
+        self.accounts.error = None;
+        cx.notify();
+    }
+
+    fn account_save_rename_player(&mut self, cx: &mut Context<Self>) {
+        let Some(old) = self.accounts.renaming_player.clone() else {
+            return;
+        };
+        let new = self
+            .accounts
+            .player_rename_field
+            .read(cx)
+            .text()
+            .trim()
+            .to_string();
+        if new.is_empty() {
+            self.accounts.error = Some(t("Name is required").to_string());
+            cx.notify();
+            return;
         }
+        for session in &mut self.accounts.sessions {
+            if session_player_name(session) == old {
+                session.player = Some(new.clone());
+                session.updated_at = now_ms();
+            }
+        }
+        self.accounts.renaming_player = None;
+        self.accounts.error = None;
+        self.persist_accounts();
+        self.toast_success(t("Alias renamed"), cx);
+        if self.accounts.personal.player.as_deref() == Some(old.as_str()) {
+            self.accounts.personal.player = Some(new.clone());
+            self.player_card_start_fide_match(PlayerCardSource::Accounts, new, cx);
+        }
+        self.refresh_accounts_personal(cx);
         cx.notify();
     }
 
     pub(crate) fn home_import_open(&mut self, cx: &mut Context<Self>) {
         self.accounts.home_import_open = true;
+        self.accounts.home_import_tab = ImportTab::Pgn;
         self.accounts.home_import_loading = false;
         self.accounts.home_import_error.clear();
+        self.accounts.home_import_fen_error.clear();
+        self.accounts.home_import_file = None;
+        self.accounts.home_import_save = false;
+        self.accounts.home_import_filetype = FileType::Game;
         self.accounts.home_import_generation += 1;
         let field = self.accounts.home_import_url.clone();
         field.update(cx, |field, cx| field.set_text(String::new(), cx));
+        let pgn = self.accounts.home_import_pgn.clone();
+        pgn.update(cx, |input, cx| {
+            input.set_text(String::new(), cx);
+            input.set_disabled(false, cx);
+        });
+        let name = self.accounts.home_import_name.clone();
+        name.update(cx, |field, cx| field.set_text(String::new(), cx));
+        let fen = self.accounts.home_import_fen.clone();
+        fen.update(cx, |field, cx| field.set_text(String::new(), cx));
         cx.notify();
     }
 
@@ -1624,6 +1746,266 @@ impl Workspace {
         self.accounts.home_import_open = false;
         self.accounts.home_import_loading = false;
         self.accounts.home_import_generation += 1;
+        cx.notify();
+    }
+
+    pub(crate) fn home_import_set_tab(&mut self, tab: ImportTab, cx: &mut Context<Self>) {
+        if self.accounts.home_import_loading {
+            return;
+        }
+        self.accounts.home_import_tab = tab;
+        self.accounts.home_import_error.clear();
+        self.accounts.home_import_fen_error.clear();
+        cx.notify();
+    }
+
+    pub(crate) fn home_import_set_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let stem = path
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        self.accounts.home_import_file = Some(path);
+        self.accounts.home_import_error.clear();
+        self.accounts
+            .home_import_name
+            .update(cx, |field, cx| field.set_text(stem, cx));
+        let pgn = self.accounts.home_import_pgn.clone();
+        pgn.update(cx, |input, cx| input.set_disabled(true, cx));
+        cx.notify();
+    }
+
+    pub(crate) fn home_import_clear_file(&mut self, cx: &mut Context<Self>) {
+        self.accounts.home_import_file = None;
+        self.accounts.home_import_error.clear();
+        let pgn = self.accounts.home_import_pgn.clone();
+        pgn.update(cx, |input, cx| input.set_disabled(false, cx));
+        self.accounts
+            .home_import_name
+            .update(cx, |field, cx| field.set_text(String::new(), cx));
+        cx.notify();
+    }
+
+    pub(crate) fn home_import_choose_file(&mut self, cx: &mut Context<Self>) {
+        if self.accounts.home_import_loading {
+            return;
+        }
+        let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(t("Select PGN file").into()),
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(mut paths))) = paths.await
+                && let Some(path) = paths.pop()
+            {
+                this.update(cx, |view, cx| view.home_import_set_file(path, cx))
+                    .ok();
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn home_import_toggle_save(&mut self, cx: &mut Context<Self>) {
+        self.accounts.home_import_save = !self.accounts.home_import_save;
+        self.accounts.home_import_error.clear();
+        cx.notify();
+    }
+
+    pub(crate) fn home_import_set_filetype(&mut self, kind: FileType, cx: &mut Context<Self>) {
+        self.accounts.home_import_filetype = kind;
+        cx.notify();
+    }
+
+    pub(crate) fn home_import_submit(&mut self, cx: &mut Context<Self>) {
+        if self.accounts.home_import_loading {
+            return;
+        }
+        match self.accounts.home_import_tab {
+            ImportTab::Pgn => self.home_import_submit_pgn(cx),
+            ImportTab::Link => {
+                let url = self.accounts.home_import_url.read(cx).text();
+                self.home_import_from_url(url, cx);
+            }
+            ImportTab::Fen => self.home_import_submit_fen(cx),
+        }
+    }
+
+    fn home_import_submit_pgn(&mut self, cx: &mut Context<Self>) {
+        let (text, source_path) = if let Some(path) = self.accounts.home_import_file.clone() {
+            match std::fs::read(&path) {
+                Ok(bytes) => (ec_db::pgn_format::decode_pgn_text(&bytes), Some(path)),
+                Err(error) => {
+                    self.accounts.home_import_error =
+                        format!("{}: {error}", t("Could not read file"));
+                    cx.notify();
+                    return;
+                }
+            }
+        } else {
+            (self.accounts.home_import_pgn.read(cx).text(), None)
+        };
+        if text.trim().is_empty() {
+            self.accounts.home_import_error = t("Enter a PGN or select a PGN file").to_string();
+            cx.notify();
+            return;
+        }
+        if let Err(error) = Tree::parse(&text) {
+            self.accounts.home_import_error = format!("{}: {error}", t("Invalid PGN"));
+            cx.notify();
+            return;
+        }
+        if self.accounts.home_import_save {
+            let name = self
+                .accounts
+                .home_import_name
+                .read(cx)
+                .text()
+                .trim()
+                .to_string();
+            if name.is_empty() {
+                self.accounts.home_import_error = t("Please enter a name").to_string();
+                cx.notify();
+                return;
+            }
+            let dir = files::document_dir(
+                self.accounts
+                    .profile_dir
+                    .as_deref()
+                    .or(self.profile_dir.as_deref()),
+            );
+            match files::create_file(&dir, &name, self.accounts.home_import_filetype, Some(&text)) {
+                Ok(path) => {
+                    self.accounts.home_import_error.clear();
+                    self.files_refresh(cx);
+                    self.toast_success(
+                        format!("{}: {}", t("Saved to collection"), path.display()),
+                        cx,
+                    );
+                    self.home_import_close(cx);
+                    self.load_game(Some(path), 0, cx);
+                }
+                Err(error) => {
+                    self.accounts.home_import_error = error.to_string();
+                    cx.notify();
+                }
+            }
+            return;
+        }
+        if let Some(path) = source_path {
+            self.home_import_close(cx);
+            self.load_game(Some(path), 0, cx);
+            return;
+        }
+        match Tree::parse(&text) {
+            Ok(tree) => {
+                self.accounts.home_import_error.clear();
+                self.home_import_close(cx);
+                let mut doc = Document::new(tree, None, 0, None);
+                doc.custom_title = crate::game_title(&doc.tree);
+                self.add_or_convert_new_tab(doc, cx);
+            }
+            Err(error) => {
+                self.accounts.home_import_error = format!("{}: {error}", t("Invalid PGN"));
+                cx.notify();
+            }
+        }
+    }
+
+    fn home_import_submit_fen(&mut self, cx: &mut Context<Self>) {
+        let fen = self
+            .accounts
+            .home_import_fen
+            .read(cx)
+            .text()
+            .trim()
+            .to_string();
+        if fen.is_empty() {
+            self.accounts.home_import_fen_error = t("Enter a FEN").to_string();
+            cx.notify();
+            return;
+        }
+        match Tree::from_fen(&fen) {
+            Ok(tree) => {
+                self.accounts.home_import_fen_error.clear();
+                self.accounts.home_import_error.clear();
+                self.home_import_close(cx);
+                let mut doc = Document::new(tree, None, 0, None);
+                doc.custom_title = Some(t("Analysis Board").to_string());
+                self.add_or_convert_new_tab(doc, cx);
+            }
+            Err(error) => {
+                self.accounts.home_import_fen_error = format!("{}: {error}", t("Invalid FEN"));
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn home_import_prompt_image(&mut self, cx: &mut Context<Self>) {
+        if self.accounts.home_import_loading {
+            return;
+        }
+        let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(t("Import from image").into()),
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(mut paths))) = paths.await
+                && let Some(path) = paths.pop()
+            {
+                this.update(cx, |view, cx| view.home_import_recognize_image(path, cx))
+                    .ok();
+            }
+        })
+        .detach();
+    }
+
+    fn home_import_recognize_image(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.accounts.home_import_error.clear();
+        self.accounts.home_import_fen_error.clear();
+        self.accounts.home_import_loading = true;
+        self.accounts.home_import_generation += 1;
+        let generation = self.accounts.home_import_generation;
+        let future = async move {
+            let result = tokio::task::spawn_blocking(move || {
+                let weights = crate::diagram::model_path()?;
+                let path = path
+                    .to_str()
+                    .ok_or("Image path is not valid UTF-8")?
+                    .to_owned();
+                ec_services::vision::recognize(&path, &weights)
+            })
+            .await;
+            match result {
+                Ok(result) => result,
+                Err(error) => Err(format!("Board recognition failed: {error}")),
+            }
+        };
+        spawn_runtime_call(
+            cx,
+            &self.accounts.runtime,
+            future,
+            move |view, result, cx| {
+                if view.accounts.home_import_generation != generation {
+                    return;
+                }
+                view.accounts.home_import_loading = false;
+                match result {
+                    Ok(placement) => {
+                        let fen = format!("{placement} w - - 0 1");
+                        let field = view.accounts.home_import_fen.clone();
+                        field.update(cx, |field, cx| field.set_text(fen, cx));
+                        view.accounts.home_import_fen_error.clear();
+                        view.accounts.home_import_error.clear();
+                    }
+                    Err(error) => {
+                        view.accounts.home_import_error = error;
+                    }
+                }
+            },
+        );
         cx.notify();
     }
 
@@ -1657,7 +2039,9 @@ impl Workspace {
                     Ok(pgn) => match Tree::parse(&pgn) {
                         Ok(tree) => {
                             view.accounts.home_import_open = false;
-                            view.add_or_convert_new_tab(Document::new(tree, None, 0, None), cx);
+                            let mut doc = Document::new(tree, None, 0, None);
+                            doc.custom_title = crate::game_title(&doc.tree);
+                            view.add_or_convert_new_tab(doc, cx);
                         }
                         Err(error) => {
                             view.accounts.home_import_error =
@@ -1674,11 +2058,6 @@ impl Workspace {
             },
         );
         cx.notify();
-    }
-
-    pub(crate) fn home_import_submit(&mut self, cx: &mut Context<Self>) {
-        let url = self.accounts.home_import_url.read(cx).text();
-        self.home_import_from_url(url, cx);
     }
 
     /// Imports a game from a URL into a new analysis tab (used by
@@ -1901,22 +2280,6 @@ fn modal_shell(
         )
 }
 
-fn filtered_games<'a>(
-    data: &'a [SiteStatsData],
-    time_control: &str,
-) -> Vec<(&'a str, &'a StatsData)> {
-    let mut games = Vec::new();
-    for entry in data {
-        let site = entry.site.as_str();
-        for game in &entry.data {
-            if time_control == "any" || get_time_control(site, &game.time_control) == time_control {
-                games.push((site, game));
-            }
-        }
-    }
-    games
-}
-
 // ---------------------------------------------------------------------------
 // Page rendering
 // ---------------------------------------------------------------------------
@@ -2070,6 +2433,9 @@ impl Workspace {
         if self.accounts.add_open {
             page = page.child(self.account_add_dialog(cx));
         }
+        if let Some(overlay) = self.player_card_overlay(PlayerCardSource::Accounts, cx) {
+            page = page.child(overlay);
+        }
         page
     }
 
@@ -2094,23 +2460,84 @@ impl Workspace {
             .p(px(theme::SPACE_MD));
         for (player, indices) in groups {
             let player_for_remove = player.clone();
-            content = content.child(
+            let renaming = self.accounts.renaming_player.as_deref() == Some(player.as_str());
+            let header_row = if renaming {
                 div()
                     .flex()
-                    .flex_col()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(self.accounts.player_rename_field.clone()),
+                    )
+                    .child(
+                        icon_button(
+                            "account-player-rename-save",
+                            "circle-check",
+                            "Save player name",
+                            false,
+                            26.,
+                        )
+                        .debug_selector(|| "account-player-rename-save".into())
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            view.account_save_rename_player(cx);
+                        })),
+                    )
+                    .child(
+                        icon_button(
+                            "account-player-rename-cancel",
+                            "x",
+                            "Cancel rename",
+                            false,
+                            26.,
+                        )
+                        .debug_selector(|| "account-player-rename-cancel".into())
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            view.account_cancel_rename_player(cx);
+                        })),
+                    )
+            } else {
+                let player_for_rename = player.clone();
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
                     .gap(px(8.))
+                    .child(
+                        div()
+                            .text_size(px(16.))
+                            .font_weight(theme::WEIGHT_BOLD)
+                            .text_color(theme::text_bright())
+                            .child(player),
+                    )
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .justify_between()
-                            .gap(px(8.))
+                            .gap(px(2.))
                             .child(
-                                div()
-                                    .text_size(px(16.))
-                                    .font_weight(theme::WEIGHT_BOLD)
-                                    .text_color(theme::text_bright())
-                                    .child(player),
+                                icon_button(
+                                    format!("account-player-rename-{}", player_for_remove),
+                                    "edit",
+                                    "Rename player",
+                                    false,
+                                    26.,
+                                )
+                                .debug_selector({
+                                    let player = player_for_remove.clone();
+                                    move || format!("account-player-rename-{player}")
+                                })
+                                .on_click(cx.listener(
+                                    move |view, _, _, cx| {
+                                        view.account_start_rename_player(
+                                            player_for_rename.clone(),
+                                            cx,
+                                        );
+                                    },
+                                )),
                             )
                             .child(
                                 icon_button(
@@ -2131,6 +2558,13 @@ impl Workspace {
                                 )),
                             ),
                     )
+            };
+            content = content.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(header_row)
                     .child(div().h(px(1.)).bg(theme::border()))
                     .children(
                         indices
@@ -2442,142 +2876,75 @@ impl Workspace {
         let player_name = personal.player.clone().unwrap_or_default();
         let header = div()
             .flex()
-            .flex_col()
-            .gap(px(10.))
+            .items_center()
+            .gap(px(8.))
+            .flex_wrap()
             .p(px(theme::SPACE_MD))
             .border_b_1()
             .border_color(theme::border())
-            .child(
+            .children(players.iter().map(|player| {
+                let active = *player == player_name;
+                let player_click = player.clone();
                 div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .flex_wrap()
-                    .children(players.iter().map(|player| {
-                        let active = *player == player_name;
-                        let player_click = player.clone();
-                        div()
-                            .id(format!("personal-player-{player}"))
-                            .debug_selector({
-                                let player = player.clone();
-                                move || format!("personal-player-{player}")
-                            })
-                            .role(Role::Button)
-                            .aria_label(player.clone())
-                            .aria_selected(active)
-                            .tab_index(0)
-                            .focus(|style| style.border_color(theme::focus_ring()))
-                            .px(px(10.))
-                            .py(px(4.))
-                            .rounded(px(theme::RADIUS_SM))
-                            .border_1()
-                            .border_color(if active {
-                                theme::primary()
-                            } else {
-                                theme::border()
-                            })
-                            .bg(if active {
-                                theme::primary_light()
-                            } else {
-                                theme::surface()
-                            })
-                            .text_size(px(theme::FONT_SM))
-                            .font_weight(theme::WEIGHT_MEDIUM)
-                            .text_color(if active {
-                                theme::primary_light_text()
-                            } else {
-                                theme::text()
-                            })
-                            .cursor_pointer()
-                            .hover(|style| style.bg(theme::surface_hover()))
-                            .child(player.clone())
-                            .on_click(cx.listener(move |view, _, _, cx| {
-                                view.personal_select_player(player_click.clone(), cx);
-                            }))
-                    })),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(2.))
-                    .child(
-                        div()
-                            .id("personal-tab-overview")
-                            .debug_selector(|| "personal-tab-overview".into())
-                            .role(Role::Tab)
-                            .aria_label(t("Overview"))
-                            .aria_selected(personal.tab == PersonalTab::Overview)
-                            .tab_index(0)
-                            .focus(|style| style.border_color(theme::focus_ring()))
-                            .px(px(14.))
-                            .py(px(6.))
-                            .border_b_2()
-                            .border_color(if personal.tab == PersonalTab::Overview {
-                                theme::primary()
-                            } else {
-                                theme::border().opacity(0.0)
-                            })
-                            .text_size(px(theme::FONT_SM))
-                            .font_weight(theme::WEIGHT_MEDIUM)
-                            .text_color(if personal.tab == PersonalTab::Overview {
-                                theme::text_bright()
-                            } else {
-                                theme::dimmed()
-                            })
-                            .cursor_pointer()
-                            .hover(|style| style.bg(theme::surface_hover()))
-                            .child(t("Overview"))
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                view.personal_set_tab(PersonalTab::Overview, cx);
-                            })),
-                    )
-                    .child(
-                        div()
-                            .id("personal-tab-ratings")
-                            .debug_selector(|| "personal-tab-ratings".into())
-                            .role(Role::Tab)
-                            .aria_label(t("Ratings"))
-                            .aria_selected(personal.tab == PersonalTab::Ratings)
-                            .tab_index(0)
-                            .focus(|style| style.border_color(theme::focus_ring()))
-                            .px(px(14.))
-                            .py(px(6.))
-                            .border_b_2()
-                            .border_color(if personal.tab == PersonalTab::Ratings {
-                                theme::primary()
-                            } else {
-                                theme::border().opacity(0.0)
-                            })
-                            .text_size(px(theme::FONT_SM))
-                            .font_weight(theme::WEIGHT_MEDIUM)
-                            .text_color(if personal.tab == PersonalTab::Ratings {
-                                theme::text_bright()
-                            } else {
-                                theme::dimmed()
-                            })
-                            .cursor_pointer()
-                            .hover(|style| style.bg(theme::surface_hover()))
-                            .child(t("Ratings"))
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                view.personal_set_tab(PersonalTab::Ratings, cx);
-                            })),
-                    ),
-            );
-        let mut content = div()
-            .id("personal-content")
+                    .id(format!("personal-player-{player}"))
+                    .debug_selector({
+                        let player = player.clone();
+                        move || format!("personal-player-{player}")
+                    })
+                    .role(Role::Button)
+                    .aria_label(player.clone())
+                    .aria_selected(active)
+                    .tab_index(0)
+                    .focus(|style| style.border_color(theme::focus_ring()))
+                    .px(px(10.))
+                    .py(px(4.))
+                    .rounded(px(theme::RADIUS_SM))
+                    .border_1()
+                    .border_color(if active {
+                        theme::primary()
+                    } else {
+                        theme::border()
+                    })
+                    .bg(if active {
+                        theme::primary_light()
+                    } else {
+                        theme::surface()
+                    })
+                    .text_size(px(theme::FONT_SM))
+                    .font_weight(theme::WEIGHT_MEDIUM)
+                    .text_color(if active {
+                        theme::primary_light_text()
+                    } else {
+                        theme::text()
+                    })
+                    .cursor_pointer()
+                    .hover(|style| style.bg(theme::surface_hover()))
+                    .child(player.clone())
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        view.personal_select_player(player_click.clone(), cx);
+                    }))
+            }));
+        let mut outer = card()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .min_h_0()
             .flex()
             .flex_col()
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .p(px(theme::SPACE_MD))
-            .gap(px(12.));
+            .overflow_hidden()
+            .border_2()
+            .border_color(theme::border())
+            .child(header);
         if !personal.error.is_empty() {
-            content = content.child(alert_box(personal.error.clone(), theme::danger()));
+            outer = outer.child(
+                div()
+                    .px(px(theme::SPACE_MD))
+                    .pt(px(8.))
+                    .child(alert_box(personal.error.clone(), theme::danger())),
+            );
         }
         if personal.loading && personal.info.is_none() {
-            content = content.child(
+            outer = outer.child(
                 div()
                     .flex()
                     .items_center()
@@ -2591,7 +2958,7 @@ impl Workspace {
             );
         } else if let Some(info) = &personal.info {
             if info.is_empty() {
-                content = content.child(
+                outer = outer.child(
                     div()
                         .flex()
                         .flex_col()
@@ -2632,498 +2999,17 @@ impl Workspace {
                         ),
                 );
             } else {
-                match personal.tab {
-                    PersonalTab::Overview => {
-                        content = content.child(self.overview_panel(info, cx));
-                    }
-                    PersonalTab::Ratings => {
-                        content = content.child(self.ratings_panel(info, cx));
-                    }
-                }
+                let data = PlayerCardData {
+                    name: &player_name,
+                    sites: info,
+                    is_database: false,
+                    websites: self.account_player_websites(&player_name),
+                    opening_file: self.account_opening_file(&player_name),
+                };
+                outer = outer.child(self.player_card_panel(PlayerCardSource::Accounts, data, cx));
             }
         }
-        card()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .min_h_0()
-            .overflow_hidden()
-            .border_2()
-            .border_color(theme::border())
-            .child(header)
-            .child(content)
-    }
-
-    fn time_control_selector(&self, current: &str, overview: bool, cx: &mut Context<Self>) -> Div {
-        let controls = [
-            "any",
-            "ultra_bullet",
-            "bullet",
-            "blitz",
-            "rapid",
-            "classical",
-            "daily",
-            "correspondence",
-        ]
-        .into_iter()
-        .map(|key| {
-            let active = current == key;
-            let value = key.to_string();
-            let prefix = if overview {
-                "overview-tc"
-            } else {
-                "ratings-tc"
-            };
-            div()
-                .id(format!("{prefix}-{key}"))
-                .debug_selector(move || format!("{prefix}-{key}"))
-                .role(Role::Button)
-                .aria_label(time_control_label(key))
-                .aria_selected(active)
-                .tab_index(0)
-                .focus(|style| style.border_color(theme::focus_ring()))
-                .flex()
-                .items_center()
-                .justify_center()
-                .h(px(28.))
-                .px(px(10.))
-                .rounded(px(theme::RADIUS_SM))
-                .border_1()
-                .border_color(if active {
-                    theme::primary()
-                } else {
-                    theme::border()
-                })
-                .bg(if active {
-                    theme::primary()
-                } else {
-                    theme::surface()
-                })
-                .text_size(px(theme::FONT_XS))
-                .font_weight(theme::WEIGHT_MEDIUM)
-                .text_color(if active {
-                    theme::text_bright()
-                } else {
-                    theme::text()
-                })
-                .cursor_pointer()
-                .hover(|style| style.bg(theme::surface_hover()))
-                .child(t(time_control_label(key)))
-                .on_click(cx.listener(move |view, _, _, cx| {
-                    view.personal_set_time_control(overview, value.clone(), cx);
-                }))
-        });
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(6.))
-            .child(
-                div()
-                    .text_size(px(theme::FONT_XS))
-                    .text_color(theme::dimmed())
-                    .child(t("Time control")),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(px(4.))
-                    .children(controls),
-            )
-    }
-
-    fn overview_panel(&self, info: &[SiteStatsData], cx: &mut Context<Self>) -> Div {
-        let time_control = self.accounts.personal.overview_time_control.clone();
-        let games = filtered_games(info, &time_control);
-        let total = games.len();
-        let won = games
-            .iter()
-            .filter(|(_, game)| game.result == ec_db::GameOutcome::Won)
-            .count();
-        let drawn = games
-            .iter()
-            .filter(|(_, game)| game.result == ec_db::GameOutcome::Drawn)
-            .count();
-        let lost = games
-            .iter()
-            .filter(|(_, game)| game.result == ec_db::GameOutcome::Lost)
-            .count();
-        let mut panel = div()
-            .flex()
-            .flex_col()
-            .gap(px(12.))
-            .child(self.time_control_selector(&time_control, true, cx))
-            .child(
-                div().flex().items_center().justify_between().child(
-                    div()
-                        .text_size(px(theme::FONT_SM))
-                        .font_weight(theme::WEIGHT_MEDIUM)
-                        .text_color(theme::text_bright())
-                        .child(format!("{total} {}", t("games"))),
-                ),
-            );
-        if total == 0 {
-            panel = panel.child(
-                div()
-                    .py(px(24.))
-                    .text_size(px(theme::FONT_SM))
-                    .text_color(theme::dimmed())
-                    .child(t("No games for this time control.")),
-            );
-            return panel;
-        }
-        let results = div()
-            .flex()
-            .flex_col()
-            .gap(px(8.))
-            .child(
-                div().flex().items_center().gap(px(6.)).child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(theme::dimmed())
-                        .child(t("Results")),
-                ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .w_full()
-                    .h(px(10.))
-                    .rounded_full()
-                    .bg(theme::surface_hover())
-                    .overflow_hidden()
-                    .when(won > 0, |row| {
-                        row.child(
-                            div()
-                                .h_full()
-                                .w(relative(won as f32 / total as f32))
-                                .bg(theme::success()),
-                        )
-                    })
-                    .when(drawn > 0, |row| {
-                        row.child(
-                            div()
-                                .h_full()
-                                .w(relative(drawn as f32 / total as f32))
-                                .bg(theme::dimmed()),
-                        )
-                    })
-                    .when(lost > 0, |row| {
-                        row.child(
-                            div()
-                                .h_full()
-                                .w(relative(lost as f32 / total as f32))
-                                .bg(theme::danger()),
-                        )
-                    }),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(14.))
-                    .flex_wrap()
-                    .children(
-                        [
-                            ("Wins", won, theme::success()),
-                            ("Draws", drawn, theme::dimmed()),
-                            ("Losses", lost, theme::danger()),
-                        ]
-                        .map(|(label, count, color)| {
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(4.))
-                                .child(div().size(px(8.)).rounded_full().bg(color))
-                                .child(
-                                    div()
-                                        .text_size(px(theme::FONT_XS))
-                                        .text_color(theme::dimmed())
-                                        .child(t(label)),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(px(theme::FONT_XS))
-                                        .font_weight(theme::WEIGHT_MEDIUM)
-                                        .text_color(theme::text_bright())
-                                        .child(count.to_string()),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(px(theme::FONT_XS))
-                                        .text_color(theme::dimmed())
-                                        .child(format!(
-                                            "{:.0}%",
-                                            count as f32 / total as f32 * 100.0
-                                        )),
-                                )
-                        }),
-                    ),
-            );
-        panel = panel.child(results);
-
-        // Activity bars grouped by month (or year for long histories).
-        let mut months: BTreeMap<String, (u32, u32, u32, u32)> = BTreeMap::new();
-        for (_, game) in &games {
-            let date = game.date.replace('.', "-");
-            if date.len() < 7 || date.as_bytes().get(4) != Some(&b'-') {
-                continue;
-            }
-            let key = date[..7].to_string();
-            let entry = months.entry(key).or_default();
-            entry.0 += 1;
-            match game.result {
-                ec_db::GameOutcome::Won => entry.1 += 1,
-                ec_db::GameOutcome::Drawn => entry.2 += 1,
-                ec_db::GameOutcome::Lost => entry.3 += 1,
-            }
-        }
-        let buckets: Vec<(String, (u32, u32, u32, u32))> = if months.len() > 36 {
-            let mut years: BTreeMap<String, (u32, u32, u32, u32)> = BTreeMap::new();
-            for (month, counts) in months {
-                let year = month[..4].to_string();
-                let entry = years.entry(year).or_default();
-                entry.0 += counts.0;
-                entry.1 += counts.1;
-                entry.2 += counts.2;
-                entry.3 += counts.3;
-            }
-            years.into_iter().collect()
-        } else {
-            months.into_iter().collect()
-        };
-        if !buckets.is_empty() {
-            let max_count = buckets
-                .iter()
-                .map(|(_, counts)| counts.0)
-                .max()
-                .unwrap_or(1)
-                .max(1);
-            let mut chart = div()
-                .id("accounts-activity-chart")
-                .flex()
-                .items_end()
-                .gap(px(4.))
-                .h(px(150.))
-                .overflow_x_scroll()
-                .pt(px(6.));
-            for (label, (count, won, draw, lost)) in buckets {
-                let bar_h = (count as f32 / max_count as f32) * 118.0;
-                let won_h = bar_h * won as f32 / count as f32;
-                let draw_h = bar_h * draw as f32 / count as f32;
-                let lost_h = bar_h * lost as f32 / count as f32;
-                chart = chart.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .gap(px(4.))
-                        .w(px(34.))
-                        .flex_none()
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .justify_end()
-                                .w(px(20.))
-                                .h(px(118.))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_col()
-                                        .w_full()
-                                        .h(px(bar_h.max(1.0)))
-                                        .child(div().w_full().h(px(lost_h)).bg(theme::danger()))
-                                        .child(div().w_full().h(px(draw_h)).bg(theme::dimmed()))
-                                        .child(div().w_full().h(px(won_h)).bg(theme::success())),
-                                ),
-                        )
-                        .child(div().text_size(px(10.)).text_color(theme::dimmed()).child(
-                            if label.len() >= 7 {
-                                label[2..].to_string()
-                            } else {
-                                label
-                            },
-                        )),
-                );
-            }
-            panel = panel.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.))
-                    .pt(px(4.))
-                    .border_t_1()
-                    .border_color(theme::border())
-                    .child(
-                        div()
-                            .text_size(px(theme::FONT_SM))
-                            .font_weight(theme::WEIGHT_MEDIUM)
-                            .text_color(theme::text_bright())
-                            .child(t("Activity")),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(theme::dimmed())
-                            .child(t("Games per month")),
-                    )
-                    .child(chart),
-            );
-        }
-        panel
-    }
-
-    fn ratings_panel(&self, info: &[SiteStatsData], cx: &mut Context<Self>) -> Div {
-        let time_control = self.accounts.personal.ratings_time_control.clone();
-        let games = filtered_games(info, &time_control);
-        let mut dates: BTreeMap<i64, (String, i32)> = BTreeMap::new();
-        for (_, game) in games {
-            if game.player_elo <= 0 {
-                continue;
-            }
-            let Some(days) = parse_date_days(&game.date) else {
-                continue;
-            };
-            dates
-                .entry(days)
-                .and_modify(|(_, elo)| *elo = (*elo).max(game.player_elo))
-                .or_insert_with(|| (game.date.replace('.', "-"), game.player_elo));
-        }
-        let points: Vec<(String, i32)> = dates.into_values().collect();
-        let mut panel = div()
-            .flex()
-            .flex_col()
-            .gap(px(12.))
-            .child(self.time_control_selector(&time_control, false, cx));
-        if points.is_empty() {
-            panel = panel.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .py(px(48.))
-                    .text_size(px(theme::FONT_SM))
-                    .text_color(theme::dimmed())
-                    .child(t("No games with ratings in this period.")),
-            );
-            return panel;
-        }
-        let first = points.first().unwrap().1;
-        let last = points.last().unwrap().1;
-        let peak = points.iter().map(|(_, elo)| *elo).max().unwrap_or(0);
-        let change = last - first;
-        let min_elo = points.iter().map(|(_, elo)| *elo).min().unwrap_or(0);
-        let max_elo = peak;
-        let domain_min = ((min_elo as f32) / 50.0).floor() * 50.0;
-        let domain_max = (((max_elo + 1) as f32) / 50.0).ceil() * 50.0;
-        let domain_span = (domain_max - domain_min).max(50.0);
-        let stride = (points.len() as f32 / 120.0).ceil().max(1.0) as usize;
-        let sampled: Vec<&(String, i32)> = points.iter().step_by(stride).collect();
-
-        let mut chart = div()
-            .flex()
-            .items_end()
-            .gap(px(1.))
-            .flex_1()
-            .min_w_0()
-            .h(px(130.))
-            .px(px(4.))
-            .pt(px(6.));
-        for (_, elo) in &sampled {
-            let fraction = ((*elo as f32 - domain_min) / domain_span).clamp(0.02, 1.0);
-            chart = chart.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .justify_end()
-                    .flex_1()
-                    .min_w(px(1.))
-                    .h_full()
-                    .child(
-                        div()
-                            .w_full()
-                            .h(relative(fraction))
-                            .rounded_t(px(2.))
-                            .bg(theme::primary_5().opacity(0.85)),
-                    ),
-            );
-        }
-        let chart_card = div()
-            .flex()
-            .items_end()
-            .gap(px(6.))
-            .p(px(8.))
-            .rounded(px(theme::RADIUS_SM))
-            .border_1()
-            .border_color(theme::border())
-            .bg(theme::surface_deep())
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .justify_between()
-                    .h(px(136.))
-                    .child(
-                        div()
-                            .text_size(px(10.))
-                            .text_color(theme::dimmed())
-                            .child(format!("{domain_max:.0}")),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(10.))
-                            .text_color(theme::dimmed())
-                            .child(format!("{domain_min:.0}")),
-                    ),
-            )
-            .child(chart);
-        panel = panel.child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(px(10.))
-                .flex_wrap()
-                .child(
-                    div()
-                        .text_size(px(theme::FONT_SM))
-                        .font_weight(theme::WEIGHT_MEDIUM)
-                        .text_color(theme::text_bright())
-                        .child(t("Rating history")),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(10.))
-                        .child(metric(t("Latest"), last.to_string()))
-                        .child(metric(t("Highest"), peak.to_string()))
-                        .child(metric(
-                            t("Change"),
-                            format!("{}{change}", if change >= 0 { "+" } else { "" }),
-                        )),
-                )
-                .child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(theme::dimmed())
-                        .child(format!(
-                            "{} – {}",
-                            points.first().unwrap().0,
-                            points.last().unwrap().0
-                        )),
-                ),
-        );
-        panel = panel.child(chart_card).child(
-            div()
-                .text_size(px(11.))
-                .text_color(theme::dimmed())
-                .child(t("Ratings from games").replace("{count}", &points.len().to_string())),
-        );
-        panel
+        outer
     }
 
     fn account_add_dialog(&self, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -3368,88 +3254,376 @@ impl Workspace {
     }
 
     pub(crate) fn home_import_dialog(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let mut body = div().flex().flex_col().gap(px(12.)).p(px(theme::SPACE_MD));
+        let tab = self.accounts.home_import_tab;
+        let loading = self.accounts.home_import_loading;
+        let mut body = div()
+            .id("home-import-body")
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .p(px(12.))
+            .overflow_y_scroll();
+
+        // Import type cards: PGN / Online / FEN.
+        let tab_card =
+            |label: &'static str, target: ImportTab, key: &'static str, cx: &mut Context<Self>| {
+                let active = tab == target;
+                let debug = format!("home-import-tab-{key}");
+                let element_id = match key {
+                    "pgn" => "home-import-tab-pgn",
+                    "link" => "home-import-tab-link",
+                    _ => "home-import-tab-fen",
+                };
+                div()
+                    .id(element_id)
+                    .debug_selector(move || debug.clone())
+                    .role(Role::Button)
+                    .aria_label(t(label))
+                    .aria_selected(active)
+                    .tab_index(0)
+                    .focus(|style| style.border_color(theme::focus_ring()))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .flex_1()
+                    .flex_none()
+                    .h(px(40.))
+                    .px(px(10.))
+                    .rounded(px(theme::RADIUS_MD))
+                    .border_1()
+                    .border_color(if active {
+                        theme::primary()
+                    } else {
+                        theme::border()
+                    })
+                    .bg(if active {
+                        theme::primary_light()
+                    } else {
+                        theme::surface()
+                    })
+                    .text_size(px(theme::FONT_SM))
+                    .font_weight(theme::WEIGHT_MEDIUM)
+                    .text_color(if active {
+                        theme::primary_light_text()
+                    } else {
+                        theme::text_bright()
+                    })
+                    .cursor_pointer()
+                    .hover(|style| style.bg(theme::surface_hover()))
+                    .child(t(label))
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        view.home_import_set_tab(target, cx);
+                    }))
+            };
         body = body.child(
             div()
                 .flex()
-                .flex_col()
-                .gap(px(6.))
-                .child(
+                .items_center()
+                .gap(px(8.))
+                .opacity(if loading { 0.6 } else { 1.0 })
+                .child(tab_card("PGN", ImportTab::Pgn, "pgn", cx))
+                .child(tab_card("Online", ImportTab::Link, "link", cx))
+                .child(tab_card("FEN", ImportTab::Fen, "fen", cx)),
+        );
+
+        match tab {
+            ImportTab::Pgn => {
+                let file = self.accounts.home_import_file.clone();
+                let mut file_section = div().flex().flex_col().gap(px(6.)).child(
                     div()
                         .text_size(px(theme::FONT_SM))
                         .font_weight(theme::WEIGHT_MEDIUM)
-                        .child(t("From file")),
-                )
-                .child(
-                    button("Open PGN file…")
-                        .debug_selector(|| "home-import-file".into())
-                        .on_click(cx.listener(|view, _, window, cx| {
-                            view.home_import_close(cx);
-                            view.focus.focus(window, cx);
-                            view.open(&crate::Open, window, cx);
+                        .child(t("PGN file")),
+                );
+                if let Some(path) = file {
+                    let name = path
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| path.display().to_string());
+                    file_section = file_section.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .px(px(10.))
+                                    .py(px(8.))
+                                    .rounded(px(theme::RADIUS_SM))
+                                    .border_1()
+                                    .border_color(theme::border())
+                                    .bg(theme::surface())
+                                    .text_size(px(theme::FONT_SM))
+                                    .child(name),
+                            )
+                            .child(
+                                button("Clear")
+                                    .debug_selector(|| "home-import-file-clear".into())
+                                    .on_click(cx.listener(|view, _, _, cx| {
+                                        view.home_import_clear_file(cx);
+                                    })),
+                            ),
+                    );
+                } else {
+                    file_section = file_section
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_XS))
+                                .text_color(theme::dimmed())
+                                .child(t("Click to select a PGN file.")),
+                        )
+                        .child(
+                            button("Choose PGN file…")
+                                .debug_selector(|| "home-import-file".into())
+                                .on_click(cx.listener(|view, _, _, cx| {
+                                    view.home_import_choose_file(cx);
+                                })),
+                        );
+                }
+                body = body.child(file_section);
+                body = body.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(div().flex_1().h(px(1.)).bg(theme::border()))
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(theme::dimmed())
+                                .child(t("OR")),
+                        )
+                        .child(div().flex_1().h(px(1.)).bg(theme::border())),
+                );
+                body = body.child(labeled(
+                    t("PGN game"),
+                    None,
+                    self.accounts.home_import_pgn.clone(),
+                ));
+                let save = self.accounts.home_import_save;
+                body = body.child(
+                    div()
+                        .id("home-import-save")
+                        .debug_selector(|| "home-import-save".into())
+                        .role(Role::Button)
+                        .aria_label(t("Save to collection"))
+                        .aria_selected(save)
+                        .tab_index(0)
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .cursor_pointer()
+                        .child(checkbox("home-import-save-box", "Save to collection", save))
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .text_color(theme::text_bright())
+                                .child(t("Save to collection")),
+                        )
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            view.home_import_toggle_save(cx);
                         })),
-                ),
-        );
-        body = body.child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(div().flex_1().h(px(1.)).bg(theme::border()))
-                .child(
+                );
+                if save {
+                    body = body.child(labeled(
+                        t("Name"),
+                        None,
+                        self.accounts.home_import_name.clone(),
+                    ));
+                    let selected = self.accounts.home_import_filetype;
+                    let mut grid = div().grid().grid_cols(3).gap(px(8.));
+                    for (index, kind) in FileType::ALL.into_iter().enumerate() {
+                        let active = kind == selected;
+                        let debug = format!("home-import-filetype-{}", kind.as_str());
+                        grid = grid.child(
+                            div()
+                                .id(("home-import-filetype", index))
+                                .debug_selector(move || debug.clone())
+                                .role(Role::Button)
+                                .aria_label(t(kind.label()))
+                                .aria_selected(active)
+                                .tab_index(0)
+                                .focus(|style| style.border_color(theme::focus_ring()))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .flex_none()
+                                .h(px(30.))
+                                .rounded(px(theme::RADIUS_SM))
+                                .border_1()
+                                .border_color(if active {
+                                    theme::primary()
+                                } else {
+                                    theme::border()
+                                })
+                                .bg(if active {
+                                    theme::primary_light()
+                                } else {
+                                    theme::surface()
+                                })
+                                .text_size(px(theme::FONT_XS))
+                                .font_weight(theme::WEIGHT_MEDIUM)
+                                .text_color(if active {
+                                    theme::primary_light_text()
+                                } else {
+                                    theme::text_bright()
+                                })
+                                .cursor_pointer()
+                                .hover(|style| style.bg(theme::surface_hover()))
+                                .child(t(kind.label()))
+                                .on_click(cx.listener(move |view, _, _, cx| {
+                                    view.home_import_set_filetype(kind, cx);
+                                })),
+                        );
+                    }
+                    body = body.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_SM))
+                                    .font_weight(theme::WEIGHT_BOLD)
+                                    .child(t("File type")),
+                            )
+                            .child(grid),
+                    );
+                }
+                if !self.accounts.home_import_error.is_empty() {
+                    body = body.child(alert_box(
+                        self.accounts.home_import_error.clone(),
+                        theme::danger(),
+                    ));
+                }
+            }
+            ImportTab::Link => {
+                body = body.child(labeled(
+                    t("Game URL (lichess or chess.com)"),
+                    None,
+                    self.accounts.home_import_url.clone(),
+                ));
+                if !self.accounts.home_import_error.is_empty() {
+                    body = body.child(alert_box(
+                        self.accounts.home_import_error.clone(),
+                        theme::danger(),
+                    ));
+                }
+            }
+            ImportTab::Fen => {
+                body = body.child(
                     div()
-                        .text_size(px(11.))
-                        .text_color(theme::dimmed())
-                        .child(t("OR")),
-                )
-                .child(div().flex_1().h(px(1.)).bg(theme::border())),
-        );
-        body = body.child(labeled(
-            t("Game URL (lichess or chess.com)"),
-            None,
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(self.accounts.home_import_url.clone()),
-                )
-                .child(
-                    primary_button(
-                        "home-import-submit",
-                        if self.accounts.home_import_loading {
-                            "Importing…"
-                        } else {
-                            "Import"
-                        },
-                        "Import game from URL",
-                    )
-                    .debug_selector(|| "home-import-submit".into())
-                    .when(self.accounts.home_import_loading, |button| {
-                        button.opacity(0.6)
-                    })
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.home_import_submit(cx);
-                    })),
-                ),
-        ));
-        if !self.accounts.home_import_error.is_empty() {
-            body = body.child(alert_box(
-                self.accounts.home_import_error.clone(),
-                theme::danger(),
-            ));
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_SM))
+                                .font_weight(theme::WEIGHT_MEDIUM)
+                                .child("FEN"),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .child(self.accounts.home_import_fen.clone()),
+                                )
+                                .child(
+                                    icon_button(
+                                        "home-import-image",
+                                        if loading { "loader" } else { "photo-plus" },
+                                        "Import from image",
+                                        false,
+                                        32.,
+                                    )
+                                    .debug_selector(|| "home-import-image".into())
+                                    .when(loading, |button| button.opacity(0.5))
+                                    .on_click(cx.listener(
+                                        |view, _, _, cx| {
+                                            view.home_import_prompt_image(cx);
+                                        },
+                                    )),
+                                ),
+                        )
+                        .when(!self.accounts.home_import_fen_error.is_empty(), |column| {
+                            column.child(
+                                div()
+                                    .text_size(px(theme::FONT_XS))
+                                    .text_color(theme::danger())
+                                    .child(self.accounts.home_import_fen_error.clone()),
+                            )
+                        }),
+                );
+                if !self.accounts.home_import_error.is_empty() {
+                    body = body.child(alert_box(
+                        self.accounts.home_import_error.clone(),
+                        theme::danger(),
+                    ));
+                }
+            }
+        }
+
+        let disabled = match tab {
+            ImportTab::Pgn => {
+                self.accounts.home_import_file.is_none()
+                    && self
+                        .accounts
+                        .home_import_pgn
+                        .read(cx)
+                        .text()
+                        .trim()
+                        .is_empty()
+            }
+            ImportTab::Link => self
+                .accounts
+                .home_import_url
+                .read(cx)
+                .text()
+                .trim()
+                .is_empty(),
+            ImportTab::Fen => self
+                .accounts
+                .home_import_fen
+                .read(cx)
+                .text()
+                .trim()
+                .is_empty(),
+        };
+        let mut submit = primary_button(
+            "home-import-submit",
+            if loading { "Importing…" } else { "Import" },
+            "Import game",
+        )
+        .debug_selector(|| "home-import-submit".into())
+        .flex_1()
+        .when(disabled || loading, |button| button.opacity(0.5));
+        if !disabled && !loading {
+            submit = submit.on_click(cx.listener(|view, _, _, cx| {
+                view.home_import_submit(cx);
+            }));
         }
         body = body.child(
-            div().flex().items_center().justify_end().child(
-                button("Close")
-                    .debug_selector(|| "home-import-close".into())
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.home_import_close(cx);
-                    })),
-            ),
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .flex_none()
+                .child(
+                    button("Close")
+                        .debug_selector(|| "home-import-close".into())
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            view.home_import_close(cx);
+                        })),
+                )
+                .child(submit),
         );
         modal_shell(
             "home-import-dialog",
@@ -3459,26 +3633,6 @@ impl Workspace {
             560.,
         )
     }
-}
-
-fn metric(label: &'static str, value: String) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(4.))
-        .child(
-            div()
-                .text_size(px(theme::FONT_XS))
-                .text_color(theme::dimmed())
-                .child(t(label)),
-        )
-        .child(
-            div()
-                .text_size(px(theme::FONT_XS))
-                .font_weight(theme::WEIGHT_SEMIBOLD)
-                .text_color(theme::text_bright())
-                .child(value),
-        )
 }
 
 /// Message for a failed keychain access: what happened and what to do.
@@ -3495,7 +3649,9 @@ fn keychain_error(detail: &dyn std::fmt::Display) -> String {
 mod tests {
     use super::*;
     use crate::Page;
+    use crate::PanelTab;
     use crate::bind_keys;
+    use crate::player_card::get_time_control;
     use async_trait::async_trait;
     use ec_accounts::{
         HttpError, HttpHeaders, HttpRequest, HttpResponse, HttpStream, InMemoryCredentialStore,
@@ -3504,6 +3660,38 @@ mod tests {
     use std::collections::VecDeque;
     use std::path::Path;
     use std::time::Instant;
+
+    struct FideHttp;
+
+    #[async_trait]
+    impl HttpClient for FideHttp {
+        async fn send(
+            &self,
+            _request: HttpRequest,
+            _cancel: &ec_accounts::CancelToken,
+        ) -> Result<HttpResponse, HttpError> {
+            Ok(HttpResponse {
+                status: 200,
+                status_text: "OK".into(),
+                url: "https://lichess.org/api/fide/player".into(),
+                headers: Default::default(),
+                body: br#"[{"id":123,"name":"Alias","federation":"NOR","title":"GM","year":1990,"standard":2837,"rapid":2818,"blitz":2854}]"#.to_vec(),
+            })
+        }
+    }
+
+    struct FideOffline;
+
+    #[async_trait]
+    impl HttpClient for FideOffline {
+        async fn send(
+            &self,
+            _request: HttpRequest,
+            _cancel: &ec_accounts::CancelToken,
+        ) -> Result<HttpResponse, HttpError> {
+            Err(HttpError::Transport("fide lookup disabled in tests".into()))
+        }
+    }
 
     struct MockReply {
         status: u16,
@@ -3657,6 +3845,7 @@ mod tests {
             let mut view = Workspace::new(cx);
             let db = view.databases.service.db.clone();
             view.set_accounts_test_backend(http, store, db, profile, cx);
+            view.fide_http = Arc::new(FideOffline);
             view.focus.focus(window, cx);
             view
         })
@@ -4112,6 +4301,7 @@ mod tests {
         cx.run_until_parked();
         click(cx, "home-open");
         assert!(cx.debug_bounds("home-import-dialog").is_some());
+        click(cx, "home-import-tab-link");
         workspace.update(cx, |view, cx| {
             view.accounts.home_import_url.update(cx, |field, cx| {
                 field.set_text("https://lichess.org/abcdefgh".into(), cx)
@@ -4135,6 +4325,412 @@ mod tests {
             assert_eq!(view.tree(cx).nodes()[2].san, "d5");
         });
         assert!(cx.debug_bounds("home-import-dialog").is_none());
+    }
+
+    #[gpui::test]
+    fn import_dialog_pgn_paste_validation_save_and_overwrite_guard(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let docs = tempfile::tempdir().unwrap();
+        files::set_document_dir(profile.path(), docs.path()).unwrap();
+        let http = MockHttp::new(Vec::new());
+        let store = Arc::new(InMemoryCredentialStore::new());
+        let (workspace, cx) =
+            open_accounts_workspace(cx, profile.path(), http.clone(), store.clone());
+        workspace.update(cx, |view, cx| view.navigate_sidebar(Page::Home, cx));
+        cx.run_until_parked();
+        click(cx, "home-open");
+        assert!(cx.debug_bounds("home-import-dialog").is_some());
+        assert!(cx.debug_bounds("home-import-pgn").is_some());
+        assert!(cx.debug_bounds("home-import-file").is_some());
+        assert!(cx.debug_bounds("home-import-save").is_some());
+        // Empty PGN: submit is disabled (no listener), dialog stays open.
+        click(cx, "home-import-submit");
+        assert!(cx.debug_bounds("home-import-dialog").is_some());
+
+        // Invalid PGN shows a validation error and stays open.
+        workspace.update(cx, |view, cx| {
+            view.accounts.home_import_pgn.update(cx, |input, cx| {
+                input.set_text("[Event \"Test\"]\n\n1. e4 e5 2. Nf6 *".into(), cx);
+            });
+        });
+        cx.run_until_parked();
+        click(cx, "home-import-submit");
+        workspace.read_with(cx, |view, _| {
+            assert!(view.accounts.home_import_error.contains("Invalid PGN"));
+            assert!(view.accounts.home_import_open);
+        });
+
+        // Valid pasted PGN opens a new analysis tab and preserves newlines.
+        workspace.update(cx, |view, cx| {
+            view.accounts.home_import_pgn.update(cx, |input, cx| {
+                input.set_text(
+                    "[Event \"Pasted\"]\n[White \"Alice\"]\n[Black \"Bob\"]\n\n1. d4 d5 *".into(),
+                    cx,
+                );
+            });
+        });
+        assert_eq!(
+            workspace.read_with(cx, |view, cx| {
+                view.accounts.home_import_pgn.read(cx).text()
+            }),
+            "[Event \"Pasted\"]\n[White \"Alice\"]\n[Black \"Bob\"]\n\n1. d4 d5 *"
+        );
+        click(cx, "home-import-submit");
+        wait_until(cx, &workspace, |view, cx| {
+            !view.accounts.home_import_open
+                && view.documents.len() == 1
+                && !view.documents[0].read(cx).new_tab
+                && view.tree(cx).nodes().len() == 3
+        });
+        workspace.read_with(cx, |view, cx| {
+            assert_eq!(view.tree(cx).nodes()[1].san, "d4");
+            assert_eq!(view.tree(cx).nodes()[2].san, "d5");
+            assert_eq!(view.documents[0].read(cx).title(cx), "Alice - Bob");
+        });
+
+        // Save to collection: reveals name + filetype controls.
+        workspace.update(cx, |view, cx| view.navigate_sidebar(Page::Home, cx));
+        cx.run_until_parked();
+        click(cx, "home-open");
+        assert!(cx.debug_bounds("home-import-dialog").is_some());
+        click(cx, "home-import-save");
+        assert!(cx.debug_bounds("home-import-filetype-game").is_some());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            view.accounts.home_import_pgn.update(cx, |input, cx| {
+                input.set_text(
+                    "[Event \"Saved\"]\n[White \"Carol\"]\n[Black \"Dan\"]\n\n1. c4 e5 *".into(),
+                    cx,
+                );
+            });
+            view.accounts.home_import_name.update(cx, |field, cx| {
+                field.set_text("saved game".into(), cx);
+            });
+        });
+        cx.run_until_parked();
+        click(cx, "home-import-filetype-repertoire");
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(view.accounts.home_import_filetype, FileType::Repertoire);
+        });
+        click(cx, "home-import-submit");
+        let created = docs.path().join("saved game.pgn");
+        assert!(created.exists());
+        let metadata: files::FileInfoMetadata =
+            serde_json::from_slice(&std::fs::read(docs.path().join("saved game.info")).unwrap())
+                .unwrap();
+        assert_eq!(metadata.kind, FileType::Repertoire);
+        assert!(
+            std::fs::read_to_string(&created)
+                .unwrap()
+                .contains("1. c4 e5")
+        );
+        // Existing files are never overwritten: a second save with the same
+        // name fails with an error and leaves the original content intact.
+        wait_until(cx, &workspace, |view, _| {
+            !view.accounts.home_import_open && view.documents.len() == 2 && view.game == 1
+        });
+        workspace.update(cx, |view, cx| {
+            view.navigate_sidebar(Page::Home, cx);
+            view.home_import_open(cx);
+        });
+        cx.run_until_parked();
+        click(cx, "home-import-save");
+        workspace.update(cx, |view, cx| {
+            view.accounts.home_import_pgn.update(cx, |input, cx| {
+                input.set_text("[Event \"Other\"]\n\n1. Nf3 Nf6 *".into(), cx);
+            });
+            view.accounts.home_import_name.update(cx, |field, cx| {
+                field.set_text("saved game".into(), cx);
+            });
+        });
+        cx.run_until_parked();
+        click(cx, "home-import-submit");
+        workspace.read_with(cx, |view, _| {
+            assert!(!view.accounts.home_import_error.is_empty());
+            assert!(view.accounts.home_import_error.contains("exists"));
+            assert!(view.accounts.home_import_open);
+        });
+        assert!(
+            std::fs::read_to_string(&created)
+                .unwrap()
+                .contains("1. c4 e5")
+        );
+        assert!(!std::fs::read_to_string(&created).unwrap().contains("Nf3"));
+
+        // Save with an empty name is refused.
+        workspace.update(cx, |view, cx| {
+            view.accounts.home_import_name.update(cx, |field, cx| {
+                field.set_text(String::new(), cx);
+            });
+        });
+        cx.run_until_parked();
+        // The submit button is still enabled because a PGN is present.
+        click(cx, "home-import-submit");
+        workspace.read_with(cx, |view, _| {
+            assert!(view.accounts.home_import_open);
+            assert!(!view.accounts.home_import_error.is_empty());
+        });
+    }
+
+    #[gpui::test]
+    fn import_dialog_file_selection_and_fen_tab(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let docs = tempfile::tempdir().unwrap();
+        files::set_document_dir(profile.path(), docs.path()).unwrap();
+        let source_dir = tempfile::tempdir().unwrap();
+        let source = source_dir.path().join("chosen.pgn");
+        std::fs::write(
+            &source,
+            "[Event \"Chosen\"]\n[White \"Eve\"]\n[Black \"Frank\"]\n\n1. e4 c5 *",
+        )
+        .unwrap();
+        let http = MockHttp::new(Vec::new());
+        let store = Arc::new(InMemoryCredentialStore::new());
+        let (workspace, cx) =
+            open_accounts_workspace(cx, profile.path(), http.clone(), store.clone());
+        workspace.update(cx, |view, cx| view.navigate_sidebar(Page::Home, cx));
+        cx.run_until_parked();
+        click(cx, "home-open");
+        // Selecting a PGN file sets the name, disables the paste box and opens
+        // the source file without copying it.
+        workspace.update(cx, |view, cx| view.home_import_set_file(source.clone(), cx));
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, app| {
+            assert_eq!(
+                view.accounts.home_import_file.as_deref(),
+                Some(source.as_path())
+            );
+            assert!(view.accounts.home_import_pgn.read(app).text().is_empty());
+            assert_eq!(view.accounts.home_import_name.read(app).text(), "chosen");
+        });
+        assert!(cx.debug_bounds("home-import-file-clear").is_some());
+        click(cx, "home-import-submit");
+        wait_until(cx, &workspace, |view, cx| {
+            !view.accounts.home_import_open
+                && view.documents.len() == 1
+                && !view.documents[0].read(cx).new_tab
+                && view.tree(cx).nodes().len() == 3
+        });
+        workspace.read_with(cx, |view, cx| {
+            assert_eq!(
+                view.documents[0].read(cx).path.as_deref(),
+                Some(source.as_path())
+            );
+            assert_eq!(view.tree(cx).nodes()[2].san, "c5");
+        });
+        assert!(!docs.path().join("chosen.pgn").exists());
+
+        // FEN tab validation and valid FEN import.
+        workspace.update(cx, |view, cx| {
+            view.navigate_sidebar(Page::Home, cx);
+            view.home_import_open(cx);
+            view.home_import_set_tab(ImportTab::Fen, cx);
+            view.accounts.home_import_fen.update(cx, |field, cx| {
+                field.set_text("not a fen".into(), cx);
+            });
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("home-import-image").is_some());
+        click(cx, "home-import-submit");
+        workspace.read_with(cx, |view, _| {
+            assert!(view.accounts.home_import_fen_error.contains("Invalid FEN"));
+            assert!(view.accounts.home_import_open);
+        });
+        let fen = "8/8/8/8/8/8/4K3/7k w - - 0 1";
+        workspace.update(cx, |view, cx| {
+            view.accounts.home_import_fen.update(cx, |field, cx| {
+                field.set_text(fen.into(), cx);
+            });
+        });
+        cx.run_until_parked();
+        click(cx, "home-import-submit");
+        wait_until(cx, &workspace, |view, cx| {
+            !view.accounts.home_import_open
+                && view.documents.len() == 2
+                && view.tree(cx).nodes().len() == 1
+                && view.tree(cx).fen().starts_with("8/8/8/8/8/8/4K3/7k")
+        });
+        workspace.read_with(cx, |view, cx| {
+            assert_eq!(view.documents[1].read(cx).title(cx), "Analysis Board");
+            assert_eq!(view.tree(cx).nodes()[0].fen, fen);
+        });
+
+        // Image recognition failure surfaces an error instead of crashing.
+        workspace.update(cx, |view, cx| {
+            view.navigate_sidebar(Page::Home, cx);
+            view.home_import_open(cx);
+            view.home_import_set_tab(ImportTab::Fen, cx);
+            view.home_import_recognize_image(source.clone(), cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            !view.accounts.home_import_loading && !view.accounts.home_import_error.is_empty()
+        });
+        workspace.read_with(cx, |view, _| {
+            assert!(view.accounts.home_import_open);
+        });
+    }
+
+    #[gpui::test]
+    fn personal_card_tabs_selectors_fide_header_openings_and_alias_rename(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let http = MockHttp::new(vec![MockReply::json(chesscom_stats())]);
+        let store = Arc::new(InMemoryCredentialStore::new());
+        let (workspace, cx) =
+            open_accounts_workspace(cx, profile.path(), http.clone(), store.clone());
+        workspace.update(cx, |view, cx| {
+            view.fide_http = Arc::new(FideHttp);
+            view.navigate_sidebar(Page::Accounts, cx);
+        });
+        cx.run_until_parked();
+        click(cx, "accounts-empty-add");
+        click(cx, "account-website-Chess.com");
+        workspace.update(cx, |view, cx| {
+            view.accounts
+                .add_player
+                .update(cx, |field, cx| field.set_text("Alias".into(), cx));
+            view.accounts
+                .add_username
+                .update(cx, |field, cx| field.set_text("player".into(), cx));
+        });
+        click(cx, "account-add-confirm");
+        wait_until(cx, &workspace, |view, _| {
+            view.accounts.sessions.len() == 1 && !view.accounts.add_busy
+        });
+        http.push(MockReply::json(serde_json::json!({
+            "archives": ["https://api.chess.com/pub/player/player/games/2024/02"]
+        })));
+        http.push(MockReply::json(chesscom_archive(&[&pgn(
+            "player",
+            "opponent",
+            "2024.02.10",
+            "1. e4 e5",
+        )])));
+        click(cx, "account-download-0");
+        wait_until(cx, &workspace, |view, _| {
+            view.accounts.downloads.is_empty()
+                && view
+                    .accounts
+                    .personal
+                    .info
+                    .as_ref()
+                    .is_some_and(|info| !info.is_empty())
+                && view
+                    .player_card_state(crate::player_card::PlayerCardSource::Accounts)
+                    .fide_match
+                    .is_some()
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("personal-card").is_some());
+        assert!(cx.debug_bounds("personal-fide-info").is_some());
+        assert!(cx.debug_bounds("personal-tab-overview").is_some());
+        assert!(cx.debug_bounds("personal-tab-ratings").is_some());
+        assert!(cx.debug_bounds("personal-tab-openings").is_some());
+        workspace.read_with(cx, |view, _| {
+            let fide = view
+                .player_card_state(crate::player_card::PlayerCardSource::Accounts)
+                .fide_match
+                .as_ref()
+                .unwrap();
+            assert_eq!(fide.title.as_deref(), Some("GM"));
+            assert_eq!(fide.year, Some(1990));
+        });
+
+        // Website/account selector updates the card filter.
+        click(cx, "personal-website-1");
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(
+                view.player_card_state(crate::player_card::PlayerCardSource::Accounts)
+                    .website,
+                "Chess.com"
+            );
+        });
+        click(cx, "personal-website-0");
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(
+                view.player_card_state(crate::player_card::PlayerCardSource::Accounts)
+                    .website,
+                "All websites"
+            );
+        });
+
+        // Shared FIDE dialog opens from the header.
+        click(cx, "personal-fide-info");
+        wait_until(cx, &workspace, |view, _| {
+            matches!(
+                view.player_card_state(crate::player_card::PlayerCardSource::Accounts)
+                    .fide_dialog
+                    .as_ref()
+                    .map(|dialog| &dialog.lookup),
+                Some(crate::fide::FideLookup::Loaded(_))
+            )
+        });
+        assert!(cx.debug_bounds("fide-dialog").is_some());
+        assert!(cx.debug_bounds("fide-loaded").is_some());
+        click(cx, "fide-close");
+        assert!(cx.debug_bounds("fide-dialog").is_none());
+
+        // Ratings tab controls.
+        click(cx, "personal-tab-ratings");
+        workspace.read_with(cx, |view, _| {
+            assert!(view.accounts.personal.tab == PersonalTab::Ratings);
+        });
+        click(cx, "personal-date-90d");
+        click(cx, "personal-ratings-tc-blitz");
+        workspace.read_with(cx, |view, _| {
+            let state = view.player_card_state(crate::player_card::PlayerCardSource::Accounts);
+            assert_eq!(
+                state.date_range,
+                crate::player_card::RatingDateRange::Days90
+            );
+            assert_eq!(state.ratings_time_control, "blitz");
+        });
+
+        // Openings tab opens an analysis tab with the player's Black filter.
+        click(cx, "personal-tab-openings");
+        click(cx, "personal-openings-color-black");
+        click(cx, "personal-open-in-analysis");
+        workspace.read_with(cx, |view, cx| {
+            assert_eq!(view.page, Page::Board);
+            assert_eq!(view.panel_tab, PanelTab::Database);
+            assert_eq!(view.database_panel_player_filters().1, "Alias");
+            assert!(
+                view.documents[view.game]
+                    .read(cx)
+                    .title(cx)
+                    .contains("Black Database")
+            );
+        });
+
+        // Alias rename updates the session and persists accounts.json.
+        workspace.update(cx, |view, cx| view.navigate_sidebar(Page::Accounts, cx));
+        cx.run_until_parked();
+        click(cx, "account-player-rename-Alias");
+        assert!(cx.debug_bounds("account-player-rename-input").is_some());
+        workspace.update(cx, |view, cx| {
+            view.accounts
+                .player_rename_field
+                .update(cx, |field, cx| field.set_text("New Alias".into(), cx));
+        });
+        click(cx, "account-player-rename-save");
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(
+                view.accounts.sessions[0].player.as_deref(),
+                Some("New Alias")
+            );
+            assert!(view.accounts.renaming_player.is_none());
+        });
+        let saved = std::fs::read_to_string(profile.path().join("accounts.json")).unwrap();
+        assert!(saved.contains("New Alias"), "{saved}");
+        wait_until(cx, &workspace, |view, _| {
+            !view.accounts.personal.loading
+                && view
+                    .accounts
+                    .personal
+                    .info
+                    .as_ref()
+                    .is_some_and(|info| !info.is_empty())
+                && view.accounts.personal.player.as_deref() == Some("New Alias")
+        });
     }
 
     #[test]
