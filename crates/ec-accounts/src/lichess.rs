@@ -201,6 +201,39 @@ pub struct LichessGamesOptions {
 }
 
 impl LichessGamesOptions {
+    /// Defaults used by the React Database panel (`lichessOptionsAtom`):
+    /// ratings 1000–2500 (all buckets except 0), every speed except
+    /// `ultraBullet`, and `color: "white"`.
+    pub fn react_defaults() -> Self {
+        Self {
+            variant: None,
+            speeds: Some(vec![
+                LichessGameSpeed::Bullet,
+                LichessGameSpeed::Blitz,
+                LichessGameSpeed::Rapid,
+                LichessGameSpeed::Classical,
+                LichessGameSpeed::Correspondence,
+            ]),
+            ratings: Some(vec![
+                LichessRating::R1000,
+                LichessRating::R1200,
+                LichessRating::R1400,
+                LichessRating::R1600,
+                LichessRating::R1800,
+                LichessRating::R2000,
+                LichessRating::R2200,
+                LichessRating::R2500,
+            ]),
+            since: None,
+            until: None,
+            moves: None,
+            top_games: None,
+            recent_games: None,
+            player: None,
+            color: Some(PlayerColor::White),
+        }
+    }
+
     /// Validation equivalent to `lichessGamesOptionsSchema` (color required,
     /// game counts must be non-negative).
     pub fn validate(&self) -> Result<(), AccountsError> {
@@ -238,6 +271,11 @@ pub struct MasterGamesOptions {
 }
 
 impl MasterGamesOptions {
+    /// Defaults used by the React Database panel (`masterOptionsAtom`): `{}`.
+    pub fn react_defaults() -> Self {
+        Self::default()
+    }
+
     /// Validation equivalent to `masterOptionsSchema`.
     pub fn validate(&self) -> Result<(), AccountsError> {
         for (name, value) in [("moves", self.moves), ("topGames", self.top_games)] {
@@ -355,6 +393,14 @@ pub fn get_master_games_query_params(fen: &str, options: Option<&MasterGamesOpti
 // Response models
 // ---------------------------------------------------------------------------
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExplorerOpening {
+    #[serde(default)]
+    pub eco: String,
+    #[serde(default)]
+    pub name: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PositionPlayer {
     #[serde(default)]
@@ -401,6 +447,8 @@ pub struct PositionMove {
     pub black: f64,
     #[serde(default)]
     pub draws: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opening: Option<ExplorerOpening>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -418,6 +466,8 @@ pub struct PositionData {
     pub recent_games: Option<Vec<PositionGame>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub top_games: Option<Vec<PositionGame>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opening: Option<ExplorerOpening>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

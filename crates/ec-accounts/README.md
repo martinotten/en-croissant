@@ -60,7 +60,7 @@ let service = AccountsService::new(
 | `downloadLichess` + `tauriLichessDownload` | `AccountsService::download_lichess_games(username, timestamp_ms, games, token, cancel)` → `LichessDownloadReport` (`url`, `total_size`, `path`, `pgn`); `build_lichess_games_url`, `download_lichess_games` + `LichessDownloadPort`, `FileLichessDownloadPort` |
 | `execute_command("download_file")` | `AccountsService::download_file`, free `ec_accounts::download_file(http, id, url, path, token, finalize, total_size, progress, log, cancel)`; `ArchiveKind` detection and `.zip`/`.tar`/`.tar.gz` extraction |
 | `getGameFromUrl`, `getChessComGameFromUrl`, `getLichessGame` | `AccountsService::{get_game_from_url, get_chess_com_game_from_url, get_lichess_game}`, `get_game_from_url`, `get_chess_com_game_from_url`, `ChessComGameAdapter`, `LichessGameAdapter`, `decode_tcn` |
-| `src/utils/lichess/api.tsx` / `explorer.ts` | `get_lichess_games`, `get_master_games`, `get_lichess_games_query_params`, `get_master_games_query_params`, `LichessGamesOptions`, `MasterGamesOptions`, `LichessVariant`, `LichessGameSpeed`, `LichessRating`, `PlayerColor`, `PositionData`; also `get_tablebase_info`, `get_fide_player`, `get_cloud_evaluation` |
+| `src/utils/lichess/api.tsx` / `explorer.ts` | `get_lichess_games`, `get_master_games`, `get_lichess_games_query_params`, `get_master_games_query_params`, `LichessGamesOptions` (`LichessExplorerOptions`), `MasterGamesOptions` (`MastersExplorerOptions`), `LichessVariant`, `LichessGameSpeed`, `LichessRating`, `PlayerColor`, `PositionData` / `ExplorerResponse`; new `ExplorerClient` (see below); also `get_tablebase_info`, `get_fide_player`, `get_cloud_evaluation` |
 | `src/adapters/tauri/openingLookup.ts` | `get_opening(root, position, lookup)` + `OpeningTreeNode`/`OpeningLookupPort` traits (shell implements lookup using `ec_db::opening::get_opening_from_fens`) |
 | `tauriAccountFiles`, `tauriAccountProgress`, `tauriAccountLog` | `AccountDownloadFilePort` / `LocalAccountFiles`, `ProgressSink` / `ProgressEvent` / `channel_sink`, `LogSink` |
 | `FeedbackPort` messages | `FeedbackSink`, `FeedbackMessage`, `FeedbackText`, `FeedbackTone`, `FeedbackIcon` and constructors (`chess_com_account_not_found`, `chess_com_games_not_found`, …) with the same `Feedback.*` keys/params wire shape |
@@ -90,6 +90,106 @@ DuckDB import is **not** done in this crate. `ChessComDownloadReport::pgn` and
 `LichessDownloadReport::pgn`/`path` give callers the PGN and file path; the
 shell passes the path to `ec_db::DbService::convert_pgn` (and
 `delete_empty_games`/progress events as in `AccountCard.tsx`).
+
+### Opening explorer for the GPUI Database panel
+
+`ec_accounts::explorer` is the typed client for React's
+`getLichessGames` / `getMasterGames` (`src/utils/lichess/api.tsx`) and the
+`src/utils/lichess/explorer.ts` query builders. It wraps an `HttpClient` in
+`NetworkClient` (same retry/rate-limit policy and cancellation as the rest of
+the crate), sends the caller's optional Lichess token as
+`Authorization: Bearer …`, and caches successful responses in memory.
+
+```rust
+use std::sync::Arc;
+use ec_accounts::{
+    CancelToken, ExplorerClient, LichessExplorerOptions, MastersExplorerOptions,
+    NetworkPolicy, ReqwestHttpClient,
+};
+
+let explorer = ExplorerClient::new(
+    Arc::new(ReqwestHttpClient::new()),
+    NetworkPolicy::default(),
+)
+.with_user_agent_version(Some(env!("CARGO_PKG_VERSION")));
+
+let token = service.lichess_token(username)?; // from the credential store
+let cancel = CancelToken::new();
+
+let lichess = explorer
+    .get_lichess_games(
+        &fen,
+        &LichessExplorerOptions::react_defaults(),
+        token.as_ref(),
+        &cancel,
+    )
+    .await?;
+let masters = explorer
+    .get_master_games(&fen, &MastersExplorerOptions::react_defaults(), token.as_ref(), &cancel)
+    .await?;
+```
+
+API:
+
+- `ExplorerClient::new(Arc<dyn HttpClient>, NetworkPolicy)` (or
+  `from_http`), builders `with_user_agent`, `with_user_agent_version`,
+  `with_network_enabled(bool)`, `with_cache_policy(ExplorerCachePolicy)`,
+  `with_cache_ttl(Duration)`, `with_cache_capacity(usize)`, `without_cache`.
+  The client is cheap to clone; clones share the cache and HTTP client.
+  `clear_cache()`, `cache_len()`, `cached_urls()`, `lichess_url()`, and
+  `masters_url()` are available for panels/tests.
+- `get_lichess_games(&self, fen, options: &LichessExplorerOptions, token:
+  Option<&AccessToken>, cancel: &CancelToken) -> Result<PositionData,
+  ExplorerError>` and `get_master_games(... &MastersExplorerOptions ...)`.
+- Options are the existing `LichessGamesOptions` / `MasterGamesOptions`
+  (aliased as `LichessExplorerOptions` / `MastersExplorerOptions`).
+  `LichessExplorerOptions::react_defaults()` matches `lichessOptionsAtom`:
+  ratings `1000,1200,1400,1600,1800,2000,2200,2500`, speeds
+  `bullet,blitz,rapid,classical,correspondence`, `color: white`;
+  `MastersExplorerOptions::react_defaults()` is `{}`. `validate()` mirrors the
+  zod schemas (color required, non-negative counts).
+- URL parity: `/player` is chosen when `options.player` is non-empty,
+  otherwise `/lichess` (`/masters` for masters). `player` **and** `color` are
+  emitted only when both are present (so `player: Some("alice")` with no
+  color still hits `/player?fen=...` with neither param, exactly as React).
+  Speeds/ratings are comma-joined and `%2C`-escaped; Lichess `since`/`until`
+  format as `YYYY-MM`; master dates as `YYYY`; `moves` is capped at
+  `MAX_SAFE_INTEGER`, Lichess `topGames`/`recentGames` at 4, master `topGames`
+  at 15; out-of-range/negative counts are omitted; `fen` uses
+  `application/x-www-form-urlencoded` encoding (`+` for spaces, `%2F`, …).
+  The free functions `get_lichess_games_query_params`,
+  `get_master_games_query_params`, `lichess_explorer_url`,
+  `masters_explorer_url` expose the same builders.
+- Responses are `PositionData` (`ExplorerResponse`): `white`, `draws`,
+  `black`, `moves` (`PositionMove` with `uci`, `san`, `averageRating`,
+  `white`, `draws`, `black`, optional `opening { eco, name }`), optional
+  `topGames` / `recentGames` (`PositionGame` with `uci`, `id`, `winner`,
+  `speed`, `mode`, `black`/`white` `{ name, rating }`, `year`, `month`), and
+  optional top-level `opening { eco, name }`. `ExplorerOpening` is the
+  reusable type. Numbers are `f64` (JS `number`).
+- `ExplorerError` (serializes as its display string) has distinct variants:
+  `RateLimited { endpoint, status, status_text, retry_after }` for 429 with
+  `retry_after()` / `retry_hint()` (numeric `Retry-After` parsed);
+  `Unauthorized { … }` for 401; `Http { … }` for other non-2xx;
+  `Network { endpoint, message }` for transport/timeout; `NetworkDisabled {
+  endpoint }` when `with_network_enabled(false)` blocks a cache miss;
+  `Cancelled`; and `InvalidResponse { endpoint, message }` for bad JSON.
+  `is_rate_limited()`, `is_unauthorized()`, `is_network_disabled()`,
+  `status()` helpers are provided. Tokens never appear in errors or `Debug`.
+- `/player` body parsing: React awaits `res.json()` on the whole response; it
+  does **not** iterate NDJSON lines or keep the last line. `parse_explorer_response`
+  mirrors that exactly (one JSON document, trailing whitespace/newline allowed;
+  multi-line NDJSON is `InvalidResponse`).
+- Cache: `ExplorerCachePolicy { ttl, capacity }`, default 3 h (matching the
+  explorer's observed `max-age=10800`) and 128 entries, LRU eviction, keyed by
+  full request URL. Only successful parsed responses are cached; errors and
+  cancellations are never cached. A cache hit can be served while network is
+  disabled. The 50 ms FEN debounce in `DatabasePanel.tsx` and the missing-token
+  warning remain shell/UI responsibilities.
+- Existing free functions `get_lichess_games` / `get_master_games` in
+  `lichess.rs` remain for `AccountsService`/back-compat and still return
+  `AccountsError::LichessExplorer` / `MasterExplorer`; new panels should use
+  `ExplorerClient`.
 
 ## Credentials
 
@@ -231,13 +331,14 @@ React's `join(enginesDir, ...engine.path.split("/"))`. Unsafe relative paths
 | `src/models.rs` | Lichess/Chess.com account, session, result and report DTOs |
 | `src/accounts.rs` | Account/archive adapters, lookup/download use cases, `FileLichessDownloadPort` |
 | `src/network.rs` | TCN decoder, Chess.com/Lichess game adapters, `getGameFromUrl` |
-| `src/lichess.rs` | Explorer query builders/options validation, explorer/tablebase/FIDE/cloud-eval HTTP |
+| `src/lichess.rs` | Explorer query builders/options validation/defaults, `ExplorerOpening`, explorer/tablebase/FIDE/cloud-eval HTTP |
+| `src/explorer.rs` | `ExplorerClient`, endpoint/URL builders, response parser, `ExplorerError`, TTL/LRU cache policy |
 | `src/download.rs` | Streaming `download_file`, archive detection/extraction, `unzip_file`, `extract_archive_file` |
 | `src/catalog.rs` | Puzzle/database/engine catalog fetch DTOs, platform/BMI2 helpers, safe temp-file install helpers and `CatalogClient` |
 | `src/opening.rs` | Pure `get_opening` FEN walker + `OpeningTreeNode`/`OpeningLookupPort` |
 | `src/headers.rs`, `src/lib.rs` | `apiHeaders`/user-agent helpers and re-exports |
-| `fixtures/*.json` | Recorded JSON fixtures copied from the TS tests |
-| `tests/{accounts,network,service,catalog}.rs`, `tests/common/mod.rs` | Ported TS cases + OAuth/reqwest/retry/cancellation/service and catalog install integration tests |
+| `fixtures/*` | Recorded JSON/HTML fixtures copied from the TS tests or fetched once from the live explorer |
+| `tests/{accounts,network,service,catalog,explorer}.rs`, `tests/common/mod.rs` | Ported TS cases + OAuth/reqwest/retry/cancellation/service, catalog install and explorer client/cache/error integration tests |
 
 ## Tests
 
@@ -249,8 +350,18 @@ CARGO_TARGET_DIR=/tmp/opencode/tauri-target CARGO_PROFILE_DEV_DEBUG=0 \
 /root/.cargo/bin/cargo test -j1 --locked --manifest-path crates/ec-accounts/Cargo.toml
 ```
 
-Result: **120 passed, 1 ignored** (ignored: `credentials::tests::keyring_store_roundtrip`,
+Result: **135 passed, 1 ignored** (ignored: `credentials::tests::keyring_store_roundtrip`,
 requires an unlocked OS credential store). Coverage includes:
+
+- Explorer tests (`tests/explorer.rs`, plus unit tests in `src/explorer.rs`):
+  React query/URL parity (including `/player` selection and encoding), real
+  masters start-position fixture (`explorer_masters_startpos.json`), real-shaped
+  Lichess fixture (`explorer_lichess_startpos.json`; live `/lichess` returned
+  401 without a token, saved as `explorer_lichess_401.html`), response
+  parsing of moves/openings/topGames/recentGames, bearer token and User-Agent
+  headers, 429 `Retry-After` hint, 401, 5xx, network-disabled/transport/timeout/
+  cancellation/invalid-JSON mapping, whole-body `/player` JSON parsing, URL
+  cache hits, no caching of errors, TTL expiry, LRU eviction, and cache-disable.
 
 - Catalog integration tests (`tests/catalog.rs`): real puzzle/database/engine
   catalog JSON shapes, exact URLs (`os`/`bmi2` query + client filter), progress
@@ -341,6 +452,18 @@ requires an unlocked OS credential store). Coverage includes:
     `CredentialStore`. The TS app persisted `sessions` (including token) in
     `localStorage`; this crate intentionally diverges per GPUI-MIGRATION.md
     ("tokens must NOT be exported, use OS credential store").
+11. **`ExplorerClient` adds explicit caching, error variants and an offline
+    switch.** React uses SWR (`swr/immutable`) keyed by the panel state object
+    (which includes the token) and keeps no TTL; `ExplorerClient` keys the
+    cache by request URL only (never storing the token), defaults to a 3 h TTL
+    matching explorer `Cache-Control`, and exposes LRU capacity/TTL/disable
+    controls. React throws plain `Error("Failed to fetch …")` for all non-2xx;
+    `ExplorerError` splits 429 (with `Retry-After` hint), 401, other statuses,
+    transport, cancellation, invalid JSON and policy-disabled network while
+    preserving the same base display strings for non-special statuses.
+    `with_network_enabled(false)` is new for the GPUI offline policy. React's
+    `res.json()` whole-body `/player` parsing is preserved (no NDJSON
+    last-line handling existed in React).
 
 ## Follow-up: wire the shells
 

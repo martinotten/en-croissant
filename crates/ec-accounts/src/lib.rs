@@ -20,6 +20,7 @@ pub mod catalog;
 pub mod credentials;
 pub mod download;
 pub mod error;
+pub mod explorer;
 pub mod feedback;
 pub mod headers;
 pub mod http;
@@ -52,6 +53,11 @@ pub use credentials::{
 };
 pub use download::{download_file, extract_archive_file, is_archive_url, unzip_file};
 pub use error::{AccountsError, HttpError};
+pub use explorer::{
+    lichess_explorer_url, masters_explorer_url, parse_explorer_response, ExplorerCachePolicy,
+    ExplorerClient, ExplorerEndpoint, ExplorerError, ExplorerResponse, LichessExplorerOptions,
+    LichessExplorerResponse, MastersExplorerOptions, MastersExplorerResponse, EXPLORER_BASE_URL,
+};
 pub use feedback::{
     chess_com_account_invalid_response, chess_com_account_not_found,
     chess_com_event_url_not_supported, chess_com_fetch_failed, chess_com_games_not_found,
@@ -66,9 +72,9 @@ pub use http::{
 pub use lichess::{
     get_cloud_evaluation, get_fide_player, get_lichess_games, get_lichess_games_query_params,
     get_master_games, get_master_games_query_params, get_tablebase_info, CloudEvaluation, CloudPv,
-    FidePlayer, LichessGameSpeed, LichessGamesOptions, LichessRating, LichessVariant,
-    MasterGamesOptions, PlayerColor, PositionData, PositionGame, PositionMove, PositionPlayer,
-    TablebaseCategory, TablebaseData, TablebaseMove,
+    ExplorerOpening, FidePlayer, LichessGameSpeed, LichessGamesOptions, LichessRating,
+    LichessVariant, MasterGamesOptions, PlayerColor, PositionData, PositionGame, PositionMove,
+    PositionPlayer, TablebaseCategory, TablebaseData, TablebaseMove,
 };
 pub use models::*;
 pub use network::{
