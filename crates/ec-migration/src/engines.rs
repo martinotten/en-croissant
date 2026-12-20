@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::keys::find_credential_path;
 use crate::preferences::{validate_path, EngineEntry};
-use crate::report::{ImportReport, SkipReason, UnsupportedKind};
+use crate::report::{ImportReport, SkipReason};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -45,25 +45,26 @@ struct RemoteEngineRecord {
     #[serde(rename = "type")]
     _kind: String,
     #[serde(rename = "id", default)]
-    _id: Option<String>,
+    id: Option<String>,
     name: String,
     url: String,
     #[serde(rename = "image", default)]
-    _image: Option<String>,
+    image: Option<String>,
     #[serde(rename = "loaded", default)]
-    _loaded: Option<bool>,
+    loaded: Option<bool>,
     #[serde(rename = "enabled", default)]
-    _enabled: Option<bool>,
+    enabled: Option<bool>,
     #[serde(rename = "go", default)]
-    _go: Option<Value>,
+    go: Option<Value>,
     #[serde(rename = "settings", default)]
-    _settings: Option<Value>,
+    settings: Option<Value>,
 }
 
 /// Parses a Tauri `engines.json` array into GPUI engine path entries.
 ///
 /// Local engines map to paths (with missing paths detected and reported);
-/// remote `chessdb`/`lichess` engines are validated and reported unsupported.
+/// remote `chessdb`/`lichess` engines keep their React fields so the GPUI
+/// profile writer can persist them in `engines.json`.
 pub fn plan_engines_value(
     value: &Value,
     base_key: &str,
@@ -127,6 +128,12 @@ pub fn plan_engines_value(
                     name: record.name.clone(),
                     enabled: record.enabled.unwrap_or(true),
                     exists,
+                    kind: "local".into(),
+                    url: String::new(),
+                    image: None,
+                    loaded: None,
+                    go: None,
+                    settings: None,
                 });
                 if exists {
                     report.push_imported(
@@ -141,7 +148,7 @@ pub fn plan_engines_value(
                     report.push_skipped(key, SkipReason::MissingPath(path));
                 }
             }
-            Some("chessdb") | Some("lichess") => {
+            Some(kind @ ("chessdb" | "lichess")) => {
                 match serde_json::from_value::<RemoteEngineRecord>(item.clone()) {
                     Ok(record) => {
                         if record.name.trim().is_empty() || record.url.trim().is_empty() {
@@ -152,16 +159,25 @@ pub fn plan_engines_value(
                                 ),
                             );
                         } else {
-                            report.push_unsupported(
+                            let kind = kind.to_string();
+                            engines.push(EngineEntry {
+                                id: record.id.clone().unwrap_or_default(),
+                                path: PathBuf::new(),
+                                name: record.name.clone(),
+                                enabled: record.enabled.unwrap_or(true),
+                                exists: true,
+                                kind: kind.clone(),
+                                url: record.url.clone(),
+                                image: record.image,
+                                loaded: record.loaded,
+                                go: record.go,
+                                settings: record.settings,
+                            });
+                            report.push_imported(
                                 key,
-                                UnsupportedKind::NotYetSupported,
                                 format!(
-                                    "remote {} engine `{}` has no GPUI engines-list representation",
-                                    object
-                                        .get("type")
-                                        .and_then(Value::as_str)
-                                        .unwrap_or("remote"),
-                                    record.name
+                                    "engines.json += {} {} ({})",
+                                    kind, record.name, record.url
                                 ),
                             );
                         }

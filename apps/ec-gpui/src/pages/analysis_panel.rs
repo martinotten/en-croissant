@@ -179,19 +179,18 @@ pub(crate) enum CloudOutcome {
 #[derive(Default)]
 pub(crate) struct CloudState {
     pub cache: BTreeMap<(String, u16), CloudOutcome>,
-    pub generation: u64,
-    pub cancel: Option<CancelToken>,
+    pub cancels: BTreeMap<String, CancelToken>,
 }
 
 /// Built-in Lichess cloud engine profile shown as a card in Analysis →
-/// Engines. It is never persisted in `engines.json` and never starts
-/// automatically.
+/// Engines when no saved Lichess Cloud engine exists yet. It is never
+/// persisted in `engines.json` and never starts automatically.
 pub(crate) fn cloud_engine() -> EngineProfile {
     EngineProfile {
         kind: "lichess".into(),
         id: CLOUD_ENGINE_KEY.into(),
         name: "Lichess Cloud".into(),
-        version: "https://lichess.org".into(),
+        url: "https://lichess.org".into(),
         go: Some(GoMode::Infinite),
         settings: vec![EngineSetting {
             name: "MultiPV".into(),
@@ -269,6 +268,37 @@ pub(crate) fn cloud_evaluation_lines(
         });
     }
     lines
+}
+
+/// Convert ChessDB lines into the same typed lines a local UCI engine
+/// streams. ChessDB scores are already normalised to White's perspective by
+/// `ec_accounts::get_chessdb_best_moves`.
+pub(crate) fn chessdb_lines(lines: &[ec_accounts::ChessDbLine]) -> Vec<AnalysisLine> {
+    let mut converted = Vec::new();
+    for (index, line) in lines.iter().enumerate() {
+        if line.san.is_empty() && line.uci.is_empty() {
+            continue;
+        }
+        use ec_accounts::ChessDbScore;
+        let score = match line.score {
+            ChessDbScore::Cp(value) => AnalysisScore::Cp(value),
+            ChessDbScore::Mate(value) => AnalysisScore::Mate(value),
+            ChessDbScore::Dtz(value) => AnalysisScore::Cp(value),
+        };
+        converted.push(AnalysisLine {
+            multipv: (index + 1).min(u16::MAX as usize) as u16,
+            score,
+            depth: line.depth,
+            seldepth: 0,
+            nodes: 0,
+            nps: 0,
+            pv_uci: line.uci.clone(),
+            pv_san: line.san.clone(),
+            win_chance: score.win_chance(),
+            wdl: None,
+        });
+    }
+    converted
 }
 
 #[cfg(debug_assertions)]
@@ -591,7 +621,8 @@ impl Workspace {
         }
     }
 
-    /// Saved loaded engines followed by the built-in Lichess Cloud engine.
+    /// Saved loaded engines followed by the built-in Lichess Cloud card when
+    /// no saved Lichess Cloud engine exists yet.
     fn loaded_analysis_engines(&self) -> Vec<(usize, EngineProfile)> {
         let mut loaded: Vec<(usize, EngineProfile)> = self
             .engines
@@ -600,7 +631,9 @@ impl Workspace {
             .enumerate()
             .filter(|(_, engine)| engine.loaded)
             .collect();
-        loaded.push((self.engines.len(), cloud_engine()));
+        if !self.engines.iter().any(|engine| engine.kind == "lichess") {
+            loaded.push((self.engines.len(), cloud_engine()));
+        }
         loaded
     }
 
@@ -626,10 +659,10 @@ impl Workspace {
 
     pub(crate) fn analysis_cancel_all(&mut self, _cx: &mut Context<Self>) {
         self.analysis_panel.tasks.clear();
-        if let Some(cancel) = self.analysis_panel.cloud.cancel.take() {
+        let cancels = std::mem::take(&mut self.analysis_panel.cloud.cancels);
+        for (_, cancel) in cancels {
             cancel.cancel();
         }
-        self.analysis_panel.cloud.generation += 1;
         for run in &mut self.analysis_panel.runs {
             if let Some(analysis) = run.analysis.take() {
                 self.retiring.extend(analysis.cancel());
@@ -641,10 +674,10 @@ impl Workspace {
 
     pub(crate) fn analysis_shutdown(&mut self) {
         self.analysis_panel.tasks.clear();
-        if let Some(cancel) = self.analysis_panel.cloud.cancel.take() {
+        let cancels = std::mem::take(&mut self.analysis_panel.cloud.cancels);
+        for (_, cancel) in cancels {
             cancel.cancel();
         }
-        self.analysis_panel.cloud.generation += 1;
         for run in self.analysis_panel.runs.drain(..) {
             if let Some(analysis) = run.analysis {
                 analysis.shutdown();
@@ -681,24 +714,40 @@ impl Workspace {
         } else {
             fen
         };
-        let loaded: Vec<(usize, EngineProfile)> = self
+        let loaded_local: Vec<(usize, EngineProfile)> = self
             .engines
             .iter()
             .cloned()
             .enumerate()
-            .filter(|(_, engine)| engine.loaded)
+            .filter(|(_, engine)| engine.loaded && engine.is_local())
             .collect();
         let mut launches = Vec::new();
-        for (index, engine) in loaded {
+        for (index, engine) in loaded_local {
             let settings = self.effective_tab_settings(&engine, cx);
             if settings.enabled {
                 launches.push((index, engine, settings));
             }
         }
-        let cloud = cloud_engine();
-        let cloud_settings = self.effective_tab_settings(&cloud, cx);
-        let cloud_enabled = cloud_settings.enabled;
-        if launches.is_empty() && !cloud_enabled {
+        let mut remote_launches = Vec::new();
+        for engine in self
+            .engines
+            .iter()
+            .filter(|engine| engine.loaded && engine.is_remote())
+            .cloned()
+        {
+            let settings = self.effective_tab_settings(&engine, cx);
+            if settings.enabled {
+                remote_launches.push((engine, settings));
+            }
+        }
+        if !self.engines.iter().any(|engine| engine.kind == "lichess") {
+            let cloud = cloud_engine();
+            let settings = self.effective_tab_settings(&cloud, cx);
+            if settings.enabled {
+                remote_launches.push((cloud, settings));
+            }
+        }
+        if launches.is_empty() && remote_launches.is_empty() {
             return;
         }
         let request = (self.game, self.generation);
@@ -886,8 +935,14 @@ impl Workspace {
             });
             self.analysis_panel.tasks.push(task);
         }
-        if cloud_enabled {
-            self.start_cloud_eval(searching_fen, cloud_settings.multi_pv(), request, cx);
+        for (engine, settings) in remote_launches {
+            self.start_cloud_eval(
+                engine,
+                searching_fen.clone(),
+                settings.multi_pv(),
+                request,
+                cx,
+            );
         }
     }
 
@@ -924,12 +979,17 @@ impl Workspace {
 
     fn start_cloud_eval(
         &mut self,
+        engine: EngineProfile,
         fen: String,
         lines: u16,
         request: (usize, u64),
         cx: &mut Context<Self>,
     ) {
-        let key = CLOUD_ENGINE_KEY.to_string();
+        let key = crate::review::engine_key(&engine);
+        if let Some(cancel) = self.analysis_panel.cloud.cancels.remove(&key) {
+            cancel.cancel();
+        }
+        let go = engine.go.clone().unwrap_or(GoMode::Infinite);
         self.analysis_panel.runs.push(EngineRun {
             key: key.clone(),
             lines: Vec::new(),
@@ -939,14 +999,9 @@ impl Workspace {
             status: EngineRunStatus::Running,
             analysis: None,
             started: Some(Instant::now()),
-            go: GoMode::Infinite,
+            go,
         });
-        if let Some(cancel) = self.analysis_panel.cloud.cancel.take() {
-            cancel.cancel();
-        }
-        self.analysis_panel.cloud.generation += 1;
-        let generation = self.analysis_panel.cloud.generation;
-        let cache_key = (fen.clone(), lines);
+        let cache_key = (format!("{}:{}", engine.kind, fen), lines);
         if let Some(outcome) = self.analysis_panel.cloud.cache.get(&cache_key).cloned() {
             self.apply_cloud_outcome(&key, outcome, cx);
             return;
@@ -961,50 +1016,72 @@ impl Workspace {
                 run.error = Some(t("Network access is disabled in Settings.").to_string());
                 run.status = EngineRunStatus::Finished;
             }
+            cx.notify();
             return;
         }
         let http = self.cloud_http();
         let agent = ec_accounts::api_user_agent(Some(env!("CARGO_PKG_VERSION")));
         let executor = cx.background_executor().clone();
+        let cancel = CancelToken::new();
+        self.analysis_panel
+            .cloud
+            .cancels
+            .insert(key.clone(), cancel.clone());
         let task = cx.spawn(async move |this, cx| {
+            enum RemoteFetch {
+                Lines(Vec<AnalysisLine>),
+                NotFound,
+            }
             executor
                 .timer(Duration::from_millis(CLOUD_DEBOUNCE_MS))
                 .await;
             let prepared = this.update(cx, |view, cx| {
-                if request != (view.game, view.generation)
-                    || view.analysis_panel.cloud.generation != generation
-                    || !view.preferences.network_enabled
-                {
-                    return None;
+                if request != (view.game, view.generation) || !view.preferences.network_enabled {
+                    return false;
                 }
-                let cloud = cloud_engine();
-                if !view.effective_tab_settings(&cloud, cx).enabled {
-                    return None;
-                }
-                let cancel = CancelToken::new();
-                view.analysis_panel.cloud.cancel = Some(cancel.clone());
-                Some(cancel)
+                let Some(current) = view.analysis_engine(&key) else {
+                    return false;
+                };
+                view.effective_tab_settings(&current, cx).enabled
             });
-            let Ok(Some(cancel)) = prepared else {
+            if !matches!(prepared, Ok(true)) {
                 return;
-            };
-            let request_fen = fen.clone();
-            let result = ec_accounts::get_cloud_evaluation(
-                http.as_ref(),
-                &agent,
-                &request_fen,
-                lines as u32,
-                &cancel,
-            )
-            .await;
+            }
+            let result: Result<RemoteFetch, ec_accounts::AccountsError> =
+                if engine.kind == "chessdb" {
+                    ec_accounts::get_chessdb_best_moves(http.as_ref(), &agent, &fen, lines, &cancel)
+                        .await
+                        .map(|moves| {
+                            let converted = chessdb_lines(&moves);
+                            if converted.is_empty() {
+                                RemoteFetch::NotFound
+                            } else {
+                                RemoteFetch::Lines(converted)
+                            }
+                        })
+                } else {
+                    ec_accounts::get_cloud_evaluation(
+                        http.as_ref(),
+                        &agent,
+                        &fen,
+                        lines as u32,
+                        &cancel,
+                    )
+                    .await
+                    .map(|evaluation| {
+                        let converted = cloud_evaluation_lines(&fen, &evaluation);
+                        if converted.is_empty() {
+                            RemoteFetch::NotFound
+                        } else {
+                            RemoteFetch::Lines(converted)
+                        }
+                    })
+                };
             this.update(cx, |view, cx| {
-                if request != (view.game, view.generation)
-                    || view.analysis_panel.cloud.generation != generation
-                {
+                if request != (view.game, view.generation) {
                     return;
                 }
-                view.analysis_panel.cloud.cancel = None;
-                let key = CLOUD_ENGINE_KEY.to_string();
+                view.analysis_panel.cloud.cancels.remove(&key);
                 if !view.preferences.network_enabled {
                     if let Some(run) = view
                         .analysis_panel
@@ -1019,14 +1096,8 @@ impl Workspace {
                     return;
                 }
                 let outcome = match result {
-                    Ok(evaluation) => {
-                        let converted = cloud_evaluation_lines(&fen, &evaluation);
-                        if converted.is_empty() {
-                            CloudOutcome::NotFound
-                        } else {
-                            CloudOutcome::Lines(converted)
-                        }
-                    }
+                    Ok(RemoteFetch::Lines(lines)) => CloudOutcome::Lines(lines),
+                    Ok(RemoteFetch::NotFound) => CloudOutcome::NotFound,
                     Err(ec_accounts::AccountsError::Cancelled) => return,
                     Err(ec_accounts::AccountsError::Http(ec_accounts::HttpError::Status {
                         status: 404,
@@ -1152,7 +1223,7 @@ impl Workspace {
         let Some(engine) = self.analysis_engine(&key) else {
             return;
         };
-        let is_cloud = key == CLOUD_ENGINE_KEY;
+        let is_remote = engine.is_remote();
         let doc = self.documents[self.game].clone();
         let mut settings = doc
             .read(cx)
@@ -1165,7 +1236,7 @@ impl Workspace {
         let enabled = settings.enabled;
         doc.update(cx, |doc, _| {
             doc.analysis_engines.insert(key.clone(), settings);
-            if enabled && !is_cloud {
+            if enabled && !is_remote {
                 doc.engine = Some(engine.path.clone());
             }
         });
@@ -1201,7 +1272,7 @@ impl Workspace {
                 && let Some(local) = loaded
                     .iter()
                     .map(|(_, engine)| engine)
-                    .find(|engine| engine.id != CLOUD_ENGINE_KEY)
+                    .find(|engine| engine.is_local())
             {
                 doc.engine = Some(local.path.clone());
             }
@@ -2278,7 +2349,7 @@ impl Workspace {
             .overflow_hidden()
             .child(div().p(px(8.)).min_w_0().w_full().child(header));
         if settings_open {
-            if key == CLOUD_ENGINE_KEY {
+            if engine.is_remote() {
                 card = card.child(self.cloud_settings_form(index, &key, &settings, cx));
             } else {
                 card = card.child(self.engine_settings_form(index, &key, engine, &settings, cx));
@@ -2777,7 +2848,10 @@ impl Workspace {
             return table.child(section_message(t("Game is over").to_string()));
         }
         if let Some(error) = run_error {
-            let message = if key == CLOUD_ENGINE_KEY {
+            let remote = self
+                .analysis_engine(key)
+                .is_some_and(|engine| engine.is_remote());
+            let message = if key == CLOUD_ENGINE_KEY || remote {
                 error
             } else {
                 format!("{}: {error}", t("Engine error"))
@@ -3982,5 +4056,279 @@ done
             assert!(view.preferences.detached_engine.is_empty());
         });
         assert!(cx.debug_bounds("detached-eval").is_none());
+    }
+
+    struct MockRemoteHttp {
+        requests: std::sync::Mutex<Vec<ec_accounts::HttpRequest>>,
+    }
+
+    impl MockRemoteHttp {
+        fn new() -> Arc<Self> {
+            Arc::new(Self {
+                requests: std::sync::Mutex::new(Vec::new()),
+            })
+        }
+
+        fn requests(&self) -> Vec<ec_accounts::HttpRequest> {
+            self.requests.lock().unwrap().clone()
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl ec_accounts::HttpClient for MockRemoteHttp {
+        async fn send(
+            &self,
+            request: ec_accounts::HttpRequest,
+            cancel: &CancelToken,
+        ) -> Result<ec_accounts::HttpResponse, ec_accounts::HttpError> {
+            if cancel.is_cancelled() {
+                return Err(ec_accounts::HttpError::Cancelled);
+            }
+            self.requests.lock().unwrap().push(request.clone());
+            let (status, status_text, body) = if request.url.contains("action=queryall") {
+                (
+                    200,
+                    "OK",
+                    r#"{"status":"ok","moves":[{"uci":"e2e4","san":"e4","score":35,"rank":1,"note":""},{"uci":"d2d4","san":"d4","score":40,"rank":2,"note":""}]}"#,
+                )
+            } else if request.url.contains("action=querypv") {
+                (
+                    200,
+                    "OK",
+                    r#"{"status":"ok","depth":42,"score":35,"pv":["e2e4","e7e5"],"pvSAN":["e4","e5"]}"#,
+                )
+            } else if request.url.contains("cloud-eval") {
+                (200, "OK", CLOUD_BODY)
+            } else {
+                (404, "Not Found", "")
+            };
+            Ok(ec_accounts::HttpResponse {
+                status,
+                status_text: status_text.into(),
+                url: request.url,
+                headers: ec_accounts::HttpHeaders::new().with("Content-Type", "application/json"),
+                body: body.as_bytes().to_vec(),
+            })
+        }
+
+        async fn stream(
+            &self,
+            _request: ec_accounts::HttpRequest,
+            _cancel: &CancelToken,
+        ) -> Result<ec_accounts::HttpStream, ec_accounts::HttpError> {
+            Err(ec_accounts::HttpError::Transport("unused".into()))
+        }
+    }
+
+    fn remote_engine_profiles() -> Vec<EngineProfile> {
+        vec![
+            EngineProfile {
+                kind: "chessdb".into(),
+                id: "cloud-chessdb".into(),
+                name: "ChessDB".into(),
+                url: "https://chessdb.cn".into(),
+                settings: vec![EngineSetting {
+                    name: "MultiPV".into(),
+                    value: serde_json::json!("1"),
+                }],
+                loaded: true,
+                ..Default::default()
+            },
+            EngineProfile {
+                kind: "lichess".into(),
+                id: "cloud-lichess".into(),
+                name: "Lichess Cloud".into(),
+                url: "https://lichess.org".into(),
+                settings: vec![EngineSetting {
+                    name: "MultiPV".into(),
+                    value: serde_json::json!("1"),
+                }],
+                loaded: true,
+                ..Default::default()
+            },
+        ]
+    }
+
+    fn open_remote_analysis(
+        cx: &mut gpui::TestAppContext,
+        http: Arc<MockRemoteHttp>,
+        network: bool,
+    ) -> (
+        gpui::Entity<Workspace>,
+        &mut gpui::VisualTestContext,
+        tempfile::TempDir,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        cx.update(crate::bind_keys);
+        let profile = dir.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile);
+            if view.active_is_new_tab(cx) {
+                view.convert_new_tab_to_analysis(None, cx);
+            }
+            view.fide_http = http;
+            view.preferences.network_enabled = network;
+            view.engines = remote_engine_profiles();
+            view.page = Page::Board;
+            view.panel_tab = PanelTab::Analysis;
+            view.set_analysis_tab(crate::review::AnalysisTab::Engines, cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| view.refresh(false, cx));
+        cx.run_until_parked();
+        (workspace, cx, dir)
+    }
+
+    #[gpui::test]
+    fn saved_remote_engines_run_in_analysis_without_duplicating_lichess(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let http = MockRemoteHttp::new();
+        let (workspace, cx, _dir) = open_remote_analysis(cx, http.clone(), true);
+        // The saved Lichess Cloud replaces the virtual built-in card.
+        assert!(cx.debug_bounds("analysis-card-0").is_some());
+        assert!(cx.debug_bounds("analysis-card-1").is_some());
+        assert!(cx.debug_bounds("analysis-card-2").is_none());
+        assert!(cx.debug_bounds("analysis-summary-strip").is_some());
+        assert!(http.requests().is_empty());
+        workspace.read_with(cx, |view, _| assert!(view.analysis_panel.runs.is_empty()));
+
+        // Start ChessDB explicitly (never auto-start).
+        let toggle = cx.debug_bounds("analysis-toggle-0").unwrap().center();
+        cx.simulate_click(toggle, Default::default());
+        wait_until(cx, &workspace, |view, _| {
+            view.analysis_panel
+                .runs
+                .iter()
+                .find(|run| run.key == "cloud-chessdb")
+                .is_some_and(|run| run.lines.len() == 1)
+        });
+        let requests = http.requests();
+        assert_eq!(requests.len(), 2);
+        assert!(requests[0].url.contains("action=queryall"));
+        assert!(requests[0].url.contains("board="));
+        assert!(requests[1].url.contains("action=querypv"));
+        assert!(requests[1].url.contains("stable=1"));
+        for request in &requests {
+            let agent = request.headers.get("User-Agent").unwrap_or_default();
+            assert!(agent.contains("EnCroissant/"), "{agent}");
+            assert!(agent.contains("github.com/franciscoBSalgueiro/en-croissant"));
+        }
+        workspace.read_with(cx, |view, _| {
+            let run = view
+                .analysis_panel
+                .runs
+                .iter()
+                .find(|run| run.key == "cloud-chessdb")
+                .unwrap();
+            assert_eq!(run.lines[0].score, AnalysisScore::Cp(35));
+            assert_eq!(run.lines[0].depth, 42);
+            assert_eq!(run.lines[0].pv_san, vec!["e4", "e5"]);
+            assert_eq!(run.status, EngineRunStatus::Finished);
+        });
+
+        // Saved Lichess Cloud reuses the Lichess cloud-eval client.
+        let toggle = cx.debug_bounds("analysis-toggle-1").unwrap().center();
+        cx.simulate_click(toggle, Default::default());
+        wait_until(cx, &workspace, |view, _| {
+            view.analysis_panel
+                .runs
+                .iter()
+                .find(|run| run.key == "cloud-lichess")
+                .is_some_and(|run| run.lines.len() == 2)
+        });
+        let requests = http.requests();
+        assert_eq!(requests.len(), 3);
+        assert!(requests[2].url.contains("cloud-eval"));
+        assert!(requests[2].url.contains("multiPv=1"));
+        workspace.read_with(cx, |view, _| {
+            let run = view
+                .analysis_panel
+                .runs
+                .iter()
+                .find(|run| run.key == "cloud-lichess")
+                .unwrap();
+            assert_eq!(run.lines[0].score, AnalysisScore::Cp(35));
+            assert_eq!(run.lines[1].score, AnalysisScore::Mate(3));
+            // ChessDB was served from cache when both engines restarted.
+            let chessdb = view
+                .analysis_panel
+                .runs
+                .iter()
+                .find(|run| run.key == "cloud-chessdb")
+                .unwrap();
+            assert_eq!(chessdb.lines.len(), 1);
+        });
+
+        // Remote engines expose the MultiPV-only settings form.
+        let settings = cx
+            .debug_bounds("analysis-settings-toggle-0")
+            .unwrap()
+            .center();
+        cx.simulate_click(settings, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("analysis-settings-0").is_some());
+        assert!(cx.debug_bounds("analysis-go-0-depth").is_none());
+        let lines_two = cx.debug_bounds("analysis-lines-0-2").unwrap().center();
+        cx.simulate_click(lines_two, Default::default());
+        wait_until(cx, &workspace, |view, _| {
+            view.analysis_panel
+                .runs
+                .iter()
+                .find(|run| run.key == "cloud-chessdb")
+                .is_some_and(|run| run.lines.len() == 2)
+        });
+        workspace.read_with(cx, |view, _| {
+            let profile = view
+                .engines
+                .iter()
+                .find(|engine| engine.id == "cloud-chessdb")
+                .unwrap();
+            assert_eq!(profile.multi_pv(), 2);
+        });
+        let requests = http.requests();
+        assert_eq!(requests.len(), 5);
+        assert!(requests[3].url.contains("action=queryall"));
+        assert!(requests[4].url.contains("action=querypv"));
+    }
+
+    #[gpui::test]
+    fn saved_remote_engines_respect_network_gate(cx: &mut gpui::TestAppContext) {
+        let http = MockRemoteHttp::new();
+        let (workspace, cx, _dir) = open_remote_analysis(cx, http.clone(), false);
+        let toggle = cx.debug_bounds("analysis-toggle-0").unwrap().center();
+        cx.simulate_click(toggle, Default::default());
+        cx.run_until_parked();
+        assert!(http.requests().is_empty());
+        workspace.read_with(cx, |view, _| {
+            let run = view
+                .analysis_panel
+                .runs
+                .iter()
+                .find(|run| run.key == "cloud-chessdb")
+                .unwrap();
+            assert!(
+                run.error
+                    .as_deref()
+                    .unwrap()
+                    .contains("Network access is disabled")
+            );
+            assert!(run.lines.is_empty());
+        });
+
+        workspace.update(cx, |view, cx| {
+            view.preferences.network_enabled = true;
+            view.refresh(false, cx);
+        });
+        wait_until(cx, &workspace, |view, _| {
+            view.analysis_panel
+                .runs
+                .iter()
+                .find(|run| run.key == "cloud-chessdb")
+                .is_some_and(|run| run.lines.len() == 1)
+        });
+        assert_eq!(http.requests().len(), 2);
     }
 }

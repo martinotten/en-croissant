@@ -1329,6 +1329,12 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Basiert auf {name} von {author}",
             "Basé sur {name} de {author}",
         ),
+        ("Type", "Typ", "Type"),
+        (
+            "Edit the current position · Apply replaces the game · Esc cancels",
+            "Aktuelle Stellung bearbeiten · Übernehmen ersetzt die Partie · Esc bricht ab",
+            "Modifier la position actuelle · Appliquer remplace la partie · Échap annule",
+        ),
     ]
 }
 

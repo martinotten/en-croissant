@@ -22,6 +22,7 @@ use gpui::{
     AnyElement, Context, Div, Entity, FocusHandle, IntoElement, Role, Stateful, Window, div,
     prelude::*, px,
 };
+use serde::ser::SerializeStruct;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -137,7 +138,22 @@ fn default_true() -> bool {
     true
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+fn null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+fn deserialize_loaded<'de, D>(deserializer: D) -> Result<bool, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::<bool>::deserialize(deserializer)?.unwrap_or(true))
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 pub(crate) struct EngineProfile {
     #[serde(rename = "type", default = "default_engine_type")]
     pub kind: String,
@@ -149,18 +165,63 @@ pub(crate) struct EngineProfile {
     pub version: String,
     #[serde(default)]
     pub path: PathBuf,
+    #[serde(default)]
+    pub url: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub elo: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub go: Option<GoMode>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub settings: Vec<EngineSetting>,
-    #[serde(default = "default_true")]
+    #[serde(default = "default_true", deserialize_with = "deserialize_loaded")]
     pub loaded: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config: Option<EngineConfig>,
+}
+
+impl Serialize for EngineProfile {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        let remote = self.is_remote();
+        let mut state =
+            serializer.serialize_struct("EngineProfile", if remote { 8 } else { 11 })?;
+        state.serialize_field("type", &self.kind)?;
+        state.serialize_field("id", &self.id)?;
+        state.serialize_field("name", &self.name)?;
+        if remote {
+            state.serialize_field("url", &self.url)?;
+            if self.image.is_some() {
+                state.serialize_field("image", &self.image)?;
+            }
+            if self.go.is_some() {
+                state.serialize_field("go", &self.go)?;
+            }
+            state.serialize_field("settings", &self.settings)?;
+            state.serialize_field("loaded", &self.loaded)?;
+        } else {
+            state.serialize_field("version", &self.version)?;
+            state.serialize_field("path", &self.path)?;
+            if self.image.is_some() {
+                state.serialize_field("image", &self.image)?;
+            }
+            if self.elo.is_some() {
+                state.serialize_field("elo", &self.elo)?;
+            }
+            if self.go.is_some() {
+                state.serialize_field("go", &self.go)?;
+            }
+            state.serialize_field("settings", &self.settings)?;
+            state.serialize_field("loaded", &self.loaded)?;
+            if self.config.is_some() {
+                state.serialize_field("config", &self.config)?;
+            }
+        }
+        state.end()
+    }
 }
 
 impl EngineProfile {
@@ -190,6 +251,7 @@ impl Default for EngineProfile {
             name: String::new(),
             version: String::new(),
             path: PathBuf::new(),
+            url: String::new(),
             image: None,
             elo: None,
             go: None,
@@ -201,15 +263,32 @@ impl Default for EngineProfile {
 }
 
 impl EngineProfile {
+    /// Whether this profile is a remote cloud engine (`chessdb` or `lichess`).
+    pub(crate) fn is_remote(&self) -> bool {
+        matches!(self.kind.as_str(), "chessdb" | "lichess")
+    }
+
+    pub(crate) fn is_local(&self) -> bool {
+        !self.is_remote()
+    }
+
     pub(crate) fn file_name(&self) -> String {
-        self.path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| self.path.display().to_string())
+        if self.is_remote() {
+            if self.url.is_empty() {
+                self.kind.clone()
+            } else {
+                self.url.clone()
+            }
+        } else {
+            self.path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| self.path.display().to_string())
+        }
     }
 
     pub(crate) fn missing(&self) -> bool {
-        !self.path.is_file()
+        !self.is_remote() && !self.path.is_file()
     }
 
     pub(crate) fn setting_value(&self, name: &str) -> Option<&serde_json::Value> {
@@ -221,7 +300,11 @@ impl EngineProfile {
 
     pub(crate) fn multi_pv(&self) -> u16 {
         self.setting_value("MultiPV")
-            .and_then(serde_json::Value::as_u64)
+            .and_then(|value| {
+                value
+                    .as_u64()
+                    .or_else(|| value.as_str().and_then(|text| text.trim().parse().ok()))
+            })
             .unwrap_or(1)
             .clamp(1, 5) as u16
     }
@@ -382,6 +465,7 @@ struct LoadedEngines {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum EngineAddTab {
     Download,
+    Cloud,
     Local,
 }
 
@@ -1178,7 +1262,7 @@ impl Workspace {
         let Some(engine) = self.engine_selected().cloned() else {
             return;
         };
-        if self.engines_page.detecting {
+        if engine.is_remote() || self.engines_page.detecting {
             return;
         }
         self.engines_page.detecting = true;
@@ -1680,6 +1764,38 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Adds one of React's cloud engines (`chessdb` or `lichess`) from the
+    /// Add Engine Cloud tab. Each remote type is added at most once.
+    pub(crate) fn engine_add_cloud(&mut self, kind: &'static str, cx: &mut Context<Self>) {
+        let (name, url) = match kind {
+            "chessdb" => ("ChessDB", "https://chessdb.cn"),
+            "lichess" => ("Lichess Cloud", "https://lichess.org"),
+            _ => return,
+        };
+        if self.engines.iter().any(|engine| engine.kind == kind) {
+            return;
+        }
+        let id = self.engines_page.next_id();
+        self.engines.push(EngineProfile {
+            kind: kind.to_string(),
+            id: id.clone(),
+            name: name.to_string(),
+            url: url.to_string(),
+            settings: vec![EngineSetting {
+                name: "MultiPV".into(),
+                value: serde_json::json!("1"),
+            }],
+            loaded: true,
+            ..Default::default()
+        });
+        self.engines_page.selected = Some(id);
+        self.engines_page.message = t("Engine added").to_string();
+        self.engines_page.error = None;
+        self.persist_engines();
+        self.engine_sync_selected_fields(cx);
+        cx.notify();
+    }
+
     /// Adds a local binary selected outside the Engines page (toolbar or Play
     /// chooser), reusing an existing profile when the path is already saved.
     pub(crate) fn engine_quick_add_then(
@@ -1801,6 +1917,7 @@ fn engine_matches_search(engine: &EngineProfile, query: &str) -> bool {
         engine.id.as_str(),
         engine.kind.as_str(),
         engine.path.to_str().unwrap_or_default(),
+        engine.url.as_str(),
         engine.version.as_str(),
         &engine.elo.map(|elo| elo.to_string()).unwrap_or_default(),
     ];
@@ -1966,7 +2083,11 @@ impl Workspace {
                                 .items_center()
                                 .gap(px(8.))
                                 .min_w_0()
-                                .child(icon("cpu", 32., theme::text()))
+                                .child(icon(
+                                    if engine.is_remote() { "world" } else { "cpu" },
+                                    32.,
+                                    theme::text(),
+                                ))
                                 .child(
                                     div()
                                         .flex()
@@ -2000,7 +2121,25 @@ impl Workspace {
                                         ),
                                 ),
                         )
-                        .child(
+                        .child(if engine.is_remote() {
+                            div()
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .text_size(px(theme::scaled_font(10.)))
+                                        .font_weight(theme::WEIGHT_BOLD)
+                                        .text_color(theme::dimmed())
+                                        .child(t("Type")),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                                        .font_weight(theme::WEIGHT_BOLD)
+                                        .text_color(theme::text_bright())
+                                        .child(t("Cloud")),
+                                )
+                        } else {
                             div()
                                 .flex()
                                 .items_end()
@@ -2048,8 +2187,8 @@ impl Workspace {
                                                     .child(version),
                                             ),
                                     )
-                                }),
-                        ),
+                                })
+                        }),
                 );
             }
             list = list.child(grid);
@@ -2175,6 +2314,74 @@ impl Workspace {
     }
 
     fn engine_settings_panel(&self, engine: EngineProfile, cx: &mut Context<Self>) -> AnyElement {
+        if engine.is_remote() {
+            let number_of_lines = div()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .child(
+                    div()
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
+                        .font_weight(theme::WEIGHT_MEDIUM)
+                        .text_color(theme::text_bright())
+                        .child(t("Number of lines")),
+                )
+                .child(
+                    div()
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                        .text_color(theme::dimmed())
+                        .child(t("Principal variations requested per search")),
+                )
+                .child(
+                    segment_group([1u16, 2, 3, 4, 5].into_iter().map(|lines| {
+                        segment(
+                            ("engine-multipv", lines as usize),
+                            match lines {
+                                1 => "1",
+                                2 => "2",
+                                3 => "3",
+                                4 => "4",
+                                _ => "5",
+                            },
+                            engine.multi_pv() == lines,
+                        )
+                        .debug_selector(move || format!("engine-multipv-{lines}"))
+                        .on_click(cx.listener(move |view, _, _, cx| {
+                            view.engine_set_multi_pv(lines, cx);
+                        }))
+                    }))
+                    .w(px(260.)),
+                );
+            let mut panel = div().flex().flex_col().gap(px(14.)).w_full();
+            panel = panel.child(divider_label("General settings"));
+            panel = panel.child(labeled(t("Name"), self.engines_page.name.clone()));
+            if !engine.url.is_empty() {
+                panel = panel.child(
+                    div()
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                        .text_color(theme::dimmed())
+                        .child(engine.url.clone()),
+                );
+            }
+            panel = panel.child(number_of_lines);
+            let engine_id = engine.id.clone();
+            panel = panel.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap(px(8.))
+                    .pt(px(4.))
+                    .child(
+                        danger_button("engine-remove", "Remove", "Remove engine")
+                            .debug_selector(|| "engine-remove".into())
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.engine_request_delete(engine_id.clone(), window, cx)
+                            })),
+                    ),
+            );
+            return panel.into_any_element();
+        }
         let mut panel = div().flex().flex_col().gap(px(14.)).w_full();
         panel = panel.child(divider_label("General settings"));
         let name_input = labeled(t("Name"), self.engines_page.name.clone());
@@ -2625,6 +2832,7 @@ impl Workspace {
                 "Download",
                 "engine-add-tab-download",
             ),
+            (EngineAddTab::Cloud, "Cloud", "engine-add-tab-cloud"),
             (EngineAddTab::Local, "Local", "engine-add-tab-local"),
         ] {
             let selected = self.engines_page.add_tab == tab;
@@ -2783,6 +2991,80 @@ impl Workspace {
                         );
                     }
                     grid = grid.child(card);
+                }
+                content = content.child(grid);
+            }
+            EngineAddTab::Cloud => {
+                let mut grid = div()
+                    .grid()
+                    .grid_cols(2)
+                    .gap(px(10.))
+                    .min_w_0()
+                    .content_start();
+                for (kind, name, url, debug) in [
+                    (
+                        "chessdb",
+                        "ChessDB",
+                        "https://chessdb.cn",
+                        "engine-cloud-add-chessdb",
+                    ),
+                    (
+                        "lichess",
+                        "Lichess Cloud",
+                        "https://lichess.org",
+                        "engine-cloud-add-lichess",
+                    ),
+                ] {
+                    let installed = self.engines.iter().any(|engine| engine.kind == kind);
+                    let add = primary_button(debug, "Add", "Add engine")
+                        .debug_selector(move || debug.into())
+                        .when(installed, |button| button.opacity(0.5))
+                        .when(!installed, |button| {
+                            button.on_click(cx.listener(move |view, _, _, cx| {
+                                view.engine_add_cloud(kind, cx);
+                            }))
+                        });
+                    grid = grid.child(
+                        div()
+                            .id((
+                                "engine-cloud-card",
+                                if kind == "chessdb" { 0usize } else { 1usize },
+                            ))
+                            .debug_selector({
+                                let debug = format!("engine-cloud-card-{kind}");
+                                move || debug.clone()
+                            })
+                            .flex()
+                            .flex_col()
+                            .gap(px(8.))
+                            .p(px(theme::SPACE_SM))
+                            .min_w_0()
+                            .rounded(px(theme::RADIUS_MD))
+                            .border_1()
+                            .border_color(theme::border())
+                            .bg(theme::surface())
+                            .child(
+                                div()
+                                    .text_size(px(theme::scaled_font(10.)))
+                                    .font_weight(theme::WEIGHT_BOLD)
+                                    .text_color(theme::dimmed())
+                                    .child(t("Engine").to_uppercase()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
+                                    .font_weight(theme::WEIGHT_BOLD)
+                                    .text_color(theme::text_bright())
+                                    .child(name),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                                    .text_color(theme::dimmed())
+                                    .child(url),
+                            )
+                            .child(add),
+                    );
                 }
                 content = content.child(grid);
             }
@@ -3623,6 +3905,162 @@ done
             assert_eq!(
                 view.engines_page.profile_dir.as_deref(),
                 Some(profile.path())
+            );
+        });
+    }
+
+    #[test]
+    fn react_remote_engine_shape_roundtrips() {
+        let value = serde_json::json!({
+            "type": "chessdb",
+            "id": "react-chessdb",
+            "name": "ChessDB",
+            "url": "https://chessdb.cn",
+            "image": null,
+            "loaded": null,
+            "settings": null
+        });
+        let profile: EngineProfile = serde_json::from_value(value).unwrap();
+        assert_eq!(profile.kind, "chessdb");
+        assert_eq!(profile.id, "react-chessdb");
+        assert_eq!(profile.name, "ChessDB");
+        assert_eq!(profile.url, "https://chessdb.cn");
+        assert!(profile.loaded);
+        assert!(profile.settings.is_empty());
+        assert!(profile.is_remote());
+        assert!(!profile.missing());
+        let stored = serde_json::to_value(&profile).unwrap();
+        assert_eq!(stored["type"], "chessdb");
+        assert_eq!(stored["url"], "https://chessdb.cn");
+        assert_eq!(stored["loaded"], true);
+        assert!(stored.get("path").is_none());
+        assert!(stored.get("version").is_none());
+        assert!(stored.get("elo").is_none());
+        assert!(stored.get("config").is_none());
+
+        let lichess = serde_json::json!({
+            "type": "lichess",
+            "name": "Lichess Cloud",
+            "url": "https://lichess.org",
+            "loaded": true,
+            "settings": [{"name": "MultiPV", "value": "2"}]
+        });
+        let profile: EngineProfile = serde_json::from_value(lichess).unwrap();
+        assert!(profile.is_remote());
+        assert_eq!(profile.multi_pv(), 2);
+    }
+
+    #[gpui::test]
+    fn cloud_tab_adds_persists_and_reloads_remote_engines(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        workspace.update(cx, |view, cx| view.navigate_sidebar(Page::Engines, cx));
+        cx.run_until_parked();
+        let add = cx.debug_bounds("engine-add").unwrap().center();
+        cx.simulate_click(add, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("engine-add-dialog").is_some());
+        for id in [
+            "engine-add-tab-download",
+            "engine-add-tab-cloud",
+            "engine-add-tab-local",
+        ] {
+            assert!(cx.debug_bounds(id).is_some(), "missing add tab {id}");
+        }
+        let cloud = cx.debug_bounds("engine-add-tab-cloud").unwrap().center();
+        cx.simulate_click(cloud, Default::default());
+        cx.run_until_parked();
+        for id in [
+            "engine-cloud-card-chessdb",
+            "engine-cloud-card-lichess",
+            "engine-cloud-add-chessdb",
+            "engine-cloud-add-lichess",
+        ] {
+            assert!(cx.debug_bounds(id).is_some(), "missing cloud control {id}");
+        }
+        let add_chessdb = cx
+            .debug_bounds("engine-cloud-add-chessdb")
+            .unwrap()
+            .center();
+        cx.simulate_click(add_chessdb, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(view.engines.len(), 1);
+            let engine = &view.engines[0];
+            assert_eq!(engine.kind, "chessdb");
+            assert_eq!(engine.name, "ChessDB");
+            assert_eq!(engine.url, "https://chessdb.cn");
+            assert!(engine.is_remote());
+            assert!(engine.loaded);
+            assert_eq!(engine.multi_pv(), 1);
+            assert_eq!(
+                engine.settings[0],
+                EngineSetting {
+                    name: "MultiPV".into(),
+                    value: serde_json::json!("1"),
+                }
+            );
+            assert_eq!(
+                view.engines_page.selected.as_deref(),
+                Some(engine.id.as_str())
+            );
+        });
+        // The Cloud card disables Add once that remote type is saved.
+        let add_chessdb = cx
+            .debug_bounds("engine-cloud-add-chessdb")
+            .unwrap()
+            .center();
+        cx.simulate_click(add_chessdb, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| assert_eq!(view.engines.len(), 1));
+        let add_lichess = cx
+            .debug_bounds("engine-cloud-add-lichess")
+            .unwrap()
+            .center();
+        cx.simulate_click(add_lichess, Default::default());
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(view.engines.len(), 2);
+            assert_eq!(view.engines[1].kind, "lichess");
+            assert_eq!(view.engines[1].name, "Lichess Cloud");
+            assert_eq!(view.engines[1].url, "https://lichess.org");
+            assert_eq!(
+                view.engines_page.selected.as_deref(),
+                Some(view.engines[1].id.as_str())
+            );
+        });
+        // Remote settings show the compact cloud panel.
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        let first_card = cx.debug_bounds("engine-card-0").unwrap().center();
+        cx.simulate_click(first_card, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("engine-remove").is_some());
+        assert!(cx.debug_bounds("engine-detect-options").is_none());
+        let stored: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(profile.path().join("engines.json")).unwrap())
+                .unwrap();
+        assert_eq!(stored["version"], 1);
+        assert_eq!(stored["engines"].as_array().unwrap().len(), 2);
+        assert_eq!(stored["engines"][0]["type"], "chessdb");
+        assert_eq!(stored["engines"][0]["url"], "https://chessdb.cn");
+        assert!(stored["engines"][0].get("path").is_none());
+        assert_eq!(stored["engines"][1]["type"], "lichess");
+        assert_eq!(stored["engines"][1]["url"], "https://lichess.org");
+        assert!(stored["engines"][1].get("config").is_none());
+
+        let (reloaded, cx2) = open_workspace(cx, profile.path());
+        cx2.run_until_parked();
+        reloaded.read_with(cx2, |view, _| {
+            assert_eq!(view.engines.len(), 2);
+            assert_eq!(view.engines[0].kind, "chessdb");
+            assert_eq!(view.engines[0].url, "https://chessdb.cn");
+            assert_eq!(view.engines[1].kind, "lichess");
+            assert_eq!(view.engines[1].name, "Lichess Cloud");
+            assert_eq!(view.engines[1].multi_pv(), 1);
+            assert_eq!(
+                view.engines_page.selected.as_deref(),
+                Some(view.engines[0].id.as_str())
             );
         });
     }

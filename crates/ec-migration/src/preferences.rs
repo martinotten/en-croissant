@@ -1629,10 +1629,29 @@ pub struct EngineEntry {
     /// Original React engine id, preserved so a migrated `detached-engine`
     /// preference can still resolve to the imported engine.
     pub id: String,
+    /// Local executable path (empty for remote/cloud engines).
     pub path: PathBuf,
     pub name: String,
     pub enabled: bool,
     pub exists: bool,
+    /// React engine type: `local`, `chessdb`, or `lichess`.
+    pub kind: String,
+    /// Remote endpoint URL (empty for local engines).
+    pub url: String,
+    pub image: Option<String>,
+    pub loaded: Option<bool>,
+    pub go: Option<serde_json::Value>,
+    pub settings: Option<serde_json::Value>,
+}
+
+impl EngineEntry {
+    pub fn is_remote(&self) -> bool {
+        matches!(self.kind.as_str(), "chessdb" | "lichess")
+    }
+
+    pub fn is_local(&self) -> bool {
+        !self.is_remote()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

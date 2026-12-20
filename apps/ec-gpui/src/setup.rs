@@ -34,6 +34,9 @@ pub struct Setup {
     fen_error: String,
     ep_open: bool,
     ep_anchor: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// When set, Apply replaces this active document's tree instead of
+    /// opening a new tab (React's in-place analysis editing mode).
+    pub(crate) in_place_target: Option<Entity<Document>>,
 }
 
 impl Setup {
@@ -56,6 +59,7 @@ impl Setup {
             fen_error: String::new(),
             ep_open: false,
             ep_anchor: Rc::new(Cell::new(None)),
+            in_place_target: None,
         };
         setup.load_fen(fen);
         setup
@@ -719,10 +723,18 @@ impl Setup {
                     .on_click(cx.listener(|view, _, _, cx| view.setup_cancel(cx))),
             );
 
-        let controls = div()
-            .flex()
-            .flex_col()
-            .gap(px(theme::scaled_font(14.)))
+        let mut controls = div().flex().flex_col().gap(px(theme::scaled_font(14.)));
+        if self.in_place_target.is_some() {
+            controls = controls.child(
+                div()
+                    .debug_selector(|| "setup-in-place-banner".into())
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
+                    .font_weight(theme::WEIGHT_SEMIBOLD)
+                    .text_color(theme::primary_light_text())
+                    .child(t("Edit Position")),
+            );
+        }
+        let controls = controls
             .child(palette)
             .child(side_toggle)
             .child(castling)
@@ -848,6 +860,7 @@ impl Workspace {
     }
 
     pub(crate) fn setup_cancel(&mut self, cx: &mut Context<Self>) {
+        self.setup_board.in_place_target = None;
         self.page = Page::Board;
         self.message.clear();
         cx.notify();
@@ -994,13 +1007,28 @@ impl Workspace {
         match self.setup_board.validation_error() {
             Ok(()) => match Tree::from_fen(&fen) {
                 Ok(mut tree) => {
-                    if self.setup_board.flipped {
+                    let flipped = self.setup_board.flipped;
+                    if flipped {
                         let _ = tree.set_tag("Orientation", "black");
                     }
-                    let mut doc = Document::from_setup(tree);
-                    doc.flipped = self.setup_board.flipped;
-                    self.message.clear();
-                    self.add_tab(doc, cx);
+                    if let Some(target) = self.setup_board.in_place_target.take() {
+                        target.update(cx, |doc, _cx| {
+                            doc.flipped = flipped;
+                            doc.replace_tree_undoable(tree);
+                        });
+                        self.page = Page::Board;
+                        self.message.clear();
+                        if self.documents.get(self.game) == Some(&target) {
+                            self.refresh(true, cx);
+                        } else {
+                            cx.notify();
+                        }
+                    } else {
+                        let mut doc = Document::from_setup(tree);
+                        doc.flipped = flipped;
+                        self.message.clear();
+                        self.add_tab(doc, cx);
+                    }
                 }
                 Err(error) => {
                     self.message = error.to_string();
@@ -1508,5 +1536,152 @@ mod tests {
         assert_eq!(state.selected, Some(0));
         state.close();
         assert!(state.selected_result().is_none());
+    }
+
+    #[gpui::test]
+    fn edit_position_in_place_applies_as_one_undoable_edit_and_cancel_restores(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        cx.update(crate::bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| {
+            if view.active_is_new_tab(cx) {
+                view.convert_new_tab_to_analysis(Some("Analysis Board"), cx);
+            }
+            view.play("e4", cx);
+            view.play("e5", cx);
+            let doc = view.documents[view.game].clone();
+            doc.update(cx, |doc, _| {
+                doc.saved = doc.revision;
+                doc.flipped = false;
+            });
+            view.refresh(true, cx);
+        });
+        cx.run_until_parked();
+        let before_tree = workspace.read_with(cx, |view, cx| view.tree(cx).clone());
+        let before_docs = workspace.read_with(cx, |view, _| view.documents.len());
+        assert_eq!(before_tree.nodes()[before_tree.current()].san, "e5");
+
+        // Edit Position opens the editor for the current node in place.
+        cx.simulate_keystrokes(shortcut!("shift-e"));
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.page, Page::Setup);
+            assert!(view.setup_board.in_place_target.is_some());
+            assert_eq!(view.setup_board.fen(), before_tree.fen());
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("setup-in-place-banner").is_some());
+
+        click_id(cx, "setup-erase");
+        click_id(cx, "e5");
+        let expected_fen = workspace.read_with(cx, |view, cx| {
+            assert_ne!(view.setup_board.fen(), before_tree.fen());
+            let _ = cx;
+            view.setup_board.fen()
+        });
+        let before_revision =
+            workspace.read_with(cx, |view, cx| view.documents[view.game].read(cx).revision);
+        click_id(cx, "setup-apply");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.page, Page::Board);
+            assert_eq!(view.documents.len(), before_docs);
+            let doc = view.documents[view.game].read(cx);
+            assert_eq!(doc.tree.fen(), expected_fen);
+            assert_eq!(doc.tree.nodes().len(), 1);
+            assert_eq!(
+                doc.tree
+                    .tags()
+                    .first()
+                    .map(|(k, v)| (k.as_str(), v.as_str())),
+                Some(("SetUp", "1"))
+            );
+            assert!(
+                doc.tree
+                    .tags()
+                    .iter()
+                    .any(|(key, value)| key == "FEN" && value == &expected_fen)
+            );
+            assert!(doc.dirty());
+            assert_eq!(doc.revision, before_revision + 1);
+        });
+
+        // Undo restores the original game as the single history step.
+        workspace.update(cx, |view, cx| {
+            let doc = view.documents[view.game].clone();
+            doc.update(cx, |doc, _| doc.undo());
+            view.refresh(true, cx);
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            let doc = view.documents[view.game].read(cx);
+            assert_eq!(doc.tree, before_tree);
+            assert!(!doc.dirty());
+        });
+
+        // Cancel and Esc both leave the game untouched.
+        workspace.update_in(cx, |view, window, cx| {
+            view.focus.focus(window, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes(shortcut!("shift-e"));
+        cx.run_until_parked();
+        click_id(cx, "setup-empty");
+        click_id(cx, "setup-cancel");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.page, Page::Board);
+            assert!(view.setup_board.in_place_target.is_none());
+            assert_eq!(view.tree(cx).clone(), before_tree);
+            assert!(!view.documents[view.game].read(cx).dirty());
+        });
+        workspace.update_in(cx, |view, window, cx| {
+            view.focus.focus(window, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes(shortcut!("shift-e"));
+        cx.run_until_parked();
+        click_id(cx, "setup-empty");
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.page, Page::Board);
+            assert!(view.setup_board.in_place_target.is_none());
+            assert_eq!(view.tree(cx).clone(), before_tree);
+            assert!(!view.documents[view.game].read(cx).dirty());
+        });
+    }
+
+    #[gpui::test]
+    fn setup_from_new_tab_still_opens_a_new_tab_on_apply(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        let before_tabs = workspace.read_with(cx, |view, _| view.documents.len());
+        cx.simulate_keystrokes(shortcut!("shift-e"));
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| {
+            assert_eq!(view.page, Page::Setup);
+            assert!(view.setup_board.in_place_target.is_none());
+        });
+        click_id(cx, "setup-apply");
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.page, Page::Board);
+            assert_eq!(view.documents.len(), before_tabs + 1);
+            let _ = cx;
+        });
     }
 }
