@@ -5,16 +5,21 @@ edition = "2021"
 license = "GPL-3.0-only"
 description = "Puzzle database access and FSRS practice scheduling for En Croissant"
 
+[features]
+default = ["database"]
+# DuckDB puzzle databases; FSRS scheduling works without it.
+database = ["dep:duckdb", "dep:serde_json", "dep:thiserror"]
+
 [dependencies]
 duckdb = { git = "https://github.com/duckdb/duckdb-rs", rev = "4acbea84794582c4cd962ee971a3d7a5dcb72e39", features = [
   "bundled",
   "r2d2",
   "chrono",
   "appender-arrow",
-] }
+], optional = true }
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-thiserror = "2"
+serde_json = { version = "1.0", optional = true }
+thiserror = { version = "2", optional = true }
 
 [dev-dependencies]
 tempfile = "3.6.0"

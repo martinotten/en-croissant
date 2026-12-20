@@ -1,0 +1,3716 @@
+{
+  "source": "ts-fsrs@3.5.1 + src/components/files/opening.ts",
+  "pgn": "[Event \"Practice Parity\"]\n[Site \"?\"]\n[White \"Repertoire\"]\n[Black \"Training\"]\n[Result \"*\"]\n\n1. e4 e5 (1... c5 2. Nf3 d6 (2... Nc6 3. d4) 3. d4 cxd4) 2. Nf3 Nc6 3. Bb5 a6 (3... Nf6 4. O-O) *",
+  "base": 1768478400000,
+  "buildCases": [
+    {
+      "name": "white-mainline",
+      "color": "white",
+      "start": [],
+      "positions": [
+        {
+          "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+          "answer": "Nf3",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+          "answer": "Bb5",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+          "answer": "O-O",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+          "answer": "Nf3",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+          "answer": "d4",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+          "answer": "d4",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "black-mainline",
+      "color": "black",
+      "start": [],
+      "positions": [
+        {
+          "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+          "answer": "e5",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+          "answer": "Nc6",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3",
+          "answer": "a6",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+          "answer": "d6",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "rnbqkbnr/pp2pppp/3p4/2p5/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 3",
+          "answer": "cxd4",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "white-start-after-e4",
+      "color": "white",
+      "start": [
+        0
+      ],
+      "positions": [
+        {
+          "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+          "answer": "Nf3",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+          "answer": "Bb5",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+          "answer": "O-O",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+          "answer": "Nf3",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+          "answer": "d4",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+          "answer": "d4",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "black-start-after-e4-e5",
+      "color": "black",
+      "start": [
+        0,
+        0
+      ],
+      "positions": [
+        {
+          "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+          "answer": "Nc6",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3",
+          "answer": "a6",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+          "answer": "d6",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "rnbqkbnr/pp2pppp/3p4/2p5/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 3",
+          "answer": "cxd4",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "white-start-after-e4-e5-nf3",
+      "color": "white",
+      "start": [
+        0,
+        0,
+        0
+      ],
+      "positions": [
+        {
+          "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+          "answer": "Bb5",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+          "answer": "O-O",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+          "answer": "Nf3",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+          "answer": "d4",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+          "answer": "d4",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        }
+      ]
+    }
+  ],
+  "syncCase": {
+    "color": "white",
+    "start": [],
+    "at": 1768910400000,
+    "existing": {
+      "positions": [
+        {
+          "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+          "answer": "OLD-ANSWER",
+          "card": {
+            "due": "2030-01-01T00:00:00.000Z",
+            "stability": 10,
+            "difficulty": 5,
+            "elapsed_days": 0,
+            "scheduled_days": 10,
+            "reps": 3,
+            "lapses": 0,
+            "state": 2,
+            "last_review": "2029-12-22T00:00:00.000Z"
+          }
+        },
+        {
+          "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+          "answer": "Bb5",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "gone-position",
+          "answer": "d4",
+          "card": {
+            "due": "2024-01-01T00:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        }
+      ],
+      "logs": []
+    },
+    "added": 4,
+    "removed": 1,
+    "positions": [
+      {
+        "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+        "answer": "Nf3",
+        "card": {
+          "due": "2030-01-01T00:00:00.000Z",
+          "stability": 10,
+          "difficulty": 5,
+          "elapsed_days": 0,
+          "scheduled_days": 10,
+          "reps": 3,
+          "lapses": 0,
+          "state": 2,
+          "last_review": "2029-12-22T00:00:00.000Z"
+        }
+      },
+      {
+        "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+        "answer": "Bb5",
+        "card": {
+          "due": "2026-01-15T12:00:00.000Z",
+          "stability": 0,
+          "difficulty": 0,
+          "elapsed_days": 0,
+          "scheduled_days": 0,
+          "reps": 0,
+          "lapses": 0,
+          "state": 0
+        }
+      },
+      {
+        "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+        "answer": "O-O",
+        "card": {
+          "due": "2026-01-20T12:00:00.000Z",
+          "stability": 0,
+          "difficulty": 0,
+          "elapsed_days": 0,
+          "scheduled_days": 0,
+          "reps": 0,
+          "lapses": 0,
+          "state": 0
+        }
+      },
+      {
+        "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+        "answer": "Nf3",
+        "card": {
+          "due": "2026-01-20T12:00:00.000Z",
+          "stability": 0,
+          "difficulty": 0,
+          "elapsed_days": 0,
+          "scheduled_days": 0,
+          "reps": 0,
+          "lapses": 0,
+          "state": 0
+        }
+      },
+      {
+        "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+        "answer": "d4",
+        "card": {
+          "due": "2026-01-20T12:00:00.000Z",
+          "stability": 0,
+          "difficulty": 0,
+          "elapsed_days": 0,
+          "scheduled_days": 0,
+          "reps": 0,
+          "lapses": 0,
+          "state": 0
+        }
+      },
+      {
+        "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+        "answer": "d4",
+        "card": {
+          "due": "2026-01-20T12:00:00.000Z",
+          "stability": 0,
+          "difficulty": 0,
+          "elapsed_days": 0,
+          "scheduled_days": 0,
+          "reps": 0,
+          "lapses": 0,
+          "state": 0
+        }
+      }
+    ]
+  },
+  "statsCase": {
+    "at": 1768478400000,
+    "positions": [
+      {
+        "fen": "a",
+        "answer": "e4",
+        "card": {
+          "due": "2024-01-01T00:00:00.000Z",
+          "stability": 0,
+          "difficulty": 0,
+          "elapsed_days": 0,
+          "scheduled_days": 0,
+          "reps": 0,
+          "lapses": 0,
+          "state": 0
+        }
+      },
+      {
+        "fen": "b",
+        "answer": "e4",
+        "card": {
+          "due": "2026-01-15T11:59:00.000Z",
+          "stability": 0,
+          "difficulty": 0,
+          "elapsed_days": 0,
+          "scheduled_days": 0,
+          "reps": 1,
+          "lapses": 0,
+          "state": 0
+        }
+      },
+      {
+        "fen": "c",
+        "answer": "e4",
+        "card": {
+          "due": "2026-01-15T12:02:00.000Z",
+          "stability": 0,
+          "difficulty": 0,
+          "elapsed_days": 0,
+          "scheduled_days": 0,
+          "reps": 2,
+          "lapses": 0,
+          "state": 0
+        }
+      },
+      {
+        "fen": "d",
+        "answer": "e4",
+        "card": {
+          "due": "2026-01-15T12:01:00.000Z",
+          "stability": 0,
+          "difficulty": 0,
+          "elapsed_days": 0,
+          "scheduled_days": 0,
+          "reps": 2,
+          "lapses": 0,
+          "state": 0
+        }
+      }
+    ],
+    "expected": {
+      "unseen": 1,
+      "due": 1,
+      "practiced": 2,
+      "total": 4,
+      "nextDue": 1768478460000
+    }
+  },
+  "reviewTimesCase": {
+    "at": 1768478400000,
+    "card": {
+      "due": "2026-01-15T12:00:00.000Z",
+      "stability": 0,
+      "difficulty": 0,
+      "elapsed_days": 0,
+      "scheduled_days": 0,
+      "reps": 0,
+      "lapses": 0,
+      "state": 0
+    },
+    "expected": {
+      "again": 1768478460000,
+      "hard": 1768478700000,
+      "good": 1768479000000,
+      "easy": 1769428800000
+    }
+  },
+  "intervalCases": [
+    {
+      "at": 1768478400000,
+      "due": 1768478410000,
+      "expected": "< 1m"
+    },
+    {
+      "at": 1768478400000,
+      "due": 1768478700000,
+      "expected": "5m"
+    },
+    {
+      "at": 1768478400000,
+      "due": 1768489200000,
+      "expected": "3h"
+    },
+    {
+      "at": 1768478400000,
+      "due": 1768910400000,
+      "expected": "5d"
+    },
+    {
+      "at": 1768478400000,
+      "due": 1773662400000,
+      "expected": "2mo"
+    }
+  ],
+  "ankiSession": {
+    "initialDeck": {
+      "positions": [
+        {
+          "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+          "answer": "Nf3",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+          "answer": "Bb5",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+          "answer": "O-O",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+          "answer": "Nf3",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+          "answer": "d4",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+          "answer": "d4",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        }
+      ],
+      "logs": []
+    },
+    "steps": [
+      {
+        "at": 1768478400000,
+        "action": "start",
+        "expected": {
+          "selected": {
+            "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+            "answer": "Nf3"
+          },
+          "state": {
+            "phase": "waiting",
+            "currentFen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+          },
+          "stats": {
+            "mode": "anki",
+            "remainingPositions": [],
+            "correct": 0,
+            "incorrect": 0,
+            "streak": 0,
+            "bestStreak": 0
+          },
+          "practicePath": [
+            0,
+            0
+          ],
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": []
+          }
+        }
+      },
+      {
+        "at": 1768478401000,
+        "action": "answer_correct",
+        "expected": {
+          "selected": {
+            "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+            "answer": "Nf3"
+          },
+          "state": {
+            "phase": "correct",
+            "currentFen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+            "answer": "Nf3",
+            "positionIndex": 0,
+            "timeTaken": 1000
+          },
+          "stats": {
+            "mode": "anki",
+            "remainingPositions": [],
+            "correct": 0,
+            "incorrect": 0,
+            "streak": 0,
+            "bestStreak": 0
+          },
+          "practicePath": [
+            0,
+            0
+          ],
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": []
+          }
+        }
+      },
+      {
+        "at": 1768478401000,
+        "action": "rate",
+        "grade": 3,
+        "expected": {
+          "selected": {
+            "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+            "answer": "Bb5"
+          },
+          "state": {
+            "phase": "waiting",
+            "currentFen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
+          },
+          "stats": {
+            "mode": "anki",
+            "remainingPositions": [],
+            "correct": 1,
+            "incorrect": 0,
+            "streak": 1,
+            "bestStreak": 1
+          },
+          "practicePath": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:10:01.000Z",
+                  "stability": 4.1386,
+                  "difficulty": 5.1443,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 1,
+                  "lapses": 0,
+                  "state": 1,
+                  "last_review": "2026-01-15T12:00:01.000Z"
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": [
+              {
+                "rating": 3,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-15T12:00:01.000Z",
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "at": 1768479000000,
+        "action": "answer_correct",
+        "expected": {
+          "selected": {
+            "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+            "answer": "Bb5"
+          },
+          "state": {
+            "phase": "correct",
+            "currentFen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+            "answer": "Bb5",
+            "positionIndex": 1,
+            "timeTaken": 599000
+          },
+          "stats": {
+            "mode": "anki",
+            "remainingPositions": [],
+            "correct": 1,
+            "incorrect": 0,
+            "streak": 1,
+            "bestStreak": 1
+          },
+          "practicePath": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:10:01.000Z",
+                  "stability": 4.1386,
+                  "difficulty": 5.1443,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 1,
+                  "lapses": 0,
+                  "state": 1,
+                  "last_review": "2026-01-15T12:00:01.000Z"
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": [
+              {
+                "rating": 3,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-15T12:00:01.000Z",
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "at": 1768479000000,
+        "action": "rate",
+        "grade": 2,
+        "expected": {
+          "selected": {
+            "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+            "answer": "O-O"
+          },
+          "state": {
+            "phase": "waiting",
+            "currentFen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
+          },
+          "stats": {
+            "mode": "anki",
+            "remainingPositions": [],
+            "correct": 2,
+            "incorrect": 0,
+            "streak": 2,
+            "bestStreak": 2
+          },
+          "practicePath": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:10:01.000Z",
+                  "stability": 4.1386,
+                  "difficulty": 5.1443,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 1,
+                  "lapses": 0,
+                  "state": 1,
+                  "last_review": "2026-01-15T12:00:01.000Z"
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-15T12:15:00.000Z",
+                  "stability": 1.4436,
+                  "difficulty": 6.3449,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 1,
+                  "lapses": 0,
+                  "state": 1,
+                  "last_review": "2026-01-15T12:10:00.000Z"
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": [
+              {
+                "rating": 3,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-15T12:00:01.000Z",
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+              },
+              {
+                "rating": 2,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-15T12:10:00.000Z",
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "at": 1768565400000,
+        "action": "answer_correct",
+        "expected": {
+          "selected": {
+            "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+            "answer": "O-O"
+          },
+          "state": {
+            "phase": "correct",
+            "currentFen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+            "answer": "O-O",
+            "positionIndex": 2,
+            "timeTaken": 86400000
+          },
+          "stats": {
+            "mode": "anki",
+            "remainingPositions": [],
+            "correct": 2,
+            "incorrect": 0,
+            "streak": 2,
+            "bestStreak": 2
+          },
+          "practicePath": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:10:01.000Z",
+                  "stability": 4.1386,
+                  "difficulty": 5.1443,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 1,
+                  "lapses": 0,
+                  "state": 1,
+                  "last_review": "2026-01-15T12:00:01.000Z"
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-15T12:15:00.000Z",
+                  "stability": 1.4436,
+                  "difficulty": 6.3449,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 1,
+                  "lapses": 0,
+                  "state": 1,
+                  "last_review": "2026-01-15T12:10:00.000Z"
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": [
+              {
+                "rating": 3,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-15T12:00:01.000Z",
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+              },
+              {
+                "rating": 2,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-15T12:10:00.000Z",
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "at": 1768565400000,
+        "action": "rate",
+        "grade": 4,
+        "expected": {
+          "selected": {
+            "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+            "answer": "Nf3"
+          },
+          "state": {
+            "phase": "waiting",
+            "currentFen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+          },
+          "stats": {
+            "mode": "anki",
+            "remainingPositions": [],
+            "correct": 3,
+            "incorrect": 0,
+            "streak": 3,
+            "bestStreak": 3
+          },
+          "practicePath": [
+            0,
+            0
+          ],
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:10:01.000Z",
+                  "stability": 4.1386,
+                  "difficulty": 5.1443,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 1,
+                  "lapses": 0,
+                  "state": 1,
+                  "last_review": "2026-01-15T12:00:01.000Z"
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-15T12:15:00.000Z",
+                  "stability": 1.4436,
+                  "difficulty": 6.3449,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 1,
+                  "lapses": 0,
+                  "state": 1,
+                  "last_review": "2026-01-15T12:10:00.000Z"
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-28T12:10:00.000Z",
+                  "stability": 10.9355,
+                  "difficulty": 3.9437000000000006,
+                  "elapsed_days": 0,
+                  "scheduled_days": 12,
+                  "reps": 1,
+                  "lapses": 0,
+                  "state": 2,
+                  "last_review": "2026-01-16T12:10:00.000Z"
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": [
+              {
+                "rating": 3,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-15T12:00:01.000Z",
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+              },
+              {
+                "rating": 2,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-15T12:10:00.000Z",
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
+              },
+              {
+                "rating": 4,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-16T12:10:00.000Z",
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "at": 1768651200000,
+        "action": "answer_incorrect",
+        "expected": {
+          "selected": {
+            "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+            "answer": "Nf3"
+          },
+          "state": {
+            "phase": "incorrect",
+            "currentFen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+            "answer": "Nf3",
+            "playedMove": "wrong",
+            "positionIndex": 0,
+            "timeTaken": 85800000
+          },
+          "stats": {
+            "mode": "anki",
+            "remainingPositions": [],
+            "correct": 3,
+            "incorrect": 1,
+            "streak": 0,
+            "bestStreak": 3
+          },
+          "practicePath": [
+            0,
+            0
+          ],
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-17T12:05:00.000Z",
+                  "stability": 4.1386,
+                  "difficulty": 5.1443,
+                  "elapsed_days": 1,
+                  "scheduled_days": 0,
+                  "reps": 2,
+                  "lapses": 0,
+                  "state": 1,
+                  "last_review": "2026-01-17T12:00:00.000Z"
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-15T12:15:00.000Z",
+                  "stability": 1.4436,
+                  "difficulty": 6.3449,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 1,
+                  "lapses": 0,
+                  "state": 1,
+                  "last_review": "2026-01-15T12:10:00.000Z"
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-28T12:10:00.000Z",
+                  "stability": 10.9355,
+                  "difficulty": 3.9437000000000006,
+                  "elapsed_days": 0,
+                  "scheduled_days": 12,
+                  "reps": 1,
+                  "lapses": 0,
+                  "state": 2,
+                  "last_review": "2026-01-16T12:10:00.000Z"
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": [
+              {
+                "rating": 3,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-15T12:00:01.000Z",
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+              },
+              {
+                "rating": 2,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-15T12:10:00.000Z",
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
+              },
+              {
+                "rating": 4,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-16T12:10:00.000Z",
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
+              },
+              {
+                "rating": 1,
+                "state": 1,
+                "due": "2026-01-15T12:00:01.000Z",
+                "stability": 4.1386,
+                "difficulty": 5.1443,
+                "elapsed_days": 1,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-17T12:00:00.000Z",
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "at": 1768651200500,
+        "action": "skip",
+        "expected": {
+          "selected": {
+            "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+            "answer": "Bb5"
+          },
+          "state": {
+            "phase": "waiting",
+            "currentFen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
+          },
+          "stats": {
+            "mode": "anki",
+            "remainingPositions": [],
+            "correct": 3,
+            "incorrect": 1,
+            "streak": 0,
+            "bestStreak": 3
+          },
+          "practicePath": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-17T12:05:00.000Z",
+                  "stability": 4.1386,
+                  "difficulty": 5.1443,
+                  "elapsed_days": 1,
+                  "scheduled_days": 0,
+                  "reps": 2,
+                  "lapses": 0,
+                  "state": 1,
+                  "last_review": "2026-01-17T12:00:00.000Z"
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-15T12:15:00.000Z",
+                  "stability": 1.4436,
+                  "difficulty": 6.3449,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 1,
+                  "lapses": 0,
+                  "state": 1,
+                  "last_review": "2026-01-15T12:10:00.000Z"
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-28T12:10:00.000Z",
+                  "stability": 10.9355,
+                  "difficulty": 3.9437000000000006,
+                  "elapsed_days": 0,
+                  "scheduled_days": 12,
+                  "reps": 1,
+                  "lapses": 0,
+                  "state": 2,
+                  "last_review": "2026-01-16T12:10:00.000Z"
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": [
+              {
+                "rating": 3,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-15T12:00:01.000Z",
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+              },
+              {
+                "rating": 2,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-15T12:10:00.000Z",
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
+              },
+              {
+                "rating": 4,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-16T12:10:00.000Z",
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
+              },
+              {
+                "rating": 1,
+                "state": 1,
+                "due": "2026-01-15T12:00:01.000Z",
+                "stability": 4.1386,
+                "difficulty": 5.1443,
+                "elapsed_days": 1,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-17T12:00:00.000Z",
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "at": 1768737600000,
+        "action": "answer_correct",
+        "expected": {
+          "selected": {
+            "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+            "answer": "Bb5"
+          },
+          "state": {
+            "phase": "correct",
+            "currentFen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+            "answer": "Bb5",
+            "positionIndex": 1,
+            "timeTaken": 86399500
+          },
+          "stats": {
+            "mode": "anki",
+            "remainingPositions": [],
+            "correct": 3,
+            "incorrect": 1,
+            "streak": 0,
+            "bestStreak": 3
+          },
+          "practicePath": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-17T12:05:00.000Z",
+                  "stability": 4.1386,
+                  "difficulty": 5.1443,
+                  "elapsed_days": 1,
+                  "scheduled_days": 0,
+                  "reps": 2,
+                  "lapses": 0,
+                  "state": 1,
+                  "last_review": "2026-01-17T12:00:00.000Z"
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-15T12:15:00.000Z",
+                  "stability": 1.4436,
+                  "difficulty": 6.3449,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 1,
+                  "lapses": 0,
+                  "state": 1,
+                  "last_review": "2026-01-15T12:10:00.000Z"
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-28T12:10:00.000Z",
+                  "stability": 10.9355,
+                  "difficulty": 3.9437000000000006,
+                  "elapsed_days": 0,
+                  "scheduled_days": 12,
+                  "reps": 1,
+                  "lapses": 0,
+                  "state": 2,
+                  "last_review": "2026-01-16T12:10:00.000Z"
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": [
+              {
+                "rating": 3,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-15T12:00:01.000Z",
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+              },
+              {
+                "rating": 2,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-15T12:10:00.000Z",
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
+              },
+              {
+                "rating": 4,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-16T12:10:00.000Z",
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
+              },
+              {
+                "rating": 1,
+                "state": 1,
+                "due": "2026-01-15T12:00:01.000Z",
+                "stability": 4.1386,
+                "difficulty": 5.1443,
+                "elapsed_days": 1,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-17T12:00:00.000Z",
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "at": 1768737600000,
+        "action": "auto_advance",
+        "autoDifficulty": "2",
+        "expected": {
+          "selected": {
+            "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+            "answer": "Nf3"
+          },
+          "state": {
+            "phase": "waiting",
+            "currentFen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+          },
+          "stats": {
+            "mode": "anki",
+            "remainingPositions": [],
+            "correct": 4,
+            "incorrect": 1,
+            "streak": 1,
+            "bestStreak": 3
+          },
+          "practicePath": [
+            0,
+            0
+          ],
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-17T12:05:00.000Z",
+                  "stability": 4.1386,
+                  "difficulty": 5.1443,
+                  "elapsed_days": 1,
+                  "scheduled_days": 0,
+                  "reps": 2,
+                  "lapses": 0,
+                  "state": 1,
+                  "last_review": "2026-01-17T12:00:00.000Z"
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-18T12:10:00.000Z",
+                  "stability": 1.4436,
+                  "difficulty": 6.3449,
+                  "elapsed_days": 2,
+                  "scheduled_days": 0,
+                  "reps": 2,
+                  "lapses": 0,
+                  "state": 1,
+                  "last_review": "2026-01-18T12:00:00.000Z"
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-28T12:10:00.000Z",
+                  "stability": 10.9355,
+                  "difficulty": 3.9437000000000006,
+                  "elapsed_days": 0,
+                  "scheduled_days": 12,
+                  "reps": 1,
+                  "lapses": 0,
+                  "state": 2,
+                  "last_review": "2026-01-16T12:10:00.000Z"
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": [
+              {
+                "rating": 3,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-15T12:00:01.000Z",
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+              },
+              {
+                "rating": 2,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-15T12:10:00.000Z",
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
+              },
+              {
+                "rating": 4,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-16T12:10:00.000Z",
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
+              },
+              {
+                "rating": 1,
+                "state": 1,
+                "due": "2026-01-15T12:00:01.000Z",
+                "stability": 4.1386,
+                "difficulty": 5.1443,
+                "elapsed_days": 1,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-17T12:00:00.000Z",
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+              },
+              {
+                "rating": 2,
+                "state": 1,
+                "due": "2026-01-15T12:10:00.000Z",
+                "stability": 1.4436,
+                "difficulty": 6.3449,
+                "elapsed_days": 2,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-18T12:00:00.000Z",
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "at": 1768824000000,
+        "action": "reset_to_idle",
+        "expected": {
+          "selected": null,
+          "state": {
+            "phase": "idle"
+          },
+          "stats": {
+            "mode": "anki",
+            "remainingPositions": [],
+            "correct": 0,
+            "incorrect": 0,
+            "streak": 0,
+            "bestStreak": 0
+          },
+          "practicePath": null,
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-17T12:05:00.000Z",
+                  "stability": 4.1386,
+                  "difficulty": 5.1443,
+                  "elapsed_days": 1,
+                  "scheduled_days": 0,
+                  "reps": 2,
+                  "lapses": 0,
+                  "state": 1,
+                  "last_review": "2026-01-17T12:00:00.000Z"
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-18T12:10:00.000Z",
+                  "stability": 1.4436,
+                  "difficulty": 6.3449,
+                  "elapsed_days": 2,
+                  "scheduled_days": 0,
+                  "reps": 2,
+                  "lapses": 0,
+                  "state": 1,
+                  "last_review": "2026-01-18T12:00:00.000Z"
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-28T12:10:00.000Z",
+                  "stability": 10.9355,
+                  "difficulty": 3.9437000000000006,
+                  "elapsed_days": 0,
+                  "scheduled_days": 12,
+                  "reps": 1,
+                  "lapses": 0,
+                  "state": 2,
+                  "last_review": "2026-01-16T12:10:00.000Z"
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": [
+              {
+                "rating": 3,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-15T12:00:01.000Z",
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+              },
+              {
+                "rating": 2,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-15T12:10:00.000Z",
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
+              },
+              {
+                "rating": 4,
+                "state": 0,
+                "due": "2026-01-15T12:00:00.000Z",
+                "stability": 0,
+                "difficulty": 0,
+                "elapsed_days": 0,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-16T12:10:00.000Z",
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
+              },
+              {
+                "rating": 1,
+                "state": 1,
+                "due": "2026-01-15T12:00:01.000Z",
+                "stability": 4.1386,
+                "difficulty": 5.1443,
+                "elapsed_days": 1,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-17T12:00:00.000Z",
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+              },
+              {
+                "rating": 2,
+                "state": 1,
+                "due": "2026-01-15T12:10:00.000Z",
+                "stability": 1.4436,
+                "difficulty": 6.3449,
+                "elapsed_days": 2,
+                "last_elapsed_days": 0,
+                "scheduled_days": 0,
+                "review": "2026-01-18T12:00:00.000Z",
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "fullSession": {
+    "initialDeck": {
+      "positions": [
+        {
+          "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+          "answer": "Nf3",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+          "answer": "Bb5",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+          "answer": "O-O",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+          "answer": "Nf3",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+          "answer": "d4",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        },
+        {
+          "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+          "answer": "d4",
+          "card": {
+            "due": "2026-01-15T12:00:00.000Z",
+            "stability": 0,
+            "difficulty": 0,
+            "elapsed_days": 0,
+            "scheduled_days": 0,
+            "reps": 0,
+            "lapses": 0,
+            "state": 0
+          }
+        }
+      ],
+      "logs": []
+    },
+    "steps": [
+      {
+        "at": 1768478400000,
+        "action": "start",
+        "expected": {
+          "selected": {
+            "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+            "answer": "Nf3"
+          },
+          "state": {
+            "phase": "waiting",
+            "currentFen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+          },
+          "stats": {
+            "mode": "full",
+            "remainingPositions": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "correct": 0,
+            "incorrect": 0,
+            "streak": 0,
+            "bestStreak": 0
+          },
+          "practicePath": [
+            0,
+            0
+          ],
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": []
+          }
+        }
+      },
+      {
+        "at": 1768478401000,
+        "action": "answer_correct",
+        "expected": {
+          "selected": {
+            "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+            "answer": "Nf3"
+          },
+          "state": {
+            "phase": "correct",
+            "currentFen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+            "answer": "Nf3",
+            "positionIndex": 0,
+            "timeTaken": 1000
+          },
+          "stats": {
+            "mode": "full",
+            "remainingPositions": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "correct": 0,
+            "incorrect": 0,
+            "streak": 0,
+            "bestStreak": 0
+          },
+          "practicePath": [
+            0,
+            0
+          ],
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": []
+          }
+        }
+      },
+      {
+        "at": 1768478401300,
+        "action": "auto_advance",
+        "expected": {
+          "selected": {
+            "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+            "answer": "Bb5"
+          },
+          "state": {
+            "phase": "waiting",
+            "currentFen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
+          },
+          "stats": {
+            "mode": "full",
+            "remainingPositions": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "correct": 1,
+            "incorrect": 0,
+            "streak": 1,
+            "bestStreak": 1
+          },
+          "practicePath": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": []
+          }
+        }
+      },
+      {
+        "at": 1768478405000,
+        "action": "answer_incorrect",
+        "expected": {
+          "selected": {
+            "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+            "answer": "Bb5"
+          },
+          "state": {
+            "phase": "incorrect",
+            "currentFen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+            "answer": "Bb5",
+            "playedMove": "wrong",
+            "positionIndex": 1,
+            "timeTaken": 3700
+          },
+          "stats": {
+            "mode": "full",
+            "remainingPositions": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "correct": 1,
+            "incorrect": 1,
+            "streak": 0,
+            "bestStreak": 1
+          },
+          "practicePath": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": []
+          }
+        }
+      },
+      {
+        "at": 1768478406000,
+        "action": "skip",
+        "expected": {
+          "selected": {
+            "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+            "answer": "O-O"
+          },
+          "state": {
+            "phase": "waiting",
+            "currentFen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
+          },
+          "stats": {
+            "mode": "full",
+            "remainingPositions": [
+              2,
+              3,
+              4,
+              5
+            ],
+            "correct": 1,
+            "incorrect": 1,
+            "streak": 0,
+            "bestStreak": 1
+          },
+          "practicePath": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": []
+          }
+        }
+      },
+      {
+        "at": 1768478407000,
+        "action": "answer_correct",
+        "expected": {
+          "selected": {
+            "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+            "answer": "O-O"
+          },
+          "state": {
+            "phase": "correct",
+            "currentFen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+            "answer": "O-O",
+            "positionIndex": 2,
+            "timeTaken": 1000
+          },
+          "stats": {
+            "mode": "full",
+            "remainingPositions": [
+              2,
+              3,
+              4,
+              5
+            ],
+            "correct": 1,
+            "incorrect": 1,
+            "streak": 0,
+            "bestStreak": 1
+          },
+          "practicePath": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": []
+          }
+        }
+      },
+      {
+        "at": 1768478407300,
+        "action": "auto_advance",
+        "expected": {
+          "selected": {
+            "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+            "answer": "Nf3"
+          },
+          "state": {
+            "phase": "waiting",
+            "currentFen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+          },
+          "stats": {
+            "mode": "full",
+            "remainingPositions": [
+              3,
+              4,
+              5
+            ],
+            "correct": 2,
+            "incorrect": 1,
+            "streak": 1,
+            "bestStreak": 1
+          },
+          "practicePath": [
+            0,
+            1
+          ],
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": []
+          }
+        }
+      },
+      {
+        "at": 1768478408000,
+        "action": "skip",
+        "expected": {
+          "selected": {
+            "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+            "answer": "d4"
+          },
+          "state": {
+            "phase": "waiting",
+            "currentFen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3"
+          },
+          "stats": {
+            "mode": "full",
+            "remainingPositions": [
+              4,
+              5
+            ],
+            "correct": 2,
+            "incorrect": 1,
+            "streak": 1,
+            "bestStreak": 1
+          },
+          "practicePath": [
+            0,
+            1,
+            0,
+            0
+          ],
+          "deck": {
+            "positions": [
+              {
+                "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "Bb5",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                "answer": "O-O",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+                "answer": "Nf3",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              },
+              {
+                "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+                "answer": "d4",
+                "card": {
+                  "due": "2026-01-15T12:00:00.000Z",
+                  "stability": 0,
+                  "difficulty": 0,
+                  "elapsed_days": 0,
+                  "scheduled_days": 0,
+                  "reps": 0,
+                  "lapses": 0,
+                  "state": 0
+                }
+              }
+            ],
+            "logs": []
+          }
+        }
+      }
+    ]
+  },
+  "nextPositionCases": [
+    {
+      "name": "mainline",
+      "position": [],
+      "practicePath": null,
+      "expected": {
+        "position": [
+          0
+        ],
+        "sound": {
+          "capture": false,
+          "check": false
+        }
+      }
+    },
+    {
+      "name": "drill-branch",
+      "position": [],
+      "practicePath": [
+        1
+      ],
+      "expected": {
+        "position": []
+      }
+    },
+    {
+      "name": "practice-boundary",
+      "position": [
+        1
+      ],
+      "practicePath": [
+        1
+      ],
+      "expected": {
+        "position": [
+          1
+        ]
+      }
+    },
+    {
+      "name": "stale-position",
+      "position": [
+        4
+      ],
+      "practicePath": null,
+      "expected": {
+        "position": [
+          4,
+          0
+        ],
+        "sound": {
+          "capture": false,
+          "check": false
+        }
+      }
+    }
+  ]
+}

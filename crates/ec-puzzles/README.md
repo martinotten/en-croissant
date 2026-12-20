@@ -13,7 +13,9 @@ This crate owns the phase 3 "Puzzles and practice" service layer:
 
 ## Dependencies and scope
 
-The puzzle database dependency is the same DuckDB build used by `src-tauri`:
+The puzzle database module sits behind the default `database` feature; the
+FSRS port builds without it (`default-features = false`). The puzzle database
+dependency is the same DuckDB build used by `src-tauri`:
 
 ```toml
 duckdb = { git = "https://github.com/duckdb/duckdb-rs", rev = "4acbea84794582c4cd962ee971a3d7a5dcb72e39", features = [
