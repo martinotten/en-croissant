@@ -19,8 +19,8 @@ use ec_accounts::{
     engine_binary_path, is_bmi2_compatible, platform_os,
 };
 use gpui::{
-    AnyElement, Context, Div, Entity, FocusHandle, IntoElement, Role, SharedString, Stateful,
-    Window, div, prelude::*, px,
+    AnyElement, Context, Div, Entity, FocusHandle, IntoElement, Role, Stateful, Window, div,
+    prelude::*, px,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -434,12 +434,12 @@ pub(crate) struct EnginesState {
 fn field(
     cx: &mut Context<Workspace>,
     debug: &'static str,
-    aria: impl Into<SharedString>,
-    placeholder: impl Into<SharedString>,
+    aria: &'static str,
+    placeholder: &'static str,
 ) -> Entity<TextField> {
     cx.new(|cx| {
-        TextField::new(cx, placeholder)
-            .with_identity(debug, aria)
+        TextField::new(cx, t(placeholder))
+            .with_identity(debug, t(aria))
             .without_icon()
     })
 }
@@ -452,8 +452,8 @@ impl EnginesState {
                             placeholder: &'static str| {
             let weak = cx.weak_entity();
             cx.new(move |cx| {
-                TextField::new(cx, placeholder)
-                    .with_identity(debug, aria)
+                TextField::new(cx, t(placeholder))
+                    .with_identity(debug, t(aria))
                     .without_icon()
                     .with_on_escape(move |window, cx| {
                         let _ = weak.update(cx, |view, cx| {
@@ -474,7 +474,7 @@ impl EnginesState {
             profile_dir: None,
             runtime,
             search: cx.new(|cx| {
-                TextField::new(cx, t("Search")).with_identity("engines-search", "Search engines")
+                TextField::new(cx, t("Search")).with_identity("engines-search", t("Search engines"))
             }),
             selected: None,
             name: field(cx, "engine-name", "Engine name", "Name"),
@@ -1931,7 +1931,7 @@ impl Workspace {
                         .aria_label(format!(
                             "{}{}",
                             engine.name,
-                            if missing { " (file missing)" } else { "" }
+                            if missing { t(" (file missing)") } else { "" }
                         ))
                         .aria_selected(is_selected)
                         .tab_index(0)
@@ -2014,7 +2014,7 @@ impl Workspace {
                                                 .text_size(px(theme::scaled_font(10.)))
                                                 .font_weight(theme::WEIGHT_BOLD)
                                                 .text_color(theme::dimmed())
-                                                .child("ELO"),
+                                                .child(t("ELO")),
                                         )
                                         .child(
                                             div()
@@ -2179,7 +2179,7 @@ impl Workspace {
         panel = panel.child(divider_label("General settings"));
         let name_input = labeled(t("Name"), self.engines_page.name.clone());
         let version_input = labeled(t("Version"), self.engines_page.version.clone());
-        let elo_input = labeled("ELO", self.engines_page.elo.clone());
+        let elo_input = labeled(t("ELO"), self.engines_page.elo.clone());
         panel = panel.child(
             div()
                 .flex()
@@ -2716,7 +2716,7 @@ impl Workspace {
                     let elo = entry
                         .elo
                         .map(|elo| format!("{elo} ELO"))
-                        .unwrap_or_else(|| "ELO ?".to_string());
+                        .unwrap_or_else(|| t("ELO ?").to_string());
                     let size = catalog::format_bytes(entry.download_size.unwrap_or(0));
                     let mut card = div()
                         .flex()
@@ -2871,7 +2871,7 @@ impl Workspace {
                     body = body.child(error_banner(self.engines_page.add_error.clone()));
                 }
                 body = body.child(labeled(t("Name"), self.engines_page.add_name.clone()));
-                body = body.child(labeled("Elo", self.engines_page.add_elo.clone()));
+                body = body.child(labeled(t("Elo"), self.engines_page.add_elo.clone()));
                 body = body.child(
                     crate::ui::dialog_buttons()
                         .pt(px(4.))

@@ -1573,10 +1573,20 @@ impl Workspace {
                     );
                     let mut grid = div().grid().grid_cols(4).gap(px(6.)).w_full();
                     for (grade, key, hint, color) in [
-                        (Grade::Again, "1", "AgainHint", theme::danger()),
-                        (Grade::Hard, "2", "HardHint", theme::warning()),
-                        (Grade::Good, "3", "GoodHint", theme::primary_light_text()),
-                        (Grade::Easy, "4", "EasyHint", theme::success()),
+                        (Grade::Again, "1", "Show again soon (1)", theme::danger()),
+                        (
+                            Grade::Hard,
+                            "2",
+                            "Took effort to recall (2)",
+                            theme::warning(),
+                        ),
+                        (
+                            Grade::Good,
+                            "3",
+                            "Recalled with some thought (3)",
+                            theme::primary_light_text(),
+                        ),
+                        (Grade::Easy, "4", "Knew it instantly (4)", theme::success()),
                     ] {
                         let label_key = match grade {
                             Grade::Again => "Again",
@@ -2104,7 +2114,7 @@ impl Workspace {
                         .id(("practice-preset", preset_index))
                         .debug_selector(move || debug.clone())
                         .role(Role::Button)
-                        .aria_label(*name)
+                        .aria_label(t(name))
                         .tab_index(0)
                         .focus(|style| style.border_1().border_color(theme::focus_ring()))
                         .flex()
@@ -2120,7 +2130,7 @@ impl Workspace {
                         .text_color(theme::text_bright())
                         .cursor_pointer()
                         .hover(|style| style.bg(theme::surface_hover()))
-                        .child(preset_id)
+                        .child(t(preset_id))
                         .on_click(cx.listener(move |view, _, _, cx| {
                             let start = preset_start_path(moves);
                             view.navigate(
@@ -3214,7 +3224,7 @@ fn build_coverage_cell(
                 div()
                     .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::dimmed())
-                    .child("N/A"),
+                    .child(t("N/A")),
             );
     } else {
         let fraction = if in_repertoire {

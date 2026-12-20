@@ -1161,7 +1161,7 @@ fn text_field(
 ) -> Entity<TextField> {
     cx.new(|cx| {
         let mut field = TextField::new(cx, t(placeholder))
-            .with_identity(debug, aria)
+            .with_identity(debug, t(aria))
             .without_icon()
             .with_font_size(theme::scaled_font(theme::FONT_SM));
         field.set_text(value.to_string(), cx);
@@ -1173,7 +1173,7 @@ impl Databases {
     pub(crate) fn new(cx: &mut Context<Workspace>) -> Self {
         let search = cx.new(|cx| {
             TextField::new(cx, t("Search"))
-                .with_identity("databases-search", "Search databases")
+                .with_identity("databases-search", t("Search databases"))
                 .with_font_size(theme::scaled_font(theme::FONT_SM))
         });
         let make = |cx: &mut Context<Workspace>,
@@ -1200,12 +1200,12 @@ impl Databases {
         };
         let players_search = cx.new(|cx| {
             TextField::new(cx, t("Search"))
-                .with_identity("db-players-search", "Search players")
+                .with_identity("db-players-search", t("Search players"))
                 .with_font_size(theme::scaled_font(theme::FONT_SM))
         });
         let tournaments_search = cx.new(|cx| {
             TextField::new(cx, t("Search"))
-                .with_identity("db-tournaments-search", "Search events")
+                .with_identity("db-tournaments-search", t("Search events"))
                 .with_font_size(theme::scaled_font(theme::FONT_SM))
         });
         let mut make_value =
@@ -3753,8 +3753,8 @@ impl Workspace {
         let key_for_change = key.clone();
         let key_for_debug = key.clone();
         let field = cx.new(|cx| {
-            let mut field = TextField::new(cx, placeholder)
-                .with_identity(format!("scoutfish-field-{key_for_debug}"), placeholder)
+            let mut field = TextField::new(cx, t(placeholder))
+                .with_identity(format!("scoutfish-field-{key_for_debug}"), t(placeholder))
                 .without_icon()
                 .with_font_size(theme::scaled_font(theme::FONT_SM));
             field.set_text(value.clone(), cx);
@@ -10118,11 +10118,11 @@ impl Workspace {
         content = content.child(div().h(px(1.)).w_full().bg(theme::border()));
         if modal.show_json {
             let title = if valid {
-                "Valid"
+                t("Valid")
             } else if duplicates {
-                "Duplicates"
+                t("Duplicates")
             } else {
-                "Empty"
+                t("Empty")
             };
             let badge_color = if valid {
                 theme::success()
@@ -10133,8 +10133,8 @@ impl Workspace {
             };
             let json_text = match &json {
                 Some(value) => serde_json::to_string_pretty(value).unwrap_or_default(),
-                None if duplicates => "// Resolve duplicate rule types above".to_string(),
-                None => "// Empty query — add rules above".to_string(),
+                None if duplicates => t("// Resolve duplicate rule types above").to_string(),
+                None => t("// Empty query — add rules above").to_string(),
             };
             content = content
                 .child(

@@ -909,7 +909,7 @@ impl Workspace {
                 .id(format!("settings-accent-{key}"))
                 .debug_selector(move || format!("settings-accent-{key}"))
                 .role(gpui::Role::RadioButton)
-                .aria_label(label_for_color(key))
+                .aria_label(t(label_for_color(key)))
                 .aria_selected(selected)
                 .tab_index(0)
                 .focus(|style| style.border_1().border_color(theme::focus_ring()))
@@ -1075,7 +1075,7 @@ impl Workspace {
         .enumerate()
         .map(|(index, (id, label, value))| {
             let selected = min_games == value;
-            let chip = option_chip(("repertoire-depth", index), label, selected)
+            let chip = option_chip(("repertoire-depth", index), t(label), selected)
                 .debug_selector(move || format!("settings-repertoire-depth-{id}"))
                 .on_click(cx.listener(move |view, _, _, cx| {
                     view.practice_set_coverage_min_games(value, cx);
@@ -1163,7 +1163,7 @@ impl Workspace {
         .enumerate()
         .map(|(index, (value, label))| {
             let selected = current_difficulty == value;
-            let chip = option_chip(("auto-difficulty", index), label, selected)
+            let chip = option_chip(("auto-difficulty", index), t(label), selected)
                 .debug_selector(move || format!("settings-auto-difficulty-{value}"))
                 .on_click(cx.listener(move |view, _, _, cx| {
                     view.practice_set_auto_difficulty(value, cx);

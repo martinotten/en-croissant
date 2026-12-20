@@ -678,7 +678,7 @@ impl Workspace {
         let opening = if self.opening_name.is_empty() {
             t("Starting Position").to_string()
         } else {
-            self.opening_name.clone()
+            crate::i18n::text_owned(&self.opening_name)
         };
         let header = div()
             .flex()

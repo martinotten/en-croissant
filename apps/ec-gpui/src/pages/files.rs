@@ -1223,7 +1223,7 @@ impl Workspace {
             Entry::Directory { name, children, .. } => {
                 let count = children.len();
                 let count_label = if count == 1 {
-                    "1 item".to_string()
+                    t("1 item").to_string()
                 } else {
                     t("{count} items").replace("{count}", &count.to_string())
                 };
