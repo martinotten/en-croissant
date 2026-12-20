@@ -1781,6 +1781,9 @@ fn main() {
 }
 
 #[cfg(test)]
+mod acceptance;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
