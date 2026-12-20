@@ -80,8 +80,10 @@ function replaceFieldInSection(header, label, pattern, replacement) {
   }
 }
 
-// Stable identity mirrors apps/ec-gpui/src/brand.rs stable channel values
-// (pending final rename). The committed Packager.toml keeps preview values.
+// Stable identity mirrors apps/ec-gpui/src/brand.rs stable_identity block.
+// The committed Packager.toml keeps preview values; --channel stable is
+// refused until the final stable identity is filled and STABLE_IDENTITY_PENDING
+// is set to false.
 const identities = {
   preview: {
     productName: "En Croissant Preview",
@@ -93,15 +95,37 @@ const identities = {
     debPackageName: "en-croissant-preview",
   },
   stable: {
-    productName: "En Croissant",
-    identifier: "org.encroissant.app",
-    fileAssociationDescription: "En Croissant Portable Game Notation chess game",
-    fileAssociationName: "En Croissant PGN chess game",
-    deepLinkScheme: "encroissant",
-    deepLinkName: "En Croissant link",
-    debPackageName: "en-croissant",
+    productName: "REPLACE_STABLE_DISPLAY_NAME",
+    identifier: "REPLACE_STABLE_BUNDLE_ID",
+    fileAssociationDescription: "REPLACE_STABLE_FILE_ASSOCIATION_DESCRIPTION",
+    fileAssociationName: "REPLACE_STABLE_FILE_ASSOCIATION_NAME",
+    deepLinkScheme: "replace-stable-scheme",
+    deepLinkName: "REPLACE_STABLE_DEEP_LINK_NAME",
+    debPackageName: "replace-stable-package-name",
   },
 };
+
+if (channel === "stable") {
+  const brandSource = readFileSync(
+    join(repoRoot, "apps", "ec-gpui", "src", "brand.rs"),
+    "utf8",
+  );
+  const pending =
+    /^pub const STABLE_IDENTITY_PENDING:\s*bool\s*=\s*true\s*;$/m.test(
+      brandSource,
+    );
+  const placeholder = Object.values(identities.stable).some((value) =>
+    /replace[-_]stable/i.test(value),
+  );
+  if (pending || placeholder) {
+    throw new Error(
+      "Stable packaging is blocked: STABLE_IDENTITY_PENDING is true or stable identity placeholders remain in apps/ec-gpui/src/brand.rs. " +
+        "Choose the final stable name/identity, update apps/ec-gpui/src/brand.rs, crates/ec-accounts/src/brand.rs, " +
+        "scripts/gpui/configure-packager.mjs and docs/gpui/packaging.md#default-switch, then set STABLE_IDENTITY_PENDING = false. " +
+        "Local dev builds with EC_GPUI_CHANNEL=stable are still allowed.",
+    );
+  }
+}
 
 if (channel !== null) {
   const identity = identities[channel];

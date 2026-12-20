@@ -7,12 +7,15 @@
 //!
 //! This project publishes its own releases (it is a fork of
 //! `franciscoBSalgueiro/en-croissant`; upstream's update feed is never used).
-//! Both channels read the public GitHub releases list of [`releases_repo!`]
+//! Both channels read the configured repository's public GitHub releases list
 //! and pick the newest published release whose tag has the channel's prefix:
 //! [`UpdateChannel::Preview`] uses `gpui-v*` (the tags
 //! `.github/workflows/gpui-release.yml` builds); [`UpdateChannel::Stable`]
-//! uses `v*` and is meant for when the GPUI app becomes the default. Renaming
-//! the repository only requires changing [`releases_repo!`].
+//! currently uses `v*` until the user chooses the final stable release repo and
+//! tag prefix (see `docs/gpui/packaging.md#default-switch`). The first stable
+//! release keeps the check → open release-page flow; in-app updater
+//! download/install is deferred. Renaming the repository only requires changing
+//! `brand::RELEASES_REPO`/endpoints.
 
 use crate::Workspace;
 use crate::i18n::text as t;

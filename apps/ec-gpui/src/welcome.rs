@@ -965,6 +965,36 @@ mod tests {
     }
 
     #[test]
+    fn stable_builds_detect_tauri_profile_using_tauri_bundle_id() {
+        assert_eq!(brand::TAURI_BUNDLE_ID, "org.encroissant.app");
+        assert_ne!(
+            brand::BUNDLE_ID,
+            brand::TAURI_BUNDLE_ID,
+            "GPUI bundle id must stay distinct so stable can coexist with Tauri"
+        );
+        let root = tempfile::tempdir().unwrap();
+        let tauri = root.path().join(brand::TAURI_BUNDLE_ID);
+        fs::create_dir_all(&tauri).unwrap();
+        let own = root.path().join(brand::BUNDLE_ID);
+        if own != tauri {
+            fs::create_dir_all(&own).unwrap();
+        }
+        let candidate = tauri_app_data_dir_for(
+            HostPlatform::Linux,
+            Some(root.path()),
+            Some(root.path()),
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(candidate, tauri);
+        assert_eq!(
+            detect_existing_tauri_data_with(Some(candidate), path_is_directory),
+            Some(tauri)
+        );
+    }
+
+    #[test]
     fn system_locale_maps_environment_tags() {
         assert_eq!(
             system_locale_from_env(None, None, Some("de_DE.UTF-8"), None),

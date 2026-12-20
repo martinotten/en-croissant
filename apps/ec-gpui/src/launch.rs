@@ -463,9 +463,10 @@ mod tests {
     #[cfg(gpui_channel_stable)]
     #[test]
     fn parses_stable_import_deep_links() {
+        let scheme = crate::brand::DEEP_LINK_SCHEMES[0];
         let actions = parse_urls(&[
-            "encroissant://import?url=https%3A%2F%2Flichess.org%2Fabc123".into(),
-            "encroissant://import?url=https://www.chess.com/game/live/1&ignored=1".into(),
+            format!("{scheme}://import?url=https%3A%2F%2Flichess.org%2Fabc123"),
+            format!("{scheme}://import?url=https://www.chess.com/game/live/1&ignored=1"),
         ]);
         assert_eq!(
             actions,
@@ -474,21 +475,24 @@ mod tests {
                 LaunchAction::ImportUrl("https://www.chess.com/game/live/1".into()),
             ]
         );
-        let actions = parse_urls(&["encroissant://settings".into()]);
+        let actions = parse_urls(&[format!("{scheme}://settings")]);
         assert!(matches!(actions.as_slice(), [LaunchAction::Error(_)]));
-        let missing = parse_urls(&["encroissant://import".into()]);
+        let missing = parse_urls(&[format!("{scheme}://import")]);
         assert!(
             matches!(missing.as_slice(), [LaunchAction::Error(message)] if message.contains("No URL parameter"))
         );
-        let bad_scheme = parse_urls(&["encroissant://import?url=javascript%3Aalert(1)".into()]);
+        let bad_scheme = parse_urls(&[format!("{scheme}://import?url=javascript%3Aalert(1)")]);
         assert!(
             matches!(bad_scheme.as_slice(), [LaunchAction::Error(message)] if message.contains("http"))
         );
-        // The preview scheme is not registered in the stable channel.
-        let preview = parse_urls(&[
-            "encroissant-preview://import?url=https%3A%2F%2Flichess.org%2Fabc".into(),
-        ]);
-        assert!(matches!(preview.as_slice(), [LaunchAction::Error(_)]));
+        // The preview and Tauri schemes are not registered in the stable channel.
+        for foreign in ["encroissant-preview", "encroissant"] {
+            assert_ne!(scheme, foreign);
+            let actions = parse_urls(&[format!(
+                "{foreign}://import?url=https%3A%2F%2Flichess.org%2Fabc"
+            )]);
+            assert!(matches!(actions.as_slice(), [LaunchAction::Error(_)]));
+        }
     }
 
     #[test]

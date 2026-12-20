@@ -2,7 +2,7 @@
 //!
 //! Preferences live in `preferences.json` inside the per-OS
 //! channel-specific configuration directory (`brand::PROFILE_DIR_NAME`, e.g.
-//! `ec-gpui-preview` for preview or `en-croissant` for stable):
+//! preview `ec-gpui-preview`; stable uses its own placeholder until named):
 //!
 //! - Windows: `%APPDATA%\<profile-dir>` (or `%LOCALAPPDATA%` as fallback)
 //! - macOS: `~/Library/Application Support/<profile-dir>`

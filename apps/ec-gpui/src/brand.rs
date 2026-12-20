@@ -38,6 +38,11 @@ pub(crate) const PREVIEW_PROFILE_DIR_NAME: &str = "ec-gpui-preview";
 /// Historical preview deep-link scheme.
 pub const PREVIEW_DEEP_LINK_SCHEME: &str = "encroissant-preview";
 
+/// True while the stable channel identity below still uses neutral
+/// placeholders. CI packaging guards refuse stable artifacts until the final
+/// name/identity is chosen and this is set to `false`.
+pub const STABLE_IDENTITY_PENDING: bool = true;
+
 #[cfg(gpui_channel_preview)]
 mod identity {
     use super::UpdateChannel;
@@ -49,43 +54,81 @@ mod identity {
     pub const LEGACY_DEEP_LINK_SCHEME: &str = "encroissant";
     pub const DEEP_LINK_SCHEMES: &[&str] =
         &[super::PREVIEW_DEEP_LINK_SCHEME, LEGACY_DEEP_LINK_SCHEME];
+    pub const DEEP_LINK_NAME: &str = "En Croissant Preview link";
+    pub const FILE_ASSOCIATION_NAME: &str = "PGN chess game";
+    pub const FILE_ASSOCIATION_DESCRIPTION: &str = "Portable Game Notation chess game";
+    pub const PACKAGE_NAME: &str = "en-croissant-preview";
+    pub const RELEASES_REPO: &str = "martinotten/en-croissant";
+    pub const RELEASES_ENDPOINT: &str =
+        "https://api.github.com/repos/martinotten/en-croissant/releases?per_page=30";
+    pub const RELEASES_BASE_URL: &str = "https://github.com/martinotten/en-croissant/releases";
+    pub const PROJECT_REPO_URL: &str = "https://github.com/martinotten/en-croissant";
+    pub const DOCUMENTS_FOLDER_NAME: &str = "EnCroissant";
     pub(crate) const UPDATE_CHANNEL: UpdateChannel = UpdateChannel::Preview;
     pub(crate) const CHANNEL_NAME: &str = "preview";
 }
 
 // ===========================================================================
-// STABLE CHANNEL IDENTITY (DEFAULT SWITCH) -- SUBJECT TO PENDING RENAME
+// STABLE CHANNEL IDENTITY PLACEHOLDERS -- PENDING FINAL NAME (DO NOT SHIP)
 // ===========================================================================
-// `EC_GPUI_CHANNEL=stable` selects the default-switch identity. All stable
-// values live in this block and intentionally match Tauri's current values
-// from docs/gpui/packaging.md (product `En Croissant`, bundle id
-// `org.encroissant.app`, scheme `encroissant://`). The final product rename
-// is still pending: if it lands, update this block together with the stable
-// values in scripts/gpui/configure-packager.mjs, the release workflow/docs.
-#[cfg(gpui_channel_stable)]
-mod identity {
+// `EC_GPUI_CHANNEL=stable` selects the stable channel identity. The stable
+// app has its OWN identity and must coexist with an installed Tauri app and
+// with the preview channel: never reuse Tauri's `org.encroissant.app`,
+// `En Croissant`, `encroissant` scheme or `en-croissant` profile directory.
+// All stable identity values live in this one block as neutral placeholders
+// so they cannot be mistaken for a real product name. Choose the final name
+// and fill this block, crates/ec-accounts/src/brand.rs, the stable mirror in
+// scripts/gpui/configure-packager.mjs and the strings listed in
+// docs/gpui/packaging.md ("Rebrand" / "Default switch"), then set
+// STABLE_IDENTITY_PENDING = false. CI packaging guards fail while this is true.
+pub mod stable_identity {
     use super::UpdateChannel;
 
-    pub const DISPLAY_NAME: &str = "En Croissant";
-    pub const SHORT_NAME: &str = "En Croissant";
-    pub const BUNDLE_ID: &str = "org.encroissant.app";
-    pub const PROFILE_DIR_NAME: &str = "en-croissant";
-    pub const LEGACY_DEEP_LINK_SCHEME: &str = "encroissant";
+    pub const DISPLAY_NAME: &str = "REPLACE_STABLE_DISPLAY_NAME";
+    pub const SHORT_NAME: &str = "REPLACE_STABLE_SHORT_NAME";
+    pub const BUNDLE_ID: &str = "REPLACE_STABLE_BUNDLE_ID";
+    pub const PROFILE_DIR_NAME: &str = "REPLACE_STABLE_PROFILE_DIR";
+    pub const LEGACY_DEEP_LINK_SCHEME: &str = "replace-stable-scheme";
     pub const DEEP_LINK_SCHEMES: &[&str] = &[LEGACY_DEEP_LINK_SCHEME];
+    pub const DEEP_LINK_NAME: &str = "REPLACE_STABLE_DEEP_LINK_NAME";
+    pub const FILE_ASSOCIATION_NAME: &str = "REPLACE_STABLE_FILE_ASSOCIATION_NAME";
+    pub const FILE_ASSOCIATION_DESCRIPTION: &str = "REPLACE_STABLE_FILE_ASSOCIATION_DESCRIPTION";
+    pub const PACKAGE_NAME: &str = "replace-stable-package-name";
+    pub const RELEASES_REPO: &str = "REPLACE_STABLE_OWNER/REPLACE_STABLE_REPO";
+    pub const RELEASES_ENDPOINT: &str = "https://api.github.com/repos/REPLACE_STABLE_OWNER/REPLACE_STABLE_REPO/releases?per_page=30";
+    pub const RELEASES_BASE_URL: &str =
+        "https://github.com/REPLACE_STABLE_OWNER/REPLACE_STABLE_REPO/releases";
+    pub const PROJECT_REPO_URL: &str =
+        "https://github.com/REPLACE_STABLE_OWNER/REPLACE_STABLE_REPO";
+    pub const DOCUMENTS_FOLDER_NAME: &str = "REPLACE_STABLE_DOCUMENTS_FOLDER";
     pub(crate) const UPDATE_CHANNEL: UpdateChannel = UpdateChannel::Stable;
     pub(crate) const CHANNEL_NAME: &str = "stable";
 }
 
+#[cfg(gpui_channel_preview)]
 #[allow(unused_imports)]
-pub use identity::BUNDLE_ID;
+pub use identity::{
+    BUNDLE_ID, DEEP_LINK_NAME, DEEP_LINK_SCHEMES, DISPLAY_NAME, DOCUMENTS_FOLDER_NAME,
+    FILE_ASSOCIATION_DESCRIPTION, FILE_ASSOCIATION_NAME, LEGACY_DEEP_LINK_SCHEME, PACKAGE_NAME,
+    PROFILE_DIR_NAME, PROJECT_REPO_URL, RELEASES_BASE_URL, RELEASES_ENDPOINT, RELEASES_REPO,
+    SHORT_NAME,
+};
+#[cfg(gpui_channel_preview)]
 #[allow(unused_imports)]
 pub(crate) use identity::{CHANNEL_NAME, UPDATE_CHANNEL};
-pub use identity::{
-    DEEP_LINK_SCHEMES, DISPLAY_NAME, LEGACY_DEEP_LINK_SCHEME, PROFILE_DIR_NAME, SHORT_NAME,
-};
 
-/// Default documents subfolder under the user's Documents directory.
-pub const DOCUMENTS_FOLDER_NAME: &str = "EnCroissant";
+#[cfg(gpui_channel_stable)]
+#[allow(unused_imports)]
+pub use stable_identity::{
+    BUNDLE_ID, DEEP_LINK_NAME, DEEP_LINK_SCHEMES, DISPLAY_NAME, DOCUMENTS_FOLDER_NAME,
+    FILE_ASSOCIATION_DESCRIPTION, FILE_ASSOCIATION_NAME, LEGACY_DEEP_LINK_SCHEME, PACKAGE_NAME,
+    PROFILE_DIR_NAME, PROJECT_REPO_URL, RELEASES_BASE_URL, RELEASES_ENDPOINT, RELEASES_REPO,
+    SHORT_NAME,
+};
+#[cfg(gpui_channel_stable)]
+#[allow(unused_imports)]
+pub(crate) use stable_identity::{CHANNEL_NAME, UPDATE_CHANNEL};
+
 /// Native window title.
 pub const WINDOW_TITLE: &str = DISPLAY_NAME;
 /// Upstream project name shown in the About attribution.
@@ -100,15 +143,6 @@ pub const UPSTREAM_REPO_URL: &str = "https://github.com/franciscoBSalgueiro/en-c
 pub const ABOUT_ATTRIBUTION: &str = "forked from {name} by {author}";
 /// License identifier shown with the About attribution.
 pub const LICENSE: &str = "GPL-3.0";
-/// GitHub `owner/name` publishing this project's GPUI releases.
-pub const RELEASES_REPO: &str = "martinotten/en-croissant";
-/// GitHub releases API listing for this project.
-pub const RELEASES_ENDPOINT: &str =
-    "https://api.github.com/repos/martinotten/en-croissant/releases?per_page=30";
-/// GitHub releases web base URL for this project.
-pub const RELEASES_BASE_URL: &str = "https://github.com/martinotten/en-croissant/releases";
-/// Project repository homepage shown as the About dialog link.
-pub const PROJECT_REPO_URL: &str = "https://github.com/martinotten/en-croissant";
 /// Project website.
 pub const WEBSITE_URL: &str = ec_accounts::brand::CATALOG_BASE_URL;
 /// Documentation URL.
@@ -327,13 +361,23 @@ mod tests {
             assert_eq!(CHANNEL_NAME, "stable");
             assert_eq!(UPDATE_CHANNEL, UpdateChannel::Stable);
             assert_eq!(UPDATE_CHANNEL.tag_prefix(), "v");
-            assert_eq!(DISPLAY_NAME, "En Croissant");
-            assert_eq!(SHORT_NAME, "En Croissant");
-            assert_eq!(BUNDLE_ID, "org.encroissant.app");
-            assert_eq!(PROFILE_DIR_NAME, "en-croissant");
-            assert_ne!(PROFILE_DIR_NAME, PREVIEW_PROFILE_DIR_NAME);
-            assert_eq!(DEEP_LINK_SCHEMES, ["encroissant"]);
-            assert_eq!(WINDOW_TITLE, "En Croissant");
+            assert_eq!(DISPLAY_NAME, stable_identity::DISPLAY_NAME);
+            assert_eq!(SHORT_NAME, stable_identity::SHORT_NAME);
+            assert_eq!(BUNDLE_ID, stable_identity::BUNDLE_ID);
+            assert_eq!(PROFILE_DIR_NAME, stable_identity::PROFILE_DIR_NAME);
+            assert_eq!(DEEP_LINK_SCHEMES, stable_identity::DEEP_LINK_SCHEMES);
+            assert_eq!(WINDOW_TITLE, DISPLAY_NAME);
+        }
+        #[cfg(gpui_channel_preview)]
+        {
+            assert_eq!(DOCUMENTS_FOLDER_NAME, "EnCroissant");
+            assert_eq!(PACKAGE_NAME, "en-croissant-preview");
+            assert_eq!(FILE_ASSOCIATION_NAME, "PGN chess game");
+            assert_eq!(
+                FILE_ASSOCIATION_DESCRIPTION,
+                "Portable Game Notation chess game"
+            );
+            assert_eq!(RELEASES_REPO, "martinotten/en-croissant");
         }
         assert_eq!(USER_AGENT_TOKEN, "EnCroissant");
         assert_eq!(
@@ -342,7 +386,6 @@ mod tests {
         );
         assert_eq!(LICHESS_CLIENT_ID, "org.encroissant.app");
         assert_eq!(KEYRING_SERVICE, "org.encroissant.accounts");
-        assert_eq!(DOCUMENTS_FOLDER_NAME, "EnCroissant");
         assert_eq!(UPSTREAM_NAME, "En Croissant");
         assert_eq!(UPSTREAM_AUTHOR, "Francisco Salgueiro");
         assert_eq!(
@@ -351,12 +394,38 @@ mod tests {
         );
         assert_eq!(ABOUT_ATTRIBUTION, "forked from {name} by {author}");
         assert_eq!(LICENSE, "GPL-3.0");
-        assert_eq!(RELEASES_REPO, "martinotten/en-croissant");
         assert_eq!(
             PROJECT_REPO_URL,
             format!("https://github.com/{RELEASES_REPO}")
         );
         assert_eq!(CATALOG_HOST, "www.encroissant.org");
         assert_eq!(CATALOG_DB_HOST, "db.encroissant.org");
+    }
+
+    #[test]
+    fn stable_identity_is_distinct_from_tauri_identity() {
+        let stable = stable_identity::BUNDLE_ID;
+        assert_ne!(
+            stable, TAURI_BUNDLE_ID,
+            "stable bundle id must not take over Tauri"
+        );
+        assert_ne!(stable, "org.encroissant.preview");
+        assert_ne!(stable, "org.encroissant.app");
+        assert_ne!(stable_identity::DISPLAY_NAME, "En Croissant");
+        assert_ne!(stable_identity::DISPLAY_NAME, "En Croissant Preview");
+        assert_ne!(stable_identity::SHORT_NAME, "En Croissant");
+        assert_ne!(stable_identity::PROFILE_DIR_NAME, "en-croissant");
+        assert_ne!(stable_identity::PROFILE_DIR_NAME, PREVIEW_PROFILE_DIR_NAME);
+        assert_ne!(stable_identity::DOCUMENTS_FOLDER_NAME, "EnCroissant");
+        for scheme in stable_identity::DEEP_LINK_SCHEMES {
+            assert_ne!(*scheme, "encroissant");
+            assert_ne!(*scheme, "encroissant-preview");
+        }
+        if STABLE_IDENTITY_PENDING {
+            assert!(stable.starts_with("REPLACE_STABLE_"));
+            assert!(stable_identity::DISPLAY_NAME.starts_with("REPLACE_STABLE_"));
+            assert!(stable_identity::PACKAGE_NAME.starts_with("replace-stable-"));
+            assert!(stable_identity::LEGACY_DEEP_LINK_SCHEME.starts_with("replace-stable-"));
+        }
     }
 }

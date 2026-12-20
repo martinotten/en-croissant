@@ -4,6 +4,10 @@
 //! rebrand updates one Rust inventory while `ec-accounts` remains UI-free.
 //! Keep the values byte-identical when moving to a new brand; see
 //! `docs/gpui/packaging.md` ("Rebrand") for the persistence migration rules.
+//! Choosing the final stable identity also requires updating these values
+//! (User-Agent token/repo, Lichess OAuth client id, keyring service and
+//! catalog hosts/endpoints) as listed in
+//! `docs/gpui/packaging.md#when-the-final-stable-name-is-chosen`.
 
 /// Product token used in `User-Agent` headers sent by network services.
 pub const HTTP_USER_AGENT_TOKEN: &str = "EnCroissant";
