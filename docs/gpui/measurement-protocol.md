@@ -279,7 +279,7 @@ last argument if it is not on `PATH`.
 
 The installed Tauri app has no frame instrumentation, so its drag, scroll and
 large-PGN cells stay "not instrumented"; its launch is measured to the first
-visible window (AppleScript poll, ~50 ms resolution) and its memory as app +
+visible window (CoreGraphics window list, ~10 ms resolution) and its memory as app +
 WebKit processes started with it. Share `summary.md` and `suite.json`; raw
 reports stay in the suite's `raw/` folder.
 
