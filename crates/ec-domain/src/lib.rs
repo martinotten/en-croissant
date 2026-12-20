@@ -17,10 +17,20 @@ use shakmaty::uci::UciMove;
 use shakmaty::{CastlingMode, Chess, EnPassantMode, Move, Position};
 
 mod analysis;
+pub mod report;
 
 pub use analysis::{
-    AnalysisMove, AnalysisStep, ApplyOptions, MoveAnalysisLike, ScoreValue, annotation_nag,
-    get_accuracy, get_annotation, get_cp_loss, get_win_chance, normalize_score,
+    annotation_nag, get_accuracy, get_annotation, get_cp_loss, get_win_chance, normalize_score,
+    AnalysisMove, AnalysisStep, ApplyOptions, MoveAnalysisLike, ScoreValue,
+};
+pub use report::{
+    annotation_for_nag, annotation_info, annotations_from_nags, backrank_sparse,
+    basic_annotation_index, eval_chart_series, eval_chart_series_with_wdl, get_game_phases,
+    get_game_phases_for_tree, get_game_stats, gradient_offset, harmonic_mean, is_basic_annotation,
+    majors_and_minors, mean, mixedness, mixedness_region_score, node_score, parse_eval_comment,
+    AnnotationGroup, AnnotationInfo, AnnotationRow, EvalChartMode, EvalChartPlotValue,
+    EvalChartPoint, EvalChartSeries, GamePhase, GamePhases, GameStats, PhaseMarker, TerminalKind,
+    ANNOTATION_INFO, BASIC_ANNOTATIONS, ENDGAME_LABEL_KEY, INITIAL_SCORE, MIDDLEGAME_LABEL_KEY,
 };
 
 /// Standard initial position FEN.
@@ -1689,11 +1699,10 @@ mod tests {
         tree.set_tag("Result", "1-0").unwrap();
         assert_eq!(tree.result(), "1-0");
         assert!(tree.to_pgn().ends_with("1. e4 1-0"));
-        assert!(
-            tree.tags()
-                .iter()
-                .any(|(key, value)| key == "Result" && value == "1-0")
-        );
+        assert!(tree
+            .tags()
+            .iter()
+            .any(|(key, value)| key == "Result" && value == "1-0"));
         tree.set_tag("Result", "0-1").unwrap();
         assert_eq!(tree.result(), "0-1");
         assert_eq!(
