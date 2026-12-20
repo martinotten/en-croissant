@@ -79,79 +79,6 @@ impl fmt::Display for TreeError {
 
 impl std::error::Error for TreeError {}
 
-const ESCAPED_COMMENT_BACKSLASH: char = '\u{e000}';
-const ESCAPED_COMMENT_CLOSE: char = '\u{e001}';
-
-/// Escapes a comment body for brace-delimited PGN output. A literal `}` cannot
-/// appear inside a PGN brace comment, so it is written as `\}` (backslashes are
-/// doubled so an existing backslash before `}` stays unambiguous).
-fn escape_pgn_comment(comment: &str) -> String {
-    let mut output = String::with_capacity(comment.len());
-    for ch in comment.chars() {
-        match ch {
-            '\\' => output.push_str("\\\\"),
-            '}' => output.push_str("\\}"),
-            other => output.push(other),
-        }
-    }
-    output
-}
-
-/// Replaces escaped braces in brace comments with private sentinel characters
-/// before handing the PGN to `pgn-reader`, which stops at the first `}`.
-/// The visitor turns the sentinels back into the original characters.
-fn protect_pgn_comment_escapes(pgn: &str) -> String {
-    let mut output = String::with_capacity(pgn.len());
-    let mut chars = pgn.chars().peekable();
-    let mut in_brace_comment = false;
-    while let Some(ch) = chars.next() {
-        if !in_brace_comment {
-            if ch == '{' {
-                in_brace_comment = true;
-            }
-            output.push(ch);
-            continue;
-        }
-        if ch == '}' {
-            in_brace_comment = false;
-            output.push(ch);
-            continue;
-        }
-        if ch == '\\' {
-            match chars.peek().copied() {
-                Some('\\') => {
-                    chars.next();
-                    output.push(ESCAPED_COMMENT_BACKSLASH);
-                    continue;
-                }
-                Some('}') => {
-                    chars.next();
-                    output.push(ESCAPED_COMMENT_CLOSE);
-                    continue;
-                }
-                _ => {}
-            }
-        }
-        output.push(ch);
-    }
-    output
-}
-
-fn unescape_pgn_comment(comment: &str) -> String {
-    comment
-        .chars()
-        .map(|ch| match ch {
-            ESCAPED_COMMENT_BACKSLASH => '\\',
-            ESCAPED_COMMENT_CLOSE => '}',
-            other => other,
-        })
-        .collect()
-}
-
-fn brace_comment_token(comment: &str) -> String {
-    format!("{{{}}}", escape_pgn_comment(comment))
-}
-
 /// One position in a [`Tree`]. The root has an empty `san`; every other node
 /// is reached by playing `san` from its parent's position.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -249,7 +176,8 @@ impl Tree {
     /// FEN headers, castling, promotions and custom starting positions.
     pub fn parse(pgn: &str) -> Result<Self, TreeError> {
         // pgn-reader needs a token terminator after a trailing NAG/header.
-        let mut input = protect_pgn_comment_escapes(pgn);
+        let mut input = String::with_capacity(pgn.len() + 1);
+        input.push_str(pgn);
         input.push('\n');
         let mut reader = ReaderBuilder::new(Cursor::new(input.as_bytes()))
             .set_supported_tag_line_length(1 << 20)
@@ -298,10 +226,13 @@ impl Tree {
     /// Replaces the comment attached to the selected node.
     ///
     /// Existing comment markup tokens such as `[%eval ...]` or `[%clk ...]`
-    /// are retained unless the new text supplies its own markup. Closing
-    /// braces are escaped when serializing PGN and decoded when parsing.
+    /// are retained unless the new text supplies its own markup. Comments
+    /// containing `}` are rejected because they cannot be serialized as PGN.
     pub fn set_comment(&mut self, text: String) -> Result<(), TreeError> {
         let text = text.trim().to_owned();
+        if text.contains('}') {
+            return Err(TreeError::InvalidComment(text));
+        }
         let existing_markup: Vec<String> = self.nodes[self.current]
             .comments
             .iter()
@@ -581,7 +512,7 @@ impl Tree {
 
         let mut movetext = String::new();
         for comment in &self.nodes[0].comments {
-            push_token(&mut movetext, &brace_comment_token(comment));
+            push_token(&mut movetext, &format!("{{{comment}}}"));
         }
         for nag in &self.nodes[0].nags {
             push_token(&mut movetext, &format!("${nag}"));
@@ -766,7 +697,7 @@ impl Tree {
     fn write_move(&self, index: usize, parent_fen: &str, line_start: bool, out: &mut String) {
         let node = &self.nodes[index];
         for comment in &node.starting_comments {
-            push_token(out, &brace_comment_token(comment));
+            push_token(out, &format!("{{{comment}}}"));
         }
         let fen_parts: Vec<&str> = parent_fen.split_whitespace().collect();
         let turn = fen_parts.get(1).copied().unwrap_or("w");
@@ -788,7 +719,7 @@ impl Tree {
             push_token(out, &format!("${nag}"));
         }
         for comment in &node.comments {
-            push_token(out, &brace_comment_token(comment));
+            push_token(out, &format!("{{{comment}}}"));
         }
     }
 
@@ -864,31 +795,35 @@ impl Tree {
 /// removed markup token collapses to one separator. Editors show this;
 /// [`Tree::set_comment`] keeps the markup.
 pub fn comment_text(comment: &str) -> String {
-    const MARKUP: char = '\u{e002}';
-    let mut marked = String::with_capacity(comment.len());
-    let mut rest = comment;
-    while let Some(start) = rest.find("[%") {
-        let Some(relative_end) = rest[start + 2..].find(']') else {
-            break;
-        };
-        marked.push_str(&rest[..start]);
-        marked.push(MARKUP);
-        rest = &rest[start + 2 + relative_end + 1..];
-    }
-    marked.push_str(rest);
-
-    let mut output = String::with_capacity(marked.len());
-    for (index, line) in marked.split('\n').enumerate() {
+    let mut output = String::with_capacity(comment.len());
+    for (index, line) in comment.split('\n').enumerate() {
         if index > 0 {
             output.push('\n');
         }
-        if !line.contains(MARKUP) {
+        let mut segments = Vec::new();
+        let mut rest = line;
+        let mut had_markup = false;
+        loop {
+            let token = rest.find("[%").and_then(|start| {
+                rest[start + 2..]
+                    .find(']')
+                    .map(|end| (start, start + 2 + end + 1))
+            });
+            if let Some((start, end)) = token {
+                segments.push(rest[..start].to_string());
+                rest = &rest[end..];
+                had_markup = true;
+            } else {
+                segments.push(rest.to_string());
+                break;
+            }
+        }
+        if !had_markup {
             output.push_str(line);
             continue;
         }
-        let mut parts = line.split(MARKUP);
-        let mut line_output = parts.next().unwrap_or("").to_string();
-        for part in parts {
+        let mut line_output = segments[0].clone();
+        for part in segments.iter().skip(1) {
             if line_output
                 .chars()
                 .any(|ch| !matches!(ch, ' ' | '\t' | '\r'))
@@ -944,7 +879,7 @@ fn format_comment(comment: &str, options: PgnOptions) -> Option<String> {
         (false, true) => markup,
         (false, false) => format!("{markup} {text}"),
     };
-    Some(brace_comment_token(content.trim()))
+    Some(format!("{{{}}}", content.trim()))
 }
 
 fn push_token(out: &mut String, token: &str) {
@@ -1007,7 +942,7 @@ impl ParseState {
     }
 
     fn push_comment(&mut self, text: String) {
-        let text = unescape_pgn_comment(&text).trim().to_string();
+        let text = text.trim().to_string();
         if text.is_empty() {
             return;
         }
@@ -1667,6 +1602,11 @@ mod tests {
         assert_eq!(tree.nodes()[1].comments, vec!["new comment"]);
         assert!(tree.to_pgn().contains("e4 {new comment}"));
 
+        let before = tree.clone();
+        let err = tree.set_comment("bad } brace".to_string()).unwrap_err();
+        assert!(matches!(err, TreeError::InvalidComment(_)));
+        assert_eq!(tree, before);
+
         // Existing markup is kept when only the comment text changes.
         let mut tree = Tree::parse("1. e4 {[%eval 0.5] [%clk 0:01:00] old}").unwrap();
         tree.select(1);
@@ -1696,29 +1636,48 @@ mod tests {
     }
 
     #[test]
-    fn pgn_comments_escape_and_restore_closing_braces() {
+    fn comment_backslashes_round_trip_byte_identically() {
+        let pgn = "1. e4 {escape \\* and C:\\path\\\\file} e5 *";
+        let parsed = Tree::parse(pgn).unwrap();
+        assert_eq!(
+            parsed.nodes()[1].comments,
+            vec!["escape \\* and C:\\path\\\\file"]
+        );
+        assert_eq!(parsed.to_pgn(), pgn);
+
         let mut tree = Tree::parse("1. e4 {old} *").unwrap();
         tree.select(1);
-        let comment = "note } with \\ slash and }";
+        let comment = "escape \\* and C:\\path";
         tree.set_comment(comment.to_string()).unwrap();
         let pgn = tree.to_pgn();
-        assert!(pgn.contains(r"{note \} with \\ slash and \}}"), "{pgn}");
-        let reparsed = Tree::parse(&pgn).unwrap();
-        assert_eq!(reparsed.nodes()[1].comments, vec![comment]);
-        assert_eq!(reparsed.to_pgn(), pgn);
-        let options = tree.to_pgn_with(PgnOptions::default());
-        assert!(options.contains(r"\}"), "{options}");
-        assert_eq!(
-            Tree::parse(&options).unwrap().nodes()[1].comments,
-            vec![comment]
-        );
+        assert_eq!(pgn, "1. e4 {escape \\* and C:\\path} *");
+        assert_eq!(Tree::parse(&pgn).unwrap().to_pgn(), pgn);
+    }
 
-        // Exercise the long-comment/partial-comment path too.
-        let long = format!("{} }} end", "x".repeat(5_000));
-        tree.set_comment(long.clone()).unwrap();
-        let pgn = tree.to_pgn();
-        let reparsed = Tree::parse(&pgn).unwrap();
-        assert_eq!(reparsed.nodes()[1].comments, vec![long]);
+    #[test]
+    fn react_multiline_markdown_comment_round_trips_byte_identically() {
+        // Shape produced by React's raw `{${comment}}` export with Tiptap
+        // Markdown headings, lists, blockquote and inline marks spanning lines.
+        let pgn = "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 {# Plan\n\n- **develop** *pieces*\n  - nested ++item++\n> keep `pressure` ~~low~~} e5 *";
+        let tree = Tree::parse(pgn).unwrap();
+        assert_eq!(
+            tree.nodes()[1].comments,
+            vec![
+                "# Plan\n\n- **develop** *pieces*\n  - nested ++item++\n> keep `pressure` ~~low~~"
+            ]
+        );
+        assert_eq!(tree.to_pgn(), pgn);
+    }
+
+    #[test]
+    fn set_comment_refuses_closing_braces() {
+        let mut tree = Tree::parse("1. e4 {old} *").unwrap();
+        tree.select(1);
+        let before = tree.clone();
+        let err = tree.set_comment("bad } brace".to_string()).unwrap_err();
+        assert!(matches!(err, TreeError::InvalidComment(_)));
+        assert_eq!(tree, before);
+        assert_eq!(tree.to_pgn(), before.to_pgn());
     }
 
     #[test]
