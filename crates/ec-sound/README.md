@@ -132,29 +132,17 @@ Coverage includes:
 - missing audio device is a silent no-op and the audio thread exits cleanly,
 - every bundled `sound/*/*.mp3` decodes successfully (decode only, no device).
 
-## GPUI wiring follow-up
+## GPUI wiring (done in `apps/ec-gpui`)
 
-1. Add `ec-sound = { path = "../../crates/ec-sound" }` to
-   `apps/ec-gpui/Cargo.toml`.
-2. Create one `Arc<SoundPlayer>` at workspace/app startup from
-   `resolve_sound_dir()` (log once and keep a no-op player if the directory is
-   missing), and package `sound/` beside the executable / in macOS
-   `Resources/sound`.
-3. On Play **board moves** (and engine moves, when appropriate), call
-   `player.play(is_capture, gives_check)` after a move is applied; use
-   `ec-game` move/position data to detect captures and check. Avoid playing on
-   history navigation/undo unless the shipping app does.
-4. On **puzzle / practice moves** (solve, opponent reply, replay), call
-   `player.play(is_capture, gives_check)` in the same places the React app
-   calls `playSound`.
-5. Settings: add sound collection selector populated from
-   `ec_sound::collections()` and a volume slider `0.0..=1.0` (marks at
-   20/50/80 as in `VolumeSlider.tsx`). Persist `sound-collection` and
-   `sound-volume`; on change update `set_collection` / `set_volume` and preview
-   with `player.play(false, false)`, matching `SoundSelect`/`VolumeSlider`.
-6. Migration: `crates/ec-migration` currently reports `sound-collection` and
-   `sound-volume` as `NotYetSupported` (`src/keys.rs`: “GPUI has no sound pack
-   selection” / “GPUI has no sound volume control”) even though snapshot
-   validation already accepts them. Once GPUI persists these preferences,
-   flip those keys to supported and update the migration docs/tests/fixtures.
-   Defaults when absent are `standard` and `0.8`.
+1. The app depends on `ec-sound`, resolves the packaged sound directory via
+   `apps/ec-gpui/src/resources.rs`, and owns one `Arc<SoundPlayer>` at
+   workspace startup (silent no-op if the directory or audio device is
+   missing).
+2. Moves play sounds on the analysis board (user moves and forward
+   navigation, matching `src/state/store/tree.ts`), Play page moves from both
+   sides, and puzzle moves/replies.
+3. Settings → Sound provides the collection selector and volume slider with
+   preview playback and persists `sound-collection` / `sound-volume` in
+   `preferences.json`.
+4. `crates/ec-migration` maps both keys (validating collection ids against
+   this crate) and the GPUI `ProfileWriter` writes them to the native profile.

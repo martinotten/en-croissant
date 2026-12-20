@@ -96,6 +96,11 @@ fn full_snapshot_maps_allowlisted_preferences_and_reports_gaps() {
     assert_eq!(plan.preferences.show_dests, Some(false));
     assert_eq!(plan.preferences.move_highlight, Some(false));
     assert_eq!(plan.preferences.locale.as_deref(), Some("de"));
+    assert_eq!(
+        plan.preferences.sound_collection.as_deref(),
+        Some("standard")
+    );
+    assert_eq!(plan.preferences.sound_volume, Some(0.5));
 
     let shortcuts = plan.preferences.shortcuts.as_ref().unwrap();
     let expected = [
@@ -172,9 +177,16 @@ fn full_snapshot_maps_allowlisted_preferences_and_reports_gaps() {
     assert!(plan.report.unsupported.iter().any(|item| {
         item.key == "localStorage.native-bar" && item.kind == UnsupportedKind::Obsolete
     }));
-    assert!(plan.report.unsupported.iter().any(|item| {
-        item.key == "localStorage.sound-volume" && item.kind == UnsupportedKind::NotYetSupported
-    }));
+    assert!(plan
+        .report
+        .imported
+        .iter()
+        .any(|item| item.key == "localStorage.sound-collection"));
+    assert!(plan
+        .report
+        .imported
+        .iter()
+        .any(|item| item.key == "localStorage.sound-volume"));
     assert!(plan.report.unsupported.iter().any(|item| {
         item.key == "localStorage.keybinds.COPY_PGN"
             && item.kind == UnsupportedKind::NotYetSupported
@@ -202,6 +214,8 @@ fn full_snapshot_maps_allowlisted_preferences_and_reports_gaps() {
     assert_eq!(resolved.piece_set, "cburnett");
     assert_eq!(resolved.notation, "letters");
     assert_eq!(resolved.locale, "de");
+    assert_eq!(resolved.sound_collection, "standard");
+    assert_eq!(resolved.sound_volume, 0.5);
     assert!(!resolved.show_dests);
     assert!(!resolved.move_highlight);
     resolved.validate().unwrap();
@@ -1049,4 +1063,64 @@ fn minimal_snapshot_plans_no_changes() {
         .to_json_pretty()
         .unwrap()
         .contains("\"skipped\": []"));
+}
+
+#[test]
+fn sound_collection_and_volume_validate_against_ec_sound() {
+    for collection in ec_sound::collections() {
+        let mut value = snapshot_value(MINIMAL);
+        set_local(
+            &mut value,
+            "sound-collection",
+            &serde_json::to_string(collection.id).unwrap(),
+        );
+        set_local(&mut value, "sound-volume", "0.25");
+        let plan = plan_import_value(&value).unwrap();
+        assert_eq!(
+            plan.preferences.sound_collection.as_deref(),
+            Some(collection.id)
+        );
+        assert_eq!(plan.preferences.sound_volume, Some(0.25));
+    }
+
+    let mut unknown = snapshot_value(MINIMAL);
+    set_local(&mut unknown, "sound-collection", "\"not-a-collection\"");
+    let plan = plan_import_value(&unknown).unwrap();
+    assert_eq!(plan.preferences.sound_collection, None);
+    assert!(skipped_has(
+        &plan,
+        "localStorage.sound-collection",
+        |reason| matches!(reason, SkipReason::InvalidValue(_))
+    ));
+
+    for bad in ["\"-0.1\"", "\"1.5\"", "\"quiet\""] {
+        let mut volume = snapshot_value(MINIMAL);
+        set_local(&mut volume, "sound-volume", bad);
+        let plan = plan_import_value(&volume).unwrap();
+        assert_eq!(plan.preferences.sound_volume, None);
+        assert!(skipped_has(
+            &plan,
+            "localStorage.sound-volume",
+            |reason| matches!(reason, SkipReason::InvalidValue(_))
+        ));
+    }
+
+    // Applying the patch resolves the new sound fields and validates.
+    let plan = plan_import_json(FULL).unwrap();
+    let existing = ec_migration::GpuiPreferences {
+        sound_collection: "piano".into(),
+        sound_volume: 0.1,
+        ..Default::default()
+    };
+    let resolved = plan.resolve_preferences(&existing);
+    assert_eq!(resolved.sound_collection, "standard");
+    assert_eq!(resolved.sound_volume, 0.5);
+    resolved.validate().unwrap();
+
+    let mut invalid = existing.clone();
+    invalid.sound_collection = "nope".into();
+    assert!(invalid.validate().is_err());
+    invalid = existing.clone();
+    invalid.sound_volume = 2.0;
+    assert!(invalid.validate().is_err());
 }

@@ -19,6 +19,8 @@ pub const DEFAULT_LINES: u16 = 1;
 pub const DEFAULT_DEPTH: u8 = 10;
 pub const DEFAULT_PIECE_SET: &str = "staunty";
 pub const DEFAULT_NOTATION: &str = "symbols";
+pub const DEFAULT_SOUND_COLLECTION: &str = ec_sound::DEFAULT_COLLECTION;
+pub const DEFAULT_SOUND_VOLUME: f32 = ec_sound::DEFAULT_VOLUME;
 
 pub const SUPPORTED_THEMES: &[&str] =
     &["gray", "sage", "walnut", "blue", "light", "dark", "system"];
@@ -40,7 +42,7 @@ pub const MAX_BINDING_BYTES: usize = 64;
 
 /// Native GPUI preference model (the fields persisted in
 /// `ec-gpui-preview/preferences.json`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GpuiPreferences {
     #[serde(default)]
     pub engines: Vec<PathBuf>,
@@ -64,6 +66,10 @@ pub struct GpuiPreferences {
     pub move_highlight: bool,
     #[serde(default = "default_true")]
     pub show_dests: bool,
+    #[serde(default = "default_sound_collection")]
+    pub sound_collection: String,
+    #[serde(default = "default_sound_volume")]
+    pub sound_volume: f32,
 }
 
 fn default_theme() -> String {
@@ -90,6 +96,14 @@ fn default_notation() -> String {
     DEFAULT_NOTATION.to_string()
 }
 
+fn default_sound_collection() -> String {
+    DEFAULT_SOUND_COLLECTION.to_string()
+}
+
+fn default_sound_volume() -> f32 {
+    DEFAULT_SOUND_VOLUME
+}
+
 fn default_true() -> bool {
     true
 }
@@ -108,6 +122,8 @@ impl Default for GpuiPreferences {
             notation: DEFAULT_NOTATION.to_string(),
             move_highlight: true,
             show_dests: true,
+            sound_collection: DEFAULT_SOUND_COLLECTION.to_string(),
+            sound_volume: DEFAULT_SOUND_VOLUME,
         }
     }
 }
@@ -152,6 +168,26 @@ impl GpuiPreferences {
                 self.depth
             ));
         }
+        if !ec_sound::collections()
+            .iter()
+            .any(|collection| collection.id == self.sound_collection)
+        {
+            return Err(format!(
+                "sound collection `{}` is not supported (expected one of: {})",
+                self.sound_collection,
+                ec_sound::collections()
+                    .iter()
+                    .map(|collection| collection.id)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        if !self.sound_volume.is_finite() || !(0.0..=1.0).contains(&self.sound_volume) {
+            return Err(format!(
+                "sound volume must be between 0 and 1, got {}",
+                self.sound_volume
+            ));
+        }
         if self.shortcuts.len() > MAX_SHORTCUTS {
             return Err(format!(
                 "too many shortcuts: {} (maximum {MAX_SHORTCUTS})",
@@ -174,7 +210,7 @@ impl GpuiPreferences {
 }
 
 /// Fields that a snapshot can update. `None` leaves the existing value alone.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct GpuiPreferencesPatch {
     pub theme: Option<String>,
     pub locale: Option<String>,
@@ -185,6 +221,8 @@ pub struct GpuiPreferencesPatch {
     pub lines: Option<u16>,
     pub depth: Option<u8>,
     pub shortcuts: Option<BTreeMap<String, String>>,
+    pub sound_collection: Option<String>,
+    pub sound_volume: Option<f32>,
 }
 
 impl GpuiPreferencesPatch {
@@ -198,6 +236,8 @@ impl GpuiPreferencesPatch {
             && self.lines.is_none()
             && self.depth.is_none()
             && self.shortcuts.is_none()
+            && self.sound_collection.is_none()
+            && self.sound_volume.is_none()
     }
 
     /// Applies present fields onto existing preferences. Shortcut overrides
@@ -227,6 +267,12 @@ impl GpuiPreferencesPatch {
         }
         if let Some(depth) = self.depth {
             preferences.depth = depth;
+        }
+        if let Some(sound_collection) = &self.sound_collection {
+            preferences.sound_collection = sound_collection.clone();
+        }
+        if let Some(sound_volume) = self.sound_volume {
+            preferences.sound_volume = sound_volume;
         }
         if let Some(shortcuts) = &self.shortcuts {
             for (action, binding) in shortcuts {

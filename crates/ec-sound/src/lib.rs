@@ -45,12 +45,15 @@ pub const THROTTLE_INTERVAL: Duration = Duration::from_millis(75);
 
 /// Resolves the directory containing sound collections.
 ///
-/// Lookup order, mirroring `apps/ec-gpui/src/diagram.rs` for vision models:
+/// Lookup order, matching `apps/ec-gpui/src/resources.rs`:
 ///
 /// 1. `EC_SOUND_DIR` environment variable;
-/// 2. `sound/` beside the current executable (packaged preview layout);
+/// 2. `sound/` beside the current executable (Windows and local builds);
 /// 3. `../Resources/sound` relative to the executable (macOS app bundle);
-/// 4. the repository `sound/` directory for local builds.
+/// 4. `../lib/ec-gpui/sound` relative to the executable (Linux deb and
+///    AppImage, where the executable is `usr/bin/ec-gpui`);
+/// 5. `$APPDIR/usr/lib/ec-gpui/sound` when running from an AppImage;
+/// 6. the repository `sound/` directory for local builds.
 ///
 /// A candidate is accepted only if it is an existing directory.
 pub fn resolve_sound_dir() -> Option<PathBuf> {
@@ -67,6 +70,15 @@ pub fn resolve_sound_dir() -> Option<PathBuf> {
         candidates.push(exe_dir.join("sound"));
         #[cfg(target_os = "macos")]
         candidates.push(exe_dir.join("../Resources/sound"));
+        #[cfg(target_os = "linux")]
+        {
+            candidates.push(exe_dir.join("../lib/ec-gpui/sound"));
+            if let Some(appdir) = std::env::var_os("APPDIR") {
+                if !appdir.is_empty() {
+                    candidates.push(PathBuf::from(appdir).join("usr/lib/ec-gpui/sound"));
+                }
+            }
+        }
     }
     candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sound"));
     candidates.into_iter().find(|dir| dir.is_dir())

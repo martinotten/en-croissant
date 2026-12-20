@@ -456,6 +456,32 @@ fn plan_mapped_local_key(
             }
             Err(error) => invalid(error),
         },
+        "sound-collection" => match parse_json_string(raw) {
+            Ok(value) if value.trim().is_empty() => {
+                invalid("sound collection must not be empty")
+            }
+            Ok(value)
+                if ec_sound::collections()
+                    .iter()
+                    .any(|collection| collection.id == value) =>
+            {
+                plan.preferences.sound_collection = Some(value.clone());
+                MappedOutcome::Imported(format!(
+                    "preferences.sound_collection = {value}"
+                ))
+            }
+            Ok(value) => invalid(format!("unknown sound collection `{value}`")),
+            Err(error) => invalid(error),
+        },
+        "sound-volume" => match parse_f64(raw) {
+            Ok(value) if (0.0..=1.0).contains(&value) => {
+                let volume = value as f32;
+                plan.preferences.sound_volume = Some(volume);
+                MappedOutcome::Imported(format!("preferences.sound_volume = {volume}"))
+            }
+            Ok(value) => invalid(format!("sound volume out of range: {value}")),
+            Err(error) => invalid(error),
+        },
         "i18nextLng" => match parse_raw_or_json_string(raw) {
             Ok(value) => match map_imported_locale(&value) {
                 Ok(Some(locale)) => {

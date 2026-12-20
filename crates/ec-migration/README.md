@@ -72,8 +72,8 @@ keys are dropped and reported (key paths only, never values).
 | `table-view` | **Not yet supported** |
 | `font-size` | **Not yet supported** |
 | `spell-check` | **Not yet supported** |
-| `sound-collection` | **Not yet supported** |
-| `sound-volume` | **Not yet supported** |
+| `sound-collection` | **Mapped** → `GpuiPreferencesPatch.sound_collection`; validated against `ec_sound::collections()` ids; unknown ids skipped |
+| `sound-volume` | **Mapped** → `GpuiPreferencesPatch.sound_volume` as finite `f32` in `0..=1`; out-of-range skipped |
 | `game-input-color` | **Not yet supported** |
 | `game-player1-settings` | **Not yet supported** |
 | `game-player2-settings` | **Not yet supported** |
@@ -258,9 +258,20 @@ Key types:
   simulated interrupted writes (old/new consistent), and manual Tauri
   app-data folder import.
 
-## GPUI wizard follow-up
+## GPUI wizard (implemented in `apps/ec-gpui/src/migration.rs`)
 
-The GPUI migration wizard should:
+The GPUI wizard implements the steps below. `sound-collection`/`sound-volume`
+are now mapped and validated against `ec_sound::collections()`; the app
+`GpuiProfileWriter` writes `preferences.json` (including locale, sound,
+shortcuts and recent files), `engines.json`, `puzzles.json`, `databases.json`,
+`tabs.json` (imported tabs with trees restore as tabs), `practice/settings.json`
+and `practice/decks.json` (canonical deck keys → `PracticeData::to_storage_json`
+strings), plus `directories.json` for custom paths, using temp-file + sync +
+rename atomic writes. Settings → **Import from En Croissant (Tauri)** previews
+counts and expandable lists and supports Retry skipped. Tests apply the real
+fixtures into a temporary GPUI profile and reload workspace state.
+
+Original follow-up requirements:
 
 1. Offer "Import export file" (`plan_import_json`) and "Choose Tauri app-data
    folder" (`plan_tauri_app_data_dir`). Treat `UnsupportedVersion` as a prompt
