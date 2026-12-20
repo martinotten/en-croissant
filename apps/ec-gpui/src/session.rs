@@ -15,9 +15,42 @@ use crate::migration::{self, SavedTab, SavedTabs};
 use crate::perf;
 use crate::{PanelTab, navigation};
 use gpui::{AppContext, Context, Entity};
+use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+/// Session writes can overlap (a slow background write still running when the
+/// next debounced write or the synchronous quit flush starts). Every snapshot
+/// gets a sequence number when it is taken on the UI thread; a write only
+/// lands if no newer snapshot for the same profile has been written already,
+/// so `tabs.json` always ends at the newest state.
+static SESSION_WRITE_SEQ: AtomicU64 = AtomicU64::new(0);
+
+fn session_written() -> &'static Mutex<HashMap<PathBuf, u64>> {
+    static WRITTEN: OnceLock<Mutex<HashMap<PathBuf, u64>>> = OnceLock::new();
+    WRITTEN.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn next_session_write_seq() -> u64 {
+    SESSION_WRITE_SEQ.fetch_add(1, Ordering::SeqCst) + 1
+}
+
+/// Writes `store` unless a newer snapshot (higher `seq`) already reached
+/// `dir`. Returns `Ok(false)` when the write was skipped as stale.
+fn write_saved_tabs_ordered(dir: &Path, store: &SavedTabs, seq: u64) -> Result<bool, String> {
+    let mut written = session_written()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if written.get(dir).is_some_and(|&last| last >= seq) {
+        return Ok(false);
+    }
+    migration::write_saved_tabs(dir, store)?;
+    written.insert(dir.to_path_buf(), seq);
+    Ok(true)
+}
 
 fn panel_key(tab: PanelTab) -> &'static str {
     match tab {
@@ -358,7 +391,8 @@ impl Workspace {
         };
         let started = Instant::now();
         let store = self.session_snapshot(cx);
-        let result = migration::write_saved_tabs(&dir, &store);
+        let seq = next_session_write_seq();
+        let result = write_saved_tabs_ordered(&dir, &store, seq);
         perf::note_session_write(started.elapsed());
         if let Err(error) = result {
             self.message = t("Could not save session: {error}").replace("{error}", &error);
@@ -388,18 +422,19 @@ impl Workspace {
                     let dir = view.profile_dir.clone()?;
                     let started = Instant::now();
                     let store = view.session_snapshot(cx);
+                    let seq = next_session_write_seq();
                     perf::note_session_write(started.elapsed());
-                    Some((dir, store))
+                    Some((dir, store, seq))
                 })
                 .ok()
                 .flatten();
-            let Some((dir, store)) = snapshot else {
+            let Some((dir, store, seq)) = snapshot else {
                 return;
             };
             let (result, elapsed) = cx
                 .background_spawn(async move {
                     let started = Instant::now();
-                    let result = migration::write_saved_tabs(&dir, &store);
+                    let result = write_saved_tabs_ordered(&dir, &store, seq);
                     (result, started.elapsed())
                 })
                 .await;
@@ -418,6 +453,29 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn stale_session_snapshot_never_overwrites_a_newer_one() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut newer = SavedTabs::default();
+        newer.active = Some("newer".into());
+        let mut older = SavedTabs::default();
+        older.active = Some("older".into());
+        let first = next_session_write_seq();
+        let second = next_session_write_seq();
+        // The newer snapshot (e.g. the quit flush) lands first...
+        assert_eq!(
+            write_saved_tabs_ordered(dir.path(), &newer, second),
+            Ok(true)
+        );
+        // ...then the slow, older background write finishes and must be dropped.
+        assert_eq!(
+            write_saved_tabs_ordered(dir.path(), &older, first),
+            Ok(false)
+        );
+        let text = std::fs::read_to_string(migration::tabs_file_path(dir.path())).expect("tabs");
+        assert!(text.contains("newer") && !text.contains("older"), "{text}");
+    }
     use super::*;
     use crate::bind_keys;
     use ec_domain::Tree;
