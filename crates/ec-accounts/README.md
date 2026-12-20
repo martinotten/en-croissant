@@ -179,6 +179,45 @@ is skipped.
   state in constant time and, on mismatch, replies `authorized` without
   exchanging the code (and keeps waiting), exactly like the shipping app.
 
+## Download catalogs
+
+`ec_accounts::catalog` ports the three React download catalogs without any UI
+dependency:
+
+- `fetch_puzzle_catalog(http, cancel)` → `GET https://www.encroissant.org/puzzle_databases`,
+  `PuzzleCatalogEntry` (`title`, `description`, `puzzleCount`, `storageSize`,
+  `downloadLink`).
+- `fetch_database_catalog(http, cancel)` → `GET https://www.encroissant.org/databases`,
+  `DatabaseCatalogEntry` (`title`, optional `description`, `game_count`,
+  `player_count`, `storage_size`, `downloadLink`).
+- `fetch_engine_catalog(http, os, bmi2, cancel)` →
+  `GET https://www.encroissant.org/engines?os=<os>&bmi2=<bool>` followed by the
+  same `os`/`bmi2` client filter as `useDefaultEngines`;
+  `EngineCatalogEntry` (`name`, `version`, `os`, `bmi2`, `image`,
+  `downloadLink`, `path`, `elo`, `downloadSize`). `platform_os()` returns the
+  exact `@tauri-apps/plugin-os` names (`windows`, `macos`, `linux`, …) and
+  `is_bmi2_compatible()` mirrors `src-tauri` (`is_x86_feature_detected!("bmi2")`
+  on x86/x86_64, `false` elsewhere).
+
+`CatalogClient::new(http, policy)` wraps an `HttpClient` in the same
+`NetworkClient`/`NetworkPolicy` retry/rate-limit wrapper as `AccountsService`;
+`NetworkPolicy::none()` is used in tests.
+
+Install helpers (`install_puzzle`, `install_database`, `install_engine`) stream
+the download to a hidden temporary file in the destination directory, report
+`ProgressEvent`s under the React ids (`puzzle_db_<n>`, `db_<n>`, `engine_<n>`)
+and only rename on success. Existing targets return `CatalogError::TargetExists`
+and are never overwritten; cancel/failure removes the temporary file. Puzzles
+and databases install to `<dir>/<title>.duckdb`. Engine archives (`.zip`,
+`.tar`, `.tar.gz`, detected with the URL query/fragment stripped like
+`download_file`) are extracted into a temporary staging directory inside
+`engines_dir`, preflighted so no destination file is overwritten, then merged
+into `engines_dir`; plain engine downloads rename to the URL filename. The
+binary at `engines_dir.join(engine.path split on '/')` is chmod `0755` on Unix
+(no-op elsewhere) and returned, matching Tauri `set_file_as_executable` and
+React's `join(enginesDir, ...engine.path.split("/"))`. Unsafe relative paths
+(`..`, absolute) are rejected.
+
 ## Files
 
 | File | Contents |
@@ -193,11 +232,12 @@ is skipped.
 | `src/accounts.rs` | Account/archive adapters, lookup/download use cases, `FileLichessDownloadPort` |
 | `src/network.rs` | TCN decoder, Chess.com/Lichess game adapters, `getGameFromUrl` |
 | `src/lichess.rs` | Explorer query builders/options validation, explorer/tablebase/FIDE/cloud-eval HTTP |
-| `src/download.rs` | Streaming `download_file`, archive detection/extraction, `unzip_file` |
+| `src/download.rs` | Streaming `download_file`, archive detection/extraction, `unzip_file`, `extract_archive_file` |
+| `src/catalog.rs` | Puzzle/database/engine catalog fetch DTOs, platform/BMI2 helpers, safe temp-file install helpers and `CatalogClient` |
 | `src/opening.rs` | Pure `get_opening` FEN walker + `OpeningTreeNode`/`OpeningLookupPort` |
 | `src/headers.rs`, `src/lib.rs` | `apiHeaders`/user-agent helpers and re-exports |
 | `fixtures/*.json` | Recorded JSON fixtures copied from the TS tests |
-| `tests/{accounts,network,service}.rs`, `tests/common/mod.rs` | Ported TS cases + OAuth/reqwest/retry/cancellation/service integration tests |
+| `tests/{accounts,network,service,catalog}.rs`, `tests/common/mod.rs` | Ported TS cases + OAuth/reqwest/retry/cancellation/service and catalog install integration tests |
 
 ## Tests
 
@@ -209,8 +249,14 @@ CARGO_TARGET_DIR=/tmp/opencode/tauri-target CARGO_PROFILE_DEV_DEBUG=0 \
 /root/.cargo/bin/cargo test -j1 --locked --manifest-path crates/ec-accounts/Cargo.toml
 ```
 
-Result: **108 passed, 1 ignored** (ignored: `credentials::tests::keyring_store_roundtrip`,
+Result: **120 passed, 1 ignored** (ignored: `credentials::tests::keyring_store_roundtrip`,
 requires an unlocked OS credential store). Coverage includes:
+
+- Catalog integration tests (`tests/catalog.rs`): real puzzle/database/engine
+  catalog JSON shapes, exact URLs (`os`/`bmi2` query + client filter), progress
+  events, temp-file rename and cleanup, no-overwrite `TargetExists`, archive
+  extraction with 0755 binary, plain engine binary, traversal rejection, and
+  mid-stream cancel leaving no partial file.
 
 - All cases from `src/application/accounts/{downloadGames,lookupAccount}.test.ts`,
   `src/adapters/network-accounts/{lichessAccount,chessComAccount,chessComDownload}.test.ts`,

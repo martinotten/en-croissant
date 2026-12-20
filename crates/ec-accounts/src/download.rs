@@ -2,7 +2,7 @@
 //! `src-tauri/src/fs.rs`, with cancellation, progress events and archive
 //! extraction (`.zip`, `.tar`, `.tar.gz`).
 
-use std::io::Cursor;
+use std::io::{Cursor, Read, Seek};
 use std::path::Path;
 
 use flate2::read::GzDecoder;
@@ -42,8 +42,14 @@ fn unpack_tar_gz(path: &Path, file: Vec<u8>) -> Result<(), AccountsError> {
     Ok(())
 }
 
-pub async fn unzip_file(path: &Path, file: Vec<u8>) -> Result<(), AccountsError> {
-    let mut archive = zip::ZipArchive::new(Cursor::new(file))?;
+/// Whether `url` points at an archive that [`download_file`] extracts instead
+/// of writing as a plain file.
+pub fn is_archive_url(url: &str) -> bool {
+    archive_kind(url).is_some()
+}
+
+fn unzip_reader<R: Read + Seek>(path: &Path, reader: R) -> Result<(), AccountsError> {
+    let mut archive = zip::ZipArchive::new(reader)?;
     for i in 0..archive.len() {
         let mut file = archive.by_index(i)?;
         let outpath = path.join(file.mangled_name()?);
@@ -60,6 +66,41 @@ pub async fn unzip_file(path: &Path, file: Vec<u8>) -> Result<(), AccountsError>
         }
     }
     Ok(())
+}
+
+pub async fn unzip_file(path: &Path, file: Vec<u8>) -> Result<(), AccountsError> {
+    unzip_reader(path, Cursor::new(file))
+}
+
+/// Extracts an already-downloaded archive file into `dest`. Used by catalog
+/// installs, which download to a temporary file before extracting.
+pub async fn extract_archive_file(
+    url: &str,
+    archive_path: &Path,
+    dest: &Path,
+) -> Result<(), AccountsError> {
+    match archive_kind(url) {
+        Some(ArchiveKind::Zip) => {
+            let file = std::fs::File::open(archive_path)?;
+            unzip_reader(dest, file)
+        }
+        Some(ArchiveKind::Tar) => {
+            let file = std::fs::File::open(archive_path)?;
+            let mut archive = tar::Archive::new(file);
+            archive.unpack(dest)?;
+            Ok(())
+        }
+        Some(ArchiveKind::TarGz) => {
+            let file = std::fs::File::open(archive_path)?;
+            let decoder = GzDecoder::new(file);
+            let mut archive = tar::Archive::new(decoder);
+            archive.unpack(dest)?;
+            Ok(())
+        }
+        None => Err(AccountsError::InvalidUrl(format!(
+            "not an archive URL: {url}"
+        ))),
+    }
 }
 
 /// Downloads `url` to `path` (or unpacks an archive into `path`), emitting

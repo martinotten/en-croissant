@@ -16,6 +16,7 @@
 
 pub mod accounts;
 pub mod cancel;
+pub mod catalog;
 pub mod credentials;
 pub mod download;
 pub mod error;
@@ -38,11 +39,18 @@ pub use accounts::{
     LichessAccountAdapter, LichessAccountPort,
 };
 pub use cancel::CancelToken;
+pub use catalog::{
+    database_target_path, engine_binary_exists, engine_binary_path, engine_catalog_url,
+    fetch_database_catalog, fetch_engine_catalog, fetch_puzzle_catalog, install_database,
+    install_engine, install_puzzle, is_bmi2_compatible, platform_os, puzzle_target_path,
+    CatalogClient, CatalogError, DatabaseCatalogEntry, EngineCatalogEntry, PuzzleCatalogEntry,
+    DATABASE_CATALOG_URL, ENGINE_CATALOG_BASE_URL, PUZZLE_CATALOG_URL,
+};
 pub use credentials::{
     credential_key, AccountProvider, CredentialStore, InMemoryCredentialStore,
     KeyringCredentialStore,
 };
-pub use download::{download_file, unzip_file};
+pub use download::{download_file, extract_archive_file, is_archive_url, unzip_file};
 pub use error::{AccountsError, HttpError};
 pub use feedback::{
     chess_com_account_invalid_response, chess_com_account_not_found,
