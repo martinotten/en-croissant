@@ -11,7 +11,7 @@ use crate::Workspace;
 use crate::fide::{FideDialog, FideSummary};
 use crate::i18n::text as t;
 use crate::theme;
-use crate::ui::{icon, icon_button, primary_button, segment, segment_group};
+use crate::ui::{icon, icon_button, primary_button, segment, segment_group, tooltip_owned};
 use chrono::{Datelike, NaiveDate};
 use ec_accounts::{CancelToken, FidePlayer};
 use ec_db::{GameOutcome, SiteStatsData, StatsData};
@@ -749,7 +749,7 @@ impl Workspace {
                                 div()
                                     .min_w_0()
                                     .truncate()
-                                    .text_size(px(theme::FONT_LG))
+                                    .text_size(px(theme::scaled_font(theme::FONT_LG)))
                                     .font_weight(theme::WEIGHT_BOLD)
                                     .text_color(theme::text_bright())
                                     .child(data.name.to_string()),
@@ -765,7 +765,7 @@ impl Workspace {
                                             .border_1()
                                             .border_color(theme::border())
                                             .bg(theme::surface())
-                                            .text_size(px(theme::FONT_XS))
+                                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                             .text_color(theme::text())
                                             .child(title),
                                     )
@@ -777,7 +777,7 @@ impl Workspace {
                         |d, federation| {
                             d.child(
                                 div()
-                                    .text_size(px(theme::FONT_XS))
+                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                     .text_color(theme::dimmed())
                                     .child(format!("{} · {federation}", t("Federation"))),
                             )
@@ -786,7 +786,7 @@ impl Workspace {
                     .when_some(fide.and_then(|summary| summary.year), |d, year| {
                         d.child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t("Born {year}").replace("{year}", &year.to_string())),
                         )
@@ -816,6 +816,8 @@ impl Workspace {
         // Tabs.
         let mut tabs = div()
             .flex()
+            .flex_wrap()
+            .content_start()
             .items_center()
             .gap(px(2.))
             .px(px(8.))
@@ -845,7 +847,7 @@ impl Workspace {
                     } else {
                         theme::border().opacity(0.0)
                     })
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .font_weight(theme::WEIGHT_MEDIUM)
                     .text_color(if active {
                         theme::text_bright()
@@ -938,7 +940,7 @@ impl Workspace {
                     } else {
                         theme::surface()
                     })
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(if active {
                         theme::primary_light_text()
                     } else {
@@ -999,7 +1001,7 @@ impl Workspace {
                             } else {
                                 theme::surface()
                             })
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(if active {
                                 theme::primary_light_text()
                             } else {
@@ -1075,7 +1077,7 @@ impl Workspace {
                     } else {
                         theme::surface()
                     })
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(if active {
                         theme::text_bright()
                     } else {
@@ -1095,7 +1097,7 @@ impl Workspace {
             .gap(px(4.))
             .child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::dimmed())
                     .child(t("Time control")),
             )
@@ -1146,7 +1148,7 @@ impl Workspace {
                         .gap(px(8.))
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .font_weight(theme::WEIGHT_MEDIUM)
                                 .text_color(theme::text_bright())
                                 .child(format!(
@@ -1167,7 +1169,7 @@ impl Workspace {
             panel = panel.child(
                 div()
                     .py(px(24.))
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .child(t("No games for this time control.")),
             );
@@ -1179,7 +1181,7 @@ impl Workspace {
             .gap(px(8.))
             .child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(px(theme::scaled_font(11.)))
                     .text_color(theme::dimmed())
                     .child(t("Results")),
             )
@@ -1238,20 +1240,20 @@ impl Workspace {
                                 .child(div().size(px(8.)).rounded_full().bg(color))
                                 .child(
                                     div()
-                                        .text_size(px(theme::FONT_XS))
+                                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                         .text_color(theme::dimmed())
                                         .child(t(label)),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(theme::FONT_XS))
+                                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                         .font_weight(theme::WEIGHT_MEDIUM)
                                         .text_color(theme::text_bright())
                                         .child(format_count(count)),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(theme::FONT_XS))
+                                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                         .text_color(theme::dimmed())
                                         .child(format!(
                                             "{:.0}%",
@@ -1285,7 +1287,7 @@ impl Workspace {
             .h(px(150.))
             .overflow_x_scroll()
             .pt(px(6.));
-        for row in &rows {
+        for (bar_index, row) in rows.iter().enumerate() {
             let bar_h = (row.count as f32 / max_count as f32) * 118.0;
             let won_h = bar_h * row.won as f32 / row.count.max(1) as f32;
             let draw_h = bar_h * row.draw as f32 / row.count.max(1) as f32;
@@ -1295,8 +1297,27 @@ impl Workspace {
             } else {
                 row.name.clone()
             };
+            let tooltip_text = format!(
+                "{}: {} {} · {}W / {}D / {}L",
+                row.name,
+                row.count,
+                if row.count == 1 {
+                    t("game")
+                } else {
+                    t("games")
+                },
+                row.won,
+                row.draw,
+                row.lost
+            );
             chart = chart.child(
                 div()
+                    .id(format!("{prefix}-activity-bar-{bar_index}"))
+                    .debug_selector({
+                        let debug = format!("{prefix}-activity-bar-{bar_index}");
+                        move || debug.clone()
+                    })
+                    .tooltip(tooltip_owned(tooltip_text))
                     .flex()
                     .flex_col()
                     .items_center()
@@ -1323,7 +1344,7 @@ impl Workspace {
                     )
                     .child(
                         div()
-                            .text_size(px(10.))
+                            .text_size(px(theme::scaled_font(10.)))
                             .text_color(theme::dimmed())
                             .child(label),
                     ),
@@ -1347,18 +1368,21 @@ impl Workspace {
                             .flex_col()
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_SM))
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                     .font_weight(theme::WEIGHT_MEDIUM)
                                     .text_color(theme::text_bright())
                                     .child(t("Activity")),
                             )
-                            .child(div().text_size(px(11.)).text_color(theme::dimmed()).child(
-                                if show_month_view {
-                                    t("Games per month")
-                                } else {
-                                    t("Games per year")
-                                },
-                            )),
+                            .child(
+                                div()
+                                    .text_size(px(theme::scaled_font(11.)))
+                                    .text_color(theme::dimmed())
+                                    .child(if show_month_view {
+                                        t("Games per month")
+                                    } else {
+                                        t("Games per year")
+                                    }),
+                            ),
                     )
                     .child(
                         div()
@@ -1392,6 +1416,34 @@ impl Workspace {
                                     },
                                 ))
                             })),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .flex_wrap()
+                    .children(
+                        [
+                            ("Wins", theme::success()),
+                            ("Draws", theme::dimmed()),
+                            ("Losses", theme::danger()),
+                        ]
+                        .into_iter()
+                        .map(|(label, color)| {
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(4.))
+                                .child(div().size(px(8.)).rounded_full().bg(color))
+                                .child(
+                                    div()
+                                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                                        .text_color(theme::dimmed())
+                                        .child(t(label)),
+                                )
+                        }),
                     ),
             )
             .child(chart);
@@ -1466,7 +1518,7 @@ impl Workspace {
                     } else {
                         theme::surface()
                     })
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(if active {
                         theme::primary_light_text()
                     } else {
@@ -1484,7 +1536,7 @@ impl Workspace {
             range_row = range_row.child(
                 div()
                     .ml_auto()
-                    .text_size(px(11.))
+                    .text_size(px(theme::scaled_font(11.)))
                     .text_color(theme::dimmed())
                     .child(format!(
                         "{} – {}",
@@ -1501,7 +1553,7 @@ impl Workspace {
                     .items_center()
                     .justify_center()
                     .py(px(48.))
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .child(t("No games with ratings in this period.")),
             );
@@ -1557,13 +1609,13 @@ impl Workspace {
                     .h(px(136.))
                     .child(
                         div()
-                            .text_size(px(10.))
+                            .text_size(px(theme::scaled_font(10.)))
                             .text_color(theme::dimmed())
                             .child(format!("{domain_max}")),
                     )
                     .child(
                         div()
-                            .text_size(px(10.))
+                            .text_size(px(theme::scaled_font(10.)))
                             .text_color(theme::dimmed())
                             .child(format!("{domain_min}")),
                     ),
@@ -1587,7 +1639,7 @@ impl Workspace {
                 .flex_wrap()
                 .child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .font_weight(theme::WEIGHT_MEDIUM)
                         .text_color(theme::text_bright())
                         .child(t("Rating history")),
@@ -1609,7 +1661,7 @@ impl Workspace {
             .count();
         panel = panel.child(
             div()
-                .text_size(px(11.))
+                .text_size(px(theme::scaled_font(11.)))
                 .text_color(theme::dimmed())
                 .child(format!(
                     "{} · {} {}",
@@ -1637,14 +1689,14 @@ impl Workspace {
             .py(px(24.))
             .child(
                 div()
-                    .text_size(px(theme::FONT_LG))
+                    .text_size(px(theme::scaled_font(theme::FONT_LG)))
                     .font_weight(theme::WEIGHT_SEMIBOLD)
                     .text_color(theme::text_bright())
                     .child(t("Explore openings")),
             )
             .child(
                 div()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .text_align(gpui::TextAlign::Center)
                     .child(t(
@@ -1729,7 +1781,7 @@ fn mini_chip(debug: String, label: String, active: bool) -> Stateful<Div> {
         } else {
             theme::surface()
         })
-        .text_size(px(theme::FONT_XS))
+        .text_size(px(theme::scaled_font(theme::FONT_XS)))
         .text_color(if active {
             theme::primary_light_text()
         } else {
@@ -1747,13 +1799,13 @@ fn metric_label(label: &str, value: String) -> Div {
         .gap(px(4.))
         .child(
             div()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::dimmed())
                 .child(label.to_string()),
         )
         .child(
             div()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .font_weight(theme::WEIGHT_SEMIBOLD)
                 .text_color(theme::text_bright())
                 .child(value),

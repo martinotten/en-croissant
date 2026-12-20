@@ -993,8 +993,8 @@ impl Render for PgnInput {
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::cut))
             .on_action(cx.listener(Self::copy))
-            .line_height(px(20.))
-            .text_size(px(13.))
+            .line_height(px(theme::scaled_font(20.)))
+            .text_size(px(theme::scaled_font(13.)))
             .child(
                 div()
                     .debug_selector(move || debug.to_string())

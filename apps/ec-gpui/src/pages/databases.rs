@@ -11,6 +11,7 @@ use crate::catalog::{self, CatalogPhase, InstallJob};
 pub(crate) mod fen_editor;
 
 use crate::document::DatabaseOrigin;
+use crate::fonts::SymbolFallback;
 use crate::i18n::text as t;
 use crate::text_input::TextField;
 use crate::theme;
@@ -1110,7 +1111,8 @@ fn text_field(
     cx.new(|cx| {
         let mut field = TextField::new(cx, t(placeholder))
             .with_identity(debug, aria)
-            .without_icon();
+            .without_icon()
+            .with_font_size(theme::scaled_font(theme::FONT_SM));
         field.set_text(value.to_string(), cx);
         field
     })
@@ -1119,7 +1121,9 @@ fn text_field(
 impl Databases {
     pub(crate) fn new(cx: &mut Context<Workspace>) -> Self {
         let search = cx.new(|cx| {
-            TextField::new(cx, t("Search")).with_identity("databases-search", "Search databases")
+            TextField::new(cx, t("Search"))
+                .with_identity("databases-search", "Search databases")
+                .with_font_size(theme::scaled_font(theme::FONT_SM))
         });
         let make = |cx: &mut Context<Workspace>,
                     debug: &'static str,
@@ -1144,10 +1148,14 @@ impl Databases {
             max_elo: make(cx, "db-player-filter-max", "Maximum ELO", "Max ELO"),
         };
         let players_search = cx.new(|cx| {
-            TextField::new(cx, t("Search")).with_identity("db-players-search", "Search players")
+            TextField::new(cx, t("Search"))
+                .with_identity("db-players-search", "Search players")
+                .with_font_size(theme::scaled_font(theme::FONT_SM))
         });
         let tournaments_search = cx.new(|cx| {
-            TextField::new(cx, t("Search")).with_identity("db-tournaments-search", "Search events")
+            TextField::new(cx, t("Search"))
+                .with_identity("db-tournaments-search", "Search events")
+                .with_font_size(theme::scaled_font(theme::FONT_SM))
         });
         let mut make_value =
             |debug: &'static str, aria: &'static str, placeholder: &'static str| {
@@ -3675,7 +3683,8 @@ impl Workspace {
         let field = cx.new(|cx| {
             let mut field = TextField::new(cx, placeholder)
                 .with_identity(format!("scoutfish-field-{key_for_debug}"), placeholder)
-                .without_icon();
+                .without_icon()
+                .with_font_size(theme::scaled_font(theme::FONT_SM));
             field.set_text(value.clone(), cx);
             field.with_on_change(move |text, cx| {
                 let key = key_for_change.clone();
@@ -6615,17 +6624,18 @@ impl Workspace {
 }
 
 fn labeled_field(label: &'static str, field: Entity<TextField>, width: f32) -> Div {
+    let scale = theme::font_size_pct() as f32 / 100.0;
     div()
         .flex()
         .flex_col()
         .gap(px(2.))
-        .w(px(width))
+        .w(px(width * scale))
         .flex_none()
         .child(
             div()
                 .whitespace_nowrap()
                 .truncate()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::dimmed())
                 .child(t(label)),
         )
@@ -6633,17 +6643,18 @@ fn labeled_field(label: &'static str, field: Entity<TextField>, width: f32) -> D
 }
 
 fn labeled_field_flex(label: &'static str, field: Entity<TextField>) -> Div {
+    let scale = theme::font_size_pct() as f32 / 100.0;
     div()
         .flex()
         .flex_col()
         .gap(px(2.))
         .flex_1()
-        .min_w(px(120.))
+        .min_w(px(120. * scale))
         .child(
             div()
                 .whitespace_nowrap()
                 .truncate()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::dimmed())
                 .child(t(label)),
         )
@@ -6658,7 +6669,7 @@ fn divider_label(label: &'static str) -> Div {
         .child(div().flex_1().h(px(1.)).bg(theme::border()))
         .child(
             div()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::dimmed())
                 .child(t(label)),
         )
@@ -6677,7 +6688,7 @@ fn stat_tile(label: &'static str, value: String) -> Div {
         .py(px(4.))
         .child(
             div()
-                .text_size(px(10.))
+                .text_size(px(theme::scaled_font(10.)))
                 .font_weight(theme::WEIGHT_BOLD)
                 .text_color(theme::dimmed())
                 .child(t(label).to_uppercase()),
@@ -6685,7 +6696,7 @@ fn stat_tile(label: &'static str, value: String) -> Div {
         .child(
             div()
                 .whitespace_nowrap()
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .font_weight(theme::WEIGHT_SEMIBOLD)
                 .text_color(theme::text_bright())
                 .child(value),
@@ -6717,7 +6728,7 @@ fn badge(text: String, color: gpui::Rgba) -> Div {
         .border_1()
         .border_color(color.opacity(0.5))
         .bg(color.opacity(0.12))
-        .text_size(px(10.))
+        .text_size(px(theme::scaled_font(10.)))
         .font_weight(theme::WEIGHT_MEDIUM)
         .text_color(color)
         .child(text)
@@ -6727,7 +6738,7 @@ fn panel_field_label(label: &str) -> Div {
     div()
         .whitespace_nowrap()
         .truncate()
-        .text_size(px(theme::FONT_XS))
+        .text_size(px(theme::scaled_font(theme::FONT_XS)))
         .text_color(theme::dimmed())
         .child(label.to_string())
 }
@@ -6775,7 +6786,7 @@ fn panel_toggle_chip(
         } else {
             theme::surface()
         })
-        .text_size(px(theme::FONT_SM))
+        .text_size(px(theme::scaled_font(theme::FONT_SM)))
         .text_color(if selected {
             theme::text_bright()
         } else {
@@ -6802,7 +6813,7 @@ fn panel_toggle_chip(
 fn panel_results_bar(white: f64, draw: f64, black: f64) -> Div {
     let Some((white_pct, draw_pct, black_pct)) = result_percentages(white, draw, black) else {
         return div()
-            .text_size(px(theme::FONT_SM))
+            .text_size(px(theme::scaled_font(theme::FONT_SM)))
             .text_color(theme::dimmed())
             .child("—");
     };
@@ -6831,7 +6842,7 @@ fn panel_results_bar(white: f64, draw: f64, black: f64) -> Div {
             if percent > 10.0 {
                 section = section.child(
                     div()
-                        .text_size(px(10.))
+                        .text_size(px(theme::scaled_font(10.)))
                         .font_weight(theme::WEIGHT_MEDIUM)
                         .text_color(label_color)
                         .child(format_result_label(percent)),
@@ -6868,7 +6879,7 @@ fn panel_results_bar(white: f64, draw: f64, black: f64) -> Div {
 
 fn panel_empty_state() -> Div {
     div()
-        .text_size(px(theme::FONT_SM))
+        .text_size(px(theme::scaled_font(theme::FONT_SM)))
         .text_color(theme::dimmed())
         .child(t("No games found"))
 }
@@ -6883,7 +6894,7 @@ fn alert_box(message: String, color: gpui::Rgba, icon_name: Option<&'static str>
         .border_1()
         .border_color(color.opacity(0.5))
         .bg(color.opacity(0.1))
-        .text_size(px(theme::FONT_XS))
+        .text_size(px(theme::scaled_font(theme::FONT_XS)))
         .text_color(color);
     if let Some(name) = icon_name {
         row = row.child(icon(name, 16., color));
@@ -6895,7 +6906,7 @@ fn ellipsis_text(text: impl Into<String>, size: f32, color: gpui::Rgba) -> Div {
     div()
         .min_w_0()
         .truncate()
-        .text_size(px(size))
+        .text_size(px(theme::scaled_font(size)))
         .text_color(color)
         .child(text.into())
 }
@@ -6950,7 +6961,7 @@ impl Workspace {
                     .child(icon("database", 22., theme::text()))
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XL))
+                            .text_size(px(theme::scaled_font(theme::FONT_XL)))
                             .font_weight(theme::WEIGHT_BOLD)
                             .text_color(theme::text())
                             .child(t("Databases")),
@@ -6987,7 +6998,7 @@ impl Workspace {
                     .gap(px(8.))
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(progress_text),
                     )
@@ -7025,7 +7036,7 @@ impl Workspace {
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
-                                    .text_size(px(theme::FONT_SM))
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                     .child(format!(
                                         "{} {}",
                                         t("Importing:"),
@@ -7047,7 +7058,7 @@ impl Workspace {
         } else if !self.databases.message.is_empty() {
             page = page.child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::success())
                     .child(self.databases.message.clone()),
             );
@@ -7086,7 +7097,7 @@ impl Workspace {
                     .items_center()
                     .justify_center()
                     .gap(px(8.))
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .child(t("Loading databases…")),
             );
@@ -7113,7 +7124,7 @@ impl Workspace {
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .font_weight(theme::WEIGHT_MEDIUM)
                             .text_color(theme::dimmed())
                             .child(if has_search {
@@ -7125,7 +7136,7 @@ impl Workspace {
                     .when(!has_search, |d| {
                         d.child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t("Add a database to get started")),
                         )
@@ -7241,7 +7252,7 @@ impl Workspace {
                             ))
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_XS))
+                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                     .text_color(if entry.is_error() {
                                         theme::danger()
                                     } else {
@@ -7253,7 +7264,7 @@ impl Workspace {
                 title_col = title_col.when(entry.is_error(), |d| {
                     d.child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(t("Check if the file exists and that it is not corrupted.")),
                     )
@@ -7360,7 +7371,7 @@ impl Workspace {
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_MD))
+                            .text_size(px(theme::scaled_font(theme::FONT_MD)))
                             .font_weight(theme::WEIGHT_MEDIUM)
                             .text_color(theme::dimmed())
                             .child(t("No database selected")),
@@ -7406,7 +7417,7 @@ impl Workspace {
             );
             body = body.child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::dimmed())
                     .child(entry.path.display().to_string()),
             );
@@ -7415,7 +7426,7 @@ impl Workspace {
                     .child(divider_label("General settings"))
                     .child(
                         div()
-                            .text_size(px(theme::FONT_MD))
+                            .text_size(px(theme::scaled_font(theme::FONT_MD)))
                             .font_weight(theme::WEIGHT_BOLD)
                             .child(t("There was an error loading this database")),
                     )
@@ -7426,7 +7437,7 @@ impl Workspace {
                     ))
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(t("Check if the file exists and that it is not corrupted.")),
                     );
@@ -7442,13 +7453,13 @@ impl Workspace {
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .font_weight(theme::WEIGHT_MEDIUM)
                             .child(t("Conversion required")),
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(t(
                                 "The source is copied first and never modified; the converted database is created in the GPUI profile.",
@@ -7499,13 +7510,13 @@ impl Workspace {
                                 .gap(px(2.))
                                 .child(
                                     div()
-                                        .text_size(px(theme::FONT_XS))
+                                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                         .text_color(theme::dimmed())
                                         .child(t("Name")),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(theme::FONT_SM))
+                                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                         .text_color(theme::text_bright())
                                         .child(title),
                                 ),
@@ -7517,13 +7528,13 @@ impl Workspace {
                                 .gap(px(2.))
                                 .child(
                                     div()
-                                        .text_size(px(theme::FONT_XS))
+                                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                         .text_color(theme::dimmed())
                                         .child(t("Description")),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(theme::FONT_SM))
+                                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                         .text_color(theme::text())
                                         .child(if description.is_empty() {
                                             "—".to_string()
@@ -7552,7 +7563,7 @@ impl Workspace {
                         .gap(px(8.))
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::text())
                                 .child(t("Reference database")),
                         )
@@ -7603,13 +7614,13 @@ impl Workspace {
                     body = body
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .font_weight(theme::WEIGHT_MEDIUM)
                                 .child(t("Merge Players")),
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t(
                                     "Replace all occurrences of the first player with the second player in the database.",
@@ -7642,13 +7653,13 @@ impl Workspace {
                     body = body
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .font_weight(theme::WEIGHT_MEDIUM)
                                 .child(t("Batch Delete")),
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t(
                                     "These actions will irreversibly remove games from the database. Use with caution.",
@@ -7679,13 +7690,13 @@ impl Workspace {
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .font_weight(theme::WEIGHT_MEDIUM)
                                 .child(t("Compact database")),
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t("Compact the database to save disk space.")),
                         );
@@ -7699,7 +7710,7 @@ impl Workspace {
                     if open_games {
                         body = body.child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t(
                                     "Close games opened from this database before compacting it.",
@@ -7720,7 +7731,7 @@ impl Workspace {
                 } else {
                     body = body.child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(t(
                                 "Advanced tools and editing are disabled for databases opened outside the GPUI profile.",
@@ -7812,7 +7823,7 @@ impl Workspace {
                         .border_color(theme::border())
                         .child(
                             div()
-                                .text_size(px(theme::FONT_LG))
+                                .text_size(px(theme::scaled_font(theme::FONT_LG)))
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .child(t("Add Database")),
                         )
@@ -7850,7 +7861,7 @@ impl Workspace {
                                 } else {
                                     theme::border().opacity(0.0)
                                 })
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(if self.databases.add_tab == AddTab::Web {
                                     theme::text_bright()
                                 } else {
@@ -7881,7 +7892,7 @@ impl Workspace {
                                 } else {
                                     theme::border().opacity(0.0)
                                 })
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(if self.databases.add_tab == AddTab::Import {
                                     theme::text_bright()
                                 } else {
@@ -7912,7 +7923,7 @@ impl Workspace {
                                 } else {
                                     theme::border().opacity(0.0)
                                 })
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(if self.databases.add_tab == AddTab::Open {
                                     theme::text_bright()
                                 } else {
@@ -7951,13 +7962,13 @@ impl Workspace {
                 content = content
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .child(format!("{} {subject}", t("Importing:"))),
                     )
                     .child(progress_bar(None))
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(format!(
                                 "{games} {} · {:.1}s",
@@ -7994,7 +8005,7 @@ impl Workspace {
                                     .justify_center()
                                     .gap(px(8.))
                                     .py(px(24.))
-                                    .text_size(px(theme::FONT_SM))
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                     .text_color(theme::dimmed())
                                     .child(icon("loader", 16., theme::primary_light_text()))
                                     .child(t("Loading…")),
@@ -8028,14 +8039,14 @@ impl Workspace {
                                     .min_w_0()
                                     .child(
                                         div()
-                                            .text_size(px(10.))
+                                            .text_size(px(theme::scaled_font(10.)))
                                             .font_weight(theme::WEIGHT_BOLD)
                                             .text_color(theme::dimmed())
                                             .child(t(label).to_uppercase()),
                                     )
                                     .child(
                                         div()
-                                            .text_size(px(theme::FONT_XS))
+                                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                             .text_color(theme::text_bright())
                                             .child(value),
                                     )
@@ -8052,7 +8063,7 @@ impl Workspace {
                                 .bg(theme::surface())
                                 .child(
                                     div()
-                                        .text_size(px(10.))
+                                        .text_size(px(theme::scaled_font(10.)))
                                         .font_weight(theme::WEIGHT_BOLD)
                                         .text_color(theme::dimmed())
                                         .child(t("Database").to_uppercase()),
@@ -8060,7 +8071,7 @@ impl Workspace {
                                 .child(
                                     div()
                                         .min_w_0()
-                                        .text_size(px(theme::FONT_SM))
+                                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                         .font_weight(theme::WEIGHT_BOLD)
                                         .text_color(theme::text_bright())
                                         .child(entry.title.clone()),
@@ -8069,7 +8080,7 @@ impl Workspace {
                                 card = card.child(
                                     div()
                                         .min_w_0()
-                                        .text_size(px(theme::FONT_XS))
+                                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                         .text_color(theme::dimmed())
                                         .child(entry.description.clone()),
                                 );
@@ -8111,7 +8122,7 @@ impl Workspace {
                                 card = card.child(
                                     div()
                                         .min_w_0()
-                                        .text_size(px(theme::FONT_XS))
+                                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                         .text_color(theme::danger())
                                         .child(error),
                                 );
@@ -8153,7 +8164,7 @@ impl Workspace {
                                     .gap(px(4.))
                                     .child(
                                         div()
-                                            .text_size(px(theme::FONT_XS))
+                                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                             .text_color(theme::dimmed())
                                             .child(t("PGN file")),
                                     )
@@ -8192,14 +8203,14 @@ impl Workspace {
                                     )
                                     .child(
                                         div()
-                                            .text_size(px(theme::FONT_XS))
+                                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                             .text_color(theme::dimmed())
                                             .child(t("Click to select the PGN file")),
                                     ),
                             )
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_XS))
+                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                     .text_color(theme::dimmed())
                                     .child(t(
                                         "New databases are created in the GPUI profile's databases directory.",
@@ -8240,7 +8251,7 @@ impl Workspace {
                         content = content
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_SM))
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                     .text_color(theme::text())
                                     .child(t(
                                         "Open an existing DuckDB or legacy .db3 database read-only. The file is not modified.",
@@ -8248,7 +8259,7 @@ impl Workspace {
                             )
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_XS))
+                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                     .text_color(theme::dimmed())
                                     .child(t(
                                         "Opened files are remembered in the GPUI profile and can be converted from copies if they use the legacy format.",
@@ -8312,20 +8323,20 @@ impl Workspace {
                         .p(px(theme::SPACE_LG))
                         .child(
                             div()
-                                .text_size(px(theme::FONT_LG))
+                                .text_size(px(theme::scaled_font(theme::FONT_LG)))
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .text_color(theme::text_bright())
                                 .child(t("Delete Database")),
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::text())
                                 .child(t("Are you sure you want to delete this database?")),
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(name),
                         )
@@ -8389,13 +8400,17 @@ fn chip_button(id: &'static str, label: String, active: bool) -> Stateful<Div> {
         .cursor_pointer()
         .focus(|s| s.border_color(theme::focus_ring()))
         .hover(|s| s.bg(theme::surface_hover()))
-        .text_size(px(theme::FONT_XS))
+        .text_size(px(theme::scaled_font(theme::FONT_XS)))
         .text_color(if active {
             theme::primary_light_text()
         } else {
             theme::text()
         })
         .child(label)
+}
+
+fn scaled_layout(value: f32) -> f32 {
+    value * theme::font_size_pct() as f32 / 100.0
 }
 
 fn mini_button(label: String, debug: String, active: bool, danger: bool) -> Stateful<Div> {
@@ -8431,7 +8446,7 @@ fn mini_button(label: String, debug: String, active: bool, danger: bool) -> Stat
         .cursor_pointer()
         .focus(|s| s.border_color(theme::focus_ring()))
         .hover(|s| s.bg(theme::surface_hover()))
-        .text_size(px(theme::FONT_XS))
+        .text_size(px(theme::scaled_font(theme::FONT_XS)))
         .text_color(if active {
             theme::primary_light_text()
         } else if danger {
@@ -8442,9 +8457,70 @@ fn mini_button(label: String, debug: String, active: bool, danger: bool) -> Stat
         .child(label)
 }
 
+fn icon_mini_button(
+    icon_name: &'static str,
+    label: String,
+    debug: String,
+    active: bool,
+    danger: bool,
+    icon_only: bool,
+) -> Stateful<Div> {
+    let id = debug.clone();
+    let selector = debug;
+    let color = if active {
+        theme::primary_light_text()
+    } else if danger {
+        theme::danger()
+    } else {
+        theme::text_bright()
+    };
+    let mut button = div()
+        .id(id)
+        .debug_selector(move || selector.clone())
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .aria_selected(active)
+        .tab_index(0)
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(4.))
+        .h(px(26.))
+        .px(px(if icon_only { 0. } else { 7. }))
+        .when(icon_only, |b| b.w(px(24.)))
+        .rounded(px(theme::RADIUS_SM))
+        .border_1()
+        .border_color(if active {
+            theme::primary()
+        } else if danger {
+            theme::danger().opacity(0.6)
+        } else {
+            theme::border()
+        })
+        .bg(if active {
+            theme::primary_light()
+        } else {
+            theme::surface()
+        })
+        .cursor_pointer()
+        .focus(|s| s.border_color(theme::focus_ring()))
+        .hover(|s| s.bg(theme::surface_hover()))
+        .text_size(px(theme::scaled_font(theme::FONT_XS)))
+        .text_color(color)
+        .symbol_fallback()
+        .child(icon(icon_name, 14., color));
+    if !icon_only {
+        button = button.child(label);
+    }
+    button
+}
+
 #[allow(clippy::too_many_arguments)]
 fn fen_editor_widget(
     piece_set: theme::PieceSet,
+    light: u32,
+    dark: u32,
+    board_image: Option<&'static str>,
     fen: &str,
     selected: Option<char>,
     prefix: &'static str,
@@ -8456,21 +8532,24 @@ fn fen_editor_widget(
 ) -> Div {
     let board = fen_editor::board_from_fen(fen);
     let mut board_view = div()
+        .relative()
         .flex()
         .flex_col()
-        .gap(px(1.))
-        .p(px(2.))
         .rounded(px(theme::RADIUS_SM))
         .border_1()
         .border_color(theme::border())
-        .bg(theme::background())
+        .overflow_hidden()
         .flex_none();
+    if let Some(path) = board_image {
+        board_view = board_view.child(img(path).absolute().inset_0().size_full());
+    }
     for rank in 0..8usize {
-        let mut row = div().flex().gap(px(1.));
+        let mut row = div().flex();
         for file in 0..8usize {
             let square = rank * 8 + file;
             let piece = board[square];
-            let light = (rank + file) % 2 == 0;
+            let is_light = (rank + file) % 2 == 0;
+            let base = if is_light { light } else { dark };
             let debug = format!("{prefix}-square-{square}");
             let action = square_action.clone();
             let mut cell = div()
@@ -8479,17 +8558,21 @@ fn fen_editor_widget(
                 .role(Role::Button)
                 .aria_label(crate::board::square(square))
                 .tab_index(0)
+                .relative()
                 .flex()
                 .items_center()
                 .justify_center()
-                .size(px(28.))
+                .size(px(30.))
                 .cursor_pointer()
-                .bg(if light {
-                    theme::surface_hover()
-                } else {
-                    theme::surface_deep()
+                .when(board_image.is_none(), |c| c.bg(gpui::rgb(base)))
+                .hover(|s| {
+                    let s = s.border_1().border_color(theme::primary_5());
+                    if board_image.is_some() {
+                        s.bg(gpui::rgb(theme::BLUE_5).opacity(0.25))
+                    } else {
+                        s
+                    }
                 })
-                .hover(|s| s.border_1().border_color(theme::primary_5()))
                 .on_click(cx.listener(move |view, _, _, cx| action(view, square, cx)));
             if let Some(piece) = piece {
                 cell = cell.child(
@@ -8532,13 +8615,13 @@ fn fen_editor_widget(
                     .flex()
                     .items_center()
                     .justify_center()
-                    .size(px(28.))
+                    .size(px(30.))
                     .rounded(px(theme::RADIUS_SM))
-                    .border_1()
+                    .border(px(if active { 2. } else { 1. }))
                     .border_color(if active {
                         theme::primary()
                     } else {
-                        theme::border()
+                        theme::border_subtle()
                     })
                     .bg(if active {
                         theme::primary_light()
@@ -8576,11 +8659,11 @@ fn fen_editor_widget(
                 .h(px(26.))
                 .px(px(7.))
                 .rounded(px(theme::RADIUS_SM))
-                .border_1()
+                .border(px(if erase_active { 2. } else { 1. }))
                 .border_color(if erase_active {
                     theme::primary()
                 } else {
-                    theme::border()
+                    theme::border_subtle()
                 })
                 .bg(if erase_active {
                     theme::primary_light()
@@ -8592,7 +8675,7 @@ fn fen_editor_widget(
                 .child(icon("eraser", 14., theme::text()))
                 .child(
                     div()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::text_bright())
                         .child(t("Erase")),
                 )
@@ -8630,7 +8713,7 @@ fn fen_editor_widget(
     if invalid {
         column = column.child(
             div()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::danger())
                 .child(t(
                     "Invalid board pattern. Editing starts from an empty board.",
@@ -8667,7 +8750,7 @@ impl Workspace {
                     .flex_1()
                     .items_center()
                     .justify_center()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .child(t("No database selected")),
             );
@@ -8705,7 +8788,7 @@ impl Workspace {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(theme::FONT_XL))
+                            .text_size(px(theme::scaled_font(theme::FONT_XL)))
                             .font_weight(theme::WEIGHT_BOLD)
                             .text_color(theme::text())
                             .child(view.title.clone()),
@@ -8721,7 +8804,7 @@ impl Workspace {
                     .items_center()
                     .gap(px(8.))
                     .flex_none()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::dimmed())
                     .child(format!(
                         "{} {} · {} {} · {} {}",
@@ -8744,7 +8827,7 @@ impl Workspace {
         } else if !self.databases.message.is_empty() {
             page = page.child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::success())
                     .child(self.databases.message.clone()),
             );
@@ -8827,7 +8910,9 @@ impl Workspace {
                 .child(left)
                 .child(
                     div()
-                        .w(px(360.))
+                        .w(px(
+                            360.0 * (theme::font_size_pct() as f32 / 100.0).clamp(1.0, 1.2)
+                        ))
                         .flex_none()
                         .min_h_0()
                         .flex()
@@ -8850,7 +8935,7 @@ impl Workspace {
                 .p(px(theme::SPACE_MD))
                 .child(
                     div()
-                        .text_size(px(theme::FONT_LG))
+                        .text_size(px(theme::scaled_font(theme::FONT_LG)))
                         .font_weight(theme::WEIGHT_BOLD)
                         .text_color(theme::text_bright())
                         .child(title),
@@ -8859,7 +8944,7 @@ impl Workspace {
                 body = body
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::text())
                             .child(format!(
                                 "{} {} {} “{}”? {}",
@@ -8872,7 +8957,7 @@ impl Workspace {
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(dialog.file.display().to_string()),
                     );
@@ -8880,7 +8965,7 @@ impl Workspace {
                 body = body
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::text())
                             .child(format!(
                                 "{} {} {}",
@@ -8923,7 +9008,7 @@ impl Workspace {
                     body = body
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t(
                                     "Choose a name and location for the new database in the GPUI profile.",
@@ -8947,7 +9032,7 @@ impl Workspace {
                                         .flex_1()
                                         .min_w_0()
                                         .truncate()
-                                        .text_size(px(theme::FONT_XS))
+                                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                         .text_color(theme::dimmed())
                                         .child(
                                             dialog
@@ -8971,7 +9056,7 @@ impl Workspace {
                     if destinations.is_empty() {
                         body = body.child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t(
                                     "No other databases available. Choose New database to create one.",
@@ -9073,14 +9158,14 @@ impl Workspace {
                         .p(px(theme::SPACE_LG))
                         .child(
                             div()
-                                .text_size(px(theme::FONT_LG))
+                                .text_size(px(theme::scaled_font(theme::FONT_LG)))
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .text_color(theme::text_bright())
                                 .child(t("Delete game")),
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::text())
                                 .child(format!(
                                     "{} “{}”? {}",
@@ -9091,7 +9176,7 @@ impl Workspace {
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(path.display().to_string()),
                         )
@@ -9137,8 +9222,13 @@ impl Workspace {
     fn position_editor_panel(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let fen = self.databases.game_filter_fields.position.read(cx).text();
         let selected = self.databases.position_editor.selected_piece;
+        let (light, dark) = self.theme.colors();
+        let board_image = crate::board_images::background_path(&self.preferences.board_image);
         let widget = fen_editor_widget(
             self.piece_set(),
+            light,
+            dark,
+            board_image,
             &fen,
             selected,
             "db-position",
@@ -9161,7 +9251,7 @@ impl Workspace {
             .bg(theme::surface())
             .child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .font_weight(theme::WEIGHT_SEMIBOLD)
                     .text_color(theme::dimmed())
                     .child(t("Position")),
@@ -9221,7 +9311,7 @@ impl Workspace {
                             .gap(px(6.))
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(if duplicate {
                                 theme::danger()
                             } else {
@@ -9286,7 +9376,7 @@ impl Workspace {
                     .px(px(8.))
                     .py(px(4.))
                     .rounded(px(theme::RADIUS_XS))
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(if allowed {
                         theme::text_bright()
                     } else {
@@ -9317,7 +9407,7 @@ impl Workspace {
 
         let value_editor: AnyElement = match rule.rule_type {
             ConditionRuleType::Pass => div()
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .text_color(theme::dimmed())
                 .italic()
                 .child(t("Matches any position"))
@@ -9360,8 +9450,14 @@ impl Workspace {
                 if board_open {
                     let fen = rule.values.first().cloned().unwrap_or_default();
                     let selected = modal.selected_piece;
+                    let (light, dark) = self.theme.colors();
+                    let board_image =
+                        crate::board_images::background_path(&self.preferences.board_image);
                     let widget = fen_editor_widget(
                         self.piece_set(),
+                        light,
+                        dark,
+                        board_image,
                         &fen,
                         selected,
                         "scoutfish-subfen",
@@ -9429,7 +9525,7 @@ impl Workspace {
                     let mut side = div().flex().items_center().gap(px(6.)).child(
                         div()
                             .w(px(42.))
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .font_weight(theme::WEIGHT_SEMIBOLD)
                             .text_color(theme::text())
                             .child(side_label),
@@ -9456,16 +9552,23 @@ impl Workspace {
                                 .gap(px(2.))
                                 .child(
                                     div()
-                                        .w(px(30.))
-                                        .text_size(px(10.))
+                                        .w(px(theme::scaled_font(30.)))
+                                        .text_size(px(theme::scaled_font(10.)))
                                         .text_color(theme::dimmed())
                                         .child(piece.label),
                                 )
                                 .child(
-                                    mini_button("−".into(), minus_debug, false, false)
-                                        .h(px(22.))
-                                        .px(px(5.))
-                                        .on_click(cx.listener(move |view, _, _, cx| {
+                                    icon_mini_button(
+                                        "minus",
+                                        t("Decrease").to_string(),
+                                        minus_debug,
+                                        false,
+                                        false,
+                                        true,
+                                    )
+                                    .h(px(22.))
+                                    .on_click(cx.listener(
+                                        move |view, _, _, cx| {
                                             view.scoutfish_adjust_piece_count(
                                                 condition_index,
                                                 rule_index,
@@ -9474,12 +9577,13 @@ impl Workspace {
                                                 -1,
                                                 cx,
                                             );
-                                        })),
+                                        },
+                                    )),
                                 )
                                 .child(
                                     div()
-                                        .w(px(18.))
-                                        .text_size(px(theme::FONT_XS))
+                                        .w(px(theme::scaled_font(18.)))
+                                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                         .text_color(if count > 0 {
                                             theme::text_bright()
                                         } else {
@@ -9489,10 +9593,17 @@ impl Workspace {
                                         .child(count.to_string()),
                                 )
                                 .child(
-                                    mini_button("+".into(), plus_debug, false, false)
-                                        .h(px(22.))
-                                        .px(px(5.))
-                                        .on_click(cx.listener(move |view, _, _, cx| {
+                                    icon_mini_button(
+                                        "plus",
+                                        t("Increase").to_string(),
+                                        plus_debug,
+                                        false,
+                                        false,
+                                        true,
+                                    )
+                                    .h(px(22.))
+                                    .on_click(cx.listener(
+                                        move |view, _, _, cx| {
                                             view.scoutfish_adjust_piece_count(
                                                 condition_index,
                                                 rule_index,
@@ -9501,12 +9612,14 @@ impl Workspace {
                                                 1,
                                                 cx,
                                             );
-                                        })),
+                                        },
+                                    )),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(14.))
+                                        .text_size(px(theme::scaled_font(14.)))
                                         .text_color(theme::dimmed())
+                                        .symbol_fallback()
                                         .child(piece.symbol),
                                 ),
                         );
@@ -9586,7 +9699,7 @@ impl Workspace {
                 if exclude_king && value.is_empty() {
                     column = column.child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(t("Quiet move")),
                     );
@@ -9693,7 +9806,7 @@ impl Workspace {
                                 .py(px(2.))
                                 .rounded(px(theme::RADIUS_SM))
                                 .bg(theme::primary_light())
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .text_color(theme::primary_light_text())
                                 .child(format!("{} {}", t("Step"), step + 1)),
@@ -9703,7 +9816,7 @@ impl Workspace {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(if collapsed {
                                 summary.clone()
@@ -9792,11 +9905,13 @@ impl Workspace {
                     .items_center()
                     .gap(px(2.))
                     .child(
-                        mini_button(
-                            "↑".into(),
+                        icon_mini_button(
+                            "arrow-up-right",
+                            t("Move step up").to_string(),
                             format!("scoutfish-step-up-{condition_index}"),
                             false,
                             false,
+                            true,
                         )
                         .when(step == 0, |b| b.opacity(0.4))
                         .when(step > 0, |b| {
@@ -9806,11 +9921,13 @@ impl Workspace {
                         }),
                     )
                     .child(
-                        mini_button(
-                            "↓".into(),
+                        icon_mini_button(
+                            "arrow-down-right",
+                            t("Move step down").to_string(),
                             format!("scoutfish-step-down-{condition_index}"),
                             false,
                             false,
+                            true,
                         )
                         .on_click(cx.listener(move |view, _, _, cx| {
                             view.scoutfish_move_condition(condition_index, 1, cx);
@@ -9869,7 +9986,7 @@ impl Workspace {
 
         let mut mode_row = div().flex().items_center().gap(px(10.)).flex_wrap().child(
             div()
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .font_weight(theme::WEIGHT_MEDIUM)
                 .text_color(theme::text())
                 .child(t("Query Mode")),
@@ -9900,7 +10017,7 @@ impl Workspace {
             .child(mode_row)
             .child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::dimmed())
                     .child(t(modal.state.mode.description())),
             )
@@ -9909,7 +10026,7 @@ impl Workspace {
         if duplicates {
             content = content.child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::danger())
                     .child(format!(
                         "{} {}",
@@ -9976,7 +10093,7 @@ impl Workspace {
                         .gap(px(8.))
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .font_weight(theme::WEIGHT_MEDIUM)
                                 .child(t("Query Preview")),
                         )
@@ -9986,7 +10103,7 @@ impl Workspace {
                                 .py(px(1.))
                                 .rounded(px(theme::RADIUS_SM))
                                 .bg(badge_color.opacity(0.15))
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(badge_color)
                                 .child(title),
                         ),
@@ -10001,7 +10118,7 @@ impl Workspace {
                         .border_1()
                         .border_color(theme::border())
                         .font_family("monospace")
-                        .text_size(px(11.))
+                        .text_size(px(theme::scaled_font(11.)))
                         .text_color(theme::text())
                         .child(json_text),
                 );
@@ -10011,9 +10128,11 @@ impl Workspace {
         let mut left = div().flex().items_center().gap(px(6.));
         left = left
             .child(
-                mini_button(
-                    format!("{} {}", "🗑", t("Clear All")),
+                icon_mini_button(
+                    "trash",
+                    t("Clear All").to_string(),
                     "scoutfish-clear-all".into(),
+                    false,
                     false,
                     false,
                 )
@@ -10086,7 +10205,7 @@ impl Workspace {
                     .child(icon("search", 18., theme::text()))
                     .child(
                         div()
-                            .text_size(px(theme::FONT_LG))
+                            .text_size(px(theme::scaled_font(theme::FONT_LG)))
                             .font_weight(theme::WEIGHT_BOLD)
                             .text_color(theme::text_bright())
                             .child(t("Advanced Search")),
@@ -10271,9 +10390,12 @@ impl Workspace {
                 )
             });
         let mut filters = card()
+            .id("db-games-filters")
             .flex_none()
             .gap(px(6.))
             .p(px(8.))
+            .max_h(px(480.))
+            .overflow_y_scroll()
             .child(filter_row)
             .child(position_row);
         if editor_open {
@@ -10294,7 +10416,7 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::dimmed())
                     .child(format!("{} {}", format_number(count), t("games")))
                     .when(view.games_loading, |d| d.child(t("Loading…"))),
@@ -10309,7 +10431,7 @@ impl Workspace {
                     .when(selected_count > 0, |d| {
                         d.child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::text())
                                 .child(format!("{} {}", selected_count, t("selected"))),
                         )
@@ -10376,14 +10498,14 @@ impl Workspace {
         let header = div()
             .flex()
             .items_center()
-            .h(px(32.))
+            .h(px(scaled_layout(32.)))
             .px(px(6.))
             .gap(px(4.))
             .flex_none()
             .border_b_1()
             .border_color(theme::border())
             .bg(theme::background())
-            .child(div().w(px(24.)).flex_none())
+            .child(div().w(px(scaled_layout(24.))).flex_none())
             .child(self.sort_header_cell(
                 "db-sort-white",
                 "White",
@@ -10437,7 +10559,7 @@ impl Workspace {
                 .flex_1()
                 .items_center()
                 .justify_center()
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .text_color(theme::dimmed())
                 .child(if view.games_loading {
                     t("Loading…")
@@ -10523,7 +10645,7 @@ impl Workspace {
             .flex_none()
             .border_t_1()
             .border_color(theme::border())
-            .text_size(px(theme::FONT_XS))
+            .text_size(px(theme::scaled_font(theme::FONT_XS)))
             .text_color(theme::dimmed());
         let mut sizes = div().flex().items_center().gap(px(4.));
         for size in [10, 25, 50] {
@@ -10658,7 +10780,7 @@ impl Workspace {
         let header = div()
             .flex()
             .items_center()
-            .h(px(32.))
+            .h(px(scaled_layout(32.)))
             .px(px(6.))
             .gap(px(4.))
             .flex_none()
@@ -10693,7 +10815,7 @@ impl Workspace {
                 .flex_1()
                 .items_center()
                 .justify_center()
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .text_color(theme::dimmed())
                 .child(if view.players_loading {
                     t("Loading…").to_string()
@@ -10787,7 +10909,7 @@ impl Workspace {
         let header = div()
             .flex()
             .items_center()
-            .h(px(32.))
+            .h(px(scaled_layout(32.)))
             .px(px(6.))
             .gap(px(4.))
             .flex_none()
@@ -10822,7 +10944,7 @@ impl Workspace {
                 .flex_1()
                 .items_center()
                 .justify_center()
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .text_color(theme::dimmed())
                 .child(if view.tournaments_loading {
                     t("Loading…").to_string()
@@ -10911,7 +11033,7 @@ impl Workspace {
                     .flex_1()
                     .items_center()
                     .justify_center()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .child(t("No game selected")),
             );
@@ -10923,7 +11045,7 @@ impl Workspace {
                     .flex_1()
                     .items_center()
                     .justify_center()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .child(t("No game selected")),
             );
@@ -11019,7 +11141,7 @@ impl Workspace {
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t("Moves")),
                         )
@@ -11053,7 +11175,7 @@ impl Workspace {
                 .border_1()
                 .border_color(theme::border())
                 .bg(theme::background())
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .text_color(theme::text());
             for token in tokens {
                 match token.id {
@@ -11102,7 +11224,7 @@ impl Workspace {
                     .flex_1()
                     .items_center()
                     .justify_center()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .child(t("No player selected")),
             );
@@ -11121,7 +11243,7 @@ impl Workspace {
             body = body
                 .child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(theme::text())
                         .child(t("Processing player data...")),
                 )
@@ -11137,14 +11259,14 @@ impl Workspace {
                 body = body
                     .child(
                         div()
-                            .text_size(px(theme::FONT_LG))
+                            .text_size(px(theme::scaled_font(theme::FONT_LG)))
                             .font_weight(theme::WEIGHT_BOLD)
                             .text_color(theme::text_bright())
                             .child(name.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::dimmed())
                             .child(t("No games found")),
                     );
@@ -11174,7 +11296,7 @@ impl Workspace {
                     .flex_1()
                     .items_center()
                     .justify_center()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .child(t("No tournament selected")),
             );
@@ -11188,7 +11310,7 @@ impl Workspace {
             .p(px(theme::SPACE_SM))
             .child(
                 div()
-                    .text_size(px(theme::FONT_LG))
+                    .text_size(px(theme::scaled_font(theme::FONT_LG)))
                     .font_weight(theme::WEIGHT_BOLD)
                     .text_color(theme::text_bright())
                     .child(if name.trim().is_empty() {
@@ -11226,7 +11348,7 @@ impl Workspace {
         if view.tournament_games_loading {
             body = body.child(
                 div()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .child(t("Loading…")),
             );
@@ -11296,7 +11418,7 @@ impl Workspace {
                         list = list.child(
                             div()
                                 .p(px(8.))
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::dimmed())
                                 .child(t("No games found")),
                         );
@@ -11311,7 +11433,7 @@ impl Workspace {
                                     .items_center()
                                     .justify_between()
                                     .gap(px(6.))
-                                    .text_size(px(theme::FONT_XS))
+                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                     .text_color(theme::dimmed())
                                     .child(format!("{} / {}", page, pages))
                                     .child(
@@ -11371,7 +11493,7 @@ impl Workspace {
                     if rows.is_empty() {
                         list = list.child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::dimmed())
                                 .child(t("No players found")),
                         );
@@ -11390,7 +11512,7 @@ impl Workspace {
                                 } else {
                                     theme::surface()
                                 })
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .child(
                                     div()
                                         .w(px(22.))
@@ -11463,7 +11585,7 @@ impl Workspace {
             .gap(px(8.))
             .child(
                 div()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::text())
                     .child(t("No reference database selected.")),
             )
@@ -11473,7 +11595,7 @@ impl Workspace {
                     .flex_wrap()
                     .items_center()
                     .gap(px(4.))
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::text())
                     .child(t("Please"))
                     .child(
@@ -11509,7 +11631,7 @@ impl Workspace {
             .border_1()
             .border_color(color.opacity(0.5))
             .bg(color.opacity(0.1))
-            .text_size(px(theme::FONT_XS))
+            .text_size(px(theme::scaled_font(theme::FONT_XS)))
             .text_color(color)
             .child(icon("alert-triangle", 16., color))
             .child(
@@ -11577,7 +11699,7 @@ impl Workspace {
                 .border_b_1()
                 .border_color(theme::border())
                 .bg(theme::background())
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .font_weight(theme::WEIGHT_MEDIUM)
                 .text_color(theme::dimmed())
                 .child(div().w(px(header_width)).flex_none().child(t("Move")))
@@ -11622,7 +11744,7 @@ impl Workspace {
                 .gap(px(6.))
                 .border_b_1()
                 .border_color(theme::border_subtle())
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .text_color(theme::text())
                 .when(playable, |d| {
                     d.cursor_pointer().hover(|s| s.bg(theme::surface_hover()))
@@ -11647,7 +11769,7 @@ impl Workspace {
                         .gap(px(4.))
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(format_opening_percentage(percentage)),
                         )
@@ -11688,7 +11810,7 @@ impl Workspace {
                 .border_t_1()
                 .border_color(theme::border())
                 .bg(theme::surface())
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .font_weight(theme::WEIGHT_BOLD)
                 .text_color(theme::text_bright())
                 .child(div().w(px(header_width)).flex_none().child(total_shown))
@@ -11738,7 +11860,7 @@ impl Workspace {
                 .h_full()
                 .flex()
                 .items_center()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .font_weight(theme::WEIGHT_MEDIUM)
                 .text_color(theme::dimmed())
                 .child(label);
@@ -11777,7 +11899,7 @@ impl Workspace {
                     .min_h(px(80.))
                     .child(if loading {
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::dimmed())
                             .child(t("Searching…"))
                     } else {
@@ -11859,7 +11981,7 @@ impl Workspace {
                             .child(
                                 div()
                                     .truncate()
-                                    .text_size(px(theme::FONT_SM))
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                     .font_weight(theme::WEIGHT_MEDIUM)
                                     .text_color(theme::text_bright())
                                     .child(white.to_string()),
@@ -11867,7 +11989,7 @@ impl Workspace {
                             .child(
                                 div()
                                     .truncate()
-                                    .text_size(px(theme::FONT_XS))
+                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                     .text_color(theme::dimmed())
                                     .child(white_elo),
                             ),
@@ -11883,7 +12005,7 @@ impl Workspace {
                             .child(
                                 div()
                                     .truncate()
-                                    .text_size(px(theme::FONT_SM))
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                     .font_weight(theme::WEIGHT_MEDIUM)
                                     .text_color(theme::text_bright())
                                     .child(black.to_string()),
@@ -11891,7 +12013,7 @@ impl Workspace {
                             .child(
                                 div()
                                     .truncate()
-                                    .text_size(px(theme::FONT_XS))
+                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                     .text_color(theme::dimmed())
                                     .child(black_elo),
                             ),
@@ -11901,7 +12023,7 @@ impl Workspace {
                             .w(px(70.))
                             .flex_none()
                             .truncate()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(game.date.clone().unwrap_or_default()),
                     )
@@ -11909,7 +12031,7 @@ impl Workspace {
                         div()
                             .w(px(44.))
                             .flex_none()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::text())
                             .child(outcome_text(&game.result).to_string()),
                     )
@@ -11917,7 +12039,7 @@ impl Workspace {
                         div()
                             .w(px(38.))
                             .flex_none()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(
                                 game.ply_count
@@ -11957,7 +12079,7 @@ impl Workspace {
                 .py(px(4.))
                 .border_t_1()
                 .border_color(theme::border())
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::dimmed())
                 .child(format!("{} / {}", page_clamped, pages))
                 .child(
@@ -12403,7 +12525,7 @@ impl Workspace {
             header = header.child(
                 div()
                     .whitespace_nowrap()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::text())
                     .child(format!("{} {}", format_count(matches), t("matches"))),
             );
@@ -12426,7 +12548,7 @@ impl Workspace {
                     div()
                         .px(px(6.))
                         .py(px(4.))
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(t("No games found")),
                 );
@@ -12545,7 +12667,7 @@ impl Workspace {
                         if loading {
                             body = body.child(
                                 div()
-                                    .text_size(px(theme::FONT_XS))
+                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                     .text_color(theme::dimmed())
                                     .child(t("Searching…")),
                             );
@@ -12621,7 +12743,7 @@ impl Workspace {
             .items_center()
             .h_full()
             .px(px(4.))
-            .text_size(px(theme::FONT_XS))
+            .text_size(px(theme::scaled_font(theme::FONT_XS)))
             .font_weight(theme::WEIGHT_MEDIUM)
             .text_color(theme::dimmed())
             .child(label);
@@ -12629,7 +12751,7 @@ impl Workspace {
             cell = cell.flex_1().min_w_0();
         }
         if let Some(width) = width {
-            cell = cell.w(px(width)).flex_none();
+            cell = cell.w(px(scaled_layout(width))).flex_none();
         }
         if align_right {
             cell = cell.justify_end();
@@ -12651,12 +12773,17 @@ impl Workspace {
         action: impl Fn(&mut Workspace, &mut Context<Workspace>) + 'static,
     ) -> Stateful<Div> {
         let arrow = if active {
-            match direction {
-                SortDirection::Asc => " ▲",
-                SortDirection::Desc => " ▼",
-            }
+            Some(match direction {
+                SortDirection::Asc => "arrow-up-right",
+                SortDirection::Desc => "arrow-down-right",
+            })
         } else {
-            ""
+            None
+        };
+        let color = if active {
+            theme::text_bright()
+        } else {
+            theme::dimmed()
         };
         let mut cell = div()
             .id(id)
@@ -12666,19 +12793,17 @@ impl Workspace {
             .focus(|s| s.border_1().border_color(theme::focus_ring()))
             .flex()
             .items_center()
+            .gap(px(3.))
             .h_full()
             .px(px(4.))
             .cursor_pointer()
             .rounded(px(theme::RADIUS_XS))
             .hover(|s| s.bg(theme::surface_hover()))
-            .text_size(px(theme::FONT_XS))
+            .text_size(px(theme::scaled_font(theme::FONT_XS)))
             .font_weight(theme::WEIGHT_MEDIUM)
-            .text_color(if active {
-                theme::text_bright()
-            } else {
-                theme::dimmed()
-            })
-            .child(format!("{}{arrow}", t(label)))
+            .text_color(color)
+            .child(t(label))
+            .when_some(arrow, |d, arrow| d.child(icon(arrow, 12., color)))
             .on_click(cx.listener(move |view, _, window, cx| {
                 view.focus.focus(window, cx);
                 action(view, cx);
@@ -12687,7 +12812,7 @@ impl Workspace {
             cell = cell.flex_1().min_w_0();
         }
         if let Some(width) = width {
-            cell = cell.w(px(width)).flex_none();
+            cell = cell.w(px(scaled_layout(width))).flex_none();
         }
         if align_right {
             cell = cell.justify_end();
@@ -12724,7 +12849,7 @@ impl Workspace {
             .flex()
             .items_center()
             .w_full()
-            .h(px(GAME_ROW_HEIGHT))
+            .h(px(scaled_layout(GAME_ROW_HEIGHT)))
             .px(px(6.))
             .gap(px(4.))
             .border_b_1()
@@ -12761,7 +12886,7 @@ impl Workspace {
             .flex()
             .items_center()
             .justify_center()
-            .size(px(16.))
+            .size(px(scaled_layout(16.)))
             .flex_none()
             .rounded(px(theme::RADIUS_XS))
             .border_1()
@@ -12786,7 +12911,7 @@ impl Workspace {
             }));
         row = row.child(
             div()
-                .w(px(24.))
+                .w(px(scaled_layout(24.)))
                 .flex_none()
                 .flex()
                 .items_center()
@@ -12832,7 +12957,7 @@ impl Workspace {
                     ))
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(white_elo),
                     ),
@@ -12855,27 +12980,27 @@ impl Workspace {
                     ))
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(black_elo),
                     ),
             )
             .child(
                 div()
-                    .w(px(78.))
+                    .w(px(scaled_layout(78.)))
                     .flex_none()
                     .px(px(4.))
                     .truncate()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::text())
                     .child(game.date.clone().unwrap_or_else(|| "—".into())),
             )
             .child(
                 div()
-                    .w(px(48.))
+                    .w(px(scaled_layout(48.)))
                     .flex_none()
                     .px(px(4.))
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::text_bright())
                     .child(result_display(&game.result)),
             )
@@ -12890,10 +13015,10 @@ impl Workspace {
             )))
             .child(
                 div()
-                    .w(px(42.))
+                    .w(px(scaled_layout(42.)))
                     .flex_none()
                     .px(px(4.))
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::text())
                     .child(
                         game.ply_count
@@ -12932,7 +13057,7 @@ impl Workspace {
             .flex()
             .items_center()
             .w_full()
-            .h(px(PLAYER_ROW_HEIGHT))
+            .h(px(scaled_layout(PLAYER_ROW_HEIGHT)))
             .px(px(6.))
             .gap(px(4.))
             .border_b_1()
@@ -12950,16 +13075,16 @@ impl Workspace {
                     .min_w_0()
                     .px(px(4.))
                     .truncate()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::text_bright())
                     .child(name),
             )
             .child(
                 div()
-                    .w(px(80.))
+                    .w(px(scaled_layout(80.)))
                     .flex_none()
                     .px(px(4.))
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::text())
                     .child(
                         player
@@ -12989,7 +13114,7 @@ impl Workspace {
             .flex()
             .items_center()
             .w_full()
-            .h(px(TOURNAMENT_ROW_HEIGHT))
+            .h(px(scaled_layout(TOURNAMENT_ROW_HEIGHT)))
             .px(px(6.))
             .gap(px(4.))
             .border_b_1()
@@ -13007,7 +13132,7 @@ impl Workspace {
                     .min_w_0()
                     .px(px(4.))
                     .truncate()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::text_bright())
                     .child(if name.trim().is_empty() {
                         "—".to_string()
@@ -13017,10 +13142,10 @@ impl Workspace {
             )
             .child(
                 div()
-                    .w(px(80.))
+                    .w(px(scaled_layout(80.)))
                     .flex_none()
                     .px(px(4.))
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::text())
                     .child(format_number(event.games_count)),
             )
@@ -13053,7 +13178,7 @@ impl Workspace {
             .items_center()
             .w_full()
             .gap(px(4.))
-            .h(px(34.))
+            .h(px(scaled_layout(34.)))
             .px(px(6.))
             .border_b_1()
             .border_color(theme::border_subtle())
@@ -13069,24 +13194,24 @@ impl Workspace {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::text_bright())
                     .child(format!("{white} – {black}")),
             )
             .child(
                 div()
-                    .w(px(72.))
+                    .w(px(scaled_layout(72.)))
                     .flex_none()
                     .truncate()
-                    .text_size(px(10.))
+                    .text_size(px(theme::scaled_font(10.)))
                     .text_color(theme::dimmed())
                     .child(game.date.clone().unwrap_or_default()),
             )
             .child(
                 div()
-                    .w(px(34.))
+                    .w(px(scaled_layout(34.)))
                     .flex_none()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::text())
                     .child(result_display(&game.result)),
             )
@@ -13095,11 +13220,13 @@ impl Workspace {
     fn database_preview_board(&self, tree: &Tree, width: f32) -> Div {
         let (light, dark) = self.theme.colors();
         let piece_set = self.piece_set();
+        let board_image = crate::board_images::background_path(&self.preferences.board_image);
         let pieces = position(&tree.fen());
         let last = crate::pages::board::last_move_squares(tree);
         let side = px(width / 8.);
         let side_px = f32::from(side);
         let mut board = div()
+            .relative()
             .flex()
             .flex_col()
             .size(px(width))
@@ -13108,6 +13235,9 @@ impl Workspace {
             .overflow_hidden()
             .border_1()
             .border_color(theme::border());
+        if let Some(path) = board_image {
+            board = board.child(gpui::img(path).absolute().inset_0().size_full());
+        }
         for rank in 0..8 {
             let mut row = div().flex().h(side);
             for file in 0..8 {
@@ -13126,7 +13256,13 @@ impl Workspace {
                     .items_center()
                     .justify_center()
                     .size(side)
-                    .bg(gpui::rgb(color));
+                    .when(board_image.is_none() || is_last, |t| {
+                        t.bg(if board_image.is_some() {
+                            gpui::rgb(color).opacity(0.55)
+                        } else {
+                            gpui::rgb(color)
+                        })
+                    });
                 if piece != ' ' {
                     tile = tile.child(gpui::img(piece_path(piece_set, piece)).size(px(side_px)));
                 }
@@ -13195,7 +13331,7 @@ impl Workspace {
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
-                                    .text_size(px(theme::FONT_SM))
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                     .font_weight(theme::WEIGHT_SEMIBOLD)
                                     .text_color(theme::text_bright())
                                     .child(format!(
@@ -13210,7 +13346,7 @@ impl Workspace {
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .font_weight(theme::WEIGHT_SEMIBOLD)
                             .text_color(theme::text_bright())
                             .child(result_display(&game.result)),
@@ -13234,7 +13370,7 @@ impl Workspace {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .font_weight(theme::WEIGHT_SEMIBOLD)
                             .text_color(theme::text_bright())
                             .child(format!(
@@ -13249,7 +13385,7 @@ impl Workspace {
             )
             .child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::dimmed())
                     .child(details.join(" · ")),
             )

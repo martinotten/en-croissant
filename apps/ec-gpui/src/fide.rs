@@ -159,13 +159,13 @@ pub(crate) fn fide_dialog_overlay(
     let body: AnyElement = match &dialog.lookup {
         FideLookup::Loading => div()
             .debug_selector(|| "fide-loading".into())
-            .text_size(px(theme::FONT_SM))
+            .text_size(px(theme::scaled_font(theme::FONT_SM)))
             .text_color(theme::dimmed())
             .child(t("Loading…"))
             .into_any_element(),
         FideLookup::NotFound => div()
             .debug_selector(|| "fide-not-found".into())
-            .text_size(px(theme::FONT_SM))
+            .text_size(px(theme::scaled_font(theme::FONT_SM)))
             .text_color(theme::text())
             .child(t("Player not found"))
             .into_any_element(),
@@ -174,12 +174,12 @@ pub(crate) fn fide_dialog_overlay(
             .flex()
             .flex_col()
             .gap(px(4.))
-            .text_size(px(theme::FONT_SM))
+            .text_size(px(theme::scaled_font(theme::FONT_SM)))
             .text_color(theme::danger())
             .child(t("There was an error searching for {name}").replace("{name}", &dialog.query))
             .child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::dimmed())
                     .child(message.clone()),
             )
@@ -196,14 +196,14 @@ pub(crate) fn fide_dialog_overlay(
                     .gap(px(2.))
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .font_weight(theme::WEIGHT_BOLD)
                             .text_color(theme::text_bright())
                             .child(t(label)),
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::text())
                             .child(text),
                     )
@@ -211,7 +211,7 @@ pub(crate) fn fide_dialog_overlay(
             let mut header = div().flex().items_center().gap(px(8.)).flex_wrap().child(
                 div()
                     .debug_selector(|| "fide-player-name".into())
-                    .text_size(px(theme::FONT_XL))
+                    .text_size(px(theme::scaled_font(theme::FONT_XL)))
                     .font_weight(theme::WEIGHT_BOLD)
                     .text_color(theme::text_bright())
                     .child(player.name.clone()),
@@ -223,7 +223,7 @@ pub(crate) fn fide_dialog_overlay(
                         .py(px(1.))
                         .rounded(px(theme::RADIUS_SM))
                         .bg(theme::primary_light())
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::primary_light_text())
                         .child(title.clone()),
                 );
@@ -241,7 +241,7 @@ pub(crate) fn fide_dialog_overlay(
                         .flex()
                         .items_center()
                         .gap(px(4.))
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::primary_light_text())
                         .cursor_pointer()
                         .child(icon("external-link", 12., theme::primary_light_text()))
@@ -253,7 +253,7 @@ pub(crate) fn fide_dialog_overlay(
                 .flex()
                 .flex_col()
                 .gap(px(3.))
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .text_color(theme::dimmed());
             if let Some(federation) = &player.federation {
                 details = details.child(federation.clone());
@@ -262,11 +262,11 @@ pub(crate) fn fide_dialog_overlay(
                 details = details.child(t("Born {year}").replace("{year}", &year.to_string()));
             }
             if player.name != dialog.query {
-                details = details.child(div().text_size(px(theme::FONT_XS)).child(format!(
-                    "{} {}",
-                    t("Closest match to"),
-                    dialog.query
-                )));
+                details = details.child(
+                    div()
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                        .child(format!("{} {}", t("Closest match to"), dialog.query)),
+                );
             }
             let _ = &player.photo;
             div()
@@ -319,7 +319,7 @@ pub(crate) fn fide_dialog_overlay(
                         .border_color(theme::border())
                         .child(
                             div()
-                                .text_size(px(theme::FONT_LG))
+                                .text_size(px(theme::scaled_font(theme::FONT_LG)))
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .text_color(theme::text_bright())
                                 .child(title),

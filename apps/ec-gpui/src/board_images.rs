@@ -14,10 +14,13 @@ macro_rules! board_images {
 
         pub fn load_board_images(out: &mut HashMap<String, Vec<u8>>) {
             $(
-                out.insert(
-                    concat!("board/", $file).to_string(),
-                    include_bytes!(concat!("../../../public/board/", $file)).to_vec(),
-                );
+                let bytes: &[u8] = include_bytes!(concat!("../../../public/board/", $file));
+                let bytes = if $file.ends_with(".svg") {
+                    sized_svg(bytes)
+                } else {
+                    bytes.to_vec()
+                };
+                out.insert(concat!("board/", $file).to_string(), bytes);
             )*
         }
 
@@ -61,6 +64,35 @@ board_images!(
     "gray.svg",
 );
 
+/// Raster size for SVG boards. Lila's SVG boards only declare an 8×8
+/// `viewBox`, so GPUI would rasterize them at 8 px and upscale them into a
+/// blurry board; giving the root element an explicit size makes them render
+/// crisp at any board size.
+const SVG_RASTER_PX: u32 = 1024;
+
+fn sized_svg(bytes: &[u8]) -> Vec<u8> {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return bytes.to_vec();
+    };
+    let Some(start) = text.find("<svg") else {
+        return bytes.to_vec();
+    };
+    let Some(end) = text[start..].find('>').map(|offset| start + offset) else {
+        return bytes.to_vec();
+    };
+    let tag = &text[start..end];
+    if tag.contains(" width=") || tag.contains(" height=") {
+        return bytes.to_vec();
+    }
+    let insert_at = start + "<svg".len();
+    format!(
+        "{} width=\"{SVG_RASTER_PX}\" height=\"{SVG_RASTER_PX}\"{}",
+        &text[..insert_at],
+        &text[insert_at..]
+    )
+    .into_bytes()
+}
+
 /// Background image asset for the selected preference (3D images fall back
 /// to the configured palette until a licensed 3D texture pack is bundled).
 pub fn background_path(board_image: &str) -> Option<&'static str> {
@@ -71,6 +103,27 @@ pub fn background_path(board_image: &str) -> Option<&'static str> {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn svg_boards_get_an_explicit_raster_size() {
+        let mut out = HashMap::new();
+        load_board_images(&mut out);
+        for name in ["board/gray.svg", "board/blue4.svg", "board/newspaper.svg"] {
+            let text = String::from_utf8(out[name].clone()).unwrap();
+            let start = text.find("<svg").unwrap();
+            let tag = &text[start..start + text[start..].find('>').unwrap()];
+            assert!(
+                tag.contains("width=\"1024\" height=\"1024\""),
+                "{name}: {tag}"
+            );
+            assert!(tag.contains("viewBox=\"0 0 8 8\""), "{name}: {tag}");
+        }
+        let sized = sized_svg(br#"<svg width="5" viewBox="0 0 8 8"></svg>"#);
+        assert_eq!(
+            sized,
+            br#"<svg width="5" viewBox="0 0 8 8"></svg>"#.to_vec()
+        );
+    }
 
     #[test]
     fn all_27_board_images_are_embedded_with_licence_notice() {
