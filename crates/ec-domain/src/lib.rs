@@ -820,8 +820,68 @@ impl Visitor for PgnVisitor {
     }
 }
 
+/// Display glyph for a numeric annotation glyph (NAG), matching the React
+/// notation (`src/domain/pgn/nag.ts`). `None` for NAGs without a glyph, which
+/// are shown as `$n`.
+pub fn nag_glyph(nag: u8) -> Option<&'static str> {
+    Some(match nag {
+        1 => "!",
+        2 => "?",
+        3 => "!!",
+        4 => "??",
+        5 => "!?",
+        6 => "?!",
+        7 => "□",
+        9 => "⊗",
+        10 => "=",
+        13 => "∞",
+        14 => "⩲",
+        15 => "⩱",
+        16 => "±",
+        17 => "∓",
+        18 => "+-",
+        19 => "-+",
+        22 | 23 => "⨀",
+        32 | 33 => "↑↑",
+        36 | 37 => "↑",
+        40 | 41 => "→",
+        44 | 45 => "=∞",
+        132 | 133 => "⇆",
+        138 | 139 => "⊕",
+        140 => "∆",
+        146 => "N",
+        _ => return None,
+    })
+}
+
+/// Whether a NAG judges the move itself (`!`, `?`, `!!`, `??`, `!?`, `?!`),
+/// which notation attaches directly to the move.
+pub fn is_move_quality_nag(nag: u8) -> bool {
+    (1..=6).contains(&nag)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn nag_glyphs_match_the_react_notation() {
+        let expected = [
+            (1, "!"),
+            (2, "?"),
+            (3, "!!"),
+            (4, "??"),
+            (5, "!?"),
+            (6, "?!"),
+        ];
+        for (nag, glyph) in expected {
+            assert_eq!(super::nag_glyph(nag), Some(glyph));
+            assert!(super::is_move_quality_nag(nag));
+        }
+        assert_eq!(super::nag_glyph(16), Some("±"));
+        assert_eq!(super::nag_glyph(146), Some("N"));
+        assert!(!super::is_move_quality_nag(16));
+        assert_eq!(super::nag_glyph(99), None);
+    }
+
     use super::*;
 
     #[test]
