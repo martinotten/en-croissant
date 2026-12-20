@@ -180,13 +180,63 @@ missing rows as zero.
 
 Raw reports come from `apps/ec-gpui/scripts/perf-mac.sh` (`EC_GPUI_PERF`
 recorder, see `apps/ec-gpui/README.md` → "Measuring performance") and stay in
-the git-ignored `perf-results/` folder. Frame intervals are measured between
-GPUI next-frame callbacks on presented frames.
+the git-ignored `perf-results/` folder. Reports use `schema_version: 2` with a
+`scenario` field and per-scenario `scenario_summary`; the v1 `startup`,
+`memory`, `summary` and `frames` fields are retained. Frame intervals are
+measured between GPUI next-frame callbacks on presented frames.
+
+### Recording each scenario
+
+Run these on the Mac (release build; pass the Stockfish path if it is not on
+`PATH`; add `--results-dir /tmp/...` for throwaway/CI runs so `perf-results/`
+is not touched):
+
+| Protocol metric | Command | Report fields |
+| --- | --- | --- |
+| Drag frame times during analysis (manual or hands-off) | `apps/ec-gpui/scripts/perf-mac.sh /opt/homebrew/bin/stockfish` or `EC_GPUI_PERF_AUTODRAG=1 apps/ec-gpui/scripts/perf-mac.sh /opt/homebrew/bin/stockfish` | `summary.dragging_and_analysing` (raw p50/p95/p99/max, `p95_paced_ms`, `missed_frames`), `scenario_summary.drag_analysis` |
+| Large PGN open | `apps/ec-gpui/scripts/perf-mac.sh --scenario large-pgn` | `scenario_summary.large_pgn` (`t_board_ms`, `t_indexed_ms`, `games`, `pgn_sha256`, `pgn_bytes`, peak RSS) |
+| Database scrolling | `apps/ec-gpui/scripts/perf-mac.sh --scenario db-scroll` (or `--db /path/to/library.duckdb`) | `scenario_summary.db_scroll` (`scroll` p50/p95/p99/max/paced/missed, `import_ms`, `games`, peak RSS) |
+| Memory after launch / large PGN / analysis + engine | `apps/ec-gpui/scripts/perf-mac.sh --scenario memory` | `scenario_summary.memory` (`after_launch`, `after_large_pgn`, `analysis` app/engine/total peak RSS and PIDs) |
+| Cold/warm launch (repeated fresh processes) | `apps/ec-gpui/scripts/perf-mac.sh --scenario launch --runs 10` | `<report-prefix>-runs.json` (per-run `first_frame_ms`/`first_board_ms`, median/p95/min/max; Tauri window ms when alternating) |
+
+The large-PGN input is generated deterministically by
+`apps/ec-gpui/scripts/gen-large-pgn.py --output perf-results/large-pgn-10000.pgn`
+(10,000 games derived from `apps/ec-gpui/scripts/perf-sample.pgn`; the script
+creates it automatically if missing). Record the report's `pgn_sha256` and
+`pgn_bytes` in the environment block. The default generated file is 12,165,644
+bytes with SHA-256
+`1326a48e88d048fc8249000c5cdd536b6ee440c7e33a65205b2aa32b0c05d635`.
+`db-scroll` imports that PGN into a disposable DuckDB database in the
+temporary profile, opens Database → Games with page size 50, and dispatches a
+fixed sequence of 20 synthetic wheel events (10 pages down, 10 pages up).
+`memory` samples the engine child PID every 200 ms via `ps -o rss= -p` on
+macOS (`/proc` on Linux) for `EC_GPUI_PERF_SECONDS` (default 30) and reports
+app peak RSS separately from engine and concurrent total RSS. For `--runs N`
+each launch uses a fresh process and profile; when `/Applications/En
+Croissant.app` is installed the script alternates the launch order between
+GPUI and Tauri and writes the combined median/p95 summary. Reboot (or
+`sudo purge` plus a fresh boot) before the first run for a cold series;
+repeated runs without that are warm.
+
+Every `CategoryStats` in `summary` now also carries `refresh_interval_ms`
+(from the display), `expected_frames` = `sum(interval_ms) /
+refresh_interval_ms`, `missed_frames` = `max(0, round(expected_frames -
+count))`, `missed_pct`, and the jitter-tolerant `p95_paced_ms`; raw `p95_ms`
+is kept. **Jitter rule:** a late interval (longer than one refresh period,
+shorter than two periods minus 1.5 ms) is merged with the immediately
+following fast interval (shorter than one refresh period) when their sum is
+within ±1.5 ms of an integer multiple `k` of the refresh period; the pair
+contributes `sum / k`. Genuine multi-refresh drops (for example 33 ms at
+60 Hz) are not merged. The gate is **PASS** if raw `p95_ms ≤ 16.7 ms`, or if
+`missed_frames == 0` and `p95_paced_ms ≤ refresh_interval_ms + 0.5 ms`;
+otherwise **FAIL**. The script prints both p95 values, missed-frame counts and
+the criterion that decided the verdict.
 
 | Date       | Commit     | Platform / GPU                      | Display          | Mode        | Drag + analysis p95 / p99 / max (ms) | n   | Analysis-only p95 | First board | Peak RSS | Gate |
 | ---------- | ---------- | ----------------------------------- | ---------------- | ----------- | ------------------------------------ | --- | ----------------- | ----------- | -------- | ---- |
 | 2026-12-20 | `e063c98f` | macOS 27.2.1, Apple M4 Max (aarch64) | 120 Hz, scale 2.0 | manual drag | 8.38 / 8.42 / 8.51                   | 321 | 8.38 ms           | 267 ms      | 180 MB   | PASS (single run) |
 | 2026-12-20 | `b9dd9099` | macOS 27.2.1, Apple M4 Max (aarch64) | 120 Hz, scale 2.0 | autodrag 30 s | 8.49 / 13.53 / 16.67                 | 3599 | 11.67 ms         | 298 ms      | 181 MB   | PASS |
+| 2026-12-20 | `6950b4b2` | macOS 27.2.1, Apple M4 Max (aarch64) | 60 Hz, scale 2.0, 1200x800 | autodrag 30 s (p50 16.67, 4.9% >16.7) | 16.70 / 23.59 / 25.10                | 1800 | 22.22 ms         | 301.7 ms    | 208.4 MB | PASS (raw p95 16.70, 0 missed frames) |
 
 Notes: the first manual run held a frame every 8.33 ms (120 Hz) throughout
 dragging with Stockfish streaming. 3 of 6343 frames exceeded 16.7 ms, all
@@ -195,7 +245,18 @@ run (engine auto-enabled, 30 s of drag under analysis) had no drag frame above
 16.7 ms (max 16.67 ms, p50 8.33 ms, UI-thread CPU p95 1.46 ms); the only slow
 frames were 14 idle startup frames (p95 31.7 ms) and one 54 ms analysis-only
 frame. Still outstanding for the full protocol: repeated runs (×10),
-60 Hz and 100% scale, Windows/Linux installs, and the Tauri baseline.
+100% scale, Windows/Linux installs, and the Tauri baseline.
+
+**60 Hz jitter note:** the `6950b4b2` run's 1800 drag frames span exactly
+30.0 s = 1800 refresh periods, so no presentation was missed. Every slow
+interval (~20–25 ms) is followed by a short one (~8–13 ms) and the pair sums
+to two refresh periods: the next-frame callback was delayed (phase jitter)
+while presentation stayed paced. Raw callback-interval p95 (16.70 ms) already
+passed the gate; analysis-only p95 was 22.22 ms (n=621), CPU p95 1.53 ms,
+first frame 266.7 ms, first board 301.7 ms, peak RSS 208.4 MB. This is why the
+recorder now reports `p95_paced_ms` and `missed_frames` alongside raw `p95_ms`
+and why the gate accepts `missed_frames == 0` with `p95_paced_ms ≤ refresh +
+0.5 ms` as an alternative to raw p95 ≤ 16.7 ms.
 
 ## Acceptance and reporting
 

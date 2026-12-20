@@ -243,6 +243,47 @@ impl Databases {
     }
 }
 
+impl Workspace {
+    /// Perf-recorder hook: import a PGN into a disposable managed database
+    /// without going through the add-database dialog.
+    pub(crate) fn perf_start_import(
+        &mut self,
+        pgn: PathBuf,
+        cx: &mut Context<Self>,
+    ) -> Result<PathBuf, String> {
+        let Some(dir) = self.database_dir() else {
+            return Err("database storage directory unavailable".into());
+        };
+        std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+        let dest = dir.join("perf-db.duckdb");
+        if dest.exists() {
+            std::fs::remove_file(&dest).map_err(|error| error.to_string())?;
+        }
+        self.start_import_job(vec![pgn], dest.clone(), "Perf DB".into(), None, cx);
+        Ok(dest)
+    }
+
+    pub(crate) fn perf_database_busy(&self) -> bool {
+        self.databases.job.is_some()
+    }
+
+    pub(crate) fn perf_database_error(&self) -> String {
+        self.databases.error.clone()
+    }
+
+    /// `(loading, loaded_rows, total_games, error)` for the open database view.
+    pub(crate) fn perf_games_state(&self) -> Option<(bool, usize, usize, String)> {
+        self.databases.view.as_ref().map(|view| {
+            (
+                view.games_loading,
+                view.games.len(),
+                view.games_count.unwrap_or(view.games.len() as i32).max(0) as usize,
+                view.games_error.clone(),
+            )
+        })
+    }
+}
+
 impl DatabaseService {
     fn new() -> Self {
         let resolved = resolve_aix_extension();
@@ -10597,11 +10638,16 @@ impl Workspace {
                     })
                     .collect()
             });
-            div().flex().flex_1().min_h_0().min_w_0().child(
+            let list = div().relative().flex().flex_1().min_h_0().min_w_0().child(
                 uniform_list("db-games-list", view.games.len(), rows)
                     .size_full()
                     .track_scroll(&self.databases.game_scroll),
-            )
+            );
+            if crate::perf::enabled() {
+                list.child(crate::perf::scroll_bounds_probe())
+            } else {
+                list
+            }
         };
         let total = view.games_count.unwrap_or(view.games.len() as i32).max(0);
         let page_size = view.games_page_size.max(1);

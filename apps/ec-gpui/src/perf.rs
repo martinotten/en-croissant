@@ -7,7 +7,8 @@
 //! - installs a `Window::on_next_frame` callback chain that records every
 //!   frame interval, the UI thread CPU time consumed since the previous
 //!   callback (an approximation of layout/prepaint/paint/present plus event
-//!   dispatch), and whether a drag and/or engine analysis is active;
+//!   dispatch), and whether a drag, engine analysis or scripted scroll is
+//!   active;
 //! - records display scale factor/refresh rate, peak RSS, version, git
 //!   commit, OS/arch and (best effort) GPU;
 //! - writes the raw samples and summary statistics as JSON on quit.
@@ -23,11 +24,16 @@
 //! loaded engine for the open tab, starts dragging only once analysis is
 //! streaming, and quits after `EC_GPUI_PERF_SECONDS` (default 30) seconds of
 //! dragging under analysis so the report is written without manual steps.
+//!
+//! `EC_GPUI_PERF_SCENARIO` selects one of the hands-off protocol scenarios:
+//! `drag-analysis` (default, manual drag unless autodrag is enabled),
+//! `large-pgn`, `db-scroll`, `memory` and `launch`. The scenario summary is
+//! written under `scenario_summary` in schema version 2 reports.
 
 use gpui::{
     App, Bounds, Context, IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, PlatformInput, Point, Size, Styled, WeakEntity, Window,
-    point, px,
+    MouseUpEvent, ParentElement, Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent,
+    ScrollSource, Size, Styled, TouchPhase, WeakEntity, Window, point, px,
 };
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -42,14 +48,34 @@ const ENV_PATH: &str = "EC_GPUI_PERF";
 const ENV_AUTODRAG: &str = "EC_GPUI_PERF_AUTODRAG";
 const ENV_GPU: &str = "EC_GPUI_PERF_GPU";
 const ENV_SECONDS: &str = "EC_GPUI_PERF_SECONDS";
+const ENV_SCENARIO: &str = "EC_GPUI_PERF_SCENARIO";
+const ENV_PGN: &str = "EC_GPUI_PERF_PGN";
+const ENV_DB: &str = "EC_GPUI_PERF_DB";
 const DEFAULT_AUTO_SECONDS: f64 = 30.0;
-const SCHEMA_VERSION: u32 = 1;
+const SCHEMA_VERSION: u32 = 2;
 const FRAME_BUDGET_MS: f64 = 16.7;
+const LAUNCH_SETTLE_FRAMES: u32 = 10;
+const LAUNCH_MAX_WAIT_MS: f64 = 30_000.0;
+const LARGE_PGN_TIMEOUT_MS: f64 = 120_000.0;
+const DB_IMPORT_TIMEOUT_MS: f64 = 300_000.0;
+const DB_LIST_TIMEOUT_MS: f64 = 60_000.0;
+const DB_PAGE_SIZE: i32 = 50;
+const DB_WHEEL_EVENTS: usize = 20;
+const DB_SCROLL_PAGES: usize = 10;
+const DB_SCROLL_DELTA_PX: f32 = 480.0;
+const DB_SCROLL_STEP_FRAMES: u32 = 2;
+const DB_SCROLL_TAIL_FRAMES: u32 = 4;
+const MEMORY_SETTLE_LAUNCH_MS: f64 = 1000.0;
+const MEMORY_SETTLE_PGN_MS: f64 = 500.0;
+const MEMORY_SAMPLE_INTERVAL_MS: f64 = 200.0;
+const MEMORY_ENGINE_START_TIMEOUT_MS: f64 = 15_000.0;
+const SCENARIO_FINISH_FRAMES: u32 = 2;
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static FINISHED: AtomicBool = AtomicBool::new(false);
 static RECORDER: OnceLock<Mutex<Recorder>> = OnceLock::new();
 static BOARD_BOUNDS: Mutex<Option<Bounds<Pixels>>> = Mutex::new(None);
+static SCROLL_BOUNDS: Mutex<Option<Bounds<Pixels>>> = Mutex::new(None);
 
 /// Invisible overlay placed inside the board surface while recording; it
 /// captures the real on-screen board rectangle for synthetic dragging, so the
@@ -59,6 +85,22 @@ pub(crate) fn board_bounds_probe() -> impl IntoElement {
         gpui::canvas(
             |bounds, _, _| {
                 if let Ok(mut slot) = BOARD_BOUNDS.lock() {
+                    *slot = Some(bounds);
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .size_full(),
+    )
+}
+
+/// Invisible overlay placed inside the database games table while recording;
+/// it captures the real on-screen list rectangle for synthetic wheel events.
+pub(crate) fn scroll_bounds_probe() -> impl IntoElement {
+    gpui::div().absolute().top_0().left_0().size_full().child(
+        gpui::canvas(
+            |bounds, _, _| {
+                if let Ok(mut slot) = SCROLL_BOUNDS.lock() {
                     *slot = Some(bounds);
                 }
             },
@@ -80,6 +122,14 @@ fn probed_board_geometry(flipped: bool) -> Option<BoardGeometry> {
         side: width / 8.0,
         flipped,
     })
+}
+
+fn probed_scroll_center() -> Option<Point<Pixels>> {
+    let bounds = (*SCROLL_BOUNDS.lock().ok()?)?;
+    if f32::from(bounds.size.width) <= 0.0 || f32::from(bounds.size.height) <= 0.0 {
+        return None;
+    }
+    Some(bounds.center())
 }
 
 // ---------------------------------------------------------------------------
@@ -142,7 +192,7 @@ pub(crate) fn percentile(sorted: &[f64], p: f64) -> f64 {
     sorted[low] + (sorted[high] - sorted[low]) * weight
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct CategoryStats {
     pub count: usize,
     pub mean_ms: f64,
@@ -156,15 +206,95 @@ pub(crate) struct CategoryStats {
     pub cpu_p95_ms: f64,
     pub cpu_p99_ms: f64,
     pub cpu_max_ms: f64,
+    /// Display refresh period (ms) used for pacing/missed-frame estimates.
+    pub refresh_interval_ms: Option<f64>,
+    /// `sum(interval_ms) / refresh_interval_ms` for this category.
+    pub expected_frames: Option<f64>,
+    /// `max(0, round(expected_frames - count))`.
+    pub missed_frames: Option<usize>,
+    /// `missed_frames * 100 / count` (0 when the category is empty).
+    pub missed_pct: Option<f64>,
+    /// Jitter-tolerant p95: each late interval is merged with the immediately
+    /// following fast interval when their sum is within ±1.5 ms of an integer
+    /// multiple `k` of the refresh period, contributing `sum / k`.
+    pub p95_paced_ms: Option<f64>,
+}
+
+const PACED_TOLERANCE_MS: f64 = 1.5;
+
+/// Pacing-aware intervals: a late interval (longer than one refresh period
+/// but shorter than two periods minus the 1.5 ms tolerance) followed by a
+/// fast interval (shorter than one period) is merged with it when their sum
+/// is within ±1.5 ms of `k` refresh periods; the pair contributes `sum / k`
+/// (one effective per-refresh interval). Genuine multi-refresh drops are not
+/// merged and remain in the paced sequence.
+fn paced_intervals(intervals: &[f64], refresh_ms: f64) -> Vec<f64> {
+    if !(refresh_ms.is_finite() && refresh_ms > 0.0) {
+        return intervals.to_vec();
+    }
+    let mut paced = Vec::with_capacity(intervals.len());
+    let mut index = 0usize;
+    while index < intervals.len() {
+        let current = intervals[index];
+        let late = current > refresh_ms && current < 2.0 * refresh_ms - PACED_TOLERANCE_MS;
+        if late && index + 1 < intervals.len() {
+            let next = intervals[index + 1];
+            let fast = next < refresh_ms;
+            if fast {
+                let sum = current + next;
+                let multiple = (sum / refresh_ms).round().max(1.0);
+                if (sum - multiple * refresh_ms).abs() <= PACED_TOLERANCE_MS {
+                    paced.push(sum / multiple);
+                    index += 2;
+                    continue;
+                }
+            }
+        }
+        paced.push(current);
+        index += 1;
+    }
+    paced
+}
+
+fn p95_of_samples(samples: &[f64]) -> f64 {
+    if samples.is_empty() {
+        return 0.0;
+    }
+    let mut sorted = samples.to_vec();
+    sorted.sort_by(|a, b| a.total_cmp(b));
+    percentile(&sorted, 95.0)
 }
 
 impl CategoryStats {
-    fn from_frames<'a>(frames: impl Iterator<Item = &'a FrameSample>) -> Self {
+    fn from_frames<'a>(
+        frames: impl Iterator<Item = &'a FrameSample>,
+        refresh_interval_ms: Option<f64>,
+    ) -> Self {
         let frames: Vec<&FrameSample> = frames.collect();
         let intervals: Vec<f64> = frames.iter().map(|frame| frame.interval_ms).collect();
         let cpu: Vec<f64> = frames.iter().map(|frame| frame.cpu_ms).collect();
         let time = Stats::from_samples(&intervals);
         let cpu_stats = Stats::from_samples(&cpu);
+        let refresh = refresh_interval_ms.filter(|value| value.is_finite() && *value > 0.0);
+        let (expected_frames, missed_frames, missed_pct, p95_paced_ms) = match refresh {
+            Some(refresh_ms) => {
+                let expected = intervals.iter().sum::<f64>() / refresh_ms;
+                let missed = ((expected - time.count as f64).round() as i64).max(0) as usize;
+                let missed_pct = if time.count > 0 {
+                    round3(missed as f64 * 100.0 / time.count as f64)
+                } else {
+                    0.0
+                };
+                let paced = paced_intervals(&intervals, refresh_ms);
+                (
+                    Some(round3(expected)),
+                    Some(missed),
+                    Some(missed_pct),
+                    Some(round3(p95_of_samples(&paced))),
+                )
+            }
+            None => (None, None, None, None),
+        };
         Self {
             count: time.count,
             mean_ms: time.mean_ms,
@@ -178,8 +308,30 @@ impl CategoryStats {
             cpu_p95_ms: cpu_stats.p95_ms,
             cpu_p99_ms: cpu_stats.p99_ms,
             cpu_max_ms: cpu_stats.max_ms,
+            refresh_interval_ms: refresh.map(round3),
+            expected_frames,
+            missed_frames,
+            missed_pct,
+            p95_paced_ms,
         }
     }
+}
+
+/// Gate verdict and the criterion that decided it.
+pub(crate) fn gate_verdict(stats: &CategoryStats) -> (bool, &'static str) {
+    if stats.count == 0 {
+        return (false, "no samples");
+    }
+    if stats.p95_ms <= FRAME_BUDGET_MS {
+        return (true, "raw p95 <= 16.7 ms");
+    }
+    if stats.missed_frames == Some(0)
+        && let (Some(paced), Some(refresh)) = (stats.p95_paced_ms, stats.refresh_interval_ms)
+        && paced <= refresh + 0.5
+    {
+        return (true, "0 missed frames and p95_paced <= refresh + 0.5 ms");
+    }
+    (false, "raw p95 > 16.7 ms and jitter criterion failed")
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -193,22 +345,42 @@ pub(crate) struct Summary {
     pub analysing: CategoryStats,
     /// Neither dragging nor analysing.
     pub idle: CategoryStats,
+    /// Frames recorded during the scripted database scroll sequence.
+    pub scrolling: CategoryStats,
 }
 
 impl Summary {
+    #[cfg(test)]
     pub(crate) fn from_frames(frames: &[FrameSample]) -> Self {
+        Self::from_frames_with_refresh(frames, None)
+    }
+
+    pub(crate) fn from_frames_with_refresh(
+        frames: &[FrameSample],
+        refresh_interval_ms: Option<f64>,
+    ) -> Self {
         Self {
-            all: CategoryStats::from_frames(frames.iter()),
+            all: CategoryStats::from_frames(frames.iter(), refresh_interval_ms),
             dragging_and_analysing: CategoryStats::from_frames(
                 frames.iter().filter(|f| f.dragging && f.analysing),
+                refresh_interval_ms,
             ),
             dragging: CategoryStats::from_frames(
                 frames.iter().filter(|f| f.dragging && !f.analysing),
+                refresh_interval_ms,
             ),
             analysing: CategoryStats::from_frames(
                 frames.iter().filter(|f| !f.dragging && f.analysing),
+                refresh_interval_ms,
             ),
-            idle: CategoryStats::from_frames(frames.iter().filter(|f| !f.dragging && !f.analysing)),
+            idle: CategoryStats::from_frames(
+                frames.iter().filter(|f| !f.dragging && !f.analysing),
+                refresh_interval_ms,
+            ),
+            scrolling: CategoryStats::from_frames(
+                frames.iter().filter(|f| f.scrolling),
+                refresh_interval_ms,
+            ),
         }
     }
 }
@@ -228,6 +400,9 @@ pub(crate) struct FrameSample {
     pub cpu_ms: f64,
     pub dragging: bool,
     pub analysing: bool,
+    /// True during the scripted database games-table scroll sequence.
+    #[serde(default)]
+    pub scrolling: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -254,9 +429,98 @@ pub(crate) struct MemoryInfo {
     pub peak_rss_mb: Option<f64>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct LaunchSummary {
+    pub first_frame_ms: Option<f64>,
+    pub first_board_ms: Option<f64>,
+    pub first_board_frame: Option<u64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct DragAnalysisSummary {
+    pub dragging_and_analysing_p95_ms: f64,
+    pub dragging_and_analysing_count: usize,
+    pub gate_pass: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gate_criterion: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct LargePgnSummary {
+    pub pgn_path: Option<String>,
+    pub pgn_sha256: Option<String>,
+    pub pgn_bytes: Option<u64>,
+    pub games: Option<usize>,
+    pub t_board_ms: Option<f64>,
+    pub t_indexed_ms: Option<f64>,
+    pub peak_rss_bytes: Option<u64>,
+    pub peak_rss_mb: Option<f64>,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct DbScrollSummary {
+    pub database_path: Option<String>,
+    pub imported: bool,
+    pub import_ms: Option<f64>,
+    pub games: usize,
+    pub page_size: usize,
+    pub wheel_events: usize,
+    pub scroll: CategoryStats,
+    pub peak_rss_bytes: Option<u64>,
+    pub peak_rss_mb: Option<f64>,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct MemoryCheckpoint {
+    pub t_ms: f64,
+    pub peak_rss_bytes: Option<u64>,
+    pub peak_rss_mb: Option<f64>,
+    pub current_rss_bytes: Option<u64>,
+    pub current_rss_mb: Option<f64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct MemoryAnalysisSummary {
+    pub duration_ms: f64,
+    pub target_ms: f64,
+    pub samples: usize,
+    pub engine_pids: Vec<u32>,
+    pub app_peak_rss_bytes: Option<u64>,
+    pub app_peak_rss_mb: Option<f64>,
+    pub engine_peak_rss_bytes: Option<u64>,
+    pub engine_peak_rss_mb: Option<f64>,
+    pub total_peak_rss_bytes: Option<u64>,
+    pub total_peak_rss_mb: Option<f64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct MemoryScenarioSummary {
+    pub after_launch: Option<MemoryCheckpoint>,
+    pub after_large_pgn: Option<MemoryCheckpoint>,
+    pub analysis: Option<MemoryAnalysisSummary>,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct ScenarioSummary {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drag_analysis: Option<DragAnalysisSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch: Option<LaunchSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub large_pgn: Option<LargePgnSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub db_scroll: Option<DbScrollSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<MemoryScenarioSummary>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Report {
     pub schema_version: u32,
+    pub scenario: String,
     pub app_version: String,
     pub git_commit: String,
     pub os: String,
@@ -270,6 +534,7 @@ pub(crate) struct Report {
     pub memory: MemoryInfo,
     pub synthetic_autodrag: bool,
     pub summary: Summary,
+    pub scenario_summary: ScenarioSummary,
     pub frames: Vec<FrameSample>,
 }
 
@@ -387,6 +652,253 @@ mod sys {
 
 fn thread_cpu_ns() -> u64 {
     sys::thread_cpu_ns()
+}
+
+fn rss_mb(bytes: u64) -> f64 {
+    round3(bytes as f64 / (1024.0 * 1024.0))
+}
+
+#[cfg(target_os = "linux")]
+fn process_rss_bytes(pid: u32) -> Option<u64> {
+    let status = fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+    for line in status.lines() {
+        if let Some(rest) = line.strip_prefix("VmRSS:") {
+            let kb: u64 = rest.split_whitespace().next()?.parse().ok()?;
+            return Some(kb.saturating_mul(1024));
+        }
+    }
+    None
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
+fn process_rss_bytes(pid: u32) -> Option<u64> {
+    let output = std::process::Command::new("ps")
+        .args(["-o", "rss=", "-p", &pid.to_string()])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let kb: u64 = String::from_utf8_lossy(&output.stdout)
+        .trim()
+        .parse()
+        .ok()?;
+    Some(kb.saturating_mul(1024))
+}
+
+#[cfg(not(unix))]
+fn process_rss_bytes(_pid: u32) -> Option<u64> {
+    None
+}
+
+fn current_rss_bytes() -> Option<u64> {
+    process_rss_bytes(std::process::id())
+}
+
+#[cfg(target_os = "linux")]
+fn child_process_pids() -> Vec<u32> {
+    let self_pid = std::process::id();
+    let mut pids = Vec::new();
+    let Ok(entries) = fs::read_dir("/proc") else {
+        return pids;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        let Ok(pid) = name.parse::<u32>() else {
+            continue;
+        };
+        let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
+            continue;
+        };
+        let Some((_, after)) = stat.rsplit_once(')') else {
+            continue;
+        };
+        let mut fields = after.split_whitespace();
+        let _state = fields.next();
+        let Some(ppid) = fields.next().and_then(|value| value.parse::<u32>().ok()) else {
+            continue;
+        };
+        if ppid == self_pid && pid != self_pid {
+            pids.push(pid);
+        }
+    }
+    pids.sort_unstable();
+    pids
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
+fn child_process_pids() -> Vec<u32> {
+    let self_pid = std::process::id();
+    let Ok(output) = std::process::Command::new("ps")
+        .args(["-axo", "pid=,ppid=,comm="])
+        .output()
+    else {
+        return Vec::new();
+    };
+    let mut pids = Vec::new();
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        let mut parts = line.split_whitespace();
+        let Some(pid) = parts.next().and_then(|value| value.parse::<u32>().ok()) else {
+            continue;
+        };
+        let Some(ppid) = parts.next().and_then(|value| value.parse::<u32>().ok()) else {
+            continue;
+        };
+        let comm = parts.collect::<Vec<_>>().join(" ");
+        let base = Path::new(comm.trim())
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("");
+        if ppid == self_pid && pid != self_pid && !matches!(base, "ps" | "pgrep") {
+            pids.push(pid);
+        }
+    }
+    pids.sort_unstable();
+    pids
+}
+
+#[cfg(not(unix))]
+fn child_process_pids() -> Vec<u32> {
+    Vec::new()
+}
+
+fn sha256_hex(data: &[u8]) -> String {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    let mut state: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let mut message = data.to_vec();
+    message.push(0x80);
+    while message.len() % 64 != 56 {
+        message.push(0);
+    }
+    message.extend_from_slice(&bit_len.to_be_bytes());
+    for chunk in message.as_chunks::<64>().0 {
+        let mut w = [0u32; 64];
+        for (index, word) in chunk.as_chunks::<4>().0.iter().enumerate() {
+            w[index] = u32::from_be_bytes(*word);
+        }
+        for index in 16..64 {
+            let s0 = w[index - 15].rotate_right(7)
+                ^ w[index - 15].rotate_right(18)
+                ^ (w[index - 15] >> 3);
+            let s1 = w[index - 2].rotate_right(17)
+                ^ w[index - 2].rotate_right(19)
+                ^ (w[index - 2] >> 10);
+            w[index] = w[index - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[index - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = state;
+        for index in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let temp1 = h
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[index])
+                .wrapping_add(w[index]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let temp2 = s0.wrapping_add(maj);
+            h = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(temp1);
+            d = c;
+            c = b;
+            b = a;
+            a = temp1.wrapping_add(temp2);
+        }
+        state[0] = state[0].wrapping_add(a);
+        state[1] = state[1].wrapping_add(b);
+        state[2] = state[2].wrapping_add(c);
+        state[3] = state[3].wrapping_add(d);
+        state[4] = state[4].wrapping_add(e);
+        state[5] = state[5].wrapping_add(f);
+        state[6] = state[6].wrapping_add(g);
+        state[7] = state[7].wrapping_add(h);
+    }
+    let mut out = String::with_capacity(64);
+    for word in state {
+        out.push_str(&format!("{word:08x}"));
+    }
+    out
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Scenario {
+    DragAnalysis,
+    LargePgn,
+    DbScroll,
+    Memory,
+    Launch,
+}
+
+impl Scenario {
+    fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "" | "drag-analysis" => Some(Self::DragAnalysis),
+            "large-pgn" => Some(Self::LargePgn),
+            "db-scroll" => Some(Self::DbScroll),
+            "memory" => Some(Self::Memory),
+            "launch" => Some(Self::Launch),
+            _ => None,
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::DragAnalysis => "drag-analysis",
+            Self::LargePgn => "large-pgn",
+            Self::DbScroll => "db-scroll",
+            Self::Memory => "memory",
+            Self::Launch => "launch",
+        }
+    }
+}
+
+fn env_path(name: &str) -> Option<PathBuf> {
+    let value = std::env::var(name).ok()?;
+    let value = value.trim();
+    (!value.is_empty()).then(|| PathBuf::from(value))
+}
+
+fn cli_pgn_path() -> Option<PathBuf> {
+    for arg in std::env::args_os().skip(1) {
+        let text = arg.to_string_lossy();
+        if text == "--" || text.starts_with('-') {
+            continue;
+        }
+        return Some(PathBuf::from(arg));
+    }
+    None
+}
+
+fn canonical_or_original(path: &Path) -> PathBuf {
+    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+fn same_path(left: &Path, right: &Path) -> bool {
+    left == right || canonical_or_original(left) == canonical_or_original(right)
 }
 
 fn os_version() -> Option<String> {
@@ -684,6 +1196,172 @@ fn legal_move_points(geometry: BoardGeometry, moves: &[String]) -> Option<AutoMo
 }
 
 // ---------------------------------------------------------------------------
+// Scenario driving
+// ---------------------------------------------------------------------------
+
+#[derive(Default)]
+struct Observation {
+    analysing: bool,
+    board_present: bool,
+    board_probe: bool,
+    geometry: Option<BoardGeometry>,
+    legal_move: Option<AutoMove>,
+    active_path: Option<PathBuf>,
+    source_games: Option<usize>,
+    tree_nodes: usize,
+    loaded_engine: bool,
+    db_ready_paths: Vec<PathBuf>,
+    db_busy: bool,
+    db_error: String,
+    db_games: Option<(bool, usize, usize, String)>,
+    scroll_center: Option<Point<Pixels>>,
+}
+
+#[derive(Default)]
+struct Directive {
+    open_pgn: Option<PathBuf>,
+    start_import: Option<PathBuf>,
+    add_existing_db: Option<PathBuf>,
+    open_db_view: Option<PathBuf>,
+    db_page_size: Option<i32>,
+    start_engine: bool,
+    scroll_event: Option<PlatformInput>,
+    scrolling: bool,
+    quit: bool,
+    quit_reason: Option<&'static str>,
+}
+
+fn observe(
+    view: &Workspace,
+    cx: &App,
+    viewport: Size<Pixels>,
+    auto_needs_move: bool,
+) -> Observation {
+    let (active_path, source_games, tree_nodes, flipped) = {
+        let doc = view.documents[view.game].read(cx);
+        (
+            doc.path.clone(),
+            doc.source.as_ref().map(|source| source.len()),
+            doc.tree.nodes().len(),
+            doc.flipped,
+        )
+    };
+    let analysing = view
+        .analysis_panel
+        .runs
+        .iter()
+        .any(|run| run.analysis.is_some());
+    let board_present =
+        view.page == crate::Page::Board && !view.documents[view.game].read(cx).new_tab;
+    let board_probe = probed_board_geometry(flipped).is_some();
+    let geometry = board_present.then(|| board_geometry(view, cx, viewport));
+    let legal_move = if auto_needs_move && board_present && analysing {
+        geometry.and_then(|geometry| legal_move_points(geometry, &view.tree(cx).legal_moves()))
+    } else {
+        None
+    };
+    Observation {
+        analysing,
+        board_present,
+        board_probe,
+        geometry,
+        legal_move,
+        active_path,
+        source_games,
+        tree_nodes,
+        loaded_engine: view.engines.iter().any(|engine| engine.loaded),
+        db_ready_paths: view
+            .databases
+            .entries
+            .iter()
+            .filter_map(|entry| entry.ready().map(|_| entry.path.clone()))
+            .collect(),
+        db_busy: view.perf_database_busy(),
+        db_error: view.perf_database_error(),
+        db_games: view.perf_games_state(),
+        scroll_center: probed_scroll_center(),
+    }
+}
+
+fn memory_checkpoint(elapsed_ms: f64) -> MemoryCheckpoint {
+    let peak = sys::peak_rss_bytes();
+    let current = current_rss_bytes();
+    MemoryCheckpoint {
+        t_ms: round3(elapsed_ms),
+        peak_rss_bytes: peak,
+        peak_rss_mb: peak.map(rss_mb),
+        current_rss_bytes: current,
+        current_rss_mb: current.map(rss_mb),
+    }
+}
+
+#[derive(Default)]
+struct LaunchState {
+    settle_frames: u32,
+}
+
+struct LargePgnState {
+    target: Option<PathBuf>,
+    indexed_recorded: bool,
+    board_recorded: bool,
+    settle_frames: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DbPhase {
+    Start,
+    Importing,
+    WaitingEntry,
+    WaitingList,
+    WaitingLayout,
+    Scrolling,
+    Finish,
+}
+
+struct DbScrollState {
+    phase: DbPhase,
+    phase_started: Instant,
+    dest: Option<PathBuf>,
+    existing_path: Option<PathBuf>,
+    page_size_requested: bool,
+    layout_frames: u32,
+    next_step: usize,
+    wait_frames: u32,
+    tail_frames: u32,
+    finish_frames: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MemoryPhase {
+    LaunchSettle,
+    OpeningPgn,
+    SettlingPgn,
+    WaitingEngine,
+    Analysing,
+    Finish,
+}
+
+struct MemoryState {
+    phase: MemoryPhase,
+    phase_started: Instant,
+    engine_requested: bool,
+    last_sample: Instant,
+    engine_pids: Vec<u32>,
+    engine_peak_rss: u64,
+    total_peak_rss: u64,
+    samples: usize,
+    finish_frames: u32,
+}
+
+enum ScenarioState {
+    DragAnalysis,
+    Launch(LaunchState),
+    LargePgn(LargePgnState),
+    DbScroll(DbScrollState),
+    Memory(MemoryState),
+}
+
+// ---------------------------------------------------------------------------
 // Recorder
 // ---------------------------------------------------------------------------
 
@@ -707,10 +1385,99 @@ struct Recorder {
     auto_gate_ms: f64,
     auto_seconds: f64,
     auto_quit_requested: bool,
+    scenario: Scenario,
+    scenario_state: ScenarioState,
+    scenario_summary: ScenarioSummary,
+    scenario_error: Option<String>,
+    scenario_finish_frames: u32,
+    pgn_path: Option<PathBuf>,
 }
 
 impl Recorder {
     fn new(path: PathBuf, process_start: Instant, synthetic_autodrag: bool) -> Self {
+        let scenario = match std::env::var(ENV_SCENARIO) {
+            Ok(raw) => match Scenario::parse(&raw) {
+                Some(scenario) => scenario,
+                None => {
+                    eprintln!(
+                        "perf: unknown scenario `{}` (expected drag-analysis, large-pgn, db-scroll, memory or launch); using drag-analysis",
+                        raw.trim()
+                    );
+                    Scenario::DragAnalysis
+                }
+            },
+            Err(_) => Scenario::DragAnalysis,
+        };
+        let pgn_path = env_path(ENV_PGN)
+            .or_else(cli_pgn_path)
+            .map(|path| canonical_or_original(&path));
+        let existing_db = env_path(ENV_DB).map(|path| canonical_or_original(&path));
+        let auto_drag =
+            (scenario == Scenario::DragAnalysis && synthetic_autodrag).then(AutoDrag::default);
+        let auto_seconds = std::env::var(ENV_SECONDS)
+            .ok()
+            .and_then(|value| value.trim().parse::<f64>().ok())
+            .filter(|value| *value > 0.0)
+            .unwrap_or(DEFAULT_AUTO_SECONDS);
+        let mut scenario_summary = ScenarioSummary::default();
+        let scenario_state = match scenario {
+            Scenario::DragAnalysis => ScenarioState::DragAnalysis,
+            Scenario::Launch => {
+                scenario_summary.launch = Some(LaunchSummary::default());
+                ScenarioState::Launch(LaunchState::default())
+            }
+            Scenario::LargePgn => {
+                let mut summary = LargePgnSummary::default();
+                if let Some(target) = &pgn_path {
+                    summary.pgn_path = Some(target.display().to_string());
+                } else {
+                    summary.error = Some(
+                        "no large PGN path provided (pass it on the command line or set EC_GPUI_PERF_PGN)"
+                            .to_string(),
+                    );
+                }
+                scenario_summary.large_pgn = Some(summary);
+                ScenarioState::LargePgn(LargePgnState {
+                    target: pgn_path.clone(),
+                    indexed_recorded: false,
+                    board_recorded: false,
+                    settle_frames: 0,
+                })
+            }
+            Scenario::DbScroll => {
+                scenario_summary.db_scroll = Some(DbScrollSummary {
+                    page_size: DB_PAGE_SIZE as usize,
+                    wheel_events: DB_WHEEL_EVENTS,
+                    ..Default::default()
+                });
+                ScenarioState::DbScroll(DbScrollState {
+                    phase: DbPhase::Start,
+                    phase_started: process_start,
+                    dest: None,
+                    existing_path: existing_db.clone(),
+                    page_size_requested: false,
+                    layout_frames: 0,
+                    next_step: 0,
+                    wait_frames: 0,
+                    tail_frames: 0,
+                    finish_frames: 0,
+                })
+            }
+            Scenario::Memory => {
+                scenario_summary.memory = Some(MemoryScenarioSummary::default());
+                ScenarioState::Memory(MemoryState {
+                    phase: MemoryPhase::LaunchSettle,
+                    phase_started: process_start,
+                    engine_requested: false,
+                    last_sample: process_start,
+                    engine_pids: Vec::new(),
+                    engine_peak_rss: 0,
+                    total_peak_rss: 0,
+                    samples: 0,
+                    finish_frames: 0,
+                })
+            }
+        };
         Self {
             path,
             process_start,
@@ -723,15 +1490,17 @@ impl Recorder {
             frames: Vec::new(),
             display: DisplayInfo::default(),
             workspace: None,
-            auto_drag: synthetic_autodrag.then(AutoDrag::default),
+            auto_drag,
             auto_engine_requested: false,
             auto_gate_ms: 0.0,
-            auto_seconds: std::env::var(ENV_SECONDS)
-                .ok()
-                .and_then(|value| value.trim().parse::<f64>().ok())
-                .filter(|value| *value > 0.0)
-                .unwrap_or(DEFAULT_AUTO_SECONDS),
+            auto_seconds,
             auto_quit_requested: false,
+            scenario,
+            scenario_state,
+            scenario_summary,
+            scenario_error: None,
+            scenario_finish_frames: 0,
+            pgn_path,
         }
     }
 
@@ -742,6 +1511,7 @@ impl Recorder {
         dragging: bool,
         analysing: bool,
         board_present: bool,
+        scrolling: bool,
     ) {
         let elapsed_ms = now.duration_since(self.process_start).as_secs_f64() * 1000.0;
         if self.first_frame_ms.is_none() {
@@ -760,6 +1530,7 @@ impl Recorder {
                 cpu_ms: round3(cpu_ms),
                 dragging,
                 analysing,
+                scrolling,
             }
         });
         self.last_frame = Some((now, cpu_ns));
@@ -769,6 +1540,540 @@ impl Recorder {
                 self.auto_gate_ms += sample.interval_ms;
             }
             self.frames.push(sample);
+        }
+    }
+
+    fn fail_scenario(&mut self, message: impl Into<String>) {
+        if self.scenario_error.is_some() {
+            return;
+        }
+        let message = message.into();
+        self.scenario_error = Some(message.clone());
+        match self.scenario {
+            Scenario::LargePgn => {
+                if let Some(summary) = self.scenario_summary.large_pgn.as_mut() {
+                    summary.error = Some(message);
+                }
+            }
+            Scenario::DbScroll => {
+                if let Some(summary) = self.scenario_summary.db_scroll.as_mut() {
+                    summary.error = Some(message);
+                }
+            }
+            Scenario::Memory => {
+                if let Some(summary) = self.scenario_summary.memory.as_mut() {
+                    summary.error = Some(message);
+                }
+            }
+            Scenario::DragAnalysis | Scenario::Launch => {}
+        }
+    }
+
+    fn mark_import_started(&mut self, dest: PathBuf) {
+        if let ScenarioState::DbScroll(db) = &mut self.scenario_state {
+            db.dest = Some(dest);
+        }
+    }
+
+    fn scenario_directive(&mut self, now: Instant, obs: &Observation) -> Directive {
+        let elapsed_ms = now.duration_since(self.process_start).as_secs_f64() * 1000.0;
+        let mut directive = Directive::default();
+        if self.scenario_error.is_some() {
+            self.scenario_finish_frames += 1;
+            if self.scenario_finish_frames >= SCENARIO_FINISH_FRAMES {
+                directive.quit = true;
+                directive.quit_reason = Some("scenario error");
+            }
+            return directive;
+        }
+        let state = std::mem::replace(&mut self.scenario_state, ScenarioState::DragAnalysis);
+        match state {
+            ScenarioState::DragAnalysis => {
+                self.scenario_state = ScenarioState::DragAnalysis;
+            }
+            ScenarioState::Launch(mut launch) => {
+                if obs.board_present || self.first_board_ms.is_some() {
+                    launch.settle_frames += 1;
+                    if launch.settle_frames >= LAUNCH_SETTLE_FRAMES {
+                        directive.quit = true;
+                        directive.quit_reason = Some("launch settled");
+                    }
+                } else if elapsed_ms >= LAUNCH_MAX_WAIT_MS {
+                    self.fail_scenario("timed out waiting for the first board");
+                    directive.quit = true;
+                    directive.quit_reason = Some("launch timeout");
+                }
+                self.scenario_state = ScenarioState::Launch(launch);
+            }
+            ScenarioState::LargePgn(mut large) => {
+                let Some(target) = large.target.clone() else {
+                    large.settle_frames += 1;
+                    if large.settle_frames >= SCENARIO_FINISH_FRAMES {
+                        directive.quit = true;
+                        directive.quit_reason = Some("large-pgn missing path");
+                    }
+                    self.scenario_state = ScenarioState::LargePgn(large);
+                    return directive;
+                };
+                let path_matches = obs
+                    .active_path
+                    .as_ref()
+                    .is_some_and(|path| same_path(path, &target));
+                let indexed_ready = path_matches && obs.source_games.is_some_and(|games| games > 0);
+                if indexed_ready && !large.indexed_recorded {
+                    large.indexed_recorded = true;
+                    if let Some(summary) = self.scenario_summary.large_pgn.as_mut() {
+                        summary.t_indexed_ms = Some(round3(elapsed_ms));
+                        summary.games = obs.source_games;
+                    }
+                }
+                if indexed_ready
+                    && obs.board_present
+                    && obs.board_probe
+                    && obs.tree_nodes > 1
+                    && !large.board_recorded
+                {
+                    large.board_recorded = true;
+                    if let Some(summary) = self.scenario_summary.large_pgn.as_mut() {
+                        summary.t_board_ms = Some(round3(elapsed_ms));
+                        if summary.t_indexed_ms.is_none() {
+                            summary.t_indexed_ms = Some(round3(elapsed_ms));
+                            summary.games = obs.source_games;
+                        }
+                    }
+                }
+                if large.board_recorded {
+                    large.settle_frames += 1;
+                    if large.settle_frames >= 3 {
+                        directive.quit = true;
+                        directive.quit_reason = Some("large-pgn loaded");
+                    }
+                } else if elapsed_ms >= LARGE_PGN_TIMEOUT_MS {
+                    self.fail_scenario("timed out waiting for the large PGN board");
+                    directive.quit = true;
+                    directive.quit_reason = Some("large-pgn timeout");
+                }
+                self.scenario_state = ScenarioState::LargePgn(large);
+            }
+            ScenarioState::DbScroll(mut db) => {
+                let phase = std::mem::replace(&mut db.phase, DbPhase::Finish);
+                match phase {
+                    DbPhase::Start => {
+                        if let Some(path) = db.existing_path.clone() {
+                            if let Some(summary) = self.scenario_summary.db_scroll.as_mut() {
+                                summary.database_path = Some(path.display().to_string());
+                                summary.imported = false;
+                            }
+                            directive.add_existing_db = Some(path);
+                            db.phase = DbPhase::WaitingEntry;
+                            db.phase_started = now;
+                        } else if let Some(pgn) = self.pgn_path.clone() {
+                            directive.start_import = Some(pgn);
+                            db.phase = DbPhase::Importing;
+                            db.phase_started = now;
+                            db.dest = None;
+                        } else {
+                            self.fail_scenario(
+                                "no large PGN or existing database provided (set EC_GPUI_PERF_PGN or EC_GPUI_PERF_DB)",
+                            );
+                            directive.quit = true;
+                            directive.quit_reason = Some("db-scroll missing input");
+                        }
+                    }
+                    DbPhase::Importing => {
+                        if let Some(dest) = db.dest.clone() {
+                            let ready =
+                                obs.db_ready_paths.iter().any(|path| same_path(path, &dest));
+                            if ready && !obs.db_busy {
+                                if let Some(summary) = self.scenario_summary.db_scroll.as_mut() {
+                                    summary.database_path = Some(dest.display().to_string());
+                                    summary.imported = true;
+                                    summary.import_ms = Some(round3(
+                                        now.duration_since(db.phase_started).as_secs_f64() * 1000.0,
+                                    ));
+                                }
+                                directive.open_db_view = Some(dest);
+                                db.phase = DbPhase::WaitingList;
+                                db.phase_started = now;
+                                db.page_size_requested = false;
+                            } else if !obs.db_busy && !obs.db_error.is_empty() {
+                                self.fail_scenario(format!(
+                                    "database import failed: {}",
+                                    obs.db_error
+                                ));
+                                directive.quit = true;
+                                directive.quit_reason = Some("db import failed");
+                            } else if now.duration_since(db.phase_started).as_secs_f64() * 1000.0
+                                >= DB_IMPORT_TIMEOUT_MS
+                            {
+                                self.fail_scenario("timed out importing large PGN into DuckDB");
+                                directive.quit = true;
+                                directive.quit_reason = Some("db import timeout");
+                            } else {
+                                db.phase = DbPhase::Importing;
+                            }
+                        } else {
+                            db.phase = DbPhase::Importing;
+                        }
+                    }
+                    DbPhase::WaitingEntry => {
+                        if let Some(path) = db.existing_path.clone() {
+                            if obs
+                                .db_ready_paths
+                                .iter()
+                                .any(|ready| same_path(ready, &path))
+                            {
+                                directive.open_db_view = Some(path);
+                                db.phase = DbPhase::WaitingList;
+                                db.phase_started = now;
+                                db.page_size_requested = false;
+                            } else if now.duration_since(db.phase_started).as_secs_f64() * 1000.0
+                                >= DB_LIST_TIMEOUT_MS
+                            {
+                                self.fail_scenario(format!(
+                                    "timed out opening database {}",
+                                    path.display()
+                                ));
+                                directive.quit = true;
+                                directive.quit_reason = Some("db open timeout");
+                            } else {
+                                db.phase = DbPhase::WaitingEntry;
+                            }
+                        } else {
+                            self.fail_scenario("existing database path unavailable");
+                            directive.quit = true;
+                        }
+                    }
+                    DbPhase::WaitingList => {
+                        if let Some((loading, loaded, total, error)) = obs.db_games.clone() {
+                            if !error.is_empty() {
+                                self.fail_scenario(format!("database games query failed: {error}"));
+                                directive.quit = true;
+                                directive.quit_reason = Some("db query failed");
+                            } else if !db.page_size_requested {
+                                directive.db_page_size = Some(DB_PAGE_SIZE);
+                                db.page_size_requested = true;
+                                db.phase = DbPhase::WaitingList;
+                            } else if !loading && loaded > 0 && total > 0 {
+                                if let Some(summary) = self.scenario_summary.db_scroll.as_mut() {
+                                    summary.games = total;
+                                    summary.page_size = DB_PAGE_SIZE as usize;
+                                }
+                                db.phase = DbPhase::WaitingLayout;
+                                db.phase_started = now;
+                                db.layout_frames = 0;
+                            } else if now.duration_since(db.phase_started).as_secs_f64() * 1000.0
+                                >= DB_LIST_TIMEOUT_MS
+                            {
+                                self.fail_scenario("timed out loading database games table");
+                                directive.quit = true;
+                                directive.quit_reason = Some("db games timeout");
+                            } else {
+                                db.phase = DbPhase::WaitingList;
+                            }
+                        } else if now.duration_since(db.phase_started).as_secs_f64() * 1000.0
+                            >= DB_LIST_TIMEOUT_MS
+                        {
+                            self.fail_scenario("timed out waiting for database view");
+                            directive.quit = true;
+                            directive.quit_reason = Some("db view timeout");
+                        } else {
+                            db.phase = DbPhase::WaitingList;
+                        }
+                    }
+                    DbPhase::WaitingLayout => {
+                        db.layout_frames += 1;
+                        if obs.scroll_center.is_some() && db.layout_frames >= 3 {
+                            db.phase = DbPhase::Scrolling;
+                            db.next_step = 0;
+                            db.wait_frames = 0;
+                            db.tail_frames = DB_SCROLL_TAIL_FRAMES;
+                        } else if db.layout_frames > 180 {
+                            self.fail_scenario("database games table bounds unavailable");
+                            directive.quit = true;
+                            directive.quit_reason = Some("db bounds timeout");
+                        } else {
+                            db.phase = DbPhase::WaitingLayout;
+                        }
+                    }
+                    DbPhase::Scrolling => {
+                        directive.scrolling = true;
+                        if db.next_step < DB_WHEEL_EVENTS {
+                            if db.wait_frames == 0 {
+                                if let Some(center) = obs.scroll_center {
+                                    let down = db.next_step < DB_SCROLL_PAGES;
+                                    let dy = if down {
+                                        -DB_SCROLL_DELTA_PX
+                                    } else {
+                                        DB_SCROLL_DELTA_PX
+                                    };
+                                    directive.scroll_event =
+                                        Some(PlatformInput::Scroll(ScrollEvent {
+                                            position: center,
+                                            delta: ScrollDelta::Pixels(point(px(0.0), px(dy))),
+                                            modifiers: Modifiers::default(),
+                                            touch_phase: TouchPhase::Ended,
+                                            source: ScrollSource::Pointer,
+                                        }));
+                                    db.next_step += 1;
+                                    db.wait_frames = DB_SCROLL_STEP_FRAMES - 1;
+                                    db.phase = DbPhase::Scrolling;
+                                } else {
+                                    self.fail_scenario("database games table bounds unavailable");
+                                    directive.scrolling = false;
+                                    directive.quit = true;
+                                    directive.quit_reason = Some("db bounds lost");
+                                }
+                            } else {
+                                db.wait_frames -= 1;
+                                db.phase = DbPhase::Scrolling;
+                            }
+                        } else if db.tail_frames == 0 {
+                            db.phase = DbPhase::Finish;
+                            db.finish_frames = 0;
+                            directive.scrolling = false;
+                        } else {
+                            db.tail_frames -= 1;
+                            db.phase = DbPhase::Scrolling;
+                        }
+                    }
+                    DbPhase::Finish => {
+                        db.finish_frames += 1;
+                        if db.finish_frames >= SCENARIO_FINISH_FRAMES {
+                            directive.quit = true;
+                            directive.quit_reason = Some("db-scroll finished");
+                        }
+                        db.phase = DbPhase::Finish;
+                    }
+                }
+                self.scenario_state = ScenarioState::DbScroll(db);
+            }
+            ScenarioState::Memory(mut memory) => {
+                let phase = std::mem::replace(&mut memory.phase, MemoryPhase::Finish);
+                match phase {
+                    MemoryPhase::LaunchSettle => {
+                        if now.duration_since(memory.phase_started).as_secs_f64() * 1000.0
+                            >= MEMORY_SETTLE_LAUNCH_MS
+                        {
+                            let checkpoint = memory_checkpoint(elapsed_ms);
+                            if let Some(summary) = self.scenario_summary.memory.as_mut() {
+                                summary.after_launch = Some(checkpoint);
+                            }
+                            if let Some(pgn) = self.pgn_path.clone() {
+                                directive.open_pgn = Some(pgn);
+                                memory.phase = MemoryPhase::OpeningPgn;
+                            } else {
+                                memory.phase = MemoryPhase::WaitingEngine;
+                                memory.engine_requested = false;
+                            }
+                            memory.phase_started = now;
+                        } else {
+                            memory.phase = MemoryPhase::LaunchSettle;
+                        }
+                    }
+                    MemoryPhase::OpeningPgn => {
+                        let loaded = self.pgn_path.as_ref().is_some_and(|pgn| {
+                            obs.active_path
+                                .as_ref()
+                                .is_some_and(|path| same_path(path, pgn))
+                        }) && obs.source_games.is_some_and(|games| games > 0)
+                            && obs.tree_nodes > 1
+                            && obs.board_present;
+                        if loaded {
+                            memory.phase = MemoryPhase::SettlingPgn;
+                            memory.phase_started = now;
+                        } else if now.duration_since(memory.phase_started).as_secs_f64() * 1000.0
+                            >= LARGE_PGN_TIMEOUT_MS
+                        {
+                            self.fail_scenario("timed out opening large PGN for memory scenario");
+                            directive.quit = true;
+                            directive.quit_reason = Some("memory pgn timeout");
+                        } else {
+                            memory.phase = MemoryPhase::OpeningPgn;
+                        }
+                    }
+                    MemoryPhase::SettlingPgn => {
+                        if now.duration_since(memory.phase_started).as_secs_f64() * 1000.0
+                            >= MEMORY_SETTLE_PGN_MS
+                        {
+                            let checkpoint = memory_checkpoint(elapsed_ms);
+                            if let Some(summary) = self.scenario_summary.memory.as_mut() {
+                                summary.after_large_pgn = Some(checkpoint);
+                            }
+                            if obs.loaded_engine {
+                                directive.start_engine = true;
+                                memory.phase = MemoryPhase::WaitingEngine;
+                                memory.engine_requested = true;
+                                memory.phase_started = now;
+                            } else {
+                                self.fail_scenario(
+                                    "no loaded engine available for memory analysis",
+                                );
+                                directive.quit = true;
+                                directive.quit_reason = Some("memory no engine");
+                            }
+                        } else {
+                            memory.phase = MemoryPhase::SettlingPgn;
+                        }
+                    }
+                    MemoryPhase::WaitingEngine => {
+                        if obs.analysing {
+                            memory.phase = MemoryPhase::Analysing;
+                            memory.phase_started = now;
+                            memory.last_sample = now
+                                .checked_sub(Duration::from_millis(
+                                    MEMORY_SAMPLE_INTERVAL_MS as u64,
+                                ))
+                                .unwrap_or(now);
+                            memory.engine_pids.clear();
+                            memory.engine_peak_rss = 0;
+                            memory.total_peak_rss = 0;
+                            memory.samples = 0;
+                        } else if !memory.engine_requested {
+                            directive.start_engine = true;
+                            memory.engine_requested = true;
+                            memory.phase = MemoryPhase::WaitingEngine;
+                        } else if now.duration_since(memory.phase_started).as_secs_f64() * 1000.0
+                            >= MEMORY_ENGINE_START_TIMEOUT_MS
+                        {
+                            self.fail_scenario("timed out waiting for engine analysis to start");
+                            directive.quit = true;
+                            directive.quit_reason = Some("memory engine timeout");
+                        } else {
+                            memory.phase = MemoryPhase::WaitingEngine;
+                        }
+                    }
+                    MemoryPhase::Analysing => {
+                        if now.duration_since(memory.last_sample).as_secs_f64() * 1000.0
+                            >= MEMORY_SAMPLE_INTERVAL_MS
+                        {
+                            let children = child_process_pids();
+                            let mut engine_rss = 0u64;
+                            for pid in &children {
+                                if let Some(rss) = process_rss_bytes(*pid) {
+                                    engine_rss = engine_rss.saturating_add(rss);
+                                }
+                                if !memory.engine_pids.contains(pid) {
+                                    memory.engine_pids.push(*pid);
+                                }
+                            }
+                            memory.engine_pids.sort_unstable();
+                            if engine_rss > 0 {
+                                memory.engine_peak_rss = memory.engine_peak_rss.max(engine_rss);
+                            }
+                            let app_current = current_rss_bytes().unwrap_or(0);
+                            let total = app_current.saturating_add(engine_rss);
+                            memory.total_peak_rss = memory.total_peak_rss.max(total);
+                            memory.samples += 1;
+                            memory.last_sample = now;
+                        }
+                        let duration_ms =
+                            now.duration_since(memory.phase_started).as_secs_f64() * 1000.0;
+                        let target_ms = self.auto_seconds * 1000.0;
+                        let app_peak = sys::peak_rss_bytes();
+                        let analysis = MemoryAnalysisSummary {
+                            duration_ms: round3(duration_ms),
+                            target_ms: round3(target_ms),
+                            samples: memory.samples,
+                            engine_pids: memory.engine_pids.clone(),
+                            app_peak_rss_bytes: app_peak,
+                            app_peak_rss_mb: app_peak.map(rss_mb),
+                            engine_peak_rss_bytes: (memory.engine_peak_rss > 0)
+                                .then_some(memory.engine_peak_rss),
+                            engine_peak_rss_mb: (memory.engine_peak_rss > 0)
+                                .then(|| rss_mb(memory.engine_peak_rss)),
+                            total_peak_rss_bytes: (memory.total_peak_rss > 0)
+                                .then_some(memory.total_peak_rss),
+                            total_peak_rss_mb: (memory.total_peak_rss > 0)
+                                .then(|| rss_mb(memory.total_peak_rss)),
+                        };
+                        if let Some(summary) = self.scenario_summary.memory.as_mut() {
+                            summary.analysis = Some(analysis);
+                        }
+                        if duration_ms >= target_ms {
+                            memory.phase = MemoryPhase::Finish;
+                            memory.phase_started = now;
+                            memory.finish_frames = 0;
+                        } else {
+                            memory.phase = MemoryPhase::Analysing;
+                        }
+                    }
+                    MemoryPhase::Finish => {
+                        memory.finish_frames += 1;
+                        if memory.finish_frames >= SCENARIO_FINISH_FRAMES {
+                            directive.quit = true;
+                            directive.quit_reason = Some("memory finished");
+                        }
+                        memory.phase = MemoryPhase::Finish;
+                    }
+                }
+                self.scenario_state = ScenarioState::Memory(memory);
+            }
+        }
+        directive
+    }
+
+    fn finalize_scenario_summary(&mut self, frame_summary: &Summary, peak: Option<u64>) {
+        match self.scenario {
+            Scenario::DragAnalysis => {
+                let gate = &frame_summary.dragging_and_analysing;
+                let (pass, criterion) = gate_verdict(gate);
+                self.scenario_summary.drag_analysis = Some(DragAnalysisSummary {
+                    dragging_and_analysing_p95_ms: gate.p95_ms,
+                    dragging_and_analysing_count: gate.count,
+                    gate_pass: (gate.count > 0).then_some(pass),
+                    gate_criterion: Some(criterion.to_string()),
+                });
+            }
+            Scenario::Launch => {
+                self.scenario_summary.launch = Some(LaunchSummary {
+                    first_frame_ms: self.first_frame_ms,
+                    first_board_ms: self.first_board_ms,
+                    first_board_frame: self.first_board_frame,
+                });
+            }
+            Scenario::LargePgn => {
+                let pgn_path = self.pgn_path.clone();
+                if let Some(summary) = self.scenario_summary.large_pgn.as_mut() {
+                    summary.peak_rss_bytes = peak;
+                    summary.peak_rss_mb = peak.map(rss_mb);
+                    if summary.pgn_path.is_none() {
+                        summary.pgn_path = pgn_path.as_ref().map(|path| path.display().to_string());
+                    }
+                    if let Some(path) = pgn_path {
+                        match fs::read(&path) {
+                            Ok(bytes) => {
+                                summary.pgn_bytes = Some(bytes.len() as u64);
+                                summary.pgn_sha256 = Some(sha256_hex(&bytes));
+                            }
+                            Err(error) => {
+                                if summary.error.is_none() {
+                                    summary.error =
+                                        Some(format!("failed to read {}: {error}", path.display()));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Scenario::DbScroll => {
+                if let Some(summary) = self.scenario_summary.db_scroll.as_mut() {
+                    summary.scroll = frame_summary.scrolling.clone();
+                    summary.peak_rss_bytes = peak;
+                    summary.peak_rss_mb = peak.map(rss_mb);
+                }
+            }
+            Scenario::Memory => {
+                if let Some(summary) = self.scenario_summary.memory.as_mut() {
+                    if let Some(analysis) = &mut summary.analysis {
+                        analysis.app_peak_rss_bytes = peak;
+                        analysis.app_peak_rss_mb = peak.map(rss_mb);
+                    }
+                    if summary.error.is_none() {
+                        summary.error = self.scenario_error.clone();
+                    }
+                }
+            }
         }
     }
 }
@@ -823,6 +2128,9 @@ pub(crate) fn attach(
     let scale_factor = window.scale_factor();
     let refresh = window.refresh_interval(cx);
     let viewport = window.viewport_size();
+    if let Ok(mut slot) = SCROLL_BOUNDS.lock() {
+        *slot = None;
+    }
     if let Ok(mut recorder) = recorder.lock() {
         recorder.workspace = Some(workspace);
         recorder.display = DisplayInfo {
@@ -849,7 +2157,7 @@ fn frame_tick(window: &mut Window, cx: &mut App) {
     let Some(recorder) = RECORDER.get() else {
         return;
     };
-    let (weak, auto_needs_move, auto_enabled, auto_engine_requested) = match recorder.lock() {
+    let (weak, auto_needs_move, auto_drag_enabled, auto_engine_requested) = match recorder.lock() {
         Ok(recorder) => (
             recorder.workspace.clone(),
             recorder
@@ -861,66 +2169,106 @@ fn frame_tick(window: &mut Window, cx: &mut App) {
         ),
         Err(_) => return,
     };
-    let state = weak
+    let observation = weak
         .as_ref()
         .and_then(|weak| {
-            weak.read_with(cx, |view, cx| {
-                let analysing = view
-                    .analysis_panel
-                    .runs
-                    .iter()
-                    .any(|run| run.analysis.is_some());
-                let board_present =
-                    view.page == crate::Page::Board && !view.documents[view.game].read(cx).new_tab;
-                let geometry =
-                    (auto_enabled && board_present).then(|| board_geometry(view, cx, viewport));
-                // Synthetic drags start only while analysis is streaming so
-                // every drag sample counts toward the drag-under-analysis gate.
-                let legal_move = (auto_needs_move && board_present && analysing)
-                    .then(|| {
-                        let geometry = geometry?;
-                        let moves = view.tree(cx).legal_moves();
-                        legal_move_points(geometry, &moves)
-                    })
-                    .flatten();
-                (analysing, board_present, geometry, legal_move)
-            })
-            .ok()
+            weak.read_with(cx, |view, cx| observe(view, cx, viewport, auto_needs_move))
+                .ok()
         })
-        .unwrap_or((false, false, None, None));
-    let (analysing, board_present, geometry, legal_move) = state;
-    if auto_enabled && board_present && !analysing && !auto_engine_requested {
+        .unwrap_or_default();
+    let directive = match recorder.lock() {
+        Ok(mut recorder) => recorder.scenario_directive(now, &observation),
+        Err(_) => return,
+    };
+    if let Some(weak) = weak.as_ref() {
+        if let Some(path) = directive.open_pgn.clone() {
+            let _ = weak.update(cx, |view, cx| view.open_in_current_tab(path, cx));
+        }
+        if let Some(path) = directive.start_import.clone() {
+            let result = weak.update(cx, |view, cx| view.perf_start_import(path, cx));
+            if let Ok(mut recorder) = recorder.lock() {
+                match result {
+                    Ok(Ok(dest)) => recorder.mark_import_started(dest),
+                    Ok(Err(error)) => {
+                        recorder.fail_scenario(format!("failed to start database import: {error}"))
+                    }
+                    Err(_) => recorder.fail_scenario("workspace closed during database import"),
+                }
+            }
+        }
+        if let Some(path) = directive.add_existing_db.clone() {
+            let _ = weak.update(cx, |view, cx| view.database_add_existing(path, cx));
+        }
+        if let Some(path) = directive.open_db_view.clone() {
+            let _ = weak.update(cx, |view, cx| view.database_open_view(path, cx));
+        }
+        if let Some(size) = directive.db_page_size {
+            let _ = weak.update(cx, |view, cx| view.database_games_page_size(size, cx));
+        }
+        if directive.start_engine {
+            start_first_engine(Some(weak), cx);
+            if let Ok(mut recorder) = recorder.lock() {
+                recorder.auto_engine_requested = true;
+            }
+        }
+    }
+    // Autodrag starts the first loaded engine itself (explicit opt-in), but
+    // only for the default drag-analysis scenario.
+    if auto_drag_enabled
+        && observation.board_present
+        && !observation.analysing
+        && !auto_engine_requested
+    {
         start_first_engine(weak.as_ref(), cx);
         if let Ok(mut recorder) = recorder.lock() {
             recorder.auto_engine_requested = true;
         }
     }
+    if let Some(event) = directive.scroll_event {
+        let _ = window.dispatch_event(event, cx);
+    }
     let auto_event = match recorder.lock() {
-        Ok(mut recorder) => recorder
-            .auto_drag
-            .as_mut()
-            .and_then(|auto| auto.next_event(geometry, legal_move, viewport)),
+        Ok(mut recorder) => recorder.auto_drag.as_mut().and_then(|auto| {
+            auto.next_event(observation.geometry, observation.legal_move, viewport)
+        }),
         Err(_) => None,
     };
     if let Some(event) = auto_event {
         let _ = window.dispatch_event(event, cx);
     }
     let dragging = cx.has_active_drag();
-    let quit = match recorder.lock() {
+    let (quit, reason) = match recorder.lock() {
         Ok(mut recorder) => {
-            recorder.record(now, cpu_ns, dragging, analysing, board_present);
-            let due = recorder.auto_drag.is_some()
+            recorder.record(
+                now,
+                cpu_ns,
+                dragging,
+                observation.analysing,
+                observation.board_present,
+                directive.scrolling,
+            );
+            let auto_due = recorder.auto_drag.is_some()
                 && !recorder.auto_quit_requested
                 && recorder.auto_gate_ms >= recorder.auto_seconds * 1000.0;
-            if due {
+            if auto_due {
                 recorder.auto_quit_requested = true;
             }
-            due
+            let due = directive.quit || auto_due;
+            let reason = if directive.quit {
+                Some(directive.quit_reason.unwrap_or("scenario finished"))
+            } else if auto_due {
+                Some("autodrag finished")
+            } else {
+                None
+            };
+            (due, reason)
         }
-        Err(_) => false,
+        Err(_) => (false, None),
     };
     if quit {
-        eprintln!("perf: autodrag finished, quitting to write the report");
+        if let Some(reason) = reason {
+            eprintln!("perf: {reason}, quitting to write the report");
+        }
         cx.quit();
         return;
     }
@@ -952,10 +2300,13 @@ pub(crate) fn finish() {
     let Some(recorder) = RECORDER.get() else {
         return;
     };
+    let peak = sys::peak_rss_bytes();
     let state = match recorder.lock() {
         Ok(mut recorder) => {
             let display = recorder.display.clone();
             let frames = std::mem::take(&mut recorder.frames);
+            let summary = Summary::from_frames_with_refresh(&frames, display.refresh_interval_ms);
+            recorder.finalize_scenario_summary(&summary, peak);
             let first_frame_ms = recorder.first_frame_ms;
             let first_board_ms = recorder.first_board_ms;
             let first_board_frame = recorder.first_board_frame;
@@ -963,6 +2314,8 @@ pub(crate) fn finish() {
             let path = recorder.path.clone();
             let started_at = recorder.started_at.clone();
             let synthetic_autodrag = recorder.auto_drag.is_some();
+            let scenario = recorder.scenario.as_str().to_string();
+            let scenario_summary = recorder.scenario_summary.clone();
             (
                 path,
                 started_at,
@@ -973,6 +2326,9 @@ pub(crate) fn finish() {
                 first_board_ms,
                 first_board_frame,
                 synthetic_autodrag,
+                scenario,
+                summary,
+                scenario_summary,
             )
         }
         Err(_) => return,
@@ -987,11 +2343,13 @@ pub(crate) fn finish() {
         first_board_ms,
         first_board_frame,
         synthetic_autodrag,
+        scenario,
+        summary,
+        scenario_summary,
     ) = state;
-    let summary = Summary::from_frames(&frames);
-    let peak = sys::peak_rss_bytes();
     let report = Report {
         schema_version: SCHEMA_VERSION,
+        scenario,
         app_version: env!("CARGO_PKG_VERSION").to_string(),
         git_commit: git_commit(),
         os: std::env::consts::OS.to_string(),
@@ -1008,23 +2366,25 @@ pub(crate) fn finish() {
         },
         memory: MemoryInfo {
             peak_rss_bytes: peak,
-            peak_rss_mb: peak.map(|bytes| round3(bytes as f64 / (1024.0 * 1024.0))),
+            peak_rss_mb: peak.map(rss_mb),
         },
         synthetic_autodrag,
         summary: summary.clone(),
+        scenario_summary,
         frames,
     };
     match write_report(&path, &report) {
         Ok(()) => {
             eprintln!(
-                "perf: wrote {} ({} frames, {:.1}s; dragging+analysing p95={:.2} ms [n={}], dragging p95={:.2} ms [n={}], idle p95={:.2} ms [n={}])",
+                "perf: wrote {} (scenario {}, {} frames, {:.1}s; dragging+analysing p95={:.2} ms [n={}], scrolling p95={:.2} ms [n={}], idle p95={:.2} ms [n={}])",
                 path.display(),
+                report.scenario,
                 report.frames.len(),
                 report.duration_ms / 1000.0,
                 report.summary.dragging_and_analysing.p95_ms,
                 report.summary.dragging_and_analysing.count,
-                report.summary.dragging.p95_ms,
-                report.summary.dragging.count,
+                report.summary.scrolling.p95_ms,
+                report.summary.scrolling.count,
                 report.summary.idle.p95_ms,
                 report.summary.idle.count,
             );
@@ -1064,6 +2424,18 @@ mod tests {
             cpu_ms,
             dragging,
             analysing,
+            scrolling: false,
+        }
+    }
+
+    fn scroll_sample(interval_ms: f64, cpu_ms: f64) -> FrameSample {
+        FrameSample {
+            t_ms: 0.0,
+            interval_ms,
+            cpu_ms,
+            dragging: false,
+            analysing: false,
+            scrolling: true,
         }
     }
 
@@ -1144,6 +2516,7 @@ mod tests {
         assert_eq!(summary.idle.mean_ms, 55.0);
         assert_eq!(summary.idle.cpu_max_ms, 6.0);
         assert_eq!(summary.idle.pct_over_16_7, 100.0);
+        assert_eq!(summary.scrolling.count, 0);
 
         let empty = Summary::from_frames(&[]);
         assert_eq!(empty.all.count, 0);
@@ -1151,6 +2524,267 @@ mod tests {
         assert_eq!(empty.dragging.count, 0);
         assert_eq!(empty.analysing.count, 0);
         assert_eq!(empty.idle.count, 0);
+        assert_eq!(empty.scrolling.count, 0);
+    }
+
+    #[test]
+    fn summary_scrolling_category_reports_percentiles() {
+        let frames = vec![
+            sample(50.0, 5.0, false, false),
+            scroll_sample(10.0, 1.0),
+            scroll_sample(20.0, 2.0),
+            scroll_sample(30.0, 3.0),
+            scroll_sample(40.0, 4.0),
+            sample(50.0, 5.0, false, false),
+        ];
+        let summary = Summary::from_frames(&frames);
+        assert_eq!(summary.scrolling.count, 4);
+        assert_eq!(summary.scrolling.mean_ms, 25.0);
+        assert_eq!(summary.scrolling.p50_ms, 25.0);
+        assert_eq!(summary.scrolling.p95_ms, 38.5);
+        assert_eq!(summary.scrolling.p99_ms, 39.7);
+        assert_eq!(summary.scrolling.max_ms, 40.0);
+        assert_eq!(summary.scrolling.cpu_mean_ms, 2.5);
+        assert_eq!(summary.all.count, 6);
+    }
+
+    fn timing_sequence(intervals: &[f64]) -> Vec<FrameSample> {
+        intervals
+            .iter()
+            .map(|interval| FrameSample {
+                t_ms: 0.0,
+                interval_ms: *interval,
+                cpu_ms: 0.0,
+                dragging: true,
+                analysing: true,
+                scrolling: false,
+            })
+            .collect()
+    }
+
+    fn stats_with_refresh(intervals: &[f64], refresh_ms: f64) -> CategoryStats {
+        let frames = timing_sequence(intervals);
+        Summary::from_frames_with_refresh(&frames, Some(refresh_ms)).dragging_and_analysing
+    }
+
+    #[test]
+    fn pacing_stats_pure_60hz_has_no_missed_frames() {
+        let refresh = 1000.0 / 60.0;
+        let stats = stats_with_refresh(&vec![refresh; 120], refresh);
+        assert_eq!(stats.count, 120);
+        assert_eq!(stats.refresh_interval_ms, Some(16.667));
+        let expected = stats.expected_frames.unwrap();
+        assert!((expected - 120.0).abs() < 0.01, "expected={expected}");
+        assert_eq!(stats.missed_frames, Some(0));
+        assert_eq!(stats.missed_pct, Some(0.0));
+        assert!((stats.p95_ms - 16.667).abs() < 0.001);
+        assert!((stats.p95_paced_ms.unwrap() - 16.667).abs() < 0.001);
+        let (pass, criterion) = gate_verdict(&stats);
+        assert!(pass);
+        assert_eq!(criterion, "raw p95 <= 16.7 ms");
+    }
+
+    #[test]
+    fn pacing_stats_merge_jitter_pairs_without_counting_missed_frames() {
+        let refresh = 1000.0 / 60.0;
+        let mut intervals = Vec::new();
+        for _ in 0..60 {
+            intervals.push(22.0);
+            intervals.push(33.333 - 22.0);
+        }
+        let stats = stats_with_refresh(&intervals, refresh);
+        assert_eq!(stats.count, 120);
+        assert_eq!(stats.missed_frames, Some(0));
+        assert_eq!(stats.missed_pct, Some(0.0));
+        assert!((stats.p95_ms - 22.0).abs() < 0.001);
+        let paced = stats.p95_paced_ms.unwrap();
+        assert!((paced - refresh).abs() < 0.01, "paced={paced}");
+        let (pass, criterion) = gate_verdict(&stats);
+        assert!(pass, "jitter pairs should pass the jitter criterion");
+        assert_eq!(
+            criterion,
+            "0 missed frames and p95_paced <= refresh + 0.5 ms"
+        );
+    }
+
+    #[test]
+    fn pacing_stats_keep_genuine_33ms_drops() {
+        let refresh = 1000.0 / 60.0;
+        let mut intervals = vec![refresh; 90];
+        for _ in 0..10 {
+            intervals.push(2.0 * refresh);
+        }
+        let stats = stats_with_refresh(&intervals, refresh);
+        assert_eq!(stats.count, 100);
+        assert_eq!(stats.missed_frames, Some(10));
+        assert_eq!(stats.missed_pct, Some(10.0));
+        assert!((stats.p95_ms - 2.0 * refresh).abs() < 0.01);
+        let paced = stats.p95_paced_ms.unwrap();
+        assert!(
+            (paced - 2.0 * refresh).abs() < 0.01,
+            "paced={paced} refresh={refresh}"
+        );
+        let (pass, criterion) = gate_verdict(&stats);
+        assert!(!pass);
+        assert_eq!(criterion, "raw p95 > 16.7 ms and jitter criterion failed");
+
+        // A 2R drop followed by a normal frame is not merged either.
+        assert_eq!(
+            paced_intervals(&[2.0 * refresh, refresh], refresh),
+            vec![2.0 * refresh, refresh]
+        );
+        let stats = stats_with_refresh(&[2.0 * refresh, refresh], refresh);
+        assert_eq!(stats.count, 2);
+        assert_eq!(stats.missed_frames, Some(1));
+        assert!(stats.p95_paced_ms.unwrap() > refresh + 0.5);
+    }
+
+    #[test]
+    fn pacing_stats_work_at_120hz() {
+        let refresh = 1000.0 / 120.0;
+        let pure = stats_with_refresh(&vec![refresh; 120], refresh);
+        assert_eq!(pure.missed_frames, Some(0));
+        assert!((pure.p95_paced_ms.unwrap() - refresh).abs() < 0.001);
+
+        let mut jitter = Vec::new();
+        for _ in 0..60 {
+            jitter.push(11.0);
+            jitter.push(2.0 * refresh - 11.0);
+        }
+        let stats = stats_with_refresh(&jitter, refresh);
+        assert_eq!(stats.missed_frames, Some(0));
+        assert!((stats.p95_ms - 11.0).abs() < 0.001);
+        let paced = stats.p95_paced_ms.unwrap();
+        assert!((paced - refresh).abs() < 0.01, "paced={paced}");
+    }
+
+    #[test]
+    fn gate_verdict_reports_no_samples() {
+        let (pass, criterion) = gate_verdict(&CategoryStats::default());
+        assert!(!pass);
+        assert_eq!(criterion, "no samples");
+    }
+
+    #[test]
+    fn sha256_matches_known_vectors() {
+        assert_eq!(
+            sha256_hex(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(
+            sha256_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
+    }
+
+    #[test]
+    fn scenario_names_parse_and_serialize() {
+        assert_eq!(Scenario::parse(""), Some(Scenario::DragAnalysis));
+        assert_eq!(
+            Scenario::parse("drag-analysis"),
+            Some(Scenario::DragAnalysis)
+        );
+        assert_eq!(Scenario::parse("large-pgn"), Some(Scenario::LargePgn));
+        assert_eq!(Scenario::parse("db-scroll"), Some(Scenario::DbScroll));
+        assert_eq!(Scenario::parse("memory"), Some(Scenario::Memory));
+        assert_eq!(Scenario::parse("launch"), Some(Scenario::Launch));
+        assert_eq!(Scenario::parse("nope"), None);
+        assert_eq!(
+            serde_json::to_string(&Scenario::LargePgn).unwrap(),
+            "\"large-pgn\""
+        );
+    }
+
+    #[test]
+    fn scenario_summaries_serialize_per_scenario() {
+        let drag = ScenarioSummary {
+            drag_analysis: Some(DragAnalysisSummary {
+                dragging_and_analysing_p95_ms: 8.5,
+                dragging_and_analysing_count: 120,
+                gate_pass: Some(true),
+                gate_criterion: Some("raw p95 <= 16.7 ms".into()),
+            }),
+            ..Default::default()
+        };
+        let value = serde_json::to_value(&drag).unwrap();
+        assert!(value["drag_analysis"]["gate_pass"].as_bool().unwrap());
+        assert!(value.get("large_pgn").is_none());
+
+        let large = ScenarioSummary {
+            large_pgn: Some(LargePgnSummary {
+                pgn_path: Some("/tmp/large.pgn".into()),
+                pgn_sha256: Some("deadbeef".into()),
+                pgn_bytes: Some(9_000_000),
+                games: Some(10_000),
+                t_board_ms: Some(12.0),
+                t_indexed_ms: Some(10.0),
+                peak_rss_bytes: Some(200 * 1024 * 1024),
+                peak_rss_mb: Some(200.0),
+                error: None,
+            }),
+            ..Default::default()
+        };
+        let value = serde_json::to_value(&large).unwrap();
+        assert_eq!(value["large_pgn"]["games"], 10_000);
+        assert_eq!(value["large_pgn"]["t_board_ms"], 12.0);
+        let parsed: ScenarioSummary = serde_json::from_value(value).unwrap();
+        assert_eq!(parsed, large);
+
+        let scroll = ScenarioSummary {
+            db_scroll: Some(DbScrollSummary {
+                database_path: Some("/tmp/perf.duckdb".into()),
+                imported: true,
+                import_ms: Some(1234.5),
+                games: 10_000,
+                page_size: DB_PAGE_SIZE as usize,
+                wheel_events: DB_WHEEL_EVENTS,
+                scroll: CategoryStats::from_frames(
+                    [scroll_sample(16.0, 2.0)].iter(),
+                    Some(1000.0 / 60.0),
+                ),
+                peak_rss_bytes: Some(300 * 1024 * 1024),
+                peak_rss_mb: Some(300.0),
+                error: None,
+            }),
+            ..Default::default()
+        };
+        let value = serde_json::to_value(&scroll).unwrap();
+        assert_eq!(value["db_scroll"]["scroll"]["p95_ms"], 16.0);
+        assert_eq!(value["db_scroll"]["wheel_events"], DB_WHEEL_EVENTS);
+
+        let memory = ScenarioSummary {
+            memory: Some(MemoryScenarioSummary {
+                after_launch: Some(MemoryCheckpoint {
+                    t_ms: 1000.0,
+                    peak_rss_bytes: Some(100 * 1024 * 1024),
+                    peak_rss_mb: Some(100.0),
+                    current_rss_bytes: Some(80 * 1024 * 1024),
+                    current_rss_mb: Some(80.0),
+                }),
+                after_large_pgn: None,
+                analysis: Some(MemoryAnalysisSummary {
+                    duration_ms: 30_000.0,
+                    target_ms: 30_000.0,
+                    samples: 150,
+                    engine_pids: vec![4242],
+                    app_peak_rss_bytes: Some(250 * 1024 * 1024),
+                    app_peak_rss_mb: Some(250.0),
+                    engine_peak_rss_bytes: Some(50 * 1024 * 1024),
+                    engine_peak_rss_mb: Some(50.0),
+                    total_peak_rss_bytes: Some(290 * 1024 * 1024),
+                    total_peak_rss_mb: Some(290.0),
+                }),
+                error: None,
+            }),
+            ..Default::default()
+        };
+        let value = serde_json::to_value(&memory).unwrap();
+        assert_eq!(value["memory"]["analysis"]["engine_pids"][0], 4242);
+        assert_eq!(value["memory"]["analysis"]["total_peak_rss_mb"], 290.0);
     }
 
     #[test]
@@ -1170,6 +2804,7 @@ mod tests {
         ];
         let report = Report {
             schema_version: SCHEMA_VERSION,
+            scenario: "drag-analysis".into(),
             app_version: "test".into(),
             git_commit: "abc123".into(),
             os: "linux".into(),
@@ -1196,14 +2831,27 @@ mod tests {
             },
             synthetic_autodrag: false,
             summary: Summary::from_frames(&frames),
+            scenario_summary: ScenarioSummary {
+                drag_analysis: Some(DragAnalysisSummary {
+                    dragging_and_analysing_p95_ms: 16.0,
+                    dragging_and_analysing_count: 1,
+                    gate_pass: Some(true),
+                    gate_criterion: Some("raw p95 <= 16.7 ms".into()),
+                }),
+                ..Default::default()
+            },
             frames,
         };
         let json = serde_json::to_string(&report).unwrap();
         let parsed: Report = serde_json::from_str(&json).unwrap();
         assert_eq!(parsed, report);
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value["schema_version"], 2);
+        assert_eq!(value["scenario"], "drag-analysis");
         assert!(value["summary"]["dragging_and_analysing"]["p95_ms"].is_number());
+        assert!(value["scenario_summary"]["drag_analysis"]["gate_pass"].is_boolean());
         assert!(value["startup"]["first_board_ms"].is_number());
+        assert_eq!(value["frames"][0]["scrolling"], false);
     }
 
     #[test]
