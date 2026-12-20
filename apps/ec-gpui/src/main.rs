@@ -28,6 +28,7 @@ mod migration;
 mod navigation;
 mod notation;
 mod pages;
+mod perf;
 mod preferences;
 mod profile;
 mod report;
@@ -1509,6 +1510,7 @@ fn bind_keys(cx: &mut App) {
 }
 
 fn main() {
+    perf::init_process();
     let raw_args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     let cwd = std::env::current_dir().unwrap_or_default();
     let initial_actions = launch::parse_launch_args(&raw_args, &cwd);
@@ -1554,6 +1556,11 @@ fn main() {
     });
     app.run(move |cx: &mut App| {
         let _instance_server = server;
+        cx.on_app_quit(|_| {
+            perf::finish();
+            async {}
+        })
+        .detach();
         bind_keys(cx);
         let displays: Vec<window_state::DisplayRect> = cx
             .displays()
@@ -1605,6 +1612,7 @@ fn main() {
                     let mut view = Workspace::new(cx);
                     view.attach_window_state(window, cx);
                     let weak = cx.weak_entity();
+                    perf::attach(window, cx, weak.clone());
                     window.on_window_should_close(cx, move |window, cx| {
                         weak.update(cx, |view, cx| view.request_close(true, window, cx))
                             .unwrap_or(true)
