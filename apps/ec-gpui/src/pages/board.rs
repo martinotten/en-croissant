@@ -196,6 +196,9 @@ impl Workspace {
         if let Some(path) = board_image {
             board = board.child(img(path).absolute().inset_0().size_full());
         }
+        if crate::perf::enabled() {
+            board = board.child(crate::perf::board_bounds_probe());
+        }
         for rank in 0..8 {
             let mut row = div().flex().h(side);
             for file in 0..8 {
