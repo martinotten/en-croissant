@@ -642,9 +642,9 @@ def render(result):
     gpui, tauri = result["gpui"], result["tauri"]
     not_instr = "not instrumented"
     rows = [
-        ("Cold launch to window/first frame (ms, median / p95)", gpui["cold_first_frame"], tauri["cold_window"], "Tauri: window visible (AppleScript poll)"),
+        ("Cold launch to window/first frame (ms, median / p95)", gpui["cold_first_frame"], tauri["cold_window"], "Tauri: first visible window (window list)"),
         ("Cold launch to first board (ms, median / p95)", gpui["cold_first_board"], None, ""),
-        ("Warm launch to window/first frame (ms, median / p95)", gpui["warm_first_frame"], tauri["warm_window"], "Tauri: window visible (AppleScript poll)"),
+        ("Warm launch to window/first frame (ms, median / p95)", gpui["warm_first_frame"], tauri["warm_window"], "Tauri: first visible window (window list)"),
         ("Warm launch to first board (ms, median / p95)", gpui["warm_first_board"], None, ""),
         ("Large PGN open to board (ms, median / p95)", gpui["large_pgn_board"], None, ""),
         ("Large PGN full index/count (ms, median / p95)", gpui["large_pgn_indexed"], None, ""),
