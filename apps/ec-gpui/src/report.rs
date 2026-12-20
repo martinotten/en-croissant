@@ -18,7 +18,7 @@ use gpui::{Bounds, Context, Div, PathBuilder, Pixels, Rgba, canvas, div, point, 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-pub(crate) const CHART_HEIGHT: f32 = 150.0;
+pub(crate) const CHART_HEIGHT: f32 = 210.0;
 pub(crate) const CHART_PAD_X: f32 = 4.0;
 pub(crate) const CHART_PAD_Y: f32 = 4.0;
 const MATE_SCORE: f32 = 100.0;
@@ -427,7 +427,7 @@ fn draw_chart(
             window.paint_path(path, theme::chart_current());
         }
     }
-    if mode == EvalChartMode::Cp {
+    if mode == EvalChartMode::Cp && series.points.iter().any(|point| point.y_value.is_some()) {
         let zero_y = geometry.zero_y();
         let mut builder = PathBuilder::stroke(px(1.));
         builder.move_to(point(px(origin.0 + geometry.left), px(origin.1 + zero_y)));
@@ -599,6 +599,50 @@ fn draw_chart(
     }
 }
 
+/// Places the hover tooltip inside the chart bounds, on the side of the
+/// hovered point (flipping horizontally near the right edge and vertically
+/// near the top/bottom), while keeping `avoid_top` clear for phase labels.
+pub(crate) fn tooltip_position(
+    point_x: f32,
+    point_y: f32,
+    chart_width: f32,
+    chart_height: f32,
+    tooltip_width: f32,
+    tooltip_height: f32,
+    avoid_top: f32,
+) -> (f32, f32) {
+    const MARGIN: f32 = 4.0;
+    const GAP: f32 = 12.0;
+    let max_x = (chart_width - tooltip_width - MARGIN).max(MARGIN);
+    let right = point_x + GAP;
+    let left = point_x - GAP - tooltip_width;
+    let x = if right <= max_x {
+        right
+    } else if left >= MARGIN {
+        left
+    } else {
+        (point_x - tooltip_width / 2.0).clamp(MARGIN, max_x)
+    };
+    let min_y = avoid_top.max(MARGIN);
+    let max_y = (chart_height - tooltip_height - MARGIN).max(min_y);
+    let below = point_y + GAP;
+    let above = point_y - GAP - tooltip_height;
+    let y = if point_y < chart_height * 0.5 {
+        if below + tooltip_height <= chart_height - MARGIN {
+            below
+        } else {
+            above
+        }
+    } else if above >= min_y {
+        above
+    } else if below + tooltip_height <= chart_height - MARGIN {
+        below
+    } else {
+        above
+    };
+    (x.clamp(MARGIN, max_x), y.clamp(min_y, max_y))
+}
+
 fn phase_label(key: &str) -> String {
     if key == MIDDLEGAME_LABEL_KEY {
         t("Middlegame").to_string()
@@ -661,7 +705,7 @@ pub(crate) fn panel(
 ) -> Div {
     let stats: GameStats = get_game_stats(tree);
     let series = eval_chart_series(tree, mode);
-    let mut content = div().flex().flex_col().gap(px(6.)).min_w_0().w_full();
+    let mut content = div().flex().flex_col().gap(px(4.)).min_w_0().w_full();
 
     if stats.shows_accuracy_cards() {
         content = content.child(
@@ -745,10 +789,10 @@ pub(crate) fn panel(
     let mut chart_card = div()
         .flex()
         .flex_col()
-        .gap(px(10.))
+        .gap(px(6.))
         .min_w_0()
         .w_full()
-        .p(px(theme::SPACE_MD))
+        .p(px(10.))
         .rounded(px(theme::RADIUS_SM))
         .border_1()
         .border_color(theme::border())
@@ -893,15 +937,24 @@ pub(crate) fn panel(
                 .y_value
                 .map(|value| geometry.y_for_cp(value as f32))
                 .unwrap_or(geometry.zero_y());
-            let tooltip_width = 210.0f32;
-            let left = if chart_width > 0.0 {
-                (x + 10.0).min((chart_width - tooltip_width).max(0.0))
-            } else {
-                x + 10.0
-            };
-            let top = (y - 44.0).clamp(0.0, (CHART_HEIGHT - 64.0).max(0.0));
             let title_color = point_annotation_color(point).unwrap_or_else(theme::text);
             let lines = tooltip_eval_lines(point, mode);
+            let tooltip_width = 168.0f32.min((chart_width - 8.0).max(96.0));
+            let tooltip_height = 16.0 + 2.0 + 18.0 * (1.0 + lines.len() as f32);
+            let avoid_top = if series.phases.markers().is_empty() {
+                4.0
+            } else {
+                22.0
+            };
+            let (left, top) = tooltip_position(
+                x,
+                y,
+                chart_width.max(tooltip_width + 8.0),
+                CHART_HEIGHT,
+                tooltip_width,
+                tooltip_height,
+                avoid_top,
+            );
             let mut tooltip = div()
                 .id("report-chart-tooltip")
                 .debug_selector(|| "report-chart-tooltip".into())
@@ -920,6 +973,7 @@ pub(crate) fn panel(
                 .bg(theme::background())
                 .shadow_md()
                 .text_size(px(theme::FONT_SM))
+                .line_height(px(18.))
                 .text_color(theme::text())
                 .child(
                     div()
@@ -1002,7 +1056,7 @@ fn accuracy_card(side: &'static str, label: &'static str, cpl: f64, accuracy: f6
         .gap(px(8.))
         .flex_1()
         .min_w_0()
-        .p(px(theme::SPACE_SM))
+        .p(px(8.))
         .rounded(px(theme::RADIUS_SM))
         .border_1()
         .border_color(theme::border())
@@ -1051,12 +1105,7 @@ fn accuracy_card(side: &'static str, label: &'static str, cpl: f64, accuracy: f6
 }
 
 fn annotation_stats(stats: &GameStats, cx: &mut Context<super::Workspace>) -> Div {
-    let mut rows = div()
-        .flex()
-        .flex_col()
-        .w_full()
-        .min_w_0()
-        .p(px(theme::SPACE_MD));
+    let mut rows = div().flex().flex_col().w_full().min_w_0().p(px(12.));
     for row in &stats.annotation_rows {
         rows = rows.child(annotation_row(row, cx));
     }
@@ -1072,15 +1121,34 @@ fn annotation_stats(stats: &GameStats, cx: &mut Context<super::Workspace>) -> Di
         .child(rows)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct AnnotationRowColors {
+    white: Rgba,
+    glyph: Rgba,
+    name: Rgba,
+    black: Rgba,
+}
+
+/// React's ReportPanel `GameStats` colour rules: a row with any count colours
+/// its glyph and name, each non-zero count is coloured, and zero counts stay
+/// default text; rows with both counts zero are completely uncoloured.
+fn annotation_row_colors(row: &AnnotationRow) -> AnnotationRowColors {
+    let default = theme::text();
+    let colored = theme::annotation_color(row.nag).unwrap_or(default);
+    let row_has_moves = row.white + row.black > 0;
+    AnnotationRowColors {
+        white: if row.white > 0 { colored } else { default },
+        glyph: if row_has_moves { colored } else { default },
+        name: if row_has_moves { colored } else { default },
+        black: if row.black > 0 { colored } else { default },
+    }
+}
+
 fn annotation_row(row: &AnnotationRow, cx: &mut Context<super::Workspace>) -> Div {
-    let color = theme::annotation_color(row.nag);
-    let name_color = if row.white + row.black > 0 {
-        color.unwrap_or_else(theme::text)
-    } else {
-        theme::text()
-    };
+    let colors = annotation_row_colors(row);
     let count_cell = |count: usize, is_white: bool, cx: &mut Context<super::Workspace>| {
         let clickable = count > 0;
+        let count_color = if is_white { colors.white } else { colors.black };
         let glyph = row.glyph.to_string();
         let glyph_click = row.glyph.to_string();
         let aria = format!(
@@ -1109,11 +1177,7 @@ fn annotation_row(row: &AnnotationRow, cx: &mut Context<super::Workspace>) -> Di
             .py(px(4.))
             .rounded(px(theme::RADIUS_XS))
             .text_size(px(theme::FONT_SM))
-            .text_color(if clickable {
-                color.unwrap_or_else(theme::text)
-            } else {
-                theme::text()
-            })
+            .text_color(count_color)
             .when(clickable, |d| {
                 d.cursor_pointer().hover(|s| s.bg(theme::surface_hover()))
             })
@@ -1146,7 +1210,7 @@ fn annotation_row(row: &AnnotationRow, cx: &mut Context<super::Workspace>) -> Di
                 .py(px(4.))
                 .text_size(px(theme::FONT_SM))
                 .font_weight(theme::WEIGHT_BOLD)
-                .text_color(name_color)
+                .text_color(colors.glyph)
                 .child(row.glyph),
         )
         .child(
@@ -1158,7 +1222,7 @@ fn annotation_row(row: &AnnotationRow, cx: &mut Context<super::Workspace>) -> Di
                 .py(px(4.))
                 .truncate()
                 .text_size(px(theme::FONT_SM))
-                .text_color(name_color)
+                .text_color(colors.name)
                 .child(t(row.translation_key)),
         )
         .child(count_cell(row.black, false, cx))
@@ -1276,6 +1340,96 @@ mod tests {
         assert_eq!(segments[0][0], points[0]);
         assert_eq!(segments[2][3], points[3]);
         assert!(monotone_segments(&points[..1]).is_empty());
+    }
+
+    #[test]
+    fn tooltip_stays_inside_chart_and_avoids_the_hovered_point() {
+        // Right of the point when there is room.
+        let (x, y) = tooltip_position(120.0, 100.0, 500.0, 210.0, 168.0, 54.0, 22.0);
+        assert!(x > 120.0);
+        assert!(x + 168.0 <= 496.0);
+        assert!(y >= 22.0 && y + 54.0 <= 206.0);
+        // Flips to the left near the right edge and stays inside bounds.
+        let (x, y) = tooltip_position(470.0, 100.0, 500.0, 210.0, 168.0, 54.0, 22.0);
+        assert!(x + 168.0 < 470.0);
+        assert!(x >= 4.0);
+        assert!(y + 54.0 <= 206.0);
+        // Near the top, below the point so it clears the phase label area.
+        let (_, y) = tooltip_position(200.0, 10.0, 500.0, 210.0, 168.0, 54.0, 22.0);
+        assert!(y >= 22.0);
+        assert!(y > 10.0);
+        // Near the bottom, above the point.
+        let (_, y) = tooltip_position(200.0, 195.0, 500.0, 210.0, 168.0, 54.0, 22.0);
+        assert!(y + 54.0 < 195.0);
+        assert!(y >= 22.0);
+        // Taller WDL tooltip still clamps inside the chart.
+        let (_, y) = tooltip_position(200.0, 10.0, 500.0, 210.0, 168.0, 90.0, 22.0);
+        assert!(y + 90.0 <= 206.0);
+    }
+
+    #[test]
+    fn annotation_row_colors_follow_react_rules() {
+        let row = AnnotationRow {
+            glyph: "!",
+            name: "Good",
+            translation_key: "Good",
+            color: "teal",
+            nag: 1,
+            white: 2,
+            black: 0,
+        };
+        let colored = theme::annotation_color(1).unwrap();
+        let colors = annotation_row_colors(&row);
+        assert_eq!(colors.white, colored);
+        assert_eq!(colors.glyph, colored);
+        assert_eq!(colors.name, colored);
+        assert_eq!(colors.black, theme::text());
+
+        let black_only = AnnotationRow {
+            white: 0,
+            black: 3,
+            ..row
+        };
+        let colors = annotation_row_colors(&black_only);
+        assert_eq!(colors.white, theme::text());
+        assert_eq!(colors.glyph, colored);
+        assert_eq!(colors.name, colored);
+        assert_eq!(colors.black, colored);
+
+        let zero = AnnotationRow {
+            white: 0,
+            black: 0,
+            ..row
+        };
+        let colors = annotation_row_colors(&zero);
+        assert_eq!(colors.white, theme::text());
+        assert_eq!(colors.glyph, theme::text());
+        assert_eq!(colors.name, theme::text());
+        assert_eq!(colors.black, theme::text());
+    }
+
+    #[test]
+    fn mixed_series_fill_split_matches_the_zero_line() {
+        let tree = Tree::parse("1. e4 {[%eval +2.00]} e5 {[%eval -3.00]} 2. Nf3 {[%eval -1.00]} *")
+            .unwrap();
+        let series = eval_chart_series(&tree, EvalChartMode::Cp);
+        let geometry = ChartGeometry::new(400.0);
+        let zero_y = geometry.zero_y();
+        let min_y = series
+            .points
+            .iter()
+            .filter_map(|p| p.y_value)
+            .map(|value| geometry.y_for_cp(value as f32))
+            .fold(zero_y, f32::min);
+        let max_y = series
+            .points
+            .iter()
+            .filter_map(|p| p.y_value)
+            .map(|value| geometry.y_for_cp(value as f32))
+            .fold(zero_y, f32::max);
+        let split_y = fill_split_y(min_y, max_y, series.gradient_offset);
+        assert!((split_y - zero_y).abs() < 1e-3);
+        assert!(series.gradient_offset > 0.0 && series.gradient_offset < 1.0);
     }
 
     #[test]

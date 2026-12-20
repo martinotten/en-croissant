@@ -978,7 +978,7 @@ impl Workspace {
         };
         panel()
             .id("top-panel")
-            .flex_grow(2.)
+            .flex_grow(2.9)
             .flex_shrink(1.)
             .flex_basis(px(0.))
             .min_h_0()
