@@ -425,6 +425,51 @@ impl Workspace {
             )
     }
 
+    /// Pushes a Mantine-style notification toast and schedules its dismissal.
+    pub(crate) fn toast(
+        &mut self,
+        kind: crate::ui::ToastKind,
+        message: impl Into<String>,
+        cx: &mut Context<Self>,
+    ) -> u64 {
+        let id = self.toasts.push(kind, message);
+        cx.notify();
+        let executor = cx.background_executor().clone();
+        cx.spawn(async move |this, cx| {
+            executor.timer(std::time::Duration::from_secs(4)).await;
+            let _ = this.update(cx, |view, cx| {
+                if view.toasts.remove(id) {
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        id
+    }
+
+    pub(crate) fn toast_success(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
+        self.toast(crate::ui::ToastKind::Success, message, cx);
+    }
+
+    pub(crate) fn toast_error(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
+        self.toast(crate::ui::ToastKind::Error, message, cx);
+    }
+
+    pub(crate) fn toast_info(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
+        self.toast(crate::ui::ToastKind::Info, message, cx);
+    }
+
+    pub(crate) fn toast_warning(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
+        self.toast(crate::ui::ToastKind::Warning, message, cx);
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn dismiss_toast(&mut self, id: u64, cx: &mut Context<Self>) {
+        if self.toasts.remove(id) {
+            cx.notify();
+        }
+    }
+
     pub(crate) fn status_line(&self, window: &Window, cx: &App) -> String {
         if !self.move_input.is_empty() && self.focus.is_focused(window) {
             t("Move: {input} · Enter to play · Esc to cancel").replace("{input}", &self.move_input)
@@ -459,6 +504,10 @@ impl Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        theme::sync_window_appearance(matches!(
+            window.appearance(),
+            gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark
+        ));
         let viewport = window.viewport_size();
         let split = self.comparison.is_some();
         let sidebar_width = if self.preferences.show_sidebar {
@@ -585,7 +634,7 @@ impl Render for Workspace {
             .flex()
             .bg(theme::background())
             .text_color(theme::text())
-            .text_size(px(theme::FONT_BASE))
+            .text_size(px(theme::scaled_font(theme::FONT_BASE)))
             .track_focus(&self.focus)
             .key_context(if menu_active { "Menu" } else { "Board" })
             .on_key_down(cx.listener(Self::type_move))
@@ -715,6 +764,7 @@ impl Render for Workspace {
             })
             .children(self.report_dialog_overlay(cx))
             .children(self.fide_dialog_overlay(cx))
+            .children((!self.toasts.is_empty()).then(|| crate::ui::toast_overlay(&self.toasts)))
     }
 }
 
@@ -758,5 +808,68 @@ mod tests {
         // Settings stays pinned at the bottom, below Engines.
         let settings = f32::from(cx.debug_bounds("sidebar-settings").unwrap().origin.y);
         assert!(settings > *ys.last().unwrap(), "settings y {settings}");
+    }
+    #[gpui::test]
+    fn toast_queue_renders_and_dismisses(cx: &mut gpui::TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let profile_dir = profile.path().to_path_buf();
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(move |window, cx| {
+            let view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("toast-stack").is_none());
+        let id = workspace.update(cx, |view, cx| {
+            view.toast(crate::ui::ToastKind::Success, "File moved", cx)
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("toast-stack").is_some());
+        assert!(cx.debug_bounds("toast-1").is_some());
+        assert_eq!(id, 1);
+        workspace.update(cx, |view, _| {
+            assert_eq!(view.toasts.items().len(), 1);
+            assert_eq!(view.toasts.items()[0].kind, crate::ui::ToastKind::Success);
+            assert_eq!(view.toasts.items()[0].message, "File moved");
+        });
+        let error_id = workspace.update(cx, |view, cx| {
+            view.toast(crate::ui::ToastKind::Error, "Failed", cx)
+        });
+        assert_eq!(error_id, 2);
+        workspace.update(cx, |view, cx| {
+            view.toast_warning("Skipped", cx);
+        });
+        workspace.update(cx, |view, cx| {
+            view.toast_info("Heads up", cx);
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| assert_eq!(view.toasts.items().len(), 4));
+        workspace.update(cx, |view, cx| {
+            view.dismiss_toast(id, cx);
+        });
+        cx.run_until_parked();
+        let _ = id;
+        assert!(cx.debug_bounds("toast-1").is_none());
+        assert!(cx.debug_bounds("toast-2").is_some());
+        workspace.update(cx, |view, _| {
+            assert_eq!(view.toasts.items().len(), 3);
+            assert!(!view.toasts.remove(id));
+        });
+    }
+
+    #[test]
+    fn toast_queue_orders_and_removes_by_id() {
+        let mut queue = crate::ui::ToastQueue::new();
+        assert!(queue.is_empty());
+        let a = queue.push(crate::ui::ToastKind::Info, "one");
+        let b = queue.push(crate::ui::ToastKind::Error, "two");
+        assert_ne!(a, b);
+        assert_eq!(queue.items().len(), 2);
+        assert_eq!(queue.items()[0].message, "one");
+        assert!(queue.remove(a));
+        assert!(!queue.remove(a));
+        assert_eq!(queue.items().len(), 1);
+        assert_eq!(queue.items()[0].id, b);
     }
 }

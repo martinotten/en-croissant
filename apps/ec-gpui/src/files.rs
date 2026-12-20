@@ -15,6 +15,9 @@ use std::time::UNIX_EPOCH;
 
 pub(crate) const DIRECTORIES_FILE: &str = "directories.json";
 pub(crate) const DOCUMENT_DIR_KEY: &str = "document-dir";
+pub(crate) const DATABASES_DIR_KEY: &str = "databases-dir";
+pub(crate) const ENGINES_DIR_KEY: &str = "engines-dir";
+pub(crate) const PUZZLES_DIR_KEY: &str = "puzzles-dir";
 const DEFAULT_PGN: &str = "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n*";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -122,6 +125,7 @@ pub(crate) enum FileError {
     EmptyName,
     InvalidName,
     AlreadyExists,
+    InvalidMove,
     NotFound,
     NotRegularFile,
     Io(String),
@@ -133,6 +137,7 @@ impl FileError {
             Self::EmptyName => crate::i18n::text("Name is required").to_string(),
             Self::InvalidName => crate::i18n::text("Invalid file name").to_string(),
             Self::AlreadyExists => crate::i18n::text("File already exists").to_string(),
+            Self::InvalidMove => crate::i18n::text("Cannot move an item into itself").to_string(),
             Self::NotFound => crate::i18n::text("File not found").to_string(),
             Self::NotRegularFile => crate::i18n::text("Not a regular file").to_string(),
             Self::Io(error) => error.clone(),
@@ -227,12 +232,63 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), FileError> {
 /// Persists the custom document directory in `<profile>/directories.json`
 /// using the same key migration imports (`document-dir`).
 pub(crate) fn set_document_dir(profile_dir: &Path, path: &Path) -> Result<(), FileError> {
+    set_directory(profile_dir, DOCUMENT_DIR_KEY, path)
+}
+
+/// Persists one custom directory picker value in `<profile>/directories.json`
+/// using the keys migration imports (`document-dir`, `databases-dir`,
+/// `engines-dir`, `puzzles-dir`).
+pub(crate) fn set_directory(profile_dir: &Path, key: &str, path: &Path) -> Result<(), FileError> {
+    if !matches!(
+        key,
+        DOCUMENT_DIR_KEY | DATABASES_DIR_KEY | ENGINES_DIR_KEY | PUZZLES_DIR_KEY
+    ) {
+        return Err(FileError::InvalidName);
+    }
+    validate_path(path)?;
     let mut directories = read_directories(Some(profile_dir));
-    directories.insert(DOCUMENT_DIR_KEY.to_string(), path.to_path_buf());
+    directories.insert(key.to_string(), path.to_path_buf());
     let mut bytes = serde_json::to_vec_pretty(&directories)
         .map_err(|error| FileError::Io(error.to_string()))?;
     bytes.push(b'\n');
     atomic_write(&profile_dir.join(DIRECTORIES_FILE), &bytes)
+}
+
+fn validate_path(path: &Path) -> Result<(), FileError> {
+    let text = path
+        .to_str()
+        .ok_or_else(|| FileError::Io("path is not valid UTF-8".to_string()))?;
+    if text.trim().is_empty()
+        || text.trim() != text
+        || text.chars().any(|ch| ch == '\0' || ch.is_control())
+    {
+        return Err(FileError::Io("invalid directory path".to_string()));
+    }
+    Ok(())
+}
+
+/// Effective directory for a Settings → Directories row: the saved
+/// `directories.json` entry when present, otherwise the GPUI default.
+pub(crate) fn directory_path(profile_dir: Option<&Path>, key: &str) -> PathBuf {
+    if let Some(path) = read_directories(profile_dir)
+        .get(key)
+        .filter(|path| !path.as_os_str().is_empty())
+    {
+        return path.clone();
+    }
+    match key {
+        DOCUMENT_DIR_KEY => default_document_dir(),
+        DATABASES_DIR_KEY => profile_dir
+            .map(|dir| dir.join("databases"))
+            .unwrap_or_else(|| PathBuf::from("databases")),
+        ENGINES_DIR_KEY => profile_dir
+            .map(|dir| dir.join("engines"))
+            .unwrap_or_else(|| PathBuf::from("engines")),
+        PUZZLES_DIR_KEY => profile_dir
+            .map(|dir| dir.join("puzzles"))
+            .unwrap_or_else(|| PathBuf::from("puzzles")),
+        _ => default_document_dir(),
+    }
 }
 
 fn info_path(pgn_path: &Path) -> PathBuf {
@@ -639,6 +695,128 @@ pub(crate) fn duplicate_file(path: &Path) -> Result<PathBuf, FileError> {
     Err(FileError::AlreadyExists)
 }
 
+/// Returns a non-colliding base name for `source` inside `target_dir`, used
+/// for the no-overwrite conflict dialog (`study copy`, `study copy 2`, ...).
+pub(crate) fn free_move_name(target_dir: &Path, source: &Path) -> String {
+    let is_file = source
+        .symlink_metadata()
+        .map(|metadata| metadata.file_type().is_file())
+        .unwrap_or(false);
+    let base = if is_file {
+        source
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "game".to_string())
+    } else {
+        source
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "folder".to_string())
+    };
+    for attempt in 1..1000 {
+        let candidate = if attempt == 1 {
+            format!("{base} copy")
+        } else {
+            format!("{base} copy {attempt}")
+        };
+        let collision = if is_file {
+            let pgn = target_dir.join(format!("{candidate}.pgn"));
+            let info = target_dir.join(format!("{candidate}.info"));
+            exists(&pgn) || exists(&info)
+        } else {
+            exists(&target_dir.join(&candidate))
+        };
+        if !collision {
+            return candidate;
+        }
+    }
+    format!("{base} copy {}", next_copy_suffix())
+}
+
+fn next_copy_suffix() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(1);
+    COUNTER.fetch_add(1, Ordering::Relaxed)
+}
+
+/// Moves a file (with its `.info` sidecar) or directory into `target_dir`
+/// without overwriting an existing target. Returns the new path.
+pub(crate) fn move_entry(source: &Path, target_dir: &Path) -> Result<PathBuf, FileError> {
+    let name = source
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or(FileError::InvalidName)?
+        .to_string();
+    let is_file = source
+        .symlink_metadata()
+        .map_err(io_error)?
+        .file_type()
+        .is_file();
+    if is_file {
+        let stem = pgn_stem(&name)?;
+        move_entry_as(source, target_dir, &stem)
+    } else {
+        move_entry_as(source, target_dir, &name)
+    }
+}
+
+/// Moves `source` into `target_dir` under `new_name` (a PGN stem for files or
+/// a folder name for directories). Existing targets are never overwritten.
+pub(crate) fn move_entry_as(
+    source: &Path,
+    target_dir: &Path,
+    new_name: &str,
+) -> Result<PathBuf, FileError> {
+    let metadata = fs::symlink_metadata(source).map_err(io_error)?;
+    if metadata.file_type().is_symlink() {
+        return Err(FileError::NotRegularFile);
+    }
+    let target_meta = fs::symlink_metadata(target_dir).map_err(io_error)?;
+    if target_meta.file_type().is_symlink() || !target_meta.file_type().is_dir() {
+        return Err(FileError::NotRegularFile);
+    }
+    if source.parent().is_some_and(|parent| parent == target_dir)
+        && source.file_name().is_some_and(|name| {
+            metadata.file_type().is_dir() && name.to_string_lossy() == new_name
+                || metadata.file_type().is_file()
+                    && pgn_stem(&name.to_string_lossy()).is_ok_and(|stem| stem == new_name)
+        })
+    {
+        return Ok(source.to_path_buf());
+    }
+    if metadata.file_type().is_dir() {
+        let name = validate_name(new_name)?;
+        if target_dir.starts_with(source) {
+            return Err(FileError::InvalidMove);
+        }
+        let destination = target_dir.join(&name);
+        if exists(&destination) {
+            return Err(FileError::AlreadyExists);
+        }
+        fs::rename(source, &destination).map_err(io_error)?;
+        return Ok(destination);
+    }
+    if !metadata.file_type().is_file() {
+        return Err(FileError::NotRegularFile);
+    }
+    let stem = pgn_stem(new_name)?;
+    let destination = target_dir.join(format!("{stem}.pgn"));
+    let source_info = info_path(source);
+    let destination_info = info_path(&destination);
+    if exists(&destination) || exists(&destination_info) {
+        return Err(FileError::AlreadyExists);
+    }
+    let has_info = fs::symlink_metadata(&source_info)
+        .map(|metadata| metadata.file_type().is_file() && !metadata.file_type().is_symlink())
+        .unwrap_or(false);
+    rename_no_clobber(source, &destination)?;
+    if has_info && let Err(error) = rename_no_clobber(&source_info, &destination_info) {
+        let _ = rename_no_clobber(&destination, source);
+        return Err(error);
+    }
+    Ok(destination)
+}
+
 /// Permanently deletes a file with its `.info` sidecar, or a directory tree.
 pub(crate) fn delete_entry(entry: &Entry) -> Result<(), FileError> {
     match entry {
@@ -877,6 +1055,99 @@ mod tests {
             serde_json::from_slice(&fs::read(dir.path().join(DIRECTORIES_FILE)).unwrap()).unwrap();
         assert_eq!(raw.get("other"), Some(&PathBuf::from("/tmp/x")));
         assert_eq!(raw.get("document-dir"), Some(&new_dir));
+    }
+
+    #[test]
+    fn move_moves_pgn_with_sidecar_and_refuses_overwrite() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let source = create_file(root, "study", FileType::Repertoire, Some("1. e4 *")).unwrap();
+        let target = create_directory(root, "openings").unwrap();
+        let other = create_file(&target, "game", FileType::Game, Some("1. d4 *")).unwrap();
+        let _root_game = create_file(root, "game", FileType::Game, Some("1. Nf3 *")).unwrap();
+        assert_eq!(
+            move_entry(&other, root).unwrap_err(),
+            FileError::AlreadyExists
+        );
+        assert!(other.exists());
+
+        let moved = move_entry(&source, &target).unwrap();
+        assert_eq!(moved, target.join("study.pgn"));
+        assert!(!source.exists());
+        assert!(!root.join("study.info").exists());
+        let info: FileInfoMetadata =
+            serde_json::from_slice(&fs::read(target.join("study.info")).unwrap()).unwrap();
+        assert_eq!(info.kind, FileType::Repertoire);
+        assert_eq!(
+            move_entry_as(&source, &target, "x").unwrap_err(),
+            FileError::NotFound
+        );
+
+        // Renaming into a collision is refused; the suggested free name works.
+        let clash = create_file(&target, "clash", FileType::Game, Some("1. c4 *")).unwrap();
+        assert_eq!(
+            move_entry_as(&moved, &target, "clash").unwrap_err(),
+            FileError::AlreadyExists
+        );
+        assert!(clash.exists() && moved.exists());
+        let free = free_move_name(&target, &moved);
+        assert_eq!(free, "study copy");
+        let renamed = move_entry_as(&moved, &target, &free).unwrap();
+        assert_eq!(renamed, target.join("study copy.pgn"));
+        assert!(target.join("study copy.info").is_file());
+    }
+
+    #[test]
+    fn move_directory_refuses_self_nesting_and_collisions() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let a = create_directory(root, "a").unwrap();
+        let b = create_directory(&a, "b").unwrap();
+        assert_eq!(move_entry(&a, &b).unwrap_err(), FileError::InvalidMove);
+        let c = create_directory(root, "c").unwrap();
+        let child = create_file(&c, "child", FileType::Game, None).unwrap();
+        let moved = move_entry(&a, &c).unwrap();
+        assert_eq!(moved, c.join("a"));
+        assert!(moved.join("b").is_dir());
+        assert_eq!(child, c.join("child.pgn"));
+        let d = create_directory(root, "d").unwrap();
+        assert_eq!(move_entry(&moved, &d).unwrap(), d.join("a"));
+        let e = create_directory(root, "e").unwrap();
+        let a3 = create_directory(root, "a").unwrap();
+        let _blocker = create_directory(&e, "a").unwrap();
+        assert_eq!(move_entry(&a3, &e).unwrap_err(), FileError::AlreadyExists);
+    }
+
+    #[test]
+    fn directory_pickers_persist_all_directories_json_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let profile = dir.path();
+        assert_eq!(
+            directory_path(Some(profile), DATABASES_DIR_KEY),
+            profile.join("databases")
+        );
+        assert_eq!(
+            directory_path(Some(profile), ENGINES_DIR_KEY),
+            profile.join("engines")
+        );
+        assert_eq!(
+            directory_path(Some(profile), PUZZLES_DIR_KEY),
+            profile.join("puzzles")
+        );
+        let db = dir.path().join("custom-db");
+        set_directory(profile, DATABASES_DIR_KEY, &db).unwrap();
+        assert_eq!(directory_path(Some(profile), DATABASES_DIR_KEY), db);
+        let engines = dir.path().join("custom-engines");
+        set_directory(profile, ENGINES_DIR_KEY, &engines).unwrap();
+        let puzzles = dir.path().join("custom-puzzles");
+        set_directory(profile, PUZZLES_DIR_KEY, &puzzles).unwrap();
+        let raw: BTreeMap<String, PathBuf> =
+            serde_json::from_slice(&fs::read(profile.join(DIRECTORIES_FILE)).unwrap()).unwrap();
+        assert_eq!(raw.get(DATABASES_DIR_KEY), Some(&db));
+        assert_eq!(raw.get(ENGINES_DIR_KEY), Some(&engines));
+        assert_eq!(raw.get(PUZZLES_DIR_KEY), Some(&puzzles));
+        assert!(set_directory(profile, "unknown-key", &db).is_err());
+        assert!(set_directory(profile, DOCUMENT_DIR_KEY, Path::new("")).is_err());
     }
 
     #[test]

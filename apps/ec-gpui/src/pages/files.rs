@@ -17,8 +17,41 @@ enum FilesDialog {
     None,
     CreateFile,
     CreateDir,
-    Edit { path: PathBuf },
-    Delete { entry: Entry },
+    Edit {
+        path: PathBuf,
+    },
+    Delete {
+        entry: Entry,
+    },
+    MoveConflict {
+        source: PathBuf,
+        target_dir: PathBuf,
+    },
+}
+
+#[derive(Clone)]
+struct FileDrag {
+    path: PathBuf,
+    name: String,
+}
+
+struct FileDragPreview {
+    name: String,
+}
+
+impl gpui::Render for FileDragPreview {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
+        div()
+            .px(px(8.))
+            .py(px(4.))
+            .rounded(px(theme::RADIUS_SM))
+            .bg(theme::surface())
+            .border_1()
+            .border_color(theme::border())
+            .text_size(px(theme::FONT_XS))
+            .text_color(theme::text())
+            .child(self.name.clone())
+    }
 }
 
 pub(crate) struct FilesState {
@@ -29,7 +62,7 @@ pub(crate) struct FilesState {
     pub(crate) edit_name: Entity<TextField>,
     entries: Vec<Entry>,
     root: Option<PathBuf>,
-    error: Option<String>,
+    pub(crate) error: Option<String>,
     dialog_error: Option<String>,
     selected: Option<PathBuf>,
     filter: Option<FileType>,
@@ -126,6 +159,7 @@ impl FilesState {
             FilesDialog::CreateDir => "New folder",
             FilesDialog::Edit { .. } => "Edit file",
             FilesDialog::Delete { .. } => "Delete file",
+            FilesDialog::MoveConflict { .. } => "Move file",
             FilesDialog::None => "",
         }
     }
@@ -374,6 +408,54 @@ impl Workspace {
         self.files_request_delete(entry, cx);
     }
 
+    /// Handles dropping a dragged file/folder onto a directory (or the root
+    /// drop zone). Existing destinations are never overwritten; a conflict
+    /// opens a confirmation dialog offering a free name.
+    pub(crate) fn files_drop_move(
+        &mut self,
+        source: PathBuf,
+        target_dir: PathBuf,
+        cx: &mut Context<Self>,
+    ) {
+        if source == target_dir || source.parent() == Some(target_dir.as_path()) {
+            return;
+        }
+        match files::move_entry(&source, &target_dir) {
+            Ok(path) => {
+                self.files.expanded.insert(target_dir.clone());
+                self.files_refresh(cx);
+                self.files_select_path(path.clone(), cx);
+                let name = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| path.display().to_string());
+                self.toast_success(
+                    format!("{} {} → {}", t("Moved"), name, target_dir.display()),
+                    cx,
+                );
+                cx.notify();
+            }
+            Err(FileError::AlreadyExists) => {
+                let suggested = files::free_move_name(&target_dir, &source);
+                self.files
+                    .edit_name
+                    .update(cx, |field, cx| field.set_text(suggested.clone(), cx));
+                self.files.dialog_error = Some(format!(
+                    "{} {}",
+                    t("A file with that name already exists in the target folder."),
+                    t("Enter a new name to move without overwriting.")
+                ));
+                self.files.dialog = FilesDialog::MoveConflict { source, target_dir };
+                cx.notify();
+            }
+            Err(error) => {
+                self.files.error = Some(error.message());
+                self.toast_error(error.message(), cx);
+                cx.notify();
+            }
+        }
+    }
+
     pub(crate) fn files_dialog_cancel(&mut self, cx: &mut Context<Self>) {
         self.files.dialog = FilesDialog::None;
         self.files.dialog_error = None;
@@ -439,9 +521,30 @@ impl Workspace {
                     self.files.dialog_error = None;
                     self.files.selected = None;
                     self.files_refresh(cx);
+                    self.toast_success(t("File deleted"), cx);
                 }
-                Err(error) => self.files.dialog_error = Some(error.message()),
+                Err(error) => {
+                    self.files.dialog_error = Some(error.message());
+                    self.toast_error(error.message(), cx);
+                }
             },
+            FilesDialog::MoveConflict { source, target_dir } => {
+                let name = self.files.edit_name.read(cx).text();
+                match files::move_entry_as(&source, &target_dir, &name) {
+                    Ok(path) => {
+                        self.files.dialog = FilesDialog::None;
+                        self.files.dialog_error = None;
+                        self.files.expanded.insert(target_dir.clone());
+                        self.files_refresh(cx);
+                        self.files_select_path(path, cx);
+                        self.toast_success(t("Moved"), cx);
+                    }
+                    Err(error) => {
+                        self.files.dialog_error = Some(error.message());
+                        self.toast_error(error.message(), cx);
+                    }
+                }
+            }
             FilesDialog::None => {}
         }
         cx.notify();
@@ -459,9 +562,11 @@ impl Workspace {
                 self.files.error = None;
                 self.files_refresh(cx);
                 self.files_select_path(path, cx);
+                self.toast_success(t("File duplicated"), cx);
             }
             Err(error) => {
                 self.files.error = Some(error.message());
+                self.toast_error(error.message(), cx);
                 cx.notify();
             }
         }
@@ -484,9 +589,11 @@ impl Workspace {
             Ok(()) => {
                 self.files.error = None;
                 self.files_refresh(cx);
+                self.toast_success(format!("{}: {}", t("Directory saved"), path.display()), cx);
             }
             Err(error) => {
                 self.files.error = Some(error.message());
+                self.toast_error(error.message(), cx);
                 cx.notify();
             }
         }
@@ -816,13 +923,20 @@ impl Workspace {
 
         let mut tree = div()
             .id("files-tree")
+            .debug_selector(|| "files-tree".into())
             .flex()
             .flex_col()
             .gap(px(1.))
             .flex_1()
-            .min_h_0()
+            .min_h(px(120.))
+            .min_w_0()
             .overflow_y_scroll()
-            .p(px(4.));
+            .p(px(4.))
+            .on_drop(cx.listener(|view, drag: &FileDrag, _, cx| {
+                if let Some(root) = view.files.root.clone() {
+                    view.files_drop_move(drag.path.clone(), root, cx);
+                }
+            }));
         if let Some(error) = &self.files.error {
             tree = tree.child(
                 div()
@@ -984,6 +1098,25 @@ impl Workspace {
                         }
                     },
                 ));
+                let drag_path = entry.path().to_path_buf();
+                let drag_name = entry.name().to_string();
+                row = row.on_drag(
+                    FileDrag {
+                        path: drag_path,
+                        name: drag_name,
+                    },
+                    |drag, _, _, cx| {
+                        cx.new(|_| FileDragPreview {
+                            name: drag.name.clone(),
+                        })
+                    },
+                );
+                if is_dir {
+                    let target_path = entry.path().to_path_buf();
+                    row = row.on_drop(cx.listener(move |view, drag: &FileDrag, _, cx| {
+                        view.files_drop_move(drag.path.clone(), target_path.clone(), cx);
+                    }));
+                }
                 tree = tree.child(row);
             }
         }
@@ -1357,6 +1490,35 @@ impl Workspace {
                     .child(self.files_field_row("Name", self.files.edit_name.clone()))
                     .child(self.files_type_picker(false, cx));
             }
+            FilesDialog::MoveConflict { source, target_dir } => {
+                let source_name = source
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                body = body
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_SM))
+                            .text_color(theme::text())
+                            .child(format!(
+                                "{} {}",
+                                t("A file with that name already exists in the target folder."),
+                                t("Existing files are never overwritten.")
+                            )),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(format!(
+                                "{}: {} → {}",
+                                source_name,
+                                source.display(),
+                                target_dir.display()
+                            )),
+                    )
+                    .child(self.files_field_row("New name", self.files.edit_name.clone()));
+            }
             FilesDialog::Delete { entry } => {
                 let name = entry.name().to_string();
                 let (message, detail) = match entry {
@@ -1432,6 +1594,8 @@ impl Workspace {
             _ => {
                 let label = if matches!(self.files.dialog, FilesDialog::Edit { .. }) {
                     "Save"
+                } else if matches!(self.files.dialog, FilesDialog::MoveConflict { .. }) {
+                    "Move"
                 } else {
                     "Create"
                 };
@@ -1579,7 +1743,7 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{Entity, TestAppContext, VisualTestContext};
+    use gpui::{Entity, MouseButton, TestAppContext, VisualTestContext};
 
     fn open_files<'a>(
         cx: &'a mut TestAppContext,
@@ -1830,5 +1994,85 @@ mod tests {
         workspace.read_with(cx, |view, app| {
             assert!(view.files_visible_rows(app).is_empty());
         });
+    }
+    #[gpui::test]
+    fn drag_moves_between_directories_and_conflicts_never_overwrite(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let docs = tempfile::tempdir().unwrap();
+        let archive = files::create_directory(docs.path(), "archive").unwrap();
+        let study = files::create_file(docs.path(), "study", FileType::Repertoire, Some("1. e4 *"))
+            .unwrap();
+        let (workspace, cx) = open_files(cx, profile.path(), docs.path());
+        cx.run_until_parked();
+        // Rows sort directories first: file-row-0 archive, file-row-1 study.
+        let from = cx.debug_bounds("file-row-1").unwrap().center();
+        let to = cx.debug_bounds("file-row-0").unwrap().center();
+        cx.simulate_mouse_down(from, MouseButton::Left, Default::default());
+        cx.simulate_mouse_move(
+            from + gpui::point(px(10.), px(0.)),
+            MouseButton::Left,
+            Default::default(),
+        );
+        cx.simulate_mouse_move(to, MouseButton::Left, Default::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, Default::default());
+        cx.run_until_parked();
+        let moved = archive.join("study.pgn");
+        assert!(moved.is_file(), "drag should move the PGN into archive");
+        assert!(archive.join("study.info").is_file());
+        assert!(!study.exists());
+        assert!(!docs.path().join("study.info").exists());
+        workspace.read_with(cx, |view, _| {
+            assert!(!view.toasts.is_empty(), "move should raise a toast");
+        });
+
+        // Conflict: archive already has a different file with the same name.
+        let _root_clash =
+            files::create_file(docs.path(), "clash", FileType::Game, Some("1. d4 *")).unwrap();
+        let target_clash =
+            files::create_file(&archive, "clash", FileType::Game, Some("1. c4 *")).unwrap();
+        workspace.update(cx, |view, cx| view.files_refresh(cx));
+        cx.run_until_parked();
+        // Rows: archive (0), archive/clash (1), archive/study (2), root clash (3).
+        let from = cx.debug_bounds("file-row-3").unwrap().center();
+        let to = cx.debug_bounds("file-row-0").unwrap().center();
+        cx.simulate_mouse_down(from, MouseButton::Left, Default::default());
+        cx.simulate_mouse_move(
+            from + gpui::point(px(10.), px(0.)),
+            MouseButton::Left,
+            Default::default(),
+        );
+        cx.simulate_mouse_move(to, MouseButton::Left, Default::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("files-dialog").is_some());
+        assert_eq!(std::fs::read_to_string(&target_clash).unwrap(), "1. c4 *");
+        assert!(docs.path().join("clash.pgn").is_file());
+        workspace.read_with(cx, |view, app| {
+            assert_eq!(view.files.edit_name.read(app).text(), "clash copy");
+        });
+        click(cx, "files-dialog-cancel");
+        assert!(docs.path().join("clash.pgn").is_file());
+        assert_eq!(std::fs::read_to_string(&target_clash).unwrap(), "1. c4 *");
+
+        // Repeating and confirming moves under the suggested free name.
+        let from = cx.debug_bounds("file-row-3").unwrap().center();
+        let to = cx.debug_bounds("file-row-0").unwrap().center();
+        cx.simulate_mouse_down(from, MouseButton::Left, Default::default());
+        cx.simulate_mouse_move(
+            from + gpui::point(px(10.), px(0.)),
+            MouseButton::Left,
+            Default::default(),
+        );
+        cx.simulate_mouse_move(to, MouseButton::Left, Default::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, Default::default());
+        cx.run_until_parked();
+        click(cx, "files-dialog-submit");
+        assert!(cx.debug_bounds("files-dialog").is_none());
+        assert!(!docs.path().join("clash.pgn").exists());
+        assert_eq!(std::fs::read_to_string(&target_clash).unwrap(), "1. c4 *");
+        assert_eq!(
+            std::fs::read_to_string(archive.join("clash copy.pgn")).unwrap(),
+            "1. d4 *"
+        );
     }
 }

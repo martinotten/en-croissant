@@ -1,0 +1,9 @@
+[package]
+name = "ec-i18n"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Interface translations from the React/Tauri app with English fallback"
+
+[dependencies]
+serde_json = "1.0"

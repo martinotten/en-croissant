@@ -12,6 +12,7 @@ ec-accounts = { path = "../../crates/ec-accounts" }
 ec-db = { path = "../../crates/ec-db" }
 ec-domain = { path = "../../crates/ec-domain" }
 ec-game = { path = "../../crates/ec-game" }
+ec-i18n = { path = "../../crates/ec-i18n" }
 ec-practice = { path = "../../crates/ec-practice" }
 ec-migration = { path = "../../crates/ec-migration" }
 ec-puzzles = { path = "../../crates/ec-puzzles" }
