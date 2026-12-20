@@ -15,6 +15,7 @@ mod comment;
 mod data;
 mod diagram;
 mod document;
+mod fide;
 mod files;
 mod i18n;
 mod image_export;
@@ -28,6 +29,7 @@ mod migration;
 mod navigation;
 mod notation;
 mod pages;
+mod player_card;
 mod preferences;
 mod profile;
 mod report;
@@ -1597,6 +1599,7 @@ fn bind_keys(cx: &mut App) {
     menus::init(cx);
     comment::init(cx);
     text_input::init(cx);
+    pages::accounts::init_import_keys(cx);
 }
 
 fn main() {

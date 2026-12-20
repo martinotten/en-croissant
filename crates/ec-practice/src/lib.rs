@@ -44,6 +44,7 @@ pub use session::{
     INCORRECT_PAUSE_MS, SYNC_MESSAGE_TIMEOUT_MS,
 };
 pub use tree_utils::{
-    find_fen, half_moves_at, is_prefix, next_position, node_at_path, path_key, resolve_node,
-    root_half_moves, tree_iterator, NextPositionResult, SoundCue, TreeEntry, TreeIter,
+    find_fen, half_moves_at, is_prefix, next_position, node_at_path, node_path, path_key,
+    resolve_node, root_half_moves, tree_iterator, NextPositionResult, SoundCue, TreeEntry,
+    TreeIter,
 };
