@@ -4,10 +4,15 @@ use crate::i18n::text as t;
 use crate::pages::databases::fen_editor::{self, FenSearchState};
 use crate::text_input::TextField;
 use crate::theme::{self, PieceSet};
-use crate::ui::button;
+use crate::ui::{button, select_option, select_trigger};
 use ec_db::opening::OutOpening;
 use ec_domain::Tree;
-use gpui::{Context, Div, Entity, div, img, prelude::*, px};
+use gpui::{
+    Anchor, Bounds, BoxShadow, Context, Div, Entity, Pixels, anchored, canvas, deferred, div, img,
+    point, prelude::*, px,
+};
+use std::cell::Cell;
+use std::rc::Rc;
 const WHITE_PIECES: [char; 6] = ['K', 'Q', 'R', 'B', 'N', 'P'];
 const BLACK_PIECES: [char; 6] = ['k', 'q', 'r', 'b', 'n', 'p'];
 
@@ -23,11 +28,12 @@ pub struct Setup {
     flipped: bool,
     board_image: Option<&'static str>,
     fen_field: Option<Entity<TextField>>,
-    ep_field: Option<Entity<TextField>>,
     halfmove_field: Option<Entity<TextField>>,
     fullmove_field: Option<Entity<TextField>>,
     fen_search: FenSearchState,
     fen_error: String,
+    ep_open: bool,
+    ep_anchor: Rc<Cell<Option<Bounds<Pixels>>>>,
 }
 
 impl Setup {
@@ -44,11 +50,12 @@ impl Setup {
             flipped: false,
             board_image: None,
             fen_field: None,
-            ep_field: None,
             halfmove_field: None,
             fullmove_field: None,
             fen_search: FenSearchState::default(),
             fen_error: String::new(),
+            ep_open: false,
+            ep_anchor: Rc::new(Cell::new(None)),
         };
         setup.load_fen(fen);
         setup
@@ -99,23 +106,11 @@ impl Setup {
                     });
                 })
         });
-        let ep_weak = weak.clone();
-        let ep_field = cx.new(|cx| {
-            TextField::new(cx, "-")
-                .with_identity("setup-en-passant", t("En passant"))
-                .without_icon()
-                .with_inline()
-                .with_font_size(theme::FONT_SM)
-                .with_on_change(move |text, cx| {
-                    let _ = ep_weak.update(cx, |view, cx| view.setup_ep_changed(text, cx));
-                })
-        });
         let half_weak = weak.clone();
         let halfmove_field = cx.new(|cx| {
             TextField::new(cx, "0")
                 .with_identity("setup-halfmove", t("Halfmove clock"))
                 .without_icon()
-                .with_inline()
                 .with_font_size(theme::FONT_SM)
                 .with_on_change(move |text, cx| {
                     let _ = half_weak.update(cx, |view, cx| view.setup_halfmove_changed(text, cx));
@@ -126,14 +121,12 @@ impl Setup {
             TextField::new(cx, "1")
                 .with_identity("setup-fullmove", t("Fullmove number"))
                 .without_icon()
-                .with_inline()
                 .with_font_size(theme::FONT_SM)
                 .with_on_change(move |text, cx| {
                     let _ = full_weak.update(cx, |view, cx| view.setup_fullmove_changed(text, cx));
                 })
         });
         self.fen_field = Some(fen_field);
-        self.ep_field = Some(ep_field);
         self.halfmove_field = Some(halfmove_field);
         self.fullmove_field = Some(fullmove_field);
         self.sync_fields(cx);
@@ -143,11 +136,6 @@ impl Setup {
         let fen = self.fen();
         if let Some(field) = self.fen_field.clone() {
             field.update(cx, |field, cx| field.set_text_quiet(fen, cx));
-        }
-        if let Some(field) = self.ep_field.clone() {
-            field.update(cx, |field, cx| {
-                field.set_text_quiet(self.en_passant.clone(), cx)
-            });
         }
         if let Some(field) = self.halfmove_field.clone() {
             field.update(cx, |field, cx| {
@@ -190,6 +178,7 @@ impl Setup {
         self.halfmove = fields.next().unwrap_or("0").to_string();
         self.fullmove = fields.next().unwrap_or("1").to_string();
         self.fen_error.clear();
+        self.ep_open = false;
     }
 
     /// Generates the FEN represented by the current editor state.
@@ -229,18 +218,56 @@ impl Setup {
             "" => "-",
             value => value,
         };
-        let halfmove = match self.halfmove.trim() {
-            "" => "0",
-            value => value,
-        };
-        let fullmove = match self.fullmove.trim() {
-            "" => "1",
-            value => value,
-        };
+        let halfmove = self.halfmove.trim();
+        let fullmove = self.fullmove.trim();
         format!(
             "{placement} {} {rights} {ep} {halfmove} {fullmove}",
             self.side
         )
+    }
+
+    fn ep_options(&self) -> Vec<String> {
+        let mut options = vec!["-".to_string()];
+        let (pawn_row, target_row, rank) = if self.side == 'w' {
+            (3usize, 2usize, '6')
+        } else {
+            (4usize, 5usize, '3')
+        };
+        let pawn = if self.side == 'w' { 'p' } else { 'P' };
+        for file in 0..8usize {
+            if self.board[pawn_row * 8 + file] == pawn && self.board[target_row * 8 + file] == ' ' {
+                options.push(format!("{}{rank}", (b'a' + file as u8) as char));
+            }
+        }
+        let current = self.en_passant.trim();
+        if !current.is_empty() && !options.iter().any(|option| option == current) {
+            options.push(current.to_string());
+        }
+        options
+    }
+
+    fn validation_error(&self) -> Result<(), String> {
+        let halfmove = self.halfmove.trim();
+        if halfmove.is_empty()
+            || !halfmove.chars().all(|ch| ch.is_ascii_digit())
+            || halfmove.parse::<u32>().is_err()
+        {
+            return Err(
+                crate::i18n::tr(crate::i18n::current_locale(), "Errors.InvalidHaldmoves")
+                    .to_owned(),
+            );
+        }
+        let fullmove = self.fullmove.trim();
+        if fullmove.is_empty()
+            || !fullmove.chars().all(|ch| ch.is_ascii_digit())
+            || !matches!(fullmove.parse::<u32>(), Ok(value) if value > 0)
+        {
+            return Err(
+                crate::i18n::tr(crate::i18n::current_locale(), "Errors.InvalidFullmoves")
+                    .to_owned(),
+            );
+        }
+        fen_editor::validate_fen(&self.fen())
     }
 
     fn clear_board(&mut self) {
@@ -271,7 +298,7 @@ impl Setup {
         cx: &mut Context<Workspace>,
     ) -> Div {
         let fen = self.fen();
-        let validation = fen_editor::validate_fen(&fen);
+        let validation = self.validation_error();
         let valid = validation.is_ok();
         let status = match &validation {
             Ok(()) => t("Valid position").to_owned(),
@@ -445,30 +472,103 @@ impl Setup {
                     })),
             );
 
-        let field_box = |label: &'static str,
-                         entity: Option<Entity<TextField>>,
-                         value: &str,
-                         debug: &'static str,
-                         cx: &mut Context<Workspace>| {
-            let mut boxed = div().flex().flex_col().gap(px(2.)).min_w_0().child(
-                div()
-                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
-                    .text_color(theme::dimmed())
-                    .child(t(label)),
-            );
-            let content = match entity {
-                Some(field) => div().child(field),
-                None => div()
-                    .debug_selector(move || debug.into())
-                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
-                    .text_color(theme::text())
-                    .child(value.to_string()),
-            };
-            boxed = boxed.child(content);
-            let _ = cx;
-            boxed
+        let field_column = |label: &'static str, content: Div| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .min_w_0()
+                .child(
+                    div()
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                        .text_color(theme::dimmed())
+                        .child(t(label)),
+                )
+                .child(content)
+        };
+        let ep_value = {
+            let value = self.en_passant.trim();
+            if value.is_empty() {
+                "-".to_string()
+            } else {
+                value.to_string()
+            }
+        };
+        let ep_anchor = self.ep_anchor.clone();
+        let ep_trigger = select_trigger(
+            "setup-en-passant-select",
+            t("En passant"),
+            ep_value.clone(),
+            self.ep_open,
+        )
+        .debug_selector(|| "setup-en-passant-select".into())
+        .on_click(cx.listener(|view, _, _, cx| view.setup_toggle_ep(cx)));
+        let ep_control = div().relative().min_w_0().w_full().child(ep_trigger).child(
+            canvas(
+                move |bounds, _, _| ep_anchor.set(Some(bounds)),
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset_0(),
+        );
+        let ep_overlay = if self.ep_open
+            && let Some(bounds) = self.ep_anchor.get()
+        {
+            let options = self.ep_options();
+            let mut menu = div()
+                .id("setup-en-passant-menu")
+                .debug_selector(|| "setup-en-passant-menu".into())
+                .role(gpui::Role::Menu)
+                .occlude()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .p(px(4.))
+                .w(px(f32::from(bounds.size.width).max(120.)))
+                .max_h(px(220.))
+                .overflow_y_scroll()
+                .rounded(px(theme::RADIUS_SM))
+                .border_1()
+                .border_color(theme::border())
+                .bg(theme::overlay())
+                .shadow(vec![
+                    BoxShadow::new(px(0.), px(8.), gpui::hsla(0., 0., 0., 0.35))
+                        .blur_radius(px(18.))
+                        .spread_radius(px(1.)),
+                ])
+                .on_mouse_down_out(cx.listener(|view, _, _, cx| view.setup_close_ep(cx)));
+            for option in options {
+                let selected = ep_value == option;
+                let debug = format!("setup-en-passant-option-{option}");
+                let value = option.clone();
+                menu = menu.child(
+                    select_option(
+                        format!("setup-en-passant-option-{option}"),
+                        option,
+                        selected,
+                    )
+                    .debug_selector(move || debug.clone())
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        view.setup_set_ep(value.clone(), cx);
+                    })),
+                );
+            }
+            Some(
+                deferred(
+                    anchored()
+                        .attach(bounds, Anchor::BottomLeft)
+                        .offset(point(px(0.), px(4.)))
+                        .snap_to_window_with_margin(px(8.))
+                        .child(menu),
+                )
+                .with_priority(90)
+                .into_any_element(),
+            )
+        } else {
+            None
         };
 
+        let fen_anchor = self.fen_search.anchor_store();
         let fen_area = {
             let input = match self.fen_field.clone() {
                 Some(field) => div()
@@ -490,6 +590,7 @@ impl Setup {
                 .child(section_label("FEN"))
                 .child(
                     div()
+                        .relative()
                         .flex()
                         .items_center()
                         .gap(px(4.))
@@ -503,6 +604,14 @@ impl Setup {
                             theme::border()
                         })
                         .bg(theme::surface())
+                        .child(
+                            canvas(
+                                move |bounds, _, _| fen_anchor.set(Some(bounds)),
+                                |_, _, _, _| {},
+                            )
+                            .absolute()
+                            .inset_0(),
+                        )
                         .child(input),
                 );
             if !self.fen_error.is_empty() {
@@ -513,111 +622,47 @@ impl Setup {
                         .child(self.fen_error.clone()),
                 );
             }
-            if self.fen_search.open {
-                let results = self.fen_search.results.clone();
-                let selected = self.fen_search.selected;
-                let loading = self.fen_search.loading;
-                let mut list = div()
-                    .id("setup-fen-options")
-                    .debug_selector(|| "setup-fen-options".into())
-                    .role(gpui::Role::Menu)
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .p(px(4.))
-                    .rounded(px(theme::RADIUS_SM))
-                    .border_1()
-                    .border_color(theme::border())
-                    .bg(theme::surface())
-                    .max_h(px(210.))
-                    .overflow_y_scroll();
-                if results.is_empty() {
-                    if !loading {
-                        list = list.child(
-                            div()
-                                .px(px(6.))
-                                .py(px(4.))
-                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
-                                .text_color(theme::dimmed())
-                                .child(t("No matching openings")),
-                        );
-                    }
-                } else {
-                    for (index, opening) in results.into_iter().enumerate() {
-                        let is_selected = selected == Some(index);
-                        let name = opening.name.clone();
-                        let fen_text = opening.fen.clone();
-                        list = list.child(
-                            div()
-                                .id(("setup-fen-option", index))
-                                .debug_selector(move || format!("setup-fen-option-{index}"))
-                                .role(gpui::Role::MenuItem)
-                                .aria_label(name.clone())
-                                .aria_selected(is_selected)
-                                .tab_index(0)
-                                .focus(|s| s.bg(theme::surface_hover()))
-                                .flex()
-                                .flex_col()
-                                .gap(px(1.))
-                                .min_w_0()
-                                .px(px(6.))
-                                .py(px(4.))
-                                .rounded(px(theme::RADIUS_XS))
-                                .cursor_pointer()
-                                .when(is_selected, |d| d.bg(theme::primary_light()))
-                                .hover(|s| s.bg(theme::surface_hover()))
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
-                                        .text_color(theme::text())
-                                        .child(name),
-                                )
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
-                                        .text_color(theme::dimmed())
-                                        .child(fen_text),
-                                )
-                                .on_click(cx.listener(move |view, _, _, cx| {
-                                    view.setup_fen_select(index, cx);
-                                })),
-                        );
-                    }
-                }
-                area = area.child(list);
-            }
             area
         };
 
+        let half_control = match self.halfmove_field.clone() {
+            Some(field) => div().child(field),
+            None => div()
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
+                .text_color(theme::text())
+                .child(self.halfmove.clone()),
+        };
+        let full_control = match self.fullmove_field.clone() {
+            Some(field) => div().child(field),
+            None => div()
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
+                .text_color(theme::text())
+                .child(self.fullmove.clone()),
+        };
         let fields = div()
             .flex()
             .flex_wrap()
             .items_start()
             .gap(px(theme::scaled_font(10.)))
             .min_w_0()
-            .child(div().flex_1().min_w(px(100.)).child(field_box(
-                "En passant",
-                self.ep_field.clone(),
-                &self.en_passant,
-                "setup-en-passant",
-                cx,
-            )))
-            .child(div().flex_1().min_w(px(100.)).child(field_box(
-                "Halfmove clock",
-                self.halfmove_field.clone(),
-                &self.halfmove,
-                "setup-halfmove",
-                cx,
-            )))
-            .child(div().flex_1().min_w(px(100.)).child(field_box(
-                "Fullmove number",
-                self.fullmove_field.clone(),
-                &self.fullmove,
-                "setup-fullmove",
-                cx,
-            )));
+            .child(
+                div()
+                    .w(px(theme::scaled_font(110.)))
+                    .flex_none()
+                    .child(field_column("En passant", ep_control)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(theme::scaled_font(100.)))
+                    .child(field_column("Halfmove clock", half_control)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(theme::scaled_font(100.)))
+                    .child(field_column("Fullmove number", full_control)),
+            );
 
         let actions = div()
             .flex()
@@ -695,7 +740,7 @@ impl Setup {
             )
             .child(actions);
 
-        div()
+        let mut root = div()
             .flex()
             .flex_1()
             .min_h_0()
@@ -713,7 +758,20 @@ impl Setup {
                     .min_h_0()
                     .overflow_y_scroll()
                     .child(controls),
-            )
+            );
+        if let Some(overlay) = ep_overlay {
+            root = root.child(overlay);
+        }
+        if let Some(overlay) = fen_editor::fen_autocomplete_popover(
+            "setup",
+            &self.fen_search,
+            cx,
+            |view, index, cx| view.setup_fen_select(index, cx),
+            |view, cx| view.setup_fen_close(cx),
+        ) {
+            root = root.child(overlay);
+        }
+        root
     }
 }
 
@@ -750,6 +808,7 @@ impl Workspace {
 
     pub(crate) fn setup_side(&mut self, side: char, cx: &mut Context<Self>) {
         self.setup_board.side = if side == 'b' { 'b' } else { 'w' };
+        self.setup_board.ep_open = false;
         self.setup_clear_error();
         self.setup_sync_fields(cx);
         cx.notify();
@@ -766,6 +825,7 @@ impl Workspace {
 
     pub(crate) fn setup_start(&mut self, cx: &mut Context<Self>) {
         self.setup_board.reset();
+        self.setup_board.ep_open = false;
         self.setup_clear_error();
         self.setup_board.fen_search.reset();
         self.setup_sync_fields(cx);
@@ -775,6 +835,7 @@ impl Workspace {
     pub(crate) fn setup_empty(&mut self, cx: &mut Context<Self>) {
         self.setup_board.clear_board();
         self.setup_board.brush = None;
+        self.setup_board.ep_open = false;
         self.setup_clear_error();
         self.setup_board.fen_search.reset();
         self.setup_sync_fields(cx);
@@ -792,10 +853,20 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(crate) fn setup_ep_changed(&mut self, text: String, cx: &mut Context<Self>) {
-        self.setup_board.en_passant = text.trim().to_ascii_lowercase();
-        self.setup_board.fen_error.clear();
-        self.message.clear();
+    pub(crate) fn setup_toggle_ep(&mut self, cx: &mut Context<Self>) {
+        self.setup_board.ep_open = !self.setup_board.ep_open;
+        cx.notify();
+    }
+
+    pub(crate) fn setup_close_ep(&mut self, cx: &mut Context<Self>) {
+        self.setup_board.ep_open = false;
+        cx.notify();
+    }
+
+    pub(crate) fn setup_set_ep(&mut self, value: String, cx: &mut Context<Self>) {
+        self.setup_board.en_passant = value;
+        self.setup_board.ep_open = false;
+        self.setup_clear_error();
         if let Some(field) = self.setup_board.fen_field.clone() {
             let fen = self.setup_board.fen();
             field.update(cx, |field, cx| field.set_text_quiet(fen, cx));
@@ -805,6 +876,7 @@ impl Workspace {
 
     pub(crate) fn setup_halfmove_changed(&mut self, text: String, cx: &mut Context<Self>) {
         self.setup_board.halfmove = text.trim().to_string();
+        self.setup_board.ep_open = false;
         self.setup_board.fen_error.clear();
         self.message.clear();
         if let Some(field) = self.setup_board.fen_field.clone() {
@@ -816,6 +888,7 @@ impl Workspace {
 
     pub(crate) fn setup_fullmove_changed(&mut self, text: String, cx: &mut Context<Self>) {
         self.setup_board.fullmove = text.trim().to_string();
+        self.setup_board.ep_open = false;
         self.setup_board.fen_error.clear();
         self.message.clear();
         if let Some(field) = self.setup_board.fen_field.clone() {
@@ -826,6 +899,7 @@ impl Workspace {
     }
 
     pub(crate) fn setup_fen_changed(&mut self, text: String, cx: &mut Context<Self>) {
+        self.setup_board.ep_open = false;
         self.setup_board
             .fen_search
             .schedule(text, cx, |view, generation, query, results, cx| {
@@ -901,9 +975,7 @@ impl Workspace {
 
     pub(crate) fn setup_fen_escape(&mut self, cx: &mut Context<Self>) {
         if self.setup_board.fen_search.open {
-            self.setup_board.fen_search.close();
-            self.setup_board.fen_search.results.clear();
-            cx.notify();
+            self.setup_fen_close(cx);
         } else {
             self.setup_board.fen_error.clear();
             self.setup_sync_fields(cx);
@@ -911,9 +983,15 @@ impl Workspace {
         }
     }
 
+    pub(crate) fn setup_fen_close(&mut self, cx: &mut Context<Self>) {
+        self.setup_board.fen_search.close();
+        self.setup_board.fen_search.results.clear();
+        cx.notify();
+    }
+
     pub(crate) fn setup_apply(&mut self, cx: &mut Context<Self>) {
         let fen = self.setup_board.fen();
-        match fen_editor::validate_fen(&fen) {
+        match self.setup_board.validation_error() {
             Ok(()) => match Tree::from_fen(&fen) {
                 Ok(mut tree) => {
                     if self.setup_board.flipped {
@@ -1083,7 +1161,7 @@ mod tests {
         for id in [
             "setup-board",
             "setup-fen-input",
-            "setup-en-passant",
+            "setup-en-passant-select",
             "setup-halfmove",
             "setup-fullmove",
             "setup-side-w",
@@ -1118,13 +1196,13 @@ mod tests {
             cx.notify();
         });
 
-        // Side to move, castling rights, en passant and move clocks update FEN.
+        // Side to move, castling rights and move clocks update FEN.
         click_id(cx, "setup-side-b");
         click_id(cx, "setup-castle-K");
-        let ep = cx.debug_bounds("setup-en-passant").unwrap().center();
-        cx.simulate_click(ep, Default::default());
-        cx.simulate_keystrokes(shortcut!("a"));
-        cx.simulate_input("d6");
+        click_id(cx, "setup-en-passant-select");
+        assert!(cx.debug_bounds("setup-en-passant-menu").is_some());
+        assert!(cx.debug_bounds("setup-en-passant-option--").is_some());
+        click_id(cx, "setup-en-passant-option--");
         let half = cx.debug_bounds("setup-halfmove").unwrap().center();
         cx.simulate_click(half, Default::default());
         cx.simulate_keystrokes(shortcut!("a"));
@@ -1137,22 +1215,16 @@ mod tests {
         workspace.update(cx, |view, cx| {
             assert_eq!(view.setup_board.side, 'b');
             assert!(!view.setup_board.castling[0]);
-            assert_eq!(view.setup_board.en_passant, "d6");
+            assert_eq!(view.setup_board.en_passant, "-");
             assert_eq!(view.setup_board.halfmove, "4");
             assert_eq!(view.setup_board.fullmove, "12");
             let fen = view.setup_board.fen();
             assert!(fen.contains(" b Qkq "), "{fen}");
-            assert!(fen.ends_with(" d6 4 12"), "{fen}");
+            assert!(fen.ends_with(" - 4 12"), "{fen}");
             cx.notify();
         });
 
-        // Clear the en passant square again so the position is legal, then
-        // flip, apply and start analysis from the new tab.
-        let ep = cx.debug_bounds("setup-en-passant").unwrap().center();
-        cx.simulate_click(ep, Default::default());
-        cx.simulate_keystrokes(shortcut!("a"));
-        cx.simulate_input("-");
-        cx.run_until_parked();
+        // Flip, apply and start analysis from the new tab.
         click_id(cx, "setup-flip");
         workspace.update(cx, |view, _| assert!(view.setup_board.flipped));
         let before_tabs = workspace.read_with(cx, |view, _| view.documents.len());
@@ -1203,6 +1275,109 @@ mod tests {
         let _ = before_tabs;
     }
 
+    #[test]
+    fn ep_options_only_offer_legal_squares_and_numeric_fields_validate() {
+        let setup = Setup::new("4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1");
+        let options = setup.ep_options();
+        assert_eq!(options, vec!["-".to_string(), "d6".to_string()]);
+
+        let setup = Setup::new("4k3/8/8/8/4Pp2/8/8/4K3 b - - 0 1");
+        assert_eq!(setup.ep_options(), vec!["-".to_string(), "e3".to_string()]);
+
+        let mut setup = Setup::new(&Tree::default().fen());
+        setup.halfmove = "12a".into();
+        assert!(setup.validation_error().unwrap_err().contains("halfmove"));
+        setup.halfmove = "".into();
+        assert!(setup.validation_error().unwrap_err().contains("halfmove"));
+        setup.halfmove = "4".into();
+        setup.fullmove = "0".into();
+        assert!(setup.validation_error().unwrap_err().contains("fullmove"));
+        setup.fullmove = "nope".into();
+        assert!(setup.validation_error().unwrap_err().contains("fullmove"));
+        setup.fullmove = "12".into();
+        assert!(setup.validation_error().is_ok());
+    }
+
+    #[gpui::test]
+    fn setup_ep_select_and_invalid_numeric_fields(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| {
+            let doc = view.documents[view.game].clone();
+            doc.update(cx, |doc, _| doc.new_tab = false);
+            let mut board = Setup::new("4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1");
+            board.attach_inputs(cx);
+            view.setup_board = board;
+            view.page = Page::Setup;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        click_id(cx, "setup-en-passant-select");
+        let ep_menu = cx.debug_bounds("setup-en-passant-menu").unwrap();
+        let ep_select = cx.debug_bounds("setup-en-passant-select").unwrap();
+        assert!(ep_menu.origin.y >= ep_select.bottom() - px(1.));
+        assert!(cx.debug_bounds("setup-en-passant-option-d6").is_some());
+        // Clicking outside closes the select without changing its value.
+        let half_field = cx.debug_bounds("setup-halfmove").unwrap().center();
+        cx.simulate_click(half_field, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| {
+            assert!(!view.setup_board.ep_open);
+            assert_eq!(view.setup_board.en_passant, "-");
+        });
+        click_id(cx, "setup-en-passant-select");
+        click_id(cx, "setup-en-passant-option-d6");
+        workspace.update(cx, |view, _| {
+            assert_eq!(view.setup_board.en_passant, "d6");
+            assert!(view.setup_board.fen().contains(" w - d6 "));
+        });
+
+        // Non-numeric clock input is rejected with a validation error.
+        let half = cx.debug_bounds("setup-halfmove").unwrap().center();
+        cx.simulate_click(half, Default::default());
+        cx.simulate_keystrokes(shortcut!("a"));
+        cx.simulate_input("4x");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| {
+            assert!(
+                view.setup_board
+                    .validation_error()
+                    .unwrap_err()
+                    .contains("halfmove")
+            );
+        });
+        cx.simulate_click(half, Default::default());
+        cx.simulate_keystrokes(shortcut!("a"));
+        cx.simulate_input("4");
+        let full = cx.debug_bounds("setup-fullmove").unwrap().center();
+        cx.simulate_click(full, Default::default());
+        cx.simulate_keystrokes(shortcut!("a"));
+        cx.simulate_input("0");
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| {
+            assert!(
+                view.setup_board
+                    .validation_error()
+                    .unwrap_err()
+                    .contains("fullmove")
+            );
+        });
+        let before_tabs = workspace.read_with(cx, |view, _| view.documents.len());
+        click_id(cx, "setup-apply");
+        workspace.update(cx, |view, _| {
+            assert_eq!(view.documents.len(), before_tabs);
+            assert!(
+                view.message.contains("fullmove") || view.message.contains("halfmove"),
+                "{}",
+                view.message
+            );
+        });
+    }
+
     #[gpui::test]
     fn setup_fen_field_autocomplete_escape_and_invalid_fen(cx: &mut gpui::TestAppContext) {
         cx.update(crate::bind_keys);
@@ -1237,7 +1412,14 @@ mod tests {
             );
             view.setup_board.fen_search.results[0].fen.clone()
         });
-        assert!(cx.debug_bounds("setup-fen-options").is_some());
+        let options_bounds = cx
+            .debug_bounds("setup-fen-options")
+            .expect("floating setup autocomplete popover");
+        let field_bounds = cx.debug_bounds("setup-fen-input").unwrap();
+        assert!(
+            options_bounds.origin.y >= field_bounds.bottom() - px(1.),
+            "setup popover should anchor below field: {options_bounds:?} vs {field_bounds:?}"
+        );
         assert!(cx.debug_bounds("setup-fen-option-0").is_some());
         cx.simulate_keystrokes("down");
         cx.run_until_parked();
@@ -1279,6 +1461,20 @@ mod tests {
             assert!(view.setup_board.fen_error.contains("Empty board"));
             assert_eq!(view.setup_board.fen(), expected);
         });
+        // Clicking outside closes the popover without changing the position.
+        let field = cx.debug_bounds("setup-fen-input").unwrap().center();
+        cx.simulate_click(field, Default::default());
+        cx.simulate_keystrokes(shortcut!("a"));
+        cx.simulate_input("bongcloud");
+        wait_for_opening_results(cx, &workspace);
+        let piece = cx.debug_bounds("setup-piece-P").unwrap().center();
+        cx.simulate_click(piece, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, _| {
+            assert!(!view.setup_board.fen_search.open);
+            assert_eq!(view.setup_board.fen(), expected);
+        });
+
         // Clicking a result selects it too.
         let field = cx.debug_bounds("setup-fen-input").unwrap().center();
         cx.simulate_click(field, Default::default());

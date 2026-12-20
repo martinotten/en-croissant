@@ -1252,6 +1252,10 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
         ("En passant", "En passant", "Prise en passant"),
         ("Halfmove clock", "Halbzug-Uhr", "Compteur de demi-coups"),
         ("Fullmove number", "Zugnummer", "Numéro de coup"),
+        // Database games filter disclosure.
+        ("More filters", "Mehr Filter", "Plus de filtres"),
+        ("Hide filters", "Filter ausblenden", "Masquer les filtres"),
+        ("Active filters", "Aktive Filter", "Filtres actifs"),
     ]
 }
 
