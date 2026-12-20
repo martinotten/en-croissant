@@ -73,6 +73,7 @@ import ColorControl from "./ColorControl";
 import DimensionToggle from "./DimensionToggle";
 import FontSizeSlider from "./FontSizeSlider";
 import KeybindInput from "./KeybindInput";
+import MigrationExport from "./MigrationExport";
 import PiecesSelect from "./PiecesSelect";
 import RepertoireMinGamesSetting from "./RepertoireMinGamesSetting";
 import classes from "./SettingsPage.module.css";
@@ -1024,6 +1025,14 @@ function useSettings(): { settings: SettingItem[]; version: string } {
         description: t("Settings.Privacy.Telemetry.Desc"),
         keywords: ["telemetry", "privacy", "analytics", "tracking"],
         render: () => <TelemetrySwitch />,
+      },
+      {
+        id: "migration-export",
+        category: "privacy",
+        title: t("Settings.Privacy.Migration"),
+        description: t("Settings.Privacy.Migration.Desc"),
+        keywords: ["migration", "export", "backup", "gpui", "preferences", "snapshot", "private"],
+        render: () => <MigrationExport />,
       },
     ],
     [t, moves, display, inputs, appearance, repertoireAndSound, directories],
