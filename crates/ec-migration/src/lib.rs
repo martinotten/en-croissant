@@ -34,7 +34,8 @@ pub use preferences::{
     map_imported_locale, parse_deck_storage_key, CustomDirectory, DatabasesPatch, DirectoryKey,
     EngineEntry, GpuiPreferences, GpuiPreferencesPatch, ImportedFileMetadata, ImportedFileType,
     ImportedGameOrigin, ImportedTab, ImportedTree, PracticeImport, PuzzleSettings,
-    PuzzleSettingsPatch, RecentFile, RecentFileKind, TabKind, TabPlan,
+    PuzzleSettingsPatch, RecentFile, RecentFileKind, ReportGoMode, ReportSettings, TabKind,
+    TabPlan,
 };
 pub use report::{
     ImportReport, ImportReportSummary, ReportItem, SkipReason, SkippedItem, UnsupportedItem,

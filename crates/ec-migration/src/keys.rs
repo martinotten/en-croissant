@@ -194,7 +194,9 @@ pub fn local_key_metadata(key: &str) -> Option<KeyMetadata> {
         "lichess-all-options" => not_yet("GPUI database panel options are not persisted yet"),
         "lichess-master-options" => not_yet("GPUI database panel options are not persisted yet"),
         "detached-engine" => not_yet("GPUI detached analysis engine is not implemented"),
-        "report-settings" => not_yet("GPUI report dialog settings are not persisted yet"),
+        "report-settings" => mapped(
+            "GPUI preferences.report (novelty, reversed, variations, go_mode, go_value, engine)",
+        ),
         "windowsState" => not_yet("GPUI does not persist Tauri Mosaic layout state"),
         "compactWindowsState" => not_yet("GPUI does not persist Tauri Mosaic compact layout state"),
         _ => return None,

@@ -7,7 +7,7 @@ use ec_migration::tree::{classify_board_shape, ShapeIssue};
 use ec_migration::{
     plan_import_json, plan_import_value, plan_tauri_app_data_dir, ApplyFault, BoardShape,
     DirectoryKey, FileProfileWriter, ImportPlan, MigrationError, ProfileWriter, RecentFileKind,
-    SkipReason, UnsupportedKind, LOCAL_STORAGE_ALLOWLIST,
+    ReportGoMode, ReportSettings, SkipReason, UnsupportedKind, LOCAL_STORAGE_ALLOWLIST,
 };
 use ec_practice::{deck_storage_key, PracticeAutoDifficulty, PracticeData};
 use serde_json::Value;
@@ -101,6 +101,17 @@ fn full_snapshot_maps_allowlisted_preferences_and_reports_gaps() {
         Some("standard")
     );
     assert_eq!(plan.preferences.sound_volume, Some(0.5));
+    assert_eq!(
+        plan.preferences.report,
+        Some(ReportSettings {
+            novelty: true,
+            reversed: false,
+            variations: true,
+            go_mode: ReportGoMode::Time,
+            go_value: 500,
+            engine: String::new(),
+        })
+    );
 
     let shortcuts = plan.preferences.shortcuts.as_ref().unwrap();
     let expected = [
@@ -220,6 +231,27 @@ fn full_snapshot_maps_allowlisted_preferences_and_reports_gaps() {
     assert_eq!(resolved.sound_volume, 0.5);
     assert!(!resolved.show_dests);
     assert!(!resolved.move_highlight);
+    assert_eq!(
+        resolved.report,
+        ReportSettings {
+            novelty: true,
+            reversed: false,
+            variations: true,
+            go_mode: ReportGoMode::Time,
+            go_value: 500,
+            engine: String::new(),
+        }
+    );
+    assert!(plan.report.imported.iter().any(|item| {
+        item.key == "localStorage.report-settings"
+            && item.detail.contains("preferences.report")
+            && item.detail.contains("reversed = false")
+    }));
+    assert!(!plan
+        .report
+        .unsupported
+        .iter()
+        .any(|item| item.key == "localStorage.report-settings"));
     resolved.validate().unwrap();
     assert_eq!(
         plan.report.summary(),
@@ -616,6 +648,17 @@ fn apply_is_idempotent_and_merges_recent_engines_tabs_and_directories() {
     assert_eq!(first.preferences.theme, "walnut");
     assert_eq!(first.preferences.piece_set, "cburnett");
     assert_eq!(first.preferences.locale, "de");
+    assert_eq!(
+        first.preferences.report,
+        ReportSettings {
+            novelty: true,
+            reversed: false,
+            variations: true,
+            go_mode: ReportGoMode::Time,
+            go_value: 500,
+            engine: String::new(),
+        }
+    );
     assert_eq!(first.preferences.recent, vec![recent_file.clone()]);
     assert_eq!(first.directories.len(), 4);
     assert_eq!(first.practice.decks.len(), 3);
@@ -960,6 +1003,155 @@ fn language_maps_supported_tags_and_reports_unsupported() {
     assert!(skipped_has(&plan, "localStorage.i18nextLng", |reason| {
         matches!(reason, SkipReason::InvalidValue(_))
     }));
+}
+
+#[test]
+fn report_settings_map_react_atom_with_defaults_and_clamping() {
+    // Full exporter fixture carries the React atom's default shape.
+    let full = plan_import_json(FULL).unwrap();
+    let report = full.preferences.report.clone().unwrap();
+    assert_eq!(
+        report,
+        ReportSettings {
+            novelty: true,
+            reversed: false,
+            variations: true,
+            go_mode: ReportGoMode::Time,
+            go_value: 500,
+            engine: String::new(),
+        }
+    );
+    assert_eq!(
+        local_key_metadata("report-settings").unwrap().disposition,
+        KeyDisposition::Mapped
+    );
+
+    // Native camelCase serialization with typed go mode.
+    let json = serde_json::to_value(&report).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "novelty": true,
+            "reversed": false,
+            "variations": true,
+            "goMode": "time",
+            "goValue": 500,
+            "engine": "",
+        })
+    );
+    let roundtrip: ReportSettings = serde_json::from_value(json).unwrap();
+    assert_eq!(roundtrip, report);
+
+    // All three React go modes, with custom values and an engine id.
+    for (mode, label, value, expected_mode) in [
+        ("Depth", "Depth", 18, ReportGoMode::Depth),
+        ("Time", "Time", 1500, ReportGoMode::Time),
+        ("Nodes", "Nodes", 2_500_000, ReportGoMode::Nodes),
+    ] {
+        let raw = format!(
+            r#"{{"novelty":false,"reversed":true,"variations":false,"goMode":{{"t":"{label}","c":{value}}},"engine":"engine-1"}}"#
+        );
+        let mut value_doc = snapshot_value(MINIMAL);
+        set_local(&mut value_doc, "report-settings", &raw);
+        let plan = plan_import_value(&value_doc).unwrap();
+        let settings = plan.preferences.report.as_ref().unwrap();
+        assert_eq!(settings.go_mode, expected_mode, "mode {mode}");
+        assert_eq!(settings.go_value, value);
+        assert!(!settings.novelty);
+        assert!(settings.reversed);
+        assert!(!settings.variations);
+        assert_eq!(settings.engine, "engine-1");
+        settings.validate().unwrap();
+    }
+
+    // Missing or garbage fields fall back to safe dialog defaults.
+    let lenient = ReportSettings::from_react_json(
+        r#"{"novelty":"yes","reversed":42,"variations":null,"goMode":{"t":"Bogus","c":9},"engine":false}"#,
+    )
+    .unwrap();
+    assert_eq!(lenient, ReportSettings::default());
+    let missing = ReportSettings::from_react_json("{}").unwrap();
+    assert_eq!(missing, ReportSettings::default());
+    let missing_value = ReportSettings::from_react_json(r#"{"goMode":{"t":"Depth"}}"#).unwrap();
+    assert_eq!(missing_value.go_mode, ReportGoMode::Depth);
+    assert_eq!(missing_value.go_value, 20);
+    let missing_nodes = ReportSettings::from_react_json(r#"{"goMode":{"t":"Nodes"}}"#).unwrap();
+    assert_eq!(missing_nodes.go_value, 1_000_000);
+
+    // Out-of-range values clamp to the GPUI-valid range.
+    for (raw_c, expected) in [
+        ("0", 1),
+        ("-5", 1),
+        ("0.5", 1),
+        ("12.9", 12),
+        ("4294967296", u32::MAX),
+        ("1e30", u32::MAX),
+    ] {
+        let raw = format!(r#"{{"goMode":{{"t":"Time","c":{raw_c}}},"engine":"  stockfish  "}}"#);
+        let settings = ReportSettings::from_react_json(&raw).unwrap();
+        assert_eq!(settings.go_value, expected, "c = {raw_c}");
+        assert_eq!(settings.engine, "  stockfish  ");
+        settings.validate().unwrap();
+    }
+
+    // Garbage go values fall back to the selected mode's default.
+    let garbage_c =
+        ReportSettings::from_react_json(r#"{"goMode":{"t":"Depth","c":"deep"}}"#).unwrap();
+    assert_eq!(garbage_c.go_mode, ReportGoMode::Depth);
+    assert_eq!(garbage_c.go_value, 20);
+
+    // Invalid engine ids are dropped to the empty default so the result validates.
+    for raw_engine in [
+        r#""bad\u0000engine""#.to_string(),
+        serde_json::to_string(&"x".repeat(513)).unwrap(),
+    ] {
+        let raw = format!(r#"{{"engine":{raw_engine}}}"#);
+        let settings = ReportSettings::from_react_json(&raw).unwrap();
+        assert_eq!(settings.engine, "");
+        settings.validate().unwrap();
+    }
+
+    // Non-object / malformed JSON skips the key and leaves existing report settings untouched.
+    for bad in ["not json", "42", "[]", "null"] {
+        let mut value = snapshot_value(MINIMAL);
+        set_local(&mut value, "report-settings", bad);
+        let plan = plan_import_value(&value).unwrap();
+        assert_eq!(plan.preferences.report, None, "raw = {bad}");
+        assert!(skipped_has(
+            &plan,
+            "localStorage.report-settings",
+            |reason| matches!(reason, SkipReason::InvalidValue(_))
+        ));
+    }
+
+    // Garbage fields still import a valid, complete report settings patch.
+    let mut garbage = snapshot_value(MINIMAL);
+    set_local(
+        &mut garbage,
+        "report-settings",
+        r#"{"novelty":"nope","reversed":null,"variations":0,"goMode":{"t":"Nodes","c":-10},"engine":7}"#,
+    );
+    let plan = plan_import_value(&garbage).unwrap();
+    let settings = plan.preferences.report.as_ref().unwrap();
+    assert_eq!(settings.go_mode, ReportGoMode::Nodes);
+    assert_eq!(settings.go_value, 1);
+    assert!(settings.novelty);
+    assert!(settings.reversed);
+    assert!(settings.variations);
+    assert_eq!(settings.engine, "");
+    settings.validate().unwrap();
+    assert!(plan.report.imported.iter().any(|item| {
+        item.key == "localStorage.report-settings" && item.detail.contains("nodes 1")
+    }));
+
+    // Applying preserves report settings and remains idempotent.
+    let dir = TempDir::new("report-settings");
+    let mut writer = FileProfileWriter::new(dir.path());
+    writer.apply(&full).unwrap();
+    let stored = writer.load().unwrap();
+    assert_eq!(stored.preferences.report, report);
+    writer.apply(&full).unwrap();
+    assert_eq!(writer.load().unwrap(), stored);
 }
 
 #[test]

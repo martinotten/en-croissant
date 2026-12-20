@@ -9,7 +9,7 @@ use crate::Workspace;
 use crate::document::Document;
 use crate::i18n::text as t;
 use crate::pages::engines::EngineProfile;
-use crate::preferences::{self, Preferences, ReportSettings};
+use crate::preferences::{self, Preferences, ReportGoMode, ReportSettings};
 use crate::sound;
 use crate::text_input::TextField;
 use crate::theme;
@@ -182,6 +182,37 @@ fn to_import_preferences(preferences: &Preferences) -> GpuiPreferences {
         show_dests: preferences.show_dests,
         sound_collection: preferences.sound_collection.clone(),
         sound_volume: preferences.sound_volume,
+        report: to_import_report(&preferences.report),
+    }
+}
+
+fn to_import_report(report: &ReportSettings) -> ec_migration::ReportSettings {
+    ec_migration::ReportSettings {
+        novelty: report.novelty,
+        reversed: report.reversed,
+        variations: report.variations,
+        go_mode: match report.go_mode {
+            ReportGoMode::Depth => ec_migration::ReportGoMode::Depth,
+            ReportGoMode::Time => ec_migration::ReportGoMode::Time,
+            ReportGoMode::Nodes => ec_migration::ReportGoMode::Nodes,
+        },
+        go_value: report.go_value,
+        engine: report.engine.clone(),
+    }
+}
+
+fn from_import_report(report: &ec_migration::ReportSettings) -> ReportSettings {
+    ReportSettings {
+        novelty: report.novelty,
+        reversed: report.reversed,
+        variations: report.variations,
+        go_mode: match report.go_mode {
+            ec_migration::ReportGoMode::Depth => ReportGoMode::Depth,
+            ec_migration::ReportGoMode::Time => ReportGoMode::Time,
+            ec_migration::ReportGoMode::Nodes => ReportGoMode::Nodes,
+        },
+        go_value: report.go_value,
+        engine: report.engine.clone(),
     }
 }
 
@@ -202,7 +233,7 @@ fn from_import_preferences(preferences: &GpuiPreferences) -> Preferences {
         show_tab_bar: true,
         sound_collection: preferences.sound_collection.clone(),
         sound_volume: preferences.sound_volume,
-        report: ReportSettings::default(),
+        report: from_import_report(&preferences.report),
         network_enabled: true,
     }
 }
@@ -358,7 +389,6 @@ impl GpuiProfileWriter {
         let mut merged_preferences = from_import_preferences(&imported);
         merged_preferences.show_sidebar = existing_preferences.show_sidebar;
         merged_preferences.show_tab_bar = existing_preferences.show_tab_bar;
-        merged_preferences.report = existing_preferences.report.clone();
         merged_preferences.network_enabled = existing_preferences.network_enabled;
         preferences::save_to_dir(&dir, &merged_preferences).map_err(MigrationError::Profile)?;
 
@@ -1735,5 +1765,56 @@ mod tests {
         assert_eq!(reloaded.sound_volume, 0.8);
         // Valid language mapping still applies.
         assert_eq!(reloaded.locale, "fr");
+    }
+
+    #[test]
+    fn report_settings_are_imported_and_kept_when_absent() {
+        let root = tempfile::tempdir().unwrap();
+        let profile = root.path().join("profile");
+        fs::create_dir_all(&profile).unwrap();
+        let existing = Preferences {
+            report: ReportSettings {
+                engine: "existing".into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        preferences::save_to_dir(&profile, &existing).unwrap();
+        let mut writer = GpuiProfileWriter::new(&profile);
+
+        // A snapshot without report-settings keeps the existing settings.
+        let minimal = r#"{"format":"encroissant-migration","version":1,"exportedAt":"2026-12-19T12:34:56.000Z","localStorage":{}}"#;
+        writer.apply(&plan_import_json(minimal).unwrap()).unwrap();
+        let reloaded = preferences::load_from_dir(&profile).unwrap();
+        assert_eq!(reloaded.report.engine, "existing");
+
+        let report = serde_json::json!({
+            "novelty": false,
+            "reversed": true,
+            "variations": false,
+            "goMode": { "t": "Depth", "c": 18 },
+            "engine": "stockfish"
+        })
+        .to_string();
+        let snapshot = serde_json::json!({
+            "format": "encroissant-migration",
+            "version": 1,
+            "exportedAt": "2026-12-19T12:34:56.000Z",
+            "localStorage": { "report-settings": report }
+        })
+        .to_string();
+        writer.apply(&plan_import_json(&snapshot).unwrap()).unwrap();
+        let reloaded = preferences::load_from_dir(&profile).unwrap();
+        assert_eq!(
+            reloaded.report,
+            ReportSettings {
+                novelty: false,
+                reversed: true,
+                variations: false,
+                go_mode: ReportGoMode::Depth,
+                go_value: 18,
+                engine: "stockfish".into(),
+            }
+        );
     }
 }

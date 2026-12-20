@@ -84,7 +84,7 @@ keys are dropped and reported (key paths only, never values).
 | `lichess-all-options` | **Not yet supported** |
 | `lichess-master-options` | **Not yet supported** |
 | `detached-engine` | **Not yet supported** |
-| `report-settings` | **Not yet supported** |
+| `report-settings` | **Mapped** → `GpuiPreferencesPatch.report` (`ReportSettings`): React `{novelty, reversed, variations, goMode: {t, c}, engine}` → typed camelCase model (`goMode`, `goValue`, `engine`). Missing/garbage fields fall back to dialog defaults (all toggles `true`, `time` 500); `goValue` is clamped to `1..=u32::MAX`; invalid/overlong engine ids fall back to `""`; non-object JSON is skipped |
 | `windowsState` | **Not yet supported** (Tauri Mosaic layout not persisted by GPUI) |
 | `compactWindowsState` | **Not yet supported** (Tauri Mosaic compact layout) |
 
@@ -210,6 +210,12 @@ Key types:
   supported sets and validation); `GpuiPreferencesPatch::apply_to` updates only
   present fields and resolves shortcut conflicts. `map_imported_locale`
   normalizes exported language tags to GPUI's `en`/`de`/`fr`.
+- `ReportSettings { novelty, reversed, variations, go_mode, go_value, engine }`
+  (camelCase serde, re-exported with `ReportGoMode::{Depth, Time, Nodes}`) is
+  the typed target of `report-settings`, carried in `GpuiPreferences.report`
+  and `GpuiPreferencesPatch.report: Option<ReportSettings>`.
+  `ReportSettings::from_react_json` / `from_react_value` parse the React atom
+  leniently; `ReportSettings::validate` mirrors GPUI's report checks.
 - `PracticeImport { coverage_min_games, auto_difficulty, decks }` carries
   exported practice preferences and decks keyed by `(file, game)`;
   `parse_deck_storage_key` parses/inverts `deck-<file>-<game>` keys.

@@ -28,8 +28,9 @@ use crate::keys::{
 use crate::plan::ImportPlan;
 use crate::preferences::{
     map_imported_locale, parse_deck_storage_key, path_from_str, DirectoryKey, ImportedFileMetadata,
-    ImportedFileType, ImportedGameOrigin, ImportedTab, RecentFile, RecentFileKind, TabKind,
-    DEFAULT_NOTATION, DEFAULT_PIECE_SET, DEFAULT_THEME, MAX_DEPTH, MAX_LINES, MIN_DEPTH, MIN_LINES,
+    ImportedFileType, ImportedGameOrigin, ImportedTab, RecentFile, RecentFileKind, ReportSettings,
+    TabKind, DEFAULT_NOTATION, DEFAULT_PIECE_SET, DEFAULT_THEME, MAX_DEPTH, MAX_LINES, MIN_DEPTH,
+    MIN_LINES,
 };
 use crate::report::{ImportReport, SkipReason, UnsupportedKind};
 use crate::tree::{plan_tree_session, StoredTree, TREE_SESSION_VERSION};
@@ -482,6 +483,21 @@ fn plan_mapped_local_key(
             Ok(value) => invalid(format!("sound volume out of range: {value}")),
             Err(error) => invalid(error),
         },
+        "report-settings" => match ReportSettings::from_react_json(raw) {
+            Ok(settings) => {
+                let detail = format!(
+                    "preferences.report = {} {}, novelty = {}, reversed = {}, variations = {}",
+                    settings.go_mode.as_str(),
+                    settings.go_value,
+                    settings.novelty,
+                    settings.reversed,
+                    settings.variations
+                );
+                plan.preferences.report = Some(settings);
+                MappedOutcome::Imported(detail)
+            }
+            Err(error) => invalid(error),
+        },
         "i18nextLng" => match parse_raw_or_json_string(raw) {
             Ok(value) => match map_imported_locale(&value) {
                 Ok(Some(locale)) => {
@@ -799,27 +815,6 @@ fn validate_unsupported_value(key: &str, raw: &str) -> Result<(), String> {
             }
             Some(_) => Ok(()),
         },
-        "report-settings" => {
-            let object = parse_object(raw)?;
-            for field in ["novelty", "reversed", "variations"] {
-                if let Some(value) = object.get(field) {
-                    if !value.is_boolean() {
-                        return Err(format!("report-settings.{field} must be a boolean"));
-                    }
-                }
-            }
-            if let Some(engine) = object.get("engine") {
-                if !(engine.is_string() || engine.is_null()) {
-                    return Err("report-settings.engine must be a string or null".into());
-                }
-            }
-            if let Some(go_mode) = object.get("goMode") {
-                if !go_mode.is_object() {
-                    return Err("report-settings.goMode must be an object".into());
-                }
-            }
-            Ok(())
-        }
         "windowsState" | "compactWindowsState" => {
             let object = parse_object(raw)?;
             if !object.contains_key("currentNode") {

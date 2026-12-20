@@ -40,6 +40,213 @@ pub const MAX_SHORTCUTS: usize = 128;
 pub const MAX_ACTION_BYTES: usize = 64;
 pub const MAX_BINDING_BYTES: usize = 64;
 
+pub const DEFAULT_REPORT_GO_VALUE: u32 = 500;
+pub const DEFAULT_REPORT_DEPTH: u32 = 20;
+pub const DEFAULT_REPORT_TIME: u32 = 500;
+pub const DEFAULT_REPORT_NODES: u32 = 1_000_000;
+pub const MIN_REPORT_GO_VALUE: u32 = 1;
+pub const MAX_REPORT_GO_VALUE: u32 = u32::MAX;
+pub const MAX_REPORT_ENGINE_BYTES: usize = 512;
+
+/// Go mode selected in the "Generate report" dialog (React `goMode.t`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ReportGoMode {
+    Depth,
+    #[default]
+    Time,
+    Nodes,
+}
+
+impl ReportGoMode {
+    pub fn default_value(self) -> u32 {
+        match self {
+            Self::Depth => DEFAULT_REPORT_DEPTH,
+            Self::Time => DEFAULT_REPORT_TIME,
+            Self::Nodes => DEFAULT_REPORT_NODES,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Depth => "depth",
+            Self::Time => "time",
+            Self::Nodes => "nodes",
+        }
+    }
+
+    fn from_react_label(label: &str) -> Option<Self> {
+        match label {
+            "Depth" => Some(Self::Depth),
+            "Time" => Some(Self::Time),
+            "Nodes" => Some(Self::Nodes),
+            _ => None,
+        }
+    }
+}
+
+/// Persisted "Generate report" dialog settings (React localStorage key
+/// `report-settings`), serialized in camelCase for the native profile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReportSettings {
+    pub novelty: bool,
+    pub reversed: bool,
+    pub variations: bool,
+    pub go_mode: ReportGoMode,
+    pub go_value: u32,
+    pub engine: String,
+}
+
+impl Default for ReportSettings {
+    fn default() -> Self {
+        Self {
+            novelty: true,
+            reversed: true,
+            variations: true,
+            go_mode: ReportGoMode::Time,
+            go_value: DEFAULT_REPORT_GO_VALUE,
+            engine: String::new(),
+        }
+    }
+}
+
+impl ReportSettings {
+    /// Mirrors the report-settings portion of `Preferences::validate` in
+    /// `apps/ec-gpui/src/preferences.rs`.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.go_value < MIN_REPORT_GO_VALUE {
+            return Err("report go value must be at least 1".to_string());
+        }
+        if self.engine.len() > MAX_REPORT_ENGINE_BYTES
+            || self
+                .engine
+                .chars()
+                .any(|character| character == '\0' || character.is_control())
+        {
+            return Err("report engine id is invalid".to_string());
+        }
+        Ok(())
+    }
+
+    /// Parses the React `report-settings` localStorage JSON. The top-level
+    /// value must be an object; missing or malformed fields fall back to the
+    /// dialog defaults and `goMode.c` is clamped to a valid positive u32.
+    pub fn from_react_json(raw: &str) -> Result<Self, String> {
+        let value: serde_json::Value =
+            serde_json::from_str(raw).map_err(|error| format!("invalid JSON: {error}"))?;
+        Self::from_react_value(&value)
+    }
+
+    /// Lenient field-level parser for an already-parsed React value.
+    pub fn from_react_value(value: &serde_json::Value) -> Result<Self, String> {
+        let Some(object) = value.as_object() else {
+            return Err("report-settings must be a JSON object".to_string());
+        };
+        let defaults = Self::default();
+        let novelty = object
+            .get("novelty")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(defaults.novelty);
+        let reversed = object
+            .get("reversed")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(defaults.reversed);
+        let variations = object
+            .get("variations")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(defaults.variations);
+        let (go_mode, go_value) = parse_react_go_mode(object, &defaults);
+        let engine = match object.get("engine") {
+            Some(serde_json::Value::String(text)) if valid_report_engine(text) => text.clone(),
+            _ => String::new(),
+        };
+        Ok(Self {
+            novelty,
+            reversed,
+            variations,
+            go_mode,
+            go_value,
+            engine,
+        })
+    }
+}
+
+fn valid_report_engine(engine: &str) -> bool {
+    engine.len() <= MAX_REPORT_ENGINE_BYTES
+        && !engine
+            .chars()
+            .any(|character| character == '\0' || character.is_control())
+}
+
+fn clamp_report_go_value(value: &serde_json::Value) -> Option<u32> {
+    let serde_json::Value::Number(number) = value else {
+        return None;
+    };
+    if let Some(integer) = number.as_u64() {
+        let clamped = integer.clamp(MIN_REPORT_GO_VALUE as u64, MAX_REPORT_GO_VALUE as u64);
+        return Some(clamped as u32);
+    }
+    if let Some(integer) = number.as_i64() {
+        let clamped = integer.clamp(MIN_REPORT_GO_VALUE as i64, MAX_REPORT_GO_VALUE as i64);
+        return Some(clamped as u32);
+    }
+    let float = number.as_f64()?;
+    if !float.is_finite() {
+        return None;
+    }
+    if float <= MIN_REPORT_GO_VALUE as f64 {
+        return Some(MIN_REPORT_GO_VALUE);
+    }
+    if float >= MAX_REPORT_GO_VALUE as f64 {
+        return Some(MAX_REPORT_GO_VALUE);
+    }
+    Some((float.trunc() as u32).max(MIN_REPORT_GO_VALUE))
+}
+
+fn parse_react_go_mode(
+    object: &serde_json::Map<String, serde_json::Value>,
+    defaults: &ReportSettings,
+) -> (ReportGoMode, u32) {
+    match object.get("goMode") {
+        Some(serde_json::Value::Object(go)) => {
+            let Some(go_mode) = go
+                .get("t")
+                .and_then(serde_json::Value::as_str)
+                .and_then(ReportGoMode::from_react_label)
+            else {
+                return (defaults.go_mode, defaults.go_value);
+            };
+            let go_value = go
+                .get("c")
+                .and_then(clamp_report_go_value)
+                .unwrap_or_else(|| go_mode.default_value());
+            (go_mode, go_value)
+        }
+        // Also accept the native camelCase shape (goMode string + goValue).
+        Some(serde_json::Value::String(label)) => {
+            let Some(go_mode) = ReportGoMode::from_react_label(label).or_else(|| {
+                match label.to_ascii_lowercase().as_str() {
+                    "depth" => Some(ReportGoMode::Depth),
+                    "time" => Some(ReportGoMode::Time),
+                    "nodes" => Some(ReportGoMode::Nodes),
+                    _ => None,
+                }
+            }) else {
+                return (defaults.go_mode, defaults.go_value);
+            };
+            let go_value = object
+                .get("goValue")
+                .or_else(|| object.get("go_value"))
+                .or_else(|| object.get("c"))
+                .and_then(clamp_report_go_value)
+                .unwrap_or_else(|| go_mode.default_value());
+            (go_mode, go_value)
+        }
+        _ => (defaults.go_mode, defaults.go_value),
+    }
+}
+
 /// Native GPUI preference model (the fields persisted in
 /// `ec-gpui-preview/preferences.json`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -70,6 +277,8 @@ pub struct GpuiPreferences {
     pub sound_collection: String,
     #[serde(default = "default_sound_volume")]
     pub sound_volume: f32,
+    #[serde(default)]
+    pub report: ReportSettings,
 }
 
 fn default_theme() -> String {
@@ -124,6 +333,7 @@ impl Default for GpuiPreferences {
             show_dests: true,
             sound_collection: DEFAULT_SOUND_COLLECTION.to_string(),
             sound_volume: DEFAULT_SOUND_VOLUME,
+            report: ReportSettings::default(),
         }
     }
 }
@@ -188,6 +398,7 @@ impl GpuiPreferences {
                 self.sound_volume
             ));
         }
+        self.report.validate()?;
         if self.shortcuts.len() > MAX_SHORTCUTS {
             return Err(format!(
                 "too many shortcuts: {} (maximum {MAX_SHORTCUTS})",
@@ -223,6 +434,7 @@ pub struct GpuiPreferencesPatch {
     pub shortcuts: Option<BTreeMap<String, String>>,
     pub sound_collection: Option<String>,
     pub sound_volume: Option<f32>,
+    pub report: Option<ReportSettings>,
 }
 
 impl GpuiPreferencesPatch {
@@ -238,6 +450,7 @@ impl GpuiPreferencesPatch {
             && self.shortcuts.is_none()
             && self.sound_collection.is_none()
             && self.sound_volume.is_none()
+            && self.report.is_none()
     }
 
     /// Applies present fields onto existing preferences. Shortcut overrides
@@ -273,6 +486,9 @@ impl GpuiPreferencesPatch {
         }
         if let Some(sound_volume) = self.sound_volume {
             preferences.sound_volume = sound_volume;
+        }
+        if let Some(report) = &self.report {
+            preferences.report = report.clone();
         }
         if let Some(shortcuts) = &self.shortcuts {
             for (action, binding) in shortcuts {
