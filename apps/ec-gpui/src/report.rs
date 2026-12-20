@@ -6,6 +6,7 @@
 //! chart with GPUI paths/canvas, maps pointer events to points and lays out
 //! the React panel.
 
+use crate::fonts::SymbolFallback;
 use crate::i18n::text as t;
 use crate::theme;
 use crate::ui::activate_with_key;
@@ -1222,6 +1223,7 @@ fn annotation_row(row: &AnnotationRow, cx: &mut Context<super::Workspace>) -> Di
                 .text_size(px(theme::FONT_SM))
                 .font_weight(theme::WEIGHT_BOLD)
                 .text_color(colors.glyph)
+                .symbol_fallback()
                 .child(row.glyph),
         )
         .child(

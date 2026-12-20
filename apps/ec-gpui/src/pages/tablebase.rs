@@ -169,7 +169,7 @@ fn outcome_badge(
             div()
                 .text_size(px(10.))
                 .text_color(theme::dimmed())
-                .child("*due to the 50-move rule"),
+                .child(t("*due to the 50-move rule")),
         );
     }
     group
@@ -375,7 +375,7 @@ impl Workspace {
                         .bg(theme::primary_light())
                         .text_size(px(theme::FONT_XS))
                         .text_color(theme::primary_light_text())
-                        .child(t("Loading")),
+                        .child(t("Loading...")),
                 );
             }
             TablebaseStatus::Error(error) => {
@@ -574,18 +574,25 @@ mod tests {
     }
 
     fn wait_until(
-        cx: &mut TestAppContext,
+        cx: &mut gpui::TestAppContext,
         workspace: &gpui::Entity<Workspace>,
         check: impl Fn(&Workspace, &gpui::App) -> bool,
     ) {
-        for _ in 0..200 {
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        loop {
             cx.executor().advance_clock(Duration::from_millis(25));
             cx.run_until_parked();
             if workspace.read_with(cx, |view, cx| check(view, cx)) {
                 return;
             }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "timed out waiting for test condition"
+            );
+            // Let real engine worker threads make progress while the test
+            // executor's fake clock advances.
+            std::thread::sleep(Duration::from_millis(10));
         }
-        panic!("condition not reached");
     }
 
     #[gpui::test]

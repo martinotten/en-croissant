@@ -757,6 +757,7 @@ mod tests {
             pv_uci: vec!["e2e4".into()],
             pv_san: vec![san.into()],
             win_chance: score.win_chance(),
+            wdl: None,
         }
     }
 

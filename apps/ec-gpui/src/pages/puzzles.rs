@@ -2,6 +2,7 @@
 
 use crate::board::{index, parse_square, piece_path, position, square};
 use crate::catalog::{self, CatalogPhase, InstallJob};
+use crate::fonts::SymbolFallback;
 use crate::i18n::text as t;
 use crate::shapes;
 use crate::text_input::TextField;
@@ -2455,7 +2456,8 @@ impl Workspace {
             .flex_wrap()
             .gap(px(2.))
             .text_size(px(theme::FONT_SM))
-            .text_color(theme::text());
+            .text_color(theme::text())
+            .symbol_fallback();
         if tokens.is_empty() {
             move_list = move_list.child(
                 div()

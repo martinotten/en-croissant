@@ -3,6 +3,7 @@
 
 use crate::Workspace;
 use crate::files::{self, Entry, FileError, FileType};
+use crate::fonts::SymbolFallback;
 use crate::i18n::text as t;
 use crate::text_input::TextField;
 use crate::theme;
@@ -1448,6 +1449,7 @@ impl Workspace {
                                     .overflow_y_scroll()
                                     .text_size(px(theme::FONT_SM))
                                     .text_color(theme::text())
+                                    .symbol_fallback()
                                     .children(preview.split_whitespace().map(|token| {
                                         div()
                                             .flex_none()

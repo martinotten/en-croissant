@@ -1017,6 +1017,40 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Online-Anfragen an Lichess und andere Dienste erlauben",
             "Autoriser les requêtes en ligne vers Lichess et d'autres services",
         ),
+        // Stream A analysis panel / annotate / tablebase preview-only strings.
+        (
+            "Check the opponent's threat",
+            "Drohung des Gegners prüfen",
+            "Vérifier la menace adverse",
+        ),
+        (
+            "Pause engine",
+            "Engine pausieren",
+            "Mettre le moteur en pause",
+        ),
+        ("Start engine", "Engine starten", "Démarrer le moteur"),
+        ("Kill engine", "Engine beenden", "Arrêter le moteur"),
+        ("Engine selection", "Engine-Auswahl", "Sélection du moteur"),
+        ("Go mode", "Suchmodus", "Mode de recherche"),
+        (
+            "Game is over",
+            "Die Partie ist beendet",
+            "La partie est terminée",
+        ),
+        (
+            "Invalid position: {error}",
+            "Ungültige Stellung: {error}",
+            "Position invalide : {error}",
+        ),
+        ("Eval", "Bewertung", "Évaluation"),
+        ("More", "Mehr", "Plus"),
+        ("More glyphs", "Mehr Symbole", "Plus de symboles"),
+        ("Hide more glyphs", "Weniger Symbole", "Moins de symboles"),
+        (
+            "No engines installed",
+            "Keine Engines installiert",
+            "Aucun moteur installé",
+        ),
     ]
 }
 
@@ -4294,5 +4328,28 @@ mod tests {
         for &(key, value) in FR {
             assert_eq!(tr("fr", key), value);
         }
+    }
+
+    #[test]
+    fn stream_a_strings_are_localized_in_german_and_french() {
+        activate("de-DE");
+        assert_eq!(text("Game is over"), "Die Partie ist beendet");
+        assert_eq!(text("Pause engine"), "Engine pausieren");
+        assert_eq!(text("Go mode"), "Suchmodus");
+        assert_eq!(text("Manage Engines"), "Engines verwalten");
+        assert_eq!(text("Engine isn't enabled"), "Engine ist nicht aktiviert");
+        assert_eq!(text("Tablebase"), "Endspieltabellen");
+        assert_eq!(text("Loading..."), "Lade");
+        activate("fr-FR");
+        assert_eq!(text("Game is over"), "La partie est terminée");
+        assert_eq!(text("Engine selection"), "Sélection du moteur");
+        assert_eq!(
+            text("Check the opponent's threat"),
+            "Vérifier la menace adverse"
+        );
+        assert_eq!(text("More glyphs"), "Plus de symboles");
+        assert_eq!(text("Tablebase"), "Table de finales");
+        activate("en");
+        assert_eq!(text("Game is over"), "Game is over");
     }
 }
