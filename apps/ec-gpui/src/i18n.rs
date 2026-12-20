@@ -574,6 +574,7 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
         ),
         ("Delete move", "Zug löschen", "Supprimer le coup"),
         ("Export SVG", "SVG exportieren", "Exporter en SVG"),
+        ("Export PNG", "PNG exportieren", "Exporter en PNG"),
         (
             "Swap orientation",
             "Ausrichtung wechseln",
@@ -4463,6 +4464,7 @@ mod tests {
             "Absent de la base de données cloud"
         );
         assert_eq!(text("Unpin engine"), "Détacher le moteur");
+        assert_eq!(text("Export PNG"), "Exporter en PNG");
         activate("en");
         assert_eq!(text("Game is over"), "Game is over");
     }

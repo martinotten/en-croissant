@@ -350,6 +350,8 @@ pub(crate) struct AnalysisPanelState {
     pub wdl_display: BTreeSet<String>,
     pub preview: Option<PreviewBoard>,
     pub cloud: CloudState,
+    /// Snapshot camera popover with SVG/PNG choices.
+    pub export_menu_open: bool,
 }
 
 // --- formatting helpers ----------------------------------------------------

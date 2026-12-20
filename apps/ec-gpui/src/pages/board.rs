@@ -949,14 +949,46 @@ impl Workspace {
                 );
             };
         }
-        action!(
-            "image",
-            "camera",
-            "Take Snapshot",
-            ExportImage,
-            image,
-            "action-image"
+        let export_open = self.analysis_panel.export_menu_open;
+        bar = bar.child(
+            icon_button("image", "camera", "Take Snapshot", export_open, 28.)
+                .debug_selector(|| "action-image".into())
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    view.analysis_panel.export_menu_open = !view.analysis_panel.export_menu_open;
+                    cx.notify();
+                })),
         );
+        if export_open {
+            let svg = icon_button("export-svg", "file-export", "Export SVG", false, 28.)
+                .debug_selector(|| "action-export-svg".into())
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    view.analysis_panel.export_menu_open = false;
+                    view.image(&ExportImage, window, cx);
+                }));
+            let png = icon_button("export-png", "photo", "Export PNG", false, 28.)
+                .debug_selector(|| "action-export-png".into())
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    view.export_png_dialog(window, cx);
+                }));
+            bar = bar.child(
+                div()
+                    .id("board-export-menu")
+                    .debug_selector(|| "board-export-menu".into())
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .p(px(4.))
+                    .rounded(px(theme::RADIUS_SM))
+                    .border_1()
+                    .border_color(theme::border())
+                    .bg(theme::surface())
+                    .child(svg)
+                    .child(png),
+            );
+        }
         action!(
             "report",
             "target",
@@ -2138,6 +2170,26 @@ mod tests {
         cx.run_until_parked();
         workspace.read_with(cx, |view, _| {
             assert_eq!(view.panel_tab, PanelTab::Database);
+        });
+    }
+
+    #[gpui::test]
+    fn camera_menu_offers_svg_and_png_export(cx: &mut TestAppContext) {
+        let (workspace, _dir, cx) = open_workspace(cx);
+        assert!(cx.debug_bounds("action-image").is_some());
+        assert!(cx.debug_bounds("board-export-menu").is_none());
+        let camera = cx.debug_bounds("action-image").unwrap().center();
+        cx.simulate_click(camera, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("board-export-menu").is_some());
+        assert!(cx.debug_bounds("action-export-svg").is_some());
+        assert!(cx.debug_bounds("action-export-png").is_some());
+        let camera = cx.debug_bounds("action-image").unwrap().center();
+        cx.simulate_click(camera, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("board-export-menu").is_none());
+        workspace.read_with(cx, |view, _| {
+            assert!(!view.analysis_panel.export_menu_open);
         });
     }
 }
