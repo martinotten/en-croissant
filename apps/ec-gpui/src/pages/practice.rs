@@ -1024,7 +1024,7 @@ impl Workspace {
                     } else {
                         theme::surface()
                     })
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(if active {
                         theme::primary_light_text()
                     } else {
@@ -1057,7 +1057,7 @@ impl Workspace {
                     .bg(theme::danger().opacity(0.12))
                     .px(px(10.))
                     .py(px(8.))
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::danger())
                     .child(error),
             );
@@ -1098,14 +1098,14 @@ impl Workspace {
                             .p(px(theme::SPACE_MD))
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_LG))
+                                    .text_size(px(theme::scaled_font(theme::FONT_LG)))
                                     .font_weight(theme::WEIGHT_BOLD)
                                     .text_color(theme::text_bright())
                                     .child(t("Reset opening data")),
                             )
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_SM))
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                     .text_color(theme::text())
                                     .child(
                                         t("Are you sure you want to reset the opening data for \"{name}\"? All the learning progress will be lost.")
@@ -1172,7 +1172,7 @@ impl Workspace {
                     .border_1()
                     .border_color(theme::border())
                     .bg(theme::surface())
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .child(t("There are no positions to practice. Use the Build tab to add moves to your repertoire.")),
             );
@@ -1199,7 +1199,7 @@ impl Workspace {
                                     div()
                                         .flex_1()
                                         .min_w_0()
-                                        .text_size(px(theme::FONT_SM))
+                                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                         .text_color(theme::text())
                                         .child(t("There are no positions to practice. Use the Build tab to add moves to your repertoire.")),
                                 ),
@@ -1246,7 +1246,7 @@ impl Workspace {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::text())
                             .child(format!("{}: {}", t("Deck synced"), message.join(" · "))),
                     )
@@ -1289,14 +1289,14 @@ impl Workspace {
                     .justify_between()
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .font_weight(theme::WEIGHT_MEDIUM)
                             .text_color(theme::text())
                             .child(t("Progress")),
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(format!("{percent}%")),
                     ),
@@ -1322,14 +1322,14 @@ impl Workspace {
                     .bg(theme::surface())
                     .child(
                         div()
-                            .text_size(px(10.))
+                            .text_size(px(theme::scaled_font(10.)))
                             .font_weight(theme::WEIGHT_SEMIBOLD)
                             .text_color(theme::dimmed())
                             .child(label.to_uppercase()),
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_LG))
+                            .text_size(px(theme::scaled_font(theme::FONT_LG)))
                             .font_weight(theme::WEIGHT_BOLD)
                             .text_color(color)
                             .child(value.to_string()),
@@ -1380,14 +1380,14 @@ impl Workspace {
                         .bg(theme::surface())
                         .child(
                             div()
-                                .text_size(px(10.))
+                                .text_size(px(theme::scaled_font(10.)))
                                 .font_weight(theme::WEIGHT_SEMIBOLD)
                                 .text_color(theme::dimmed())
                                 .child(label.to_uppercase()),
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_LG))
+                                .text_size(px(theme::scaled_font(theme::FONT_LG)))
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .text_color(color)
                                 .child(value),
@@ -1427,13 +1427,13 @@ impl Workspace {
                             )
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_SM))
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                     .font_weight(theme::WEIGHT_MEDIUM)
                                     .child(t("You have practiced all positions.")),
                             )
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_XS))
+                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                     .text_color(theme::dimmed())
                                     .child(format!("{} {next}", t("The next review is on"))),
                             ),
@@ -1473,7 +1473,7 @@ impl Workspace {
                             .bg(theme::surface())
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_SM))
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                     .text_color(theme::dimmed())
                                     .child(t("You've navigated away from the practice position.")),
                             )
@@ -1500,7 +1500,7 @@ impl Workspace {
                             .bg(theme::surface())
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_SM))
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                     .text_color(theme::dimmed())
                                     .child(t("Make your move on the board...")),
                             )
@@ -1550,7 +1550,7 @@ impl Workspace {
                             )
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_SM))
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                     .font_weight(theme::WEIGHT_MEDIUM)
                                     .text_color(theme::success())
                                     .child(t("Correct!")),
@@ -1558,7 +1558,7 @@ impl Workspace {
                             .when(session.state.time_taken.is_some(), |row| {
                                 row.child(
                                     div()
-                                        .text_size(px(theme::FONT_XS))
+                                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                         .text_color(theme::dimmed())
                                         .child(format!(
                                             "({:.1}s)",
@@ -1570,7 +1570,7 @@ impl Workspace {
                 if session.stats.mode == SessionMode::Anki {
                     rating = rating.child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(t("How difficult was this?")),
                     );
@@ -1612,14 +1612,14 @@ impl Workspace {
                                 .hover(|style| style.bg(color.opacity(0.22)))
                                 .child(
                                     div()
-                                        .text_size(px(theme::FONT_XS))
+                                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                         .font_weight(theme::WEIGHT_SEMIBOLD)
                                         .text_color(color)
                                         .child(t(label_key)),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(10.))
+                                        .text_size(px(theme::scaled_font(10.)))
                                         .text_color(theme::dimmed())
                                         .child(interval),
                                 )
@@ -1630,7 +1630,7 @@ impl Workspace {
                     }
                     rating = rating.child(grid).child(
                         div()
-                            .text_size(px(10.))
+                            .text_size(px(theme::scaled_font(10.)))
                             .text_color(theme::dimmed())
                             .child(t("Press 1-4 to rate quickly")),
                     );
@@ -1665,7 +1665,7 @@ impl Workspace {
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(theme::FONT_SM))
+                                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                         .font_weight(theme::WEIGHT_MEDIUM)
                                         .text_color(theme::danger())
                                         .child(t("Incorrect")),
@@ -1673,7 +1673,7 @@ impl Workspace {
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::dimmed())
                                 .child(t("The correct move was {move}").replace(
                                     "{move}",
@@ -1711,7 +1711,7 @@ impl Workspace {
                 .debug_selector(move || debug.into())
                 .h(px(26.))
                 .px(px(8.))
-                .text_size(px(theme::FONT_XS));
+                .text_size(px(theme::scaled_font(theme::FONT_XS)));
             if danger {
                 item = item.text_color(theme::danger());
             }
@@ -1769,7 +1769,7 @@ impl Workspace {
             } else {
                 theme::surface()
             })
-            .text_size(px(theme::FONT_SM))
+            .text_size(px(theme::scaled_font(theme::FONT_SM)))
             .font_weight(theme::WEIGHT_MEDIUM)
             .text_color(if primary {
                 theme::primary_light_text()
@@ -1802,7 +1802,7 @@ impl Workspace {
                     .h(px(20.))
                     .rounded(px(theme::RADIUS_XS))
                     .bg(theme::background().opacity(0.5))
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .child(count.to_string()),
             )
             .on_click(cx.listener(move |view, _, _, cx| {
@@ -1908,7 +1908,7 @@ impl Workspace {
                     .child(
                         div()
                             .font_weight(theme::WEIGHT_BOLD)
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::text_bright())
                             .truncate()
                             .child(notation.clone()),
@@ -1928,7 +1928,7 @@ impl Workspace {
                             .w(px(50.))
                             .flex()
                             .justify_center()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::dimmed())
                             .child(pct),
                     )
@@ -1937,7 +1937,7 @@ impl Workspace {
                             .w(px(70.))
                             .flex()
                             .justify_center()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::dimmed())
                             .child(games_text),
                     )
@@ -2031,7 +2031,7 @@ impl Workspace {
                     .child(icon("info-circle", 16., theme::dimmed()))
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::text())
                             .child(t("Select a reference database to use the Build view.")),
                     ),
@@ -2045,7 +2045,7 @@ impl Workspace {
                 build_paper()
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(t("This position is before your Start position")),
                     )
@@ -2071,7 +2071,7 @@ impl Workspace {
                 build_paper()
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(t(
                                 "Play some moves and mark as Start when you reach the starting position of the desired opening.",
@@ -2119,7 +2119,7 @@ impl Workspace {
                         .border_1()
                         .border_color(theme::border())
                         .bg(theme::surface())
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::text_bright())
                         .cursor_pointer()
                         .hover(|style| style.bg(theme::surface_hover()))
@@ -2140,14 +2140,14 @@ impl Workspace {
                 build_paper()
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .font_weight(theme::WEIGHT_SEMIBOLD)
                             .text_color(theme::text_bright())
                             .child(t("Quick start")),
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(t(
                                 "Choose one of these presets to begin, or start making moves on the board.",
@@ -2185,7 +2185,7 @@ impl Workspace {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::text())
                             .child(t(
                                 "Position search needs the AIX extension, which is not available on this platform.",
@@ -2202,7 +2202,7 @@ impl Workspace {
                     .bg(theme::danger().opacity(0.12))
                     .px(px(10.))
                     .py(px(8.))
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::danger())
                     .child(error),
             );
@@ -2220,7 +2220,7 @@ impl Workspace {
                     .child(icon("loader", 18., theme::dimmed()))
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::dimmed())
                             .child(t("Loading position data...")),
                     ),
@@ -2296,7 +2296,7 @@ impl Workspace {
                     .py(px(20.))
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::dimmed())
                             .child(t(
                                 "No moves found in the reference database for this position.",
@@ -2316,7 +2316,7 @@ impl Workspace {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .font_weight(theme::WEIGHT_SEMIBOLD)
                         .text_color(theme::text_bright())
                         .child(title),
@@ -2459,7 +2459,7 @@ impl Workspace {
                                     ))
                                     .child(
                                         div()
-                                            .text_size(px(theme::FONT_XS))
+                                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                             .text_color(theme::dimmed())
                                             .child(t("Rare moves")),
                                     ),
@@ -2526,7 +2526,7 @@ impl Workspace {
                         .child(icon("loader", 12., theme::dimmed()))
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t("Loading position data...")),
                         ),
@@ -2577,7 +2577,7 @@ impl Workspace {
                             .child(icon("circle-check", 14., theme::success()))
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_SM))
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                     .font_weight(theme::WEIGHT_MEDIUM)
                                     .text_color(theme::success())
                                     .child(t("No gaps found — your repertoire is complete!")),
@@ -2641,7 +2641,7 @@ impl Workspace {
                     } else {
                         theme::surface()
                     })
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(if active {
                         theme::text_bright()
                     } else {
@@ -2666,7 +2666,7 @@ impl Workspace {
             .bg(theme::surface())
             .child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .font_weight(theme::WEIGHT_SEMIBOLD)
                     .text_color(theme::dimmed())
                     .child(t("Practice settings")),
@@ -2678,7 +2678,7 @@ impl Workspace {
                     .gap(px(4.))
                     .child(
                         div()
-                            .text_size(px(10.))
+                            .text_size(px(theme::scaled_font(10.)))
                             .text_color(theme::dimmed())
                             .child(t("Auto-select Difficulty")),
                     )
@@ -2697,13 +2697,13 @@ impl Workspace {
                             .min_w_0()
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_XS))
+                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                     .text_color(theme::text())
                                     .child(t("Repertoire Depth")),
                             )
                             .child(
                                 div()
-                                    .text_size(px(10.))
+                                    .text_size(px(theme::scaled_font(10.)))
                                     .text_color(theme::dimmed())
                                     .child(t(
                                         "Minimum number of games for a move to be considered relevant",
@@ -2733,7 +2733,7 @@ impl Workspace {
                                     .debug_selector(|| "practice-min-games-value".into())
                                     .w(px(36.))
                                     .text_center()
-                                    .text_size(px(theme::FONT_SM))
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                     .text_color(theme::text_bright())
                                     .child(self.practice_settings.coverage_min_games.to_string()),
                             )
@@ -2814,14 +2814,19 @@ impl Workspace {
                                     .min_w_0()
                                     .child(
                                         div()
-                                            .text_size(px(theme::FONT_SM))
+                                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                             .font_weight(theme::WEIGHT_MEDIUM)
                                             .child(format!("1. {}", position.answer)),
                                     )
                                     .child(
-                                        div().text_size(px(10.)).text_color(theme::dimmed()).child(
-                                            format!("{} · {}", t("Due"), format_datetime(due)),
-                                        ),
+                                        div()
+                                            .text_size(px(theme::scaled_font(10.)))
+                                            .text_color(theme::dimmed())
+                                            .child(format!(
+                                                "{} · {}",
+                                                t("Due"),
+                                                format_datetime(due)
+                                            )),
                                     ),
                             )
                             .child(
@@ -2830,7 +2835,7 @@ impl Workspace {
                                     .py(px(2.))
                                     .rounded(px(theme::RADIUS_XS))
                                     .bg(color.opacity(0.16))
-                                    .text_size(px(10.))
+                                    .text_size(px(theme::scaled_font(10.)))
                                     .text_color(color)
                                     .child(status),
                             )
@@ -2856,7 +2861,7 @@ impl Workspace {
             _ => {
                 list = list.child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .text_color(theme::dimmed())
                         .child(t("You haven't added any positions to practice yet.")),
                 );
@@ -2889,7 +2894,7 @@ impl Workspace {
         if logs.is_empty() {
             list = list.child(
                 div()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .child(t("No logs yet")),
             );
@@ -2921,14 +2926,19 @@ impl Workspace {
                             .min_w_0()
                             .child(
                                 div()
-                                    .text_size(px(10.))
+                                    .text_size(px(theme::scaled_font(10.)))
                                     .text_color(theme::dimmed())
                                     .child(log.fen.clone()),
                             )
                             .child(
-                                div().text_size(px(10.)).text_color(theme::dimmed()).child(
-                                    format!("{} {}", t("Date"), format_datetime(log.review)),
-                                ),
+                                div()
+                                    .text_size(px(theme::scaled_font(10.)))
+                                    .text_color(theme::dimmed())
+                                    .child(format!(
+                                        "{} {}",
+                                        t("Date"),
+                                        format_datetime(log.review)
+                                    )),
                             ),
                     )
                     .child(
@@ -2937,7 +2947,7 @@ impl Workspace {
                             .py(px(2.))
                             .rounded(px(theme::RADIUS_XS))
                             .bg(color.opacity(0.16))
-                            .text_size(px(10.))
+                            .text_size(px(theme::scaled_font(10.)))
                             .text_color(color)
                             .child(label),
                     )
@@ -2993,7 +3003,7 @@ impl Workspace {
                             .justify_between()
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_MD))
+                                    .text_size(px(theme::scaled_font(theme::FONT_MD)))
                                     .font_weight(theme::WEIGHT_BOLD)
                                     .text_color(theme::text_bright())
                                     .child(t(title)),
@@ -3095,7 +3105,7 @@ fn light_icon_button(
         .px(px(10.))
         .rounded(px(theme::RADIUS_SM))
         .bg(theme::primary_light())
-        .text_size(px(theme::FONT_XS))
+        .text_size(px(theme::scaled_font(theme::FONT_XS)))
         .font_weight(theme::WEIGHT_MEDIUM)
         .text_color(theme::primary_light_text())
         .cursor_pointer()
@@ -3106,7 +3116,7 @@ fn light_icon_button(
 
 fn header_cell(label: &str, width: f32) -> Div {
     let mut cell = div()
-        .text_size(px(theme::FONT_XS))
+        .text_size(px(theme::scaled_font(theme::FONT_XS)))
         .text_color(theme::dimmed())
         .child(label.to_string());
     if width > 0.0 {
@@ -3123,19 +3133,19 @@ fn tree_stats_bar(stats: ec_practice::TreeStats) -> Div {
         .flex_wrap()
         .child(
             div()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::dimmed())
                 .child(format!("{}: {}", t("Variations"), stats.leafs)),
         )
         .child(
             div()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::dimmed())
                 .child(format!("{}: {}", t("Max Depth"), stats.depth)),
         )
         .child(
             div()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::dimmed())
                 .child(format!("{}: {}", t("Total moves"), stats.total)),
         )
@@ -3167,7 +3177,7 @@ fn result_progress_bar(white: i64, draw: i64, black: i64) -> Div {
             .when(value > 20, |element| {
                 element.child(
                     div()
-                        .text_size(px(10.))
+                        .text_size(px(theme::scaled_font(10.)))
                         .text_color(label_color)
                         .child(value.to_string()),
                 )
@@ -3206,7 +3216,7 @@ fn build_coverage_cell(
             ))
             .child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::dimmed())
                     .child("N/A"),
             );
@@ -3259,7 +3269,7 @@ fn gap_button(id: &'static str, label: &'static str, detail: Option<String>) -> 
         .hover(|style| style.bg(theme::surface_hover()))
         .child(
             div()
-                .text_size(px(theme::FONT_SM))
+                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                 .font_weight(theme::WEIGHT_MEDIUM)
                 .text_color(theme::text_bright())
                 .child(t(label)),
@@ -3273,7 +3283,7 @@ fn gap_button(id: &'static str, label: &'static str, detail: Option<String>) -> 
                 .when(detail.is_some(), |d| {
                     d.child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .text_color(theme::dimmed())
                             .child(detail.unwrap_or_default()),
                     )

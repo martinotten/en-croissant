@@ -1138,6 +1138,18 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Enregistré dans la collection",
         ),
         ("Alias renamed", "Alias umbenannt", "Alias renommé"),
+        ("Decrease", "Verringern", "Diminuer"),
+        ("Increase", "Erhöhen", "Augmenter"),
+        (
+            "Move step up",
+            "Schritt nach oben verschieben",
+            "Déplacer l’étape vers le haut",
+        ),
+        (
+            "Move step down",
+            "Schritt nach unten verschieben",
+            "Déplacer l’étape vers le bas",
+        ),
     ]
 }
 

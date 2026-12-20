@@ -128,7 +128,7 @@ impl InfoState {
                     .with_text_align(spec.align)
                     .with_role(gpui::Role::TextInput);
                 if spec.small {
-                    field = field.with_font_size(theme::FONT_XS);
+                    field = field.with_font_size(theme::scaled_font(theme::FONT_XS));
                 }
                 field
                     .with_on_enter(move |window, cx| {
@@ -166,7 +166,7 @@ impl InfoState {
                 .without_icon()
                 .with_info_input()
                 .with_inline()
-                .with_font_size(theme::FONT_XS)
+                .with_font_size(theme::scaled_font(theme::FONT_XS))
                 .with_role(gpui::Role::TextInput)
                 .with_on_enter(move |window, cx| {
                     let weak = fen_weak.clone();
@@ -834,7 +834,7 @@ impl Workspace {
                         .child(
                             div()
                                 .flex_none()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(count_text),
                         )
@@ -847,7 +847,7 @@ impl Workspace {
                                 .px(px(5.))
                                 .rounded(px(theme::RADIUS_XS))
                                 .bg(theme::surface())
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::text())
                                 .tooltip(tooltip_owned(
                                     path.as_deref()
@@ -908,7 +908,7 @@ impl Workspace {
                         .items_center()
                         .truncate()
                         .cursor_pointer()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .hover(|d| d.bg(theme::surface_hover()))
                         .when(index == active_game, |d| d.bg(theme::primary_light()))
                         .child(label)
@@ -926,7 +926,7 @@ impl Workspace {
                 card().p(px(theme::SPACE_SM)).child(
                     div().flex().flex_col().gap(px(2.)).min_w_0().child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .font_weight(theme::WEIGHT_BOLD)
                             .text_color(theme::dimmed())
                             .child(format!(
@@ -954,7 +954,7 @@ impl Workspace {
             .tab_index(0)
             .focus(|s| s.border_1().border_color(theme::focus_ring()))
             .cursor_pointer()
-            .text_size(px(theme::FONT_XS))
+            .text_size(px(theme::scaled_font(theme::FONT_XS)))
             .font_weight(theme::WEIGHT_BOLD)
             .text_color(theme::dimmed())
             .hover(|s| s.text_color(theme::text_bright()))
@@ -971,7 +971,7 @@ impl Workspace {
             .tab_index(0)
             .focus(|s| s.border_1().border_color(theme::focus_ring()))
             .cursor_pointer()
-            .text_size(px(theme::FONT_XS))
+            .text_size(px(theme::scaled_font(theme::FONT_XS)))
             .font_weight(theme::WEIGHT_BOLD)
             .text_color(theme::dimmed())
             .hover(|s| s.text_color(theme::text_bright()))
@@ -1037,7 +1037,7 @@ impl Workspace {
                         .gap(px(3.))
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t("Round")),
                         )
@@ -1072,7 +1072,7 @@ impl Workspace {
             .w_full()
             .rounded(px(theme::RADIUS_SM))
             .cursor_pointer()
-            .text_size(px(theme::FONT_SM))
+            .text_size(px(theme::scaled_font(theme::FONT_SM)))
             .font_weight(theme::WEIGHT_MEDIUM)
             .text_color(theme::text())
             .hover(|s| s.bg(theme::surface_hover()))
@@ -1127,7 +1127,7 @@ impl Workspace {
                     .h(px(26.))
                     .rounded(px(theme::RADIUS_XS))
                     .cursor_pointer()
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::text())
                     .when(selected, |d| d.bg(theme::primary_light()))
                     .hover(|s| s.bg(theme::surface_hover()))
@@ -1162,7 +1162,7 @@ impl Workspace {
                         div()
                             .w(px(78.))
                             .flex_none()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(t("Time control")),
                     )
@@ -1191,7 +1191,7 @@ impl Workspace {
                 .border_color(theme::border())
                 .bg(theme::surface())
                 .cursor_pointer()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::text())
                 .child(if orientation == "black" {
                     t("Black")
@@ -1214,7 +1214,7 @@ impl Workspace {
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(t("Opening for")),
                     )
@@ -1238,7 +1238,7 @@ impl Workspace {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .child(self.info.fen.clone()),
             )
             .child(
@@ -1279,7 +1279,7 @@ impl Workspace {
                 .items_center()
                 .gap(px(5.))
                 .cursor_pointer()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::text())
                 .child(
                     checkbox(
@@ -1318,8 +1318,8 @@ impl Workspace {
                     .bg(theme::surface())
                     .p(px(8.))
                     .pr(px(34.))
-                    .text_size(px(theme::FONT_XS))
-                    .line_height(px(18.))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                    .line_height(px(theme::scaled_font(18.)))
                     .font_family("monospace")
                     .text_color(theme::text())
                     .child(pgn_text),
@@ -1346,7 +1346,7 @@ impl Workspace {
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .font_weight(theme::WEIGHT_BOLD)
                             .text_color(theme::text_bright())
                             .child("PGN"),
@@ -1393,7 +1393,7 @@ impl Workspace {
                     .flex()
                     .flex_wrap()
                     .gap(px(10.))
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::dimmed())
                     .child(format!("{}: {}", t("Variations"), stats.leafs))
                     .child(format!("{}: {}", t("Max Depth"), stats.depth))

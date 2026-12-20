@@ -223,6 +223,7 @@ fn field(
         TextField::new(cx, placeholder)
             .with_identity(debug, aria)
             .without_icon()
+            .with_font_size(theme::scaled_font(theme::FONT_SM))
     })
 }
 
@@ -2134,7 +2135,7 @@ fn alert_box(message: String, color: gpui::Rgba) -> Div {
         .border_1()
         .border_color(color.opacity(0.5))
         .bg(color.opacity(0.1))
-        .text_size(px(theme::FONT_XS))
+        .text_size(px(theme::scaled_font(theme::FONT_XS)))
         .text_color(color)
         .child(icon("alert-triangle", 16., color))
         .child(div().flex_1().min_w_0().child(message))
@@ -2143,7 +2144,7 @@ fn alert_box(message: String, color: gpui::Rgba) -> Div {
 fn labeled(label: impl Into<String>, description: Option<String>, child: impl IntoElement) -> Div {
     let mut column = div().flex().flex_col().gap(px(4.)).min_w_0().child(
         div()
-            .text_size(px(theme::FONT_SM))
+            .text_size(px(theme::scaled_font(theme::FONT_SM)))
             .font_weight(theme::WEIGHT_MEDIUM)
             .text_color(theme::text())
             .child(label.into()),
@@ -2151,7 +2152,7 @@ fn labeled(label: impl Into<String>, description: Option<String>, child: impl In
     if let Some(description) = description {
         column = column.child(
             div()
-                .text_size(px(theme::FONT_XS))
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                 .text_color(theme::dimmed())
                 .child(description),
         );
@@ -2193,7 +2194,7 @@ fn stat_row(label: String, value: String, diff: Option<f64>, is_last: bool) -> D
                 .py(px(1.))
                 .rounded(px(theme::RADIUS_SM))
                 .bg(color.opacity(0.12))
-                .text_size(px(10.))
+                .text_size(px(theme::scaled_font(10.)))
                 .font_weight(theme::WEIGHT_MEDIUM)
                 .text_color(color)
                 .child(icon(icon_name, 12., color))
@@ -2202,7 +2203,7 @@ fn stat_row(label: String, value: String, diff: Option<f64>, is_last: bool) -> D
     }
     right = right.child(
         div()
-            .text_size(px(theme::FONT_SM))
+            .text_size(px(theme::scaled_font(theme::FONT_SM)))
             .font_weight(theme::WEIGHT_BOLD)
             .text_color(theme::text_bright())
             .child(value),
@@ -2220,7 +2221,7 @@ fn stat_row(label: String, value: String, diff: Option<f64>, is_last: bool) -> D
         })
         .child(
             div()
-                .text_size(px(11.))
+                .text_size(px(theme::scaled_font(11.)))
                 .font_weight(theme::WEIGHT_BOLD)
                 .text_color(theme::dimmed())
                 .child(label.to_uppercase()),
@@ -2247,7 +2248,7 @@ fn modal_shell(
         .child(
             card()
                 .w(px(width))
-                .max_h(px(640.))
+                .max_h(relative(0.94))
                 .overflow_hidden()
                 .child(
                     div()
@@ -2259,7 +2260,7 @@ fn modal_shell(
                         .border_color(theme::border())
                         .child(
                             div()
-                                .text_size(px(theme::FONT_LG))
+                                .text_size(px(theme::scaled_font(theme::FONT_LG)))
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .child(t(title)),
                         )
@@ -2317,14 +2318,14 @@ impl Workspace {
                 .flex_none()
                 .child(
                     div()
-                        .text_size(px(24.))
+                        .text_size(px(theme::scaled_font(24.)))
                         .font_weight(theme::WEIGHT_BOLD)
                         .text_color(theme::text_bright())
                         .child(t("Accounts")),
                 )
                 .child(
                     div()
-                        .text_size(px(theme::FONT_XS))
+                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                         .text_color(theme::dimmed())
                         .child(format!(
                             "{} {}{}",
@@ -2388,14 +2389,14 @@ impl Workspace {
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(20.))
+                                        .text_size(px(theme::scaled_font(20.)))
                                         .font_weight(theme::WEIGHT_BOLD)
                                         .text_color(theme::text_bright())
                                         .child(t("No accounts connected")),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(theme::FONT_SM))
+                                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                         .text_color(theme::dimmed())
                                         .text_align(gpui::TextAlign::Center)
                                         .child(t(
@@ -2508,7 +2509,7 @@ impl Workspace {
                     .gap(px(8.))
                     .child(
                         div()
-                            .text_size(px(16.))
+                            .text_size(px(theme::scaled_font(16.)))
                             .font_weight(theme::WEIGHT_BOLD)
                             .text_color(theme::text_bright())
                             .child(player),
@@ -2660,7 +2661,7 @@ impl Workspace {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(theme::FONT_SM))
+                            .text_size(px(theme::scaled_font(theme::FONT_SM)))
                             .font_weight(theme::WEIGHT_SEMIBOLD)
                             .text_color(theme::text_bright())
                             .child(username.clone()),
@@ -2757,7 +2758,7 @@ impl Workspace {
             stats_column = stats_column.child(
                 div()
                     .py(px(4.))
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::dimmed())
                     .child(t("No ratings available")),
             );
@@ -2782,13 +2783,13 @@ impl Workspace {
                     .justify_between()
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(t("Games")),
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .font_weight(theme::WEIGHT_MEDIUM)
                             .text_color(theme::text_bright())
                             .child(format!("{downloaded} / {effective_total}")),
@@ -2824,14 +2825,14 @@ impl Workspace {
                             .child(icon("loader", 13., theme::primary_light_text()))
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_XS))
+                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                     .text_color(theme::primary_light_text())
                                     .child(label),
                             ),
                     )
                     .child(
                         div()
-                            .text_size(px(theme::FONT_XS))
+                            .text_size(px(theme::scaled_font(theme::FONT_XS)))
                             .text_color(theme::dimmed())
                             .child(format!("{:.0}%", status.progress)),
                     ),
@@ -2846,13 +2847,19 @@ impl Workspace {
                 .items_center()
                 .justify_between()
                 .gap(px(8.))
-                .child(div().text_size(px(11.)).text_color(theme::dimmed()).child(
-                    t("last update: {date}").replace("{date}", &format_date_ms(session.updated_at)),
-                ))
+                .child(
+                    div()
+                        .text_size(px(theme::scaled_font(11.)))
+                        .text_color(theme::dimmed())
+                        .child(
+                            t("last update: {date}")
+                                .replace("{date}", &format_date_ms(session.updated_at)),
+                        ),
+                )
                 .when(!authenticated && kind == AccountKind::Lichess, |row| {
                     row.child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(px(theme::scaled_font(11.)))
                             .text_color(theme::dimmed())
                             .child(t("Public account")),
                     )
@@ -2861,7 +2868,7 @@ impl Workspace {
         if let Some(error) = error {
             progress_section = progress_section.child(
                 div()
-                    .text_size(px(theme::FONT_XS))
+                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                     .text_color(theme::danger())
                     .child(error),
             );
@@ -2910,7 +2917,7 @@ impl Workspace {
                     } else {
                         theme::surface()
                     })
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .font_weight(theme::WEIGHT_MEDIUM)
                     .text_color(if active {
                         theme::primary_light_text()
@@ -2951,7 +2958,7 @@ impl Workspace {
                     .justify_center()
                     .gap(px(8.))
                     .py(px(48.))
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .text_color(theme::dimmed())
                     .child(icon("loader", 18., theme::dimmed()))
                     .child(t("Loading games…")),
@@ -2983,14 +2990,14 @@ impl Workspace {
                         )
                         .child(
                             div()
-                                .text_size(px(20.))
+                                .text_size(px(theme::scaled_font(20.)))
                                 .font_weight(theme::WEIGHT_BOLD)
                                 .text_color(theme::text_bright())
                                 .child(t("No games found")),
                         )
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::dimmed())
                                 .text_align(gpui::TextAlign::Center)
                                 .child(t(
@@ -3058,7 +3065,7 @@ impl Workspace {
                 ))
                 .child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .font_weight(theme::WEIGHT_MEDIUM)
                         .text_color(if active {
                             theme::primary_light_text()
@@ -3114,7 +3121,7 @@ impl Workspace {
                                     .border_1()
                                     .border_color(theme::border())
                                     .bg(theme::surface())
-                                    .text_size(px(11.))
+                                    .text_size(px(theme::scaled_font(11.)))
                                     .text_color(theme::dimmed())
                                     .cursor_pointer()
                                     .hover(|style| style.bg(theme::surface_hover()))
@@ -3137,7 +3144,7 @@ impl Workspace {
                 .gap(px(4.))
                 .child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .font_weight(theme::WEIGHT_MEDIUM)
                         .child(t("Website")),
                 )
@@ -3163,13 +3170,13 @@ impl Workspace {
                                 .gap(px(2.))
                                 .child(
                                     div()
-                                        .text_size(px(theme::FONT_SM))
+                                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                         .font_weight(theme::WEIGHT_MEDIUM)
                                         .child(t("Login with browser")),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(theme::FONT_XS))
+                                        .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                         .text_color(theme::dimmed())
                                         .child(t("Allows faster game downloads")),
                                 ),
@@ -3260,6 +3267,8 @@ impl Workspace {
             .id("home-import-body")
             .flex()
             .flex_col()
+            .flex_1()
+            .min_h_0()
             .gap(px(8.))
             .p(px(12.))
             .overflow_y_scroll();
@@ -3301,7 +3310,7 @@ impl Workspace {
                     } else {
                         theme::surface()
                     })
-                    .text_size(px(theme::FONT_SM))
+                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                     .font_weight(theme::WEIGHT_MEDIUM)
                     .text_color(if active {
                         theme::primary_light_text()
@@ -3331,7 +3340,7 @@ impl Workspace {
                 let file = self.accounts.home_import_file.clone();
                 let mut file_section = div().flex().flex_col().gap(px(6.)).child(
                     div()
-                        .text_size(px(theme::FONT_SM))
+                        .text_size(px(theme::scaled_font(theme::FONT_SM)))
                         .font_weight(theme::WEIGHT_MEDIUM)
                         .child(t("PGN file")),
                 );
@@ -3356,7 +3365,7 @@ impl Workspace {
                                     .border_1()
                                     .border_color(theme::border())
                                     .bg(theme::surface())
-                                    .text_size(px(theme::FONT_SM))
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                     .child(name),
                             )
                             .child(
@@ -3371,7 +3380,7 @@ impl Workspace {
                     file_section = file_section
                         .child(
                             div()
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t("Click to select a PGN file.")),
                         )
@@ -3392,7 +3401,7 @@ impl Workspace {
                         .child(div().flex_1().h(px(1.)).bg(theme::border()))
                         .child(
                             div()
-                                .text_size(px(11.))
+                                .text_size(px(theme::scaled_font(11.)))
                                 .text_color(theme::dimmed())
                                 .child(t("OR")),
                         )
@@ -3419,7 +3428,7 @@ impl Workspace {
                         .child(checkbox("home-import-save-box", "Save to collection", save))
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .text_color(theme::text_bright())
                                 .child(t("Save to collection")),
                         )
@@ -3464,7 +3473,7 @@ impl Workspace {
                                 } else {
                                     theme::surface()
                                 })
-                                .text_size(px(theme::FONT_XS))
+                                .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .font_weight(theme::WEIGHT_MEDIUM)
                                 .text_color(if active {
                                     theme::primary_light_text()
@@ -3486,7 +3495,7 @@ impl Workspace {
                             .gap(px(6.))
                             .child(
                                 div()
-                                    .text_size(px(theme::FONT_SM))
+                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                     .font_weight(theme::WEIGHT_BOLD)
                                     .child(t("File type")),
                             )
@@ -3521,7 +3530,7 @@ impl Workspace {
                         .gap(px(4.))
                         .child(
                             div()
-                                .text_size(px(theme::FONT_SM))
+                                .text_size(px(theme::scaled_font(theme::FONT_SM)))
                                 .font_weight(theme::WEIGHT_MEDIUM)
                                 .child("FEN"),
                         )
@@ -3556,7 +3565,7 @@ impl Workspace {
                         .when(!self.accounts.home_import_fen_error.is_empty(), |column| {
                             column.child(
                                 div()
-                                    .text_size(px(theme::FONT_XS))
+                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                     .text_color(theme::danger())
                                     .child(self.accounts.home_import_fen_error.clone()),
                             )
@@ -3610,26 +3619,36 @@ impl Workspace {
                 view.home_import_submit(cx);
             }));
         }
-        body = body.child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .flex_none()
-                .child(
-                    button("Close")
-                        .debug_selector(|| "home-import-close".into())
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.home_import_close(cx);
-                        })),
-                )
-                .child(submit),
-        );
+        let footer = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .flex_none()
+            .px(px(12.))
+            .py(px(10.))
+            .border_t_1()
+            .border_color(theme::border())
+            .child(
+                button("Close")
+                    .debug_selector(|| "home-import-close".into())
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.home_import_close(cx);
+                    })),
+            )
+            .child(submit);
+        let outer = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .child(body)
+            .child(footer);
         modal_shell(
             "home-import-dialog",
             "Import Game",
             cx.listener(|view, _, _, cx| view.home_import_close(cx)),
-            body,
+            outer,
             560.,
         )
     }
