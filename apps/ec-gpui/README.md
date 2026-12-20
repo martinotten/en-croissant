@@ -1,7 +1,11 @@
 # En Croissant · native preview
 
 This is a single-window analysis preview. Tauri remains the release app.
-UTF-8 and legacy Windows-1252/Latin-1 PGNs are supported. Ctrl/Cmd+S saves the active game **in place** when
+UTF-8 and legacy Windows-1252/Latin-1 PGNs are supported. Auto-save is on by
+default for analysis tabs with a PGN file or database origin: changes are saved
+in place after a short debounce and flushed on tab close, game switch and quit;
+failures pause auto-save for that tab with a non-modal notice offering Save As…
+/ Overwrite. Ctrl/Cmd+S saves the active game **in place** immediately when
 the tab has a PGN origin file; untitled tabs prompt Save As. Ctrl/Cmd+Shift+S
 is an explicit **Save As** that creates a new file and never overwrites an
 existing file or symlink. Recent files, engine paths, board colors, language,
@@ -153,10 +157,28 @@ development builds.
   Cmd/Ctrl+Shift+B / T toggle the sidebar and tab bar. Tabs can be renamed
   inline with F2 or double-click, duplicated, closed with middle-click, or
   reordered by dragging or with ‹ and ›. The tab's × (or Ctrl/Cmd+W) asks to
-  Cancel / Close Without Saving / Save and Close when dirty. A dot marks
+  Cancel / Close Without Saving / Save and Close when dirty; with auto-save on,
+  a dirty file-backed or database-origin tab is saved first and closes without
+  prompting (a failed auto-save keeps it open with the notice). A dot marks
   unsaved edits.
+- **Save rule:** Ctrl/Cmd+S or auto-save (when enabled) overwrite the opened
+  file in place, safely; Save As is no-clobber; nothing else overwrites existing
+  files.
 - Ctrl/Cmd+S (**Save**) writes back into the file the tab was opened from
-  (Tauri semantics). The write is atomic (temporary file in the same directory,
+  (Tauri semantics). Auto-save (Settings → Board → **Auto Save**, on by default)
+  mirrors React's `BoardAnalysis`: a dirty analysis tab with a PGN file or
+  managed database origin is saved after a ~1 s debounce, coalescing rapid
+  edits, and flushed before tab close, game switch and quit. Untitled tabs and
+  Play/puzzle tabs are never auto-saved; repertoire/practice `.pgn` tabs follow
+  the file rule. If auto-save fails because the file changed on disk, is
+  read-only or cannot represent the text encoding, nothing is written: that
+  tab's auto-save pauses, it stays dirty, and a single non-modal notice offers
+  **Save As…** (plus **Overwrite** only for an external change, on explicit
+  click). No conflict dialog opens unprompted. File and database save I/O runs
+  on the background executor so large files do not block the UI; a newer edit
+  during a save stays dirty and is saved by the next pass, and close/quit
+  flushes show a **Saving…** status while the background write completes. The
+  write is atomic (temporary file in the same directory,
   fsync, rename over), preserves the file's permissions, is verified by a
   semantic round-trip before writing, and resolves the canonical path once at
   open so symlink target swaps cannot redirect a save. In a multi-game PGN only
@@ -174,8 +196,8 @@ development builds.
   and **The file changed on disk** offers Overwrite / Save As… / Cancel.
   Read-only files are refused with a message that offers Save As. Tabs without
   a PGN file (untitled tabs and imported board SVGs) prompt for a new file.
-  Database-origin tabs route Ctrl/Cmd+S through `write_db_game`, the same
-  **Save to database** path as the toolbar button. Ctrl/Cmd+Shift+S is an explicit
+  Database-origin tabs route Ctrl/Cmd+S and auto-save through `write_db_game`,
+  the same **Save to database** path as the toolbar button. Ctrl/Cmd+Shift+S is an explicit
   **Save As…** action (also a toolbar button) that always prompts and creates a
   new file without clobbering existing files or symlinks; its export contains
   only the active game. Save-and-Close (from the dirty-close dialog) uses the
@@ -528,7 +550,8 @@ full metadata normalization and parity for malformed input remain open.
 
 The release gate measures p95 drag frame time under engine analysis (target
 ≤16.7 ms at 60 Hz), and the remaining protocol metrics are cold/warm launch,
-large-PGN open, database scrolling and peak memory. The GPUI preview has an
+large-PGN open, database scrolling, auto-save responsiveness and peak memory.
+The GPUI preview has an
 opt-in recorder that is compiled into release builds but does nothing unless
 `EC_GPUI_PERF` is set: startup timing, per-frame intervals/CPU time,
 drag/analysis/scroll tagging, peak RSS and environment metadata are collected
@@ -561,7 +584,10 @@ apps/ec-gpui/scripts/perf-mac.sh --scenario db-scroll --db /path/to/library.duck
 # 4. Memory: launch, large PGN, then 30 s of analysis including engine RSS
 apps/ec-gpui/scripts/perf-mac.sh --scenario memory
 
-# 5. Cold/warm launch: N fresh processes/profiles, median/p95 first_frame/first_board
+# 5. Auto-save: large PGN, synthetic move every 2 s for 20 s, frame times while saving
+apps/ec-gpui/scripts/perf-mac.sh --scenario autosave
+
+# 6. Cold/warm launch: N fresh processes/profiles, median/p95 first_frame/first_board
 apps/ec-gpui/scripts/perf-mac.sh --scenario launch --runs 10
 # (with --runs > 1 and no --scenario, launch is used automatically)
 ```
@@ -569,7 +595,7 @@ apps/ec-gpui/scripts/perf-mac.sh --scenario launch --runs 10
 The positional Stockfish path is required for `drag-analysis` and `memory`
 and optional for the other scenarios (it defaults to `which stockfish` or
 `$EC_UCI_ENGINE`). The script options are `--scenario
-drag-analysis|large-pgn|db-scroll|memory|launch`, `--runs N`, `--db <path>`,
+drag-analysis|large-pgn|db-scroll|memory|autosave|launch`, `--runs N`, `--db <path>`,
 `--results-dir <dir>` and `--help`. `EC_GPUI_PERF_BIN=<path>` skips the release
 build and uses an existing binary (useful for testing the script under Xvfb).
 
@@ -607,6 +633,14 @@ build and uses an existing binary (useful for testing the script under Xvfb).
   PIDs and sample count. The script seeds the large PGN via
   `EC_GPUI_PERF_PGN` so the launch checkpoint is measured before the file is
   opened.
+- **Auto-save**: copies the deterministic large PGN into the isolated profile,
+  opens it on the Board page, switches the side panel to Annotate (avoiding the
+  unrelated 10,000-row Info games list during the measurement), and makes 10
+  synthetic move edits (each adding a new variation) every 2 seconds for 20
+  seconds. Frames recorded while the background auto-save is in flight are
+  tagged `saving`; the report gives their p50/p95/p99/max interval and CPU time,
+  the edit count, duration and peak RSS. The target is no saving-attributable
+  frame above 50 ms; `EC_GPUI_PERF_SECONDS` overrides the 20 s duration.
 - **Cold/warm launch**: each run is a fresh process and fresh temporary
   profile. With `/Applications/En Croissant.app` installed the script
   alternates launch order between GPUI and Tauri per run and reports the
@@ -631,11 +665,12 @@ cargo run --locked --release --manifest-path apps/ec-gpui/Cargo.toml -- apps/ec-
 ```
 
 Scenario environment variables: `EC_GPUI_PERF_SCENARIO` is
-`drag-analysis` (default), `large-pgn`, `db-scroll`, `memory` or `launch`;
-`EC_GPUI_PERF_PGN` supplies the PGN for `db-scroll`/`memory` (large-pgn reads
-the command-line path or this variable); `EC_GPUI_PERF_DB` supplies an
-existing DuckDB file for `db-scroll`; `EC_GPUI_PERF_SECONDS` sets the
-drag-under-analysis or memory-analysis duration (default 30); `EC_GPUI_PERF_GPU`
+`drag-analysis` (default), `large-pgn`, `db-scroll`, `memory`, `autosave` or
+`launch`; `EC_GPUI_PERF_PGN` supplies the PGN for `db-scroll`/`memory`
+(large-pgn/autosave read the command-line path or this variable);
+`EC_GPUI_PERF_DB` supplies an existing DuckDB file for `db-scroll`;
+`EC_GPUI_PERF_SECONDS` sets the drag-under-analysis or memory-analysis duration
+(default 30) and the autosave duration (default 20); `EC_GPUI_PERF_GPU`
 overrides the recorded GPU name; `EC_GPUI_GIT_COMMIT` embeds a commit at build
 time (otherwise the recorder runs `git rev-parse HEAD` in the manifest
 directory at quit, else `"unknown"`).

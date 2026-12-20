@@ -1,4 +1,5 @@
 use super::*;
+use crate::autosave::AutoSaveFlushAction;
 use crate::text_input::TextField;
 use crate::theme;
 use crate::ui::{activate_with_key, button, danger_button, icon_button, primary_button};
@@ -146,6 +147,9 @@ impl Workspace {
     pub(super) fn switch(&mut self, index: usize, cx: &mut Context<Self>) {
         if index >= self.documents.len() || !self.remember_note(cx) {
             return;
+        }
+        if index != self.game && self.game < self.documents.len() {
+            self.start_auto_save_background(self.game, cx);
         }
         self.load = None;
         self.report_dialog = None;
@@ -426,12 +430,17 @@ impl Workspace {
         if self.confirm.is_some() || index >= self.documents.len() {
             return false;
         }
-        if self.documents[index].read(cx).saving {
-            self.message = t("Wait for the export to finish before closing.").into();
-            cx.notify();
-            return false;
+        let dirty = self.dirty(index, cx);
+        if self.documents[index].read(cx).saving || (dirty && self.auto_save_eligible(index, cx)) {
+            let target = self.documents[index].clone();
+            if self.start_auto_save_flush(AutoSaveFlushAction::CloseTab { target }, window, cx) {
+                return false;
+            }
+            if self.auto_save_flush_active || self.confirm.is_some() {
+                return false;
+            }
         }
-        if !self.dirty(index, cx) {
+        if !dirty {
             self.discard(index, cx);
             return true;
         }
@@ -456,9 +465,10 @@ impl Workspace {
         if self.confirm.is_some() {
             return false;
         }
-        if self.documents.iter().any(|d| d.read(cx).saving) {
-            self.message = t("Wait for the export to finish before closing.").into();
-            cx.notify();
+        let any_saving = self.documents.iter().any(|d| d.read(cx).saving);
+        let any_auto = (0..self.documents.len()).any(|i| self.auto_save_eligible(i, cx));
+        if any_saving || any_auto {
+            let _ = self.start_auto_save_flush(AutoSaveFlushAction::CloseAll, window, cx);
             return false;
         }
         let count = (0..self.documents.len())
@@ -478,12 +488,29 @@ impl Workspace {
         &mut self,
         tab: usize,
         target: usize,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.confirm.is_some() || tab >= self.documents.len() {
             return;
         }
         if self.dirty(tab, cx) {
+            if self.documents[tab].read(cx).saving || self.auto_save_eligible(tab, cx) {
+                let target_doc = self.documents[tab].clone();
+                if self.start_auto_save_flush(
+                    AutoSaveFlushAction::SwitchGame {
+                        target: target_doc,
+                        target_index: target,
+                    },
+                    window,
+                    cx,
+                ) {
+                    return;
+                }
+                if self.auto_save_flush_active || self.confirm.is_some() {
+                    return;
+                }
+            }
             self.confirm = Some(ConfirmState::new(ConfirmKind::SwitchGame { tab, target }));
             cx.notify();
             return;
@@ -638,7 +665,7 @@ impl Workspace {
         self.save_as_document(self.game, true, window, None, cx);
     }
 
-    fn save_document_in_place(
+    pub(crate) fn save_document_in_place(
         &mut self,
         index: usize,
         overwrite: bool,
@@ -695,6 +722,7 @@ impl Workspace {
             return;
         };
         target.update(cx, |doc, _| doc.saving = true);
+        let error_path = path.clone();
         self.message = t("Saving…").into();
         cx.notify();
         cx.spawn_in(window, async move |view, cx| {
@@ -725,6 +753,7 @@ impl Workspace {
                             doc.saved = revision;
                             doc.path = Some(saved.path.clone());
                             doc.file_state = Some(saved.fingerprint);
+                            doc.auto_save_paused = None;
                             if let Some(collection) = collection {
                                 doc.source = Some(collection);
                             }
@@ -734,12 +763,18 @@ impl Workspace {
                             t("Saved {path}").replace("{path}", &saved.path.display().to_string());
                         view.persist(cx);
                         view.mark_session_dirty(cx);
+                        view.schedule_auto_save(cx);
                         if let Some(callback) = on_done {
                             callback(view, window, true, cx);
                         }
                     }
                     Err(save::SaveError::ChangedOnDisk(path)) => {
-                        target.update(cx, |doc, _| doc.saving = false);
+                        target.update(cx, |doc, _| {
+                            doc.saving = false;
+                            doc.auto_save_paused = Some(crate::document::AutoSaveFailure::ChangedOnDisk(
+                                path.clone(),
+                            ));
+                        });
                         view.message = t("The file changed on disk").into();
                         view.file_dialog = Some(FileDialogState {
                             kind: FileDialogKind::ChangedOnDisk { index, path },
@@ -751,7 +786,12 @@ impl Workspace {
                         view.focus_dialog_control(window, cx);
                     }
                     Err(save::SaveError::ReadOnly(path)) => {
-                        target.update(cx, |doc, _| doc.saving = false);
+                        target.update(cx, |doc, _| {
+                            doc.saving = false;
+                            doc.auto_save_paused = Some(crate::document::AutoSaveFailure::ReadOnly(
+                                path.clone(),
+                            ));
+                        });
                         view.message =
                             t("This file is read-only. Use Save As to save a copy.").into();
                         view.file_dialog = Some(FileDialogState {
@@ -764,7 +804,12 @@ impl Workspace {
                         view.focus_dialog_control(window, cx);
                     }
                     Err(save::SaveError::Encoding(path)) => {
-                        target.update(cx, |doc, _| doc.saving = false);
+                        target.update(cx, |doc, _| {
+                            doc.saving = false;
+                            doc.auto_save_paused = Some(crate::document::AutoSaveFailure::Encoding(
+                                path.clone(),
+                            ));
+                        });
                         view.message = t(
                             "This file's text encoding cannot represent this game. Use Save As to save a copy.",
                         )
@@ -779,7 +824,13 @@ impl Workspace {
                         view.focus_dialog_control(window, cx);
                     }
                     Err(save::SaveError::Other(error)) => {
-                        target.update(cx, |doc, _| doc.saving = false);
+                        target.update(cx, |doc, _| {
+                            doc.saving = false;
+                            doc.auto_save_paused = Some(crate::document::AutoSaveFailure::Other {
+                                path: Some(error_path.clone()),
+                                message: error.clone(),
+                            });
+                        });
                         view.message = t("Save failed: {error}").replace("{error}", &error);
                         if let Some(callback) = on_done {
                             callback(view, window, false, cx);
@@ -795,7 +846,7 @@ impl Workspace {
 
     /// Prompts for a new path and exports the active game (or board SVG when
     /// `image` is set). PGN Save As never overwrites an existing file.
-    fn save_as_document(
+    pub(crate) fn save_as_document(
         &mut self,
         index: usize,
         image: bool,
@@ -879,6 +930,7 @@ impl Workspace {
                         doc.path = Some(path.clone());
                         doc.file_state = Some(fingerprint.clone());
                         doc.index = 0;
+                        doc.auto_save_paused = None;
                         doc.source = collection.clone();
                     }
                 });

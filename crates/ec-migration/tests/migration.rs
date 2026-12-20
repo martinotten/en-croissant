@@ -1920,3 +1920,16 @@ fn remote_engines_map_chessdb_and_lichess_with_validation() {
         |reason| matches!(reason, SkipReason::InvalidValue(message) if message.contains("name and url"))
     ));
 }
+
+#[test]
+fn auto_save_false_is_preserved_from_snapshot() {
+    let mut snapshot = snapshot_value(FULL);
+    set_local(&mut snapshot, "auto-save", "false");
+    let plan = plan_import_value(&snapshot).unwrap();
+    assert_eq!(plan.preferences.auto_save, Some(false));
+    let dir = TempDir::new("auto-save-false");
+    let mut writer = FileProfileWriter::new(dir.path());
+    writer.apply(&plan).unwrap();
+    let profile = writer.load().unwrap();
+    assert!(!profile.preferences.auto_save);
+}

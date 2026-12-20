@@ -68,6 +68,7 @@ impl Workspace {
     pub(crate) fn observe_document(&self, document: &Entity<Document>, cx: &mut Context<Self>) {
         cx.observe(document, |view, _, cx| {
             view.mark_session_dirty(cx);
+            view.schedule_auto_save(cx);
         })
         .detach();
     }
@@ -160,6 +161,7 @@ impl Workspace {
             self.panel_tab = panel;
         }
         self.refresh(true, cx);
+        self.schedule_auto_save(cx);
     }
 
     fn ensure_saved_tab_id(&mut self, index: usize, cx: &mut Context<Self>) -> String {
@@ -392,6 +394,7 @@ mod tests {
             view
         });
         workspace.update(cx, |view, cx| {
+            view.preferences.auto_save = false;
             view.load_game(Some(file.clone()), 1, cx);
         });
         cx.run_until_parked();

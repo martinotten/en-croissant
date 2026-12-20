@@ -8,6 +8,7 @@ macro_rules! shortcut {
     };
 }
 
+mod autosave;
 mod board;
 mod board_images;
 mod brand;
@@ -281,6 +282,9 @@ struct Workspace {
     session_ready: bool,
     session_generation: u64,
     session_save: Option<Task<()>>,
+    auto_save_generation: u64,
+    auto_save_task: Option<Task<()>>,
+    auto_save_flush_active: bool,
     session_tab_counter: u64,
     about_open: bool,
     home_rep_open: bool,
@@ -360,6 +364,7 @@ impl Workspace {
         let mut initial = Document::new_tab_home();
         initial.lines = preferences.lines.clamp(1, 5);
         cx.on_app_quit(|view, cx| {
+            view.cancel_auto_save();
             view.finish_analysis();
             view.shutdown_play_games();
             view.shutdown_databases();
@@ -385,6 +390,7 @@ impl Workspace {
         let editor = cx.new(Comment::new);
         cx.observe(&editor, |view, _, cx| {
             view.mark_session_dirty(cx);
+            view.schedule_auto_save(cx);
             cx.notify();
         })
         .detach();
@@ -543,6 +549,9 @@ impl Workspace {
             session_ready: false,
             session_generation: 0,
             session_save: None,
+            auto_save_generation: 0,
+            auto_save_task: None,
+            auto_save_flush_active: false,
             session_tab_counter: 0,
             about_open: false,
             home_rep_open: false,
@@ -1976,6 +1985,7 @@ mod tests {
     #[gpui::test]
     fn dirty_close_and_save_dialogs(cx: &mut gpui::TestAppContext) {
         let (workspace, cx) = open_test_workspace(cx);
+        workspace.update(cx, |view, _| view.preferences.auto_save = false);
         workspace.update(cx, |view, cx| view.play("e4", cx));
         cx.simulate_keystrokes(shortcut!("w"));
         cx.run_until_parked();

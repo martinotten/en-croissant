@@ -14,6 +14,24 @@ struct Snapshot {
     revision: u64,
 }
 
+/// Failure that paused auto-save for one tab until the user resolves it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AutoSaveFailure {
+    ChangedOnDisk(PathBuf),
+    ReadOnly(PathBuf),
+    Encoding(PathBuf),
+    Other {
+        path: Option<PathBuf>,
+        message: String,
+    },
+}
+
+impl AutoSaveFailure {
+    pub fn can_overwrite(&self) -> bool {
+        matches!(self, Self::ChangedOnDisk(_))
+    }
+}
+
 /// Origin of a game opened from a DuckDB chess database.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DatabaseOrigin {
@@ -73,6 +91,9 @@ pub struct Document {
     pub revision: u64,
     pub saved: u64,
     pub saving: bool,
+    /// Non-modal auto-save failure that pauses retries for this tab until the
+    /// user chooses Save As… / Overwrite or makes a successful save.
+    pub auto_save_paused: Option<AutoSaveFailure>,
     pub play: Option<Entity<PlayTab>>,
     /// Per-tab spaced-repetition session (deck, drill state and counters).
     pub practice: Option<PracticeSession>,
