@@ -1,8 +1,9 @@
 name: GPUI release
 # Preview releases are built from gpui-v* tags (unchanged). Stable installers
-# are manual-only: dispatch this workflow with channel=stable. Tauri's
-# release.yml still owns v* tags and its updater feed/keys today; do not add a
-# push v* trigger here until the documented default-switch handover.
+# are manual-only: dispatch this workflow with channel=stable. Stable has its
+# own pending identity and is refused while STABLE_IDENTITY_PENDING is true.
+# Tauri's release.yml still owns v* tags and its updater feed/keys today; do
+# not add an automatic v* trigger here (see docs/gpui/packaging.md#default-switch).
 on:
   workflow_dispatch:
     inputs:
@@ -65,6 +66,14 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Refuse stable packaging while identity is pending
+        if: github.event_name == 'workflow_dispatch' && inputs.channel == 'stable'
+        run: |
+          if grep -Eq '^pub const STABLE_IDENTITY_PENDING[[:space:]]*:[[:space:]]*bool[[:space:]]*=[[:space:]]*true[[:space:]]*;' apps/ec-gpui/src/brand.rs; then
+            echo "::error::Stable packaging is blocked: STABLE_IDENTITY_PENDING is true in apps/ec-gpui/src/brand.rs. Choose the final stable name/identity and update apps/ec-gpui/src/brand.rs, crates/ec-accounts/src/brand.rs, scripts/gpui/configure-packager.mjs and docs/gpui/packaging.md#default-switch, then set STABLE_IDENTITY_PENDING = false."
+            exit 1
+          fi
 
       - name: Sync node version
         uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610 # v3
@@ -214,11 +223,13 @@ jobs:
       - name: Archive macOS app bundle
         if: runner.os == 'macOS'
         run: |
-          cd apps/ec-gpui/dist
-          app="En Croissant Preview.app"
-          if [ "$EC_GPUI_CHANNEL" = "stable" ]; then
-            app="En Croissant.app"
+          product_name="$(sed -n 's/^product-name[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' apps/ec-gpui/Packager.toml | head -n 1)"
+          if [ -z "$product_name" ]; then
+            echo "Could not read product-name from apps/ec-gpui/Packager.toml" >&2
+            exit 1
           fi
+          app="${product_name}.app"
+          cd apps/ec-gpui/dist
           ditto -c -k --keepParent "$app" "$app.zip"
 
       - name: Upload packages

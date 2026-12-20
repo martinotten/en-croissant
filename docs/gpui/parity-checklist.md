@@ -23,6 +23,12 @@ the GPUI/quality gates. The default-switch channel flag (`EC_GPUI_CHANNEL=previe
 default `preview`), stable profile migration and exact release/upgrade/rollback
 runbook are implemented behind that gate in
 [`docs/gpui/packaging.md#default-switch`](./packaging.md#default-switch).
+Stable has its **own pending identity** (neutral `REPLACE_STABLE_*` placeholders
+in `brand::stable_identity` with `STABLE_IDENTITY_PENDING = true`), never
+Tauri's identity, so it can coexist with an installed Tauri app; packaging is
+blocked until the final name is filled in `apps/ec-gpui/src/brand.rs`,
+`crates/ec-accounts/src/brand.rs`, `scripts/gpui/configure-packager.mjs` and
+related release metadata, and `STABLE_IDENTITY_PENDING = false`.
 
 ### (a) Remaining functional gaps, ranked by user impact
 
@@ -91,10 +97,14 @@ runbook are implemented behind that gate in
    React's plain `Mosaic` tiles expose resize only; pane close/add and
    tab-edge drag splitting are not React behaviour and are not added.
 7. **Updater checks only; no in-app download/install/rollback.**
-   `apps/ec-gpui/src/updates.rs` reads the project's own GitHub releases
-   (`gpui-v*` preview channel) and opens the release page; it never downloads
-   or installs. React `useUpdater.ts` calls Tauri's updater
-   `downloadAndInstall()`. Release workflow publishes draft manual installers.
+   `apps/ec-gpui/src/updates.rs` reads the configured project release list
+   (`gpui-v*` preview channel; stable prefix pending the chosen stable identity)
+   and opens the release page; it never downloads or installs. The first
+   stable release keeps this check → open release page flow; in-app updater
+   download/install/rollback is deferred until after the first stable release
+   and never reuses Tauri's updater keys/feed. React `useUpdater.ts` calls
+   Tauri's updater `downloadAndInstall()`. Release workflow publishes draft
+   manual installers.
 8. **Migration skips some React layout/source details.** The first-run
    welcome screen now detects the default Tauri app-data directory by stat only
    (no Tauri file reads), pre-fills the existing import wizard, and writes the
@@ -125,20 +135,25 @@ runbook are implemented behind that gate in
   Windows NSIS installers on real runners (including the ad-hoc `codesign`
   timestamp and notarisation/staple caveats in `docs/gpui/packaging.md`);
   Linux `.deb`/`.AppImage` remain unsigned.
-- **Upgrade/rollback rehearsal.** Test a signed Tauri → GPUI upgrade and GPUI →
-  Tauri downgrade with real profiles, exclusive access, verified backups and
-  old-app reopen; verify preview/stable identifiers and schemes selected by
-  `EC_GPUI_CHANNEL` (`encroissant-preview://` → `encroissant://` at switch),
-  stable profile migration from the untouched preview profile
-  (`profile_migration::tests::*`), update channel flip
-  (`brand::UPDATE_CHANNEL` / `updates::CHANNEL`: `gpui-v*` vs `v*`), and
-  manual-installer fallback. In-app updater download/install/rollback is still
-  absent.
+- **Coexistence/upgrade/rollback rehearsal.** Verify stable installs alongside
+  an installed Tauri app and preview with its own final bundle id, URL scheme,
+  profile dir and package name (all distinct from Tauri's
+  `org.encroissant.app`/`encroissant`/`En Croissant`/`en-croissant` and from
+  preview, enforced by `brand::tests::stable_identity_is_distinct_from_tauri_identity`);
+  test Tauri/preview/stable profiles with exclusive access, verified backups
+  and old-app reopen. Verify first stable launch migrates the preview profile
+  when present (`profile_migration::tests::*`) or shows the welcome screen and
+  detects Tauri data via `brand::TAURI_BUNDLE_ID` for read-only import
+  (`welcome::tests::stable_builds_detect_tauri_profile_using_tauri_bundle_id`),
+  the chosen stable release repo/tag prefix and update-channel constants
+  (`brand::UPDATE_CHANNEL` / `updates::CHANNEL`), and manual-installer fallback.
+  In-app updater download/install/rollback is deferred until after the first
+  stable release, which keeps check → open release page.
 - **File associations and deep links.** Verify installed `.pgn` association
   registration and delivery, `file://`/CLI/single-instance forwarding, and
-  `encroissant-preview://import` (later `encroissant://`) end to end on
-  installed builds; unit parsing tests in `launch.rs` are not an installed
-  registration check.
+  `encroissant-preview://import` plus the chosen stable scheme's `import` link
+  end to end on installed builds (stable never reuses Tauri's `encroissant://`);
+  unit parsing tests in `launch.rs` are not an installed registration check.
 - **Native runtime matrix and accessibility.** Exercise native file
   dialogs/portal, clipboard edge cases, IME, keyboard-only play, screen
   readers/accessibility roles and labels, focus rings/order, window

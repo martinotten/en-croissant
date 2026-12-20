@@ -565,7 +565,7 @@ mod tests {
     fn happy_path_copies_verifies_marks_and_preserves_preview() {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("ec-gpui-preview");
-        let target = root.path().join("en-croissant");
+        let target = root.path().join("stable-profile");
         fixture_source(&source);
         let before = tree(&source);
 
@@ -608,7 +608,7 @@ mod tests {
     fn interrupted_copy_leaves_nothing_half_written() {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("ec-gpui-preview");
-        let target = root.path().join("en-croissant");
+        let target = root.path().join("stable-profile");
         fixture_source(&source);
         fs::create_dir_all(&target).unwrap();
         let before = tree(&source);
@@ -631,7 +631,7 @@ mod tests {
     fn corrupt_source_json_fails_cleanly_and_falls_back_to_welcome() {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("ec-gpui-preview");
-        let target = root.path().join("en-croissant");
+        let target = root.path().join("stable-profile");
         fixture_source(&source);
         write_json(&source.join("engines.json"), "{ not valid json");
         let before = tree(&source);
@@ -651,7 +651,7 @@ mod tests {
     fn already_migrated_or_populated_target_is_left_untouched() {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("ec-gpui-preview");
-        let target = root.path().join("en-croissant");
+        let target = root.path().join("stable-profile");
         fixture_source(&source);
         migrate_preview_profile_if_needed(&target, &source).unwrap();
         let target_before = tree(&target);
@@ -679,7 +679,7 @@ mod tests {
     fn verifies_staged_copy_and_rejects_mismatch() {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("ec-gpui-preview");
-        let target = root.path().join("en-croissant");
+        let target = root.path().join("stable-profile");
         fixture_source(&source);
         fs::create_dir_all(&target).unwrap();
         let before = tree(&source);
@@ -704,7 +704,7 @@ mod tests {
     fn existing_empty_stable_profile_is_migrated() {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("ec-gpui-preview");
-        let target = root.path().join("en-croissant");
+        let target = root.path().join("stable-profile");
         fixture_source(&source);
         fs::create_dir_all(&target).unwrap();
         let outcome = migrate_preview_profile_if_needed(&target, &source).unwrap();
@@ -718,7 +718,7 @@ mod tests {
     fn both_empty_or_missing_profiles_are_a_noop() {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("ec-gpui-preview");
-        let target = root.path().join("en-croissant");
+        let target = root.path().join("stable-profile");
         assert_eq!(
             migrate_preview_profile_if_needed(&target, &source).unwrap(),
             ProfileMigrationOutcome::NoSource
