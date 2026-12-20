@@ -1,9 +1,12 @@
 use crate::collection::Collection;
 use crate::pages::play::PlayTab;
+use crate::review::AnalysisTab;
 use ec_domain::{PgnOptions, Tree, TreeError};
 use ec_practice::PracticeSession;
 use gpui::{App, Entity};
-use std::{collections::VecDeque, path::PathBuf, sync::Arc};
+use std::collections::{HashSet, VecDeque};
+use std::path::PathBuf;
+use std::sync::Arc;
 
 struct Snapshot {
     tree: Tree,
@@ -40,6 +43,16 @@ pub struct Document {
     pub eval_open: bool,
     /// Whether the move list is blurred/hidden for this tab.
     pub notation_blurred: bool,
+    /// Notation header toggles (React tab-scoped `currentShowCommentsAtom` /
+    /// `currentShowVariationsAtom`).
+    pub show_comments: bool,
+    pub show_variations: bool,
+    /// Notation table view toggle (React `tableViewAtom`).
+    pub notation_table: bool,
+    /// Collapsed variation groups in the notation tree, keyed by parent path.
+    pub collapsed_variations: HashSet<String>,
+    /// Selected Analysis sub-tab (React tab-scoped `currentAnalysisTabAtom`).
+    pub analysis_tab: AnalysisTab,
     /// Whether the active analysis engine runs for this tab.
     pub analysis_enabled: bool,
     /// Info panel PGN export checkbox state (React tab-scoped `currentPgnOptionsAtom`).
@@ -87,6 +100,11 @@ impl Document {
             lines: 1,
             eval_open: true,
             notation_blurred: false,
+            show_comments: true,
+            show_variations: true,
+            notation_table: false,
+            collapsed_variations: HashSet::new(),
+            analysis_tab: AnalysisTab::Engines,
             analysis_enabled: true,
             ..Default::default()
         }
@@ -174,6 +192,11 @@ impl Document {
         copy.lines = self.lines;
         copy.eval_open = self.eval_open;
         copy.notation_blurred = self.notation_blurred;
+        copy.show_comments = self.show_comments;
+        copy.show_variations = self.show_variations;
+        copy.notation_table = self.notation_table;
+        copy.collapsed_variations = self.collapsed_variations.clone();
+        copy.analysis_tab = self.analysis_tab;
         copy.analysis_enabled = self.analysis_enabled;
         copy.practice_path = self.practice_path.clone();
         copy.revision = 1;

@@ -12,8 +12,8 @@ use crate::preferences::{ReportGoMode, ReportSettings};
 use crate::text_input::TextField;
 use crate::theme;
 use crate::ui::{
-    activate_with_key, button_as, card, checkbox, icon_button, primary_button, progress_bar,
-    segment, segment_group, select_option, select_trigger,
+    activate_with_key, button_as, card, checkbox, icon_button, primary_button, segment,
+    segment_group, select_option, select_trigger,
 };
 use ec_domain::{AnalysisStep, ApplyOptions};
 use ec_services::game_analysis::{
@@ -25,10 +25,12 @@ use shakmaty::fen::Fen;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum AnalysisTab {
+    #[default]
     Engines,
     Report,
+    Logs,
 }
 
 pub(crate) struct ReportDialog {
@@ -227,6 +229,13 @@ fn mainline_node_count(tree: &Tree) -> usize {
 }
 
 impl Workspace {
+    pub(crate) fn set_analysis_tab(&mut self, tab: AnalysisTab, cx: &mut Context<Self>) {
+        self.analysis_tab = tab;
+        let doc = self.documents[self.game].clone();
+        doc.update(cx, |doc, _| doc.analysis_tab = tab);
+        cx.notify();
+    }
+
     pub(super) fn show_report(
         &mut self,
         _: &ShowReport,
@@ -239,7 +248,7 @@ impl Workspace {
         }
         self.page = Page::Board;
         self.panel_tab = PanelTab::Analysis;
-        self.analysis_tab = AnalysisTab::Report;
+        self.set_analysis_tab(AnalysisTab::Report, cx);
         self.sync_database_panel(cx);
         if self.active_report_job().is_none() {
             self.open_report_dialog(cx);
@@ -741,10 +750,11 @@ impl Workspace {
         let mut panel = div()
             .flex()
             .flex_col()
-            .gap(px(theme::SPACE_SM))
+            .gap(px(6.))
             .flex_1()
             .min_h_0()
-            .min_w_0();
+            .min_w_0()
+            .w_full();
 
         if let Some(job) = active_job {
             let percent = if job.total > 0 {
@@ -788,7 +798,15 @@ impl Workspace {
                             .bg(theme::primary_hover()),
                     ),
                 )
-                .child(div().relative().child(label));
+                .child(
+                    div()
+                        .relative()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(ui::icon("zoom-check", 14., theme::text_bright()))
+                        .child(label),
+                );
             let cancel = activate_with_key(
                 icon_button("report-cancel-run", "x", "Cancel report", false, 32.)
                     .debug_selector(|| "report-cancel-run".into())
@@ -804,10 +822,10 @@ impl Workspace {
                         .items_center()
                         .gap(px(8.))
                         .min_w_0()
+                        .w_full()
                         .child(div().flex_1().min_w_0().child(progress_button))
                         .child(cancel),
                 )
-                .child(progress_bar(percent))
                 .child(
                     div()
                         .debug_selector(|| "report-progress-text".into())
@@ -817,21 +835,41 @@ impl Workspace {
                 );
         } else {
             let label = if has_evals {
-                "Report generated"
+                t("Report generated")
             } else {
-                "Generate report"
+                t("Generate report")
             };
-            let mut generate = primary_button("report-generate", label, "Generate report")
+            let generate = div()
+                .id("report-generate")
                 .debug_selector(|| "report-generate".into())
-                .w_full();
-            if has_moves {
-                generate = activate_with_key(generate, cx, |view, _, cx| {
+                .role(gpui::Role::Button)
+                .aria_label(t("Generate report"))
+                .tab_index(0)
+                .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                .flex()
+                .items_center()
+                .justify_center()
+                .gap(px(6.))
+                .w_full()
+                .h(px(theme::CONTROL_HEIGHT))
+                .rounded(px(theme::RADIUS_SM))
+                .bg(theme::primary())
+                .text_size(px(theme::FONT_SM))
+                .font_weight(theme::WEIGHT_MEDIUM)
+                .text_color(theme::text_bright())
+                .cursor_pointer()
+                .hover(|style| style.bg(theme::primary_hover()))
+                .when(!has_moves, |d| d.opacity(0.6))
+                .child(ui::icon("zoom-check", 14., theme::text_bright()))
+                .child(label);
+            let generate = if has_moves {
+                activate_with_key(generate, cx, |view, _, cx| {
                     view.open_report_dialog(cx);
                 })
-                .on_click(cx.listener(|view, _, _, cx| view.open_report_dialog(cx)));
+                .on_click(cx.listener(|view, _, _, cx| view.open_report_dialog(cx)))
             } else {
-                generate = generate.opacity(0.6);
-            }
+                generate
+            };
             panel = panel.child(generate);
         }
 
@@ -854,7 +892,15 @@ impl Workspace {
             );
         }
         let tree = target.read(cx).tree.clone();
-        panel.child(report::panel(&tree, cx))
+        let current = tree.current();
+        panel.child(report::panel(
+            &tree,
+            self.report_mode,
+            self.chart_hover,
+            self.chart_width,
+            current,
+            cx,
+        ))
     }
 
     pub(crate) fn report_dialog_overlay(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {

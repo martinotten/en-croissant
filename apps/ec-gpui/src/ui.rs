@@ -551,6 +551,7 @@ pub fn select_option(
 }
 
 /// Thin Mantine-style progress bar; `fraction` is clamped to 0..=1.
+#[allow(dead_code)]
 pub fn progress_bar(fraction: f32) -> Div {
     let fraction = if fraction.is_finite() {
         fraction.clamp(0.0, 1.0)

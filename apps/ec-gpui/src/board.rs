@@ -88,6 +88,18 @@ const ICONS: &[(&str, &[u8])] = asset_files!(
     "volume.svg",
     "chevron-down.svg",
     "trophy.svg",
+    "camera.svg",
+    "eraser.svg",
+    "eye-off.svg",
+    "layout-list.svg",
+    "list.svg",
+    "article.svg",
+    "article-off.svg",
+    "arrows-split.svg",
+    "minus.svg",
+    "file-export.svg",
+    "filter.svg",
+    "terminal-2.svg",
 );
 
 /// Combined asset source: Staunty and Cburnett piece sets plus Tabler outline

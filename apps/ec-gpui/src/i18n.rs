@@ -705,6 +705,124 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
         ),
         ("{hours}h ago", "vor {hours} Std.", "il y a {hours} h"),
         ("{days}d ago", "vor {days} Tagen", "il y a {days} j"),
+        // Analysis panel, report chart, notation header and logs (React).
+        ("Starting Position", "Startstellung", "Position initiale"),
+        ("Middlegame", "Mittelspiel", "Moyen jeu"),
+        ("Endgame", "Endspiel", "Finale"),
+        ("Advantage", "Vorteil", "Avantage"),
+        ("Not analysed", "Nicht analysiert", "Non analysé"),
+        ("Enable WDL", "WDL aktivieren", "Activer WDL"),
+        (
+            "You have to enable UCI_ShowWDL in the engine settings to use this feature.",
+            "Sie müssen UCI_ShowWDL in den Engine-Einstellungen aktivieren, um diese Funktion zu nutzen.",
+            "Vous devez activer UCI_ShowWDL dans les paramètres du moteur pour utiliser cette fonction.",
+        ),
+        ("Show moves", "Züge anzeigen", "Afficher les coups"),
+        ("Hide moves", "Züge ausblenden", "Masquer les coups"),
+        ("Table view", "Tabellenansicht", "Vue tableau"),
+        ("Normal view", "Normale Ansicht", "Vue normale"),
+        (
+            "Show comments",
+            "Kommentare anzeigen",
+            "Afficher les commentaires",
+        ),
+        (
+            "Hide comments",
+            "Kommentare ausblenden",
+            "Masquer les commentaires",
+        ),
+        (
+            "Show variations",
+            "Varianten anzeigen",
+            "Afficher les variantes",
+        ),
+        (
+            "Hide variations",
+            "Varianten ausblenden",
+            "Masquer les variantes",
+        ),
+        (
+            "Take Snapshot",
+            "Schnappschuss aufnehmen",
+            "Prendre une capture",
+        ),
+        (
+            "Clear Drawings",
+            "Zeichnungen löschen",
+            "Effacer les dessins",
+        ),
+        (
+            "Edit Position",
+            "Stellung bearbeiten",
+            "Modifier la position",
+        ),
+        ("Save PGN", "PGN speichern", "Enregistrer le PGN"),
+        ("Flip Board", "Brett drehen", "Retourner l’échiquier"),
+        ("Play from here", "Ab hier spielen", "Jouer à partir d’ici"),
+        (
+            "Filter logs...",
+            "Protokolle filtern…",
+            "Filtrer les journaux…",
+        ),
+        (
+            "Refresh logs",
+            "Protokolle aktualisieren",
+            "Actualiser les journaux",
+        ),
+        (
+            "Export logs",
+            "Protokolle exportieren",
+            "Exporter les journaux",
+        ),
+        (
+            "No logs available yet",
+            "Noch keine Protokolle verfügbar",
+            "Aucun journal disponible pour le moment",
+        ),
+        (
+            "No logs match the current filter",
+            "Keine Protokolle entsprechen dem aktuellen Filter",
+            "Aucun journal ne correspond au filtre actuel",
+        ),
+        ("Manage Engines", "Engines verwalten", "Gérer les moteurs"),
+        (
+            "Value must be a positive number",
+            "Wert muss eine positive Zahl sein",
+            "La valeur doit être un nombre positif",
+        ),
+        (
+            "Engine is required",
+            "Engine ist erforderlich",
+            "Un moteur est requis",
+        ),
+        (
+            "No reference database selected. Select one first in the databases page",
+            "Keine Referenzdatenbank ausgewählt. Wählen Sie zuerst eine auf der Datenbankseite aus",
+            "Aucune base de référence sélectionnée. Sélectionnez-en une sur la page des bases de données",
+        ),
+        (
+            "Report failed",
+            "Bericht fehlgeschlagen",
+            "Échec du rapport",
+        ),
+        (
+            "Analysis cancelled",
+            "Analyse abgebrochen",
+            "Analyse annulée",
+        ),
+        ("Engine error", "Engine-Fehler", "Erreur du moteur"),
+        (
+            "Engine disconnected",
+            "Engine getrennt",
+            "Moteur déconnecté",
+        ),
+        (
+            "Engine handshake timed out",
+            "Engine-Handshake abgelaufen",
+            "Délai de négociation du moteur dépassé",
+        ),
+        ("Open Engines", "Engines öffnen", "Ouvrir les moteurs"),
+        ("Logs", "Protokolle", "Journaux"),
     ]
 }
 

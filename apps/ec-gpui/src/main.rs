@@ -22,9 +22,11 @@ mod info;
 mod instance;
 mod key_actions;
 mod launch;
+mod logs;
 mod menus;
 mod migration;
 mod navigation;
+mod notation;
 mod pages;
 mod preferences;
 mod profile;
@@ -196,6 +198,17 @@ struct Workspace {
     report_counter: u64,
     report_runtime: Option<Arc<tokio::runtime::Runtime>>,
     analysis_tab: review::AnalysisTab,
+    report_mode: ec_domain::report::EvalChartMode,
+    chart_hover: Option<usize>,
+    chart_width: f32,
+    engine_logs: Vec<logs::EngineLogLine>,
+    logs_filter: logs::LogsFilter,
+    logs_search: Entity<text_input::TextField>,
+    logs_engine: Option<PathBuf>,
+    logs_engine_menu_open: bool,
+    analysis_engine: Option<PathBuf>,
+    opening_name: String,
+    opening_cache: Option<(Entity<Document>, usize, u64, String)>,
     move_input: String,
     focus: FocusHandle,
     documents: Vec<Entity<Document>>,
@@ -346,6 +359,12 @@ impl Workspace {
         let settings_search = cx.new(|cx| text_input::TextField::new(cx, t("Search")));
         cx.observe(&settings_search, |_, _, cx| cx.notify())
             .detach();
+        let logs_search = cx.new(|cx| {
+            text_input::TextField::new(cx, t("Filter logs..."))
+                .with_identity("logs-search", "Filter logs")
+                .without_icon()
+        });
+        cx.observe(&logs_search, |_, _, cx| cx.notify()).detach();
         let puzzles = pages::puzzles::Puzzles::new(cx);
         let databases = pages::databases::Databases::new(cx);
         cx.observe(&databases.search, |_, _, cx| cx.notify())
@@ -413,6 +432,17 @@ impl Workspace {
             report_counter: 0,
             report_runtime: None,
             analysis_tab: review::AnalysisTab::Engines,
+            report_mode: ec_domain::report::EvalChartMode::Cp,
+            chart_hover: None,
+            chart_width: 0.,
+            engine_logs: Vec::new(),
+            logs_filter: logs::LogsFilter::default(),
+            logs_search,
+            logs_engine: None,
+            logs_engine_menu_open: false,
+            analysis_engine: None,
+            opening_name: String::new(),
+            opening_cache: None,
             move_input: String::new(),
             focus: cx.focus_handle(),
             documents: vec![cx.new(|_| initial)],
@@ -681,6 +711,26 @@ impl Workspace {
         let note = self.documents[self.game].read(cx).note();
         self.editor
             .update(cx, |editor, cx| editor.set_text(note, cx));
+        self.analysis_tab = self.documents[self.game].read(cx).analysis_tab;
+        self.chart_hover = None;
+        let target = self.documents[self.game].clone();
+        let revision = target.read(cx).revision;
+        let current = self.tree(cx).current();
+        if self
+            .opening_cache
+            .as_ref()
+            .is_none_or(|(cached, cached_current, cached_revision, _)| {
+                cached != &target || *cached_current != current || *cached_revision != revision
+            })
+        {
+            let name = notation::opening_name(self.tree(cx));
+            self.opening_cache = Some((target, current, revision, name));
+        }
+        self.opening_name = self
+            .opening_cache
+            .as_ref()
+            .map(|(_, _, _, name)| name.clone())
+            .unwrap_or_default();
         self.sync_info(cx);
         self.analyse(cx);
         self.sync_database_panel(cx);
@@ -724,15 +774,37 @@ impl Workspace {
         let fen = self.tree(cx).fen();
         let request = (self.game, self.generation);
         self.evaluation = t("Starting analysis…").into();
+        self.analysis_engine = Some(engine.clone());
         let executor = cx.background_executor().clone();
         self.search = Some(cx.spawn(async move |this, cx| {
             // Debounce key repeats before starting a process.
             executor.timer(Duration::from_millis(100)).await;
             if this
-                .update(cx, |view, _| {
+                .update(cx, |view, _cx| {
                     if request == (view.game, view.generation) {
-                        view.analysis =
-                            Some(Analysis::launch_configured(engine, fen, lines, options));
+                        let launch_engine = engine.clone();
+                        let log_engine = engine.clone();
+                        let log_fen = fen.clone();
+                        view.analysis = Some(Analysis::launch_configured(
+                            launch_engine,
+                            fen,
+                            lines,
+                            options,
+                        ));
+                        view.analysis_engine = Some(log_engine.clone());
+                        let target = view.documents[view.game].clone();
+                        view.record_engine_log(
+                            target.clone(),
+                            Some(log_engine.clone()),
+                            logs::LogKind::Gui,
+                            &format!("position fen {log_fen}"),
+                        );
+                        view.record_engine_log(
+                            target,
+                            Some(log_engine),
+                            logs::LogKind::Gui,
+                            "go infinite",
+                        );
                     }
                 })
                 .is_err()
@@ -744,14 +816,44 @@ impl Workspace {
                     if request != (view.game, view.generation) {
                         return false;
                     }
-                    let Some(analysis) = &mut view.analysis else {
-                        return false;
+                    let event = {
+                        let Some(analysis) = &mut view.analysis else {
+                            return false;
+                        };
+                        analysis.next_event()
                     };
-                    let (text, keep_running) = match analysis.next_event() {
+                    let log_target = view.documents[view.game].clone();
+                    let log_engine = view.analysis_engine.clone();
+                    let (text, keep_running) = match event {
                         None => return true,
-                        Some(AnalysisEvent::Evaluation(text)) => (text, true),
-                        Some(AnalysisEvent::BestMove(mv)) => (format!("Best move: {mv}"), false),
-                        Some(AnalysisEvent::Error(message)) => (message, false),
+                        Some(AnalysisEvent::Evaluation(text)) => {
+                            view.record_engine_log(
+                                log_target,
+                                log_engine,
+                                logs::LogKind::Engine,
+                                &text,
+                            );
+                            (text, true)
+                        }
+                        Some(AnalysisEvent::BestMove(mv)) => {
+                            let text = format!("Best move: {mv}");
+                            view.record_engine_log(
+                                log_target,
+                                log_engine,
+                                logs::LogKind::Engine,
+                                &format!("bestmove {mv}"),
+                            );
+                            (text, false)
+                        }
+                        Some(AnalysisEvent::Error(message)) => {
+                            view.record_engine_log(
+                                log_target,
+                                log_engine,
+                                logs::LogKind::Engine,
+                                &message,
+                            );
+                            (message, false)
+                        }
                     };
                     view.publish(request, text, cx);
                     keep_running
@@ -2254,6 +2356,218 @@ mod tests {
             assert_eq!(view.tree(cx).nodes()[1].children.len(), 2);
         });
     }
+    #[gpui::test]
+    fn side_panel_tab_order_and_per_tab_analysis_subtab(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = test_workspace(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        let xs: Vec<f32> = [
+            "panel-tab-analysis",
+            "panel-tab-database",
+            "panel-tab-annotate",
+            "panel-tab-info",
+        ]
+        .iter()
+        .map(|id| {
+            let bounds = cx
+                .debug_bounds(id)
+                .unwrap_or_else(|| panic!("missing panel tab {id}"));
+            f32::from(bounds.origin.x)
+        })
+        .collect();
+        assert!(
+            xs.windows(2).all(|pair| pair[0] < pair[1]),
+            "panel tab order: {xs:?}"
+        );
+
+        workspace.update(cx, |view, cx| {
+            view.panel_tab = PanelTab::Analysis;
+            view.set_analysis_tab(review::AnalysisTab::Report, cx);
+            assert_eq!(
+                view.documents[0].read(cx).analysis_tab,
+                review::AnalysisTab::Report
+            );
+            view.add_tab(Document::new(Tree::default(), None, 0, None), cx);
+            assert_eq!(view.game, 1);
+            assert_eq!(view.analysis_tab, review::AnalysisTab::Engines);
+            view.set_analysis_tab(review::AnalysisTab::Logs, cx);
+            view.switch(0, cx);
+            assert_eq!(view.analysis_tab, review::AnalysisTab::Report);
+            assert_eq!(
+                view.documents[0].read(cx).analysis_tab,
+                review::AnalysisTab::Report
+            );
+            view.switch(1, cx);
+            assert_eq!(view.analysis_tab, review::AnalysisTab::Logs);
+            assert_eq!(
+                view.documents[1].read(cx).analysis_tab,
+                review::AnalysisTab::Logs
+            );
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("analysis-tab-engines").is_some());
+        assert!(cx.debug_bounds("analysis-tab-report").is_some());
+        assert!(cx.debug_bounds("analysis-tab-logs").is_some());
+    }
+
+    #[gpui::test]
+    fn analysis_logs_panel_filters_gui_and_engine_lines(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = test_workspace(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| {
+            view.panel_tab = PanelTab::Analysis;
+            let target = view.documents[0].clone();
+            view.record_engine_log(
+                target.clone(),
+                None,
+                logs::LogKind::Gui,
+                "position fen 8/8/8/8/8/8/8/8 w - - 0 1",
+            );
+            view.record_engine_log(
+                target,
+                None,
+                logs::LogKind::Engine,
+                "info depth 10 score cp 25 pv e2e4",
+            );
+            view.set_analysis_tab(review::AnalysisTab::Logs, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("logs-panel").is_some());
+        assert!(cx.debug_bounds("logs-filter-all").is_some());
+        assert!(cx.debug_bounds("logs-export").is_some());
+        assert!(cx.debug_bounds("log-line-0").is_some());
+        assert!(cx.debug_bounds("log-line-1").is_some());
+
+        let gui = cx.debug_bounds("logs-filter-gui").unwrap().center();
+        cx.simulate_click(gui, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("log-line-0").is_some());
+        assert!(cx.debug_bounds("log-line-1").is_none());
+        workspace.update(cx, |view, _| {
+            assert_eq!(view.logs_filter, logs::LogsFilter::Gui)
+        });
+
+        let engine = cx.debug_bounds("logs-filter-engine").unwrap().center();
+        cx.simulate_click(engine, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("log-line-0").is_some());
+        assert!(cx.debug_bounds("log-line-1").is_none());
+        workspace.update(cx, |view, _| {
+            assert_eq!(view.logs_filter, logs::LogsFilter::Engine)
+        });
+    }
+
+    #[gpui::test]
+    fn notation_header_toggles_comments_variations_table_and_blur(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = test_workspace(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| {
+            view.documents[0].update(cx, |doc, _| {
+                doc.tree = Tree::parse("1. e4 $1 {strong} (1. d4 d5) e5 *").unwrap();
+            });
+            view.refresh(true, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("notation-toggle-comments").is_some());
+        assert!(cx.debug_bounds("notation-toggle-variations").is_some());
+        assert!(cx.debug_bounds("notation-toggle-table").is_some());
+        assert!(cx.debug_bounds("notation-toggle-moves").is_some());
+        assert!(cx.debug_bounds("notation-var-toggle-").is_some());
+
+        let comments = cx
+            .debug_bounds("notation-toggle-comments")
+            .unwrap()
+            .center();
+        cx.simulate_click(comments, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert!(!view.documents[view.game].read(cx).show_comments)
+        });
+
+        let variations = cx
+            .debug_bounds("notation-toggle-variations")
+            .unwrap()
+            .center();
+        cx.simulate_click(variations, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert!(!view.documents[view.game].read(cx).show_variations)
+        });
+        assert!(cx.debug_bounds("notation-var-toggle-").is_none());
+
+        let table = cx.debug_bounds("notation-toggle-table").unwrap().center();
+        cx.simulate_click(table, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert!(view.documents[view.game].read(cx).notation_table)
+        });
+
+        let moves = cx.debug_bounds("notation-toggle-moves").unwrap().center();
+        cx.simulate_click(moves, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert!(view.documents[view.game].read(cx).notation_blurred)
+        });
+        assert!(cx.debug_bounds("moves-blur-overlay").is_some());
+    }
+
+    #[gpui::test]
+    fn report_chart_click_wdl_alert_and_eval_bar_number(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (workspace, cx) = cx.add_window_view(|window, cx| {
+            let view = test_workspace(cx);
+            view.focus.focus(window, cx);
+            view
+        });
+        workspace.update(cx, |view, cx| {
+            view.documents[0].update(cx, |doc, _| {
+                doc.tree = Tree::parse("1. e4 {[%eval +0.50]} e5 {[%eval -0.50]} *").unwrap();
+                doc.tree.select(1);
+            });
+            view.panel_tab = PanelTab::Analysis;
+            view.set_analysis_tab(review::AnalysisTab::Report, cx);
+            view.refresh(true, cx);
+            view.panel_tab = PanelTab::Analysis;
+            view.set_analysis_tab(review::AnalysisTab::Report, cx);
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("eval-bar-number").is_some());
+
+        let wdl = cx.debug_bounds("report-mode-wdl").unwrap().center();
+        cx.simulate_click(wdl, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("report-wdl-alert").is_some());
+        assert!(cx.debug_bounds("report-chart-hit").is_none());
+
+        let cp = cx.debug_bounds("report-mode-cp").unwrap().center();
+        cx.simulate_click(cp, Default::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("report-wdl-alert").is_none());
+        let bounds = cx.debug_bounds("report-chart-hit").unwrap();
+        let click = gpui::point(
+            bounds.origin.x + bounds.size.width - px(2.0),
+            bounds.origin.y + bounds.size.height / 2.0,
+        );
+        cx.simulate_click(click, Default::default());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            assert_eq!(view.tree(cx).current(), 2);
+            assert_eq!(view.tree(cx).nodes()[2].san, "e5");
+        });
+    }
+
     #[test]
     fn notation_symbols_and_last_move_squares() {
         use pages::board::{add_piece_symbol, inline_moves_with, last_move_squares};

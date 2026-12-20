@@ -5,12 +5,12 @@ use crate::i18n::text as t;
 use crate::report;
 use crate::shapes;
 use crate::theme::{self, PieceSet};
-use crate::ui::{activate_with_key, button, icon, icon_button, panel};
+use crate::ui::{activate_with_key, button, icon, icon_button, panel, tooltip_owned};
 use crate::{
-    Back, BoardSetup, Compare, DeleteMove, Flip, Forward, GoEnd, GoStart, New, Open, PanelTab,
-    Promote, Redo, Save, SaveAs, ShowReport, Start, Stop, Undo, Workspace,
+    Back, BoardSetup, ClearShapes, DeleteMove, ExportImage, Flip, Forward, GoEnd, GoStart,
+    PanelTab, Promote, Save, ShowReport, Start, Stop, Workspace,
 };
-use ec_domain::Tree;
+use ec_domain::{ScoreValue, Tree};
 use gpui::{
     AnyElement, Context, CursorStyle, Div, IntoElement, MouseButton, Render, Window, div, img,
     prelude::*, px, rgb,
@@ -456,10 +456,9 @@ fn emit_move_sequence(
 }
 
 impl Workspace {
-    /// Vertical icon action strip, like Tauri's GameNotation controls.
+    /// Vertical icon action strip matching React's `BoardControls`:
+    /// camera (snapshot), target (report), eraser, edit, save, flip.
     pub(crate) fn board_toolbar(&self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
-        let split = self.comparison.is_some();
-        let has_engine = self.documents[self.game].read(cx).engine.is_some();
         let mut bar = div()
             .id("board-actions")
             .debug_selector(|| "board-actions".into())
@@ -484,39 +483,13 @@ impl Workspace {
                 );
             };
         }
-        action!("new", "file-plus", "New", New, new_game, "action-new");
-        action!("open", "folder-open", "Open", Open, open, "action-open");
-        action!("save", "device-floppy", "Save", Save, save, "action-save");
         action!(
-            "save-as",
-            "copy",
-            "Save As…",
-            SaveAs,
-            save_as,
-            "action-save-as"
-        );
-        if self.documents[self.game]
-            .read(cx)
-            .database
-            .as_ref()
-            .is_some_and(|origin| origin.managed)
-        {
-            bar = bar.child(
-                icon_button("save-database", "database", "Save to database", false, 28.)
-                    .debug_selector(|| "action-save-database".into())
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        view.focus.focus(window, cx);
-                        view.save_document_to_database(cx);
-                    })),
-            );
-        }
-        action!(
-            "setup",
-            "edit",
-            "Setup",
-            BoardSetup,
-            board_setup,
-            "action-setup"
+            "image",
+            "camera",
+            "Take Snapshot",
+            ExportImage,
+            image,
+            "action-image"
         );
         action!(
             "report",
@@ -526,52 +499,40 @@ impl Workspace {
             show_report,
             "action-report"
         );
-        if split {
-            action!(
-                "compare",
-                "arrows-exchange",
-                "Join",
-                Compare,
-                compare,
-                "action-compare"
-            );
-        } else {
-            action!(
-                "compare",
-                "arrows-exchange",
-                "Split",
-                Compare,
-                compare,
-                "action-compare"
-            );
-        }
-        action!("undo", "arrow-back-up", "Undo", Undo, undo, "action-undo");
         action!(
-            "redo",
-            "arrow-forward-up",
-            "Redo",
-            Redo,
-            redo,
-            "action-redo"
+            "clear-shapes",
+            "eraser",
+            "Clear Drawings",
+            ClearShapes,
+            clear_shapes,
+            "action-clear-shapes"
         );
+        action!(
+            "setup",
+            "edit",
+            "Edit Position",
+            BoardSetup,
+            board_setup,
+            "action-setup"
+        );
+        action!("save", "device-floppy", "Save", Save, save, "action-save");
         action!("flip", "switch-vertical", "Flip", Flip, flip, "action-flip");
-        if has_engine {
-            action!("engine", "player-stop", "Stop", Stop, stop, "action-engine");
-        } else {
-            action!("engine", "cpu", "Engine…", Start, start, "action-engine");
-        }
         bar
     }
 
     pub(crate) fn analysis_panel(&self, cx: &mut Context<Self>) -> Div {
-        let mut tabs = div()
+        let loaded_engines =
+            self.documents[self.game].read(cx).engine.is_some() || !self.engines.is_empty();
+        let mut rail = div()
             .id("analysis-subtabs")
+            .debug_selector(|| "analysis-subtabs".into())
             .flex()
-            .items_center()
-            .gap(px(4.))
+            .flex_col()
             .flex_none()
-            .min_w_0()
-            .border_b_1()
+            .w(px(128.))
+            .h_full()
+            .pt(px(8.))
+            .border_l_1()
             .border_color(theme::border());
         for (tab, label, debug) in [
             (
@@ -584,193 +545,245 @@ impl Workspace {
                 "Report",
                 "analysis-tab-report",
             ),
+            (
+                crate::review::AnalysisTab::Logs,
+                "Logs",
+                "analysis-tab-logs",
+            ),
         ] {
             let active = self.analysis_tab == tab;
+            let disabled = tab == crate::review::AnalysisTab::Logs && !loaded_engines;
             let item = div()
                 .id(debug)
                 .debug_selector(move || debug.into())
                 .role(gpui::Role::Tab)
                 .aria_label(t(label))
                 .aria_selected(active)
-                .tab_index(0)
+                .tab_index(if disabled { -1 } else { 0 })
                 .focus(|s| s.border_1().border_color(theme::focus_ring()))
+                .relative()
                 .flex()
                 .items_center()
                 .justify_center()
-                .h(px(34.))
-                .px(px(theme::SPACE_SM))
-                .cursor_pointer()
+                .flex_none()
+                .h(px(36.))
+                .w_full()
+                .cursor(if disabled {
+                    CursorStyle::Arrow
+                } else {
+                    CursorStyle::PointingHand
+                })
                 .text_size(px(theme::FONT_SM))
-                .text_color(if active {
+                .text_color(if disabled {
+                    theme::dimmed().opacity(0.5)
+                } else if active {
                     theme::text_bright()
                 } else {
                     theme::text()
                 })
-                .border_b_2()
-                .border_color(if active {
-                    theme::primary()
-                } else {
-                    theme::border().opacity(0.0)
+                .when(!disabled, |d| d.hover(|s| s.bg(theme::surface_hover())))
+                .when(active, |d| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .left(px(0.))
+                            .top(px(2.))
+                            .w(px(2.))
+                            .h(px(32.))
+                            .bg(theme::primary()),
+                    )
                 })
-                .hover(|d| d.bg(theme::surface_hover()))
                 .child(t(label));
-            let item = activate_with_key(item, cx, move |view, _, cx| {
-                view.analysis_tab = tab;
-                cx.notify();
-            })
-            .on_click(cx.listener(move |view, _, window, cx| {
-                view.focus.focus(window, cx);
-                view.analysis_tab = tab;
-                cx.notify();
-            }));
-            tabs = tabs.child(item);
-        }
-        let panel = div()
-            .flex()
-            .flex_col()
-            .gap(px(theme::SPACE_SM))
-            .flex_1()
-            .min_h_0()
-            .min_w_0()
-            .child(tabs);
-        if self.analysis_tab == crate::review::AnalysisTab::Report {
-            return panel.child(self.report_panel(cx));
-        }
-        let (has_engine, active_path, engine_name) = {
-            let doc = self.documents[self.game].read(cx);
-            let active_path = doc.engine.clone();
-            let engine_name = active_path
-                .as_ref()
-                .and_then(|path| self.engine_name_for_path(path));
-            (doc.engine.is_some(), active_path, engine_name)
-        };
-        let mut chooser = div().flex().flex_wrap().items_center().gap(px(4.));
-        if self.engines.is_empty() {
-            chooser = chooser.child(
-                div()
-                    .text_size(px(theme::FONT_XS))
-                    .text_color(theme::dimmed())
-                    .child(t("No engines saved")),
-            );
-        }
-        for (index, engine) in self.engines.iter().enumerate() {
-            let active = active_path.as_ref() == Some(&engine.path);
-            let path = engine.path.clone();
-            let label = if engine.name.is_empty() {
-                engine.file_name()
+            rail = rail.child(if disabled {
+                item
             } else {
-                engine.name.clone()
-            };
-            chooser = chooser.child(
-                div()
-                    .id(("analysis-engine", index))
-                    .debug_selector(move || format!("analysis-engine-{index}"))
-                    .role(gpui::Role::Button)
-                    .aria_label(label.clone())
-                    .aria_selected(active)
-                    .tab_index(0)
-                    .focus(|style| style.border_color(theme::focus_ring()))
-                    .px(px(8.))
-                    .py(px(4.))
-                    .rounded(px(theme::RADIUS_SM))
-                    .border_1()
-                    .border_color(if active {
-                        theme::primary()
-                    } else {
-                        theme::border()
-                    })
-                    .bg(if active {
-                        theme::primary_light()
-                    } else {
-                        theme::surface()
-                    })
-                    .text_size(px(theme::FONT_XS))
-                    .text_color(if active {
-                        theme::primary_light_text()
-                    } else {
-                        theme::text()
-                    })
-                    .cursor_pointer()
-                    .hover(|style| style.bg(theme::surface_hover()))
-                    .truncate()
-                    .child(label)
-                    .on_click(cx.listener(move |view, _, window, cx| {
-                        view.focus.focus(window, cx);
-                        view.set_engine(Some(path.clone()), cx);
-                    })),
-            );
-        }
-        let mut controls = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(8.))
-            .text_size(px(theme::FONT_SM))
-            .child(
-                button("Choose engine…")
-                    .debug_selector(|| "analysis-choose-engine".into())
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        view.focus.focus(window, cx);
-                        view.start(&Start, window, cx);
-                    })),
-            )
-            .child(
-                button("Manage engines")
-                    .debug_selector(|| "analysis-manage-engines".into())
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.navigate_sidebar(crate::Page::Engines, cx);
-                    })),
-            );
-        if has_engine {
-            controls =
-                controls.child(button("Stop").on_click(cx.listener(|view, _, window, cx| {
+                activate_with_key(item, cx, move |view, _, cx| {
+                    view.set_analysis_tab(tab, cx);
+                })
+                .on_click(cx.listener(move |view, _, window, cx| {
                     view.focus.focus(window, cx);
-                    view.stop(&Stop, window, cx);
-                })));
+                    view.set_analysis_tab(tab, cx);
+                }))
+            });
         }
-        if let Some(name) = engine_name {
-            controls = controls.child(
-                div()
-                    .text_size(px(theme::FONT_XS))
-                    .text_color(theme::dimmed())
-                    .child(name),
-            );
-        }
-        panel.child(
-            div()
+        let content = match self.analysis_tab {
+            crate::review::AnalysisTab::Report => div()
+                .id("analysis-content")
                 .flex()
                 .flex_col()
-                .gap(px(theme::SPACE_SM))
                 .flex_1()
                 .min_h_0()
                 .min_w_0()
-                .child(
-                    div()
-                        .text_size(px(theme::FONT_SM))
-                        .text_color(theme::dimmed())
-                        .child(t("Engine")),
-                )
-                .child(chooser)
-                .child(controls)
-                .child(
-                    div()
-                        .id("pv")
-                        .debug_selector(|| "pv".into())
-                        .flex()
-                        .flex_col()
-                        .gap(px(6.))
-                        .flex_1()
-                        .min_h(px(60.))
-                        .min_w_0()
-                        .overflow_y_scroll()
-                        .children(self.evaluation.lines().map(|line| {
-                            div()
-                                .text_size(px(theme::FONT_SM))
-                                .text_color(theme::text())
-                                .child(line.to_owned())
-                        })),
-                ),
-        )
+                .overflow_y_scroll()
+                .p(px(theme::SPACE_SM))
+                .child(self.report_panel(cx)),
+            crate::review::AnalysisTab::Logs => div()
+                .id("analysis-content")
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .overflow_hidden()
+                .p(px(theme::SPACE_SM))
+                .child(self.logs_panel(cx)),
+            crate::review::AnalysisTab::Engines => {
+                let (has_engine, active_path, engine_name) = {
+                    let doc = self.documents[self.game].read(cx);
+                    let active_path = doc.engine.clone();
+                    let engine_name = active_path
+                        .as_ref()
+                        .and_then(|path| self.engine_name_for_path(path));
+                    (doc.engine.is_some(), active_path, engine_name)
+                };
+                let mut chooser = div().flex().flex_wrap().items_center().gap(px(4.));
+                if self.engines.is_empty() {
+                    chooser = chooser.child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(t("No engines saved")),
+                    );
+                }
+                for (index, engine) in self.engines.iter().enumerate() {
+                    let active = active_path.as_ref() == Some(&engine.path);
+                    let path = engine.path.clone();
+                    let label = if engine.name.is_empty() {
+                        engine.file_name()
+                    } else {
+                        engine.name.clone()
+                    };
+                    chooser = chooser.child(
+                        div()
+                            .id(("analysis-engine", index))
+                            .debug_selector(move || format!("analysis-engine-{index}"))
+                            .role(gpui::Role::Button)
+                            .aria_label(label.clone())
+                            .aria_selected(active)
+                            .tab_index(0)
+                            .focus(|style| style.border_color(theme::focus_ring()))
+                            .px(px(8.))
+                            .py(px(4.))
+                            .rounded(px(theme::RADIUS_SM))
+                            .border_1()
+                            .border_color(if active {
+                                theme::primary()
+                            } else {
+                                theme::border()
+                            })
+                            .bg(if active {
+                                theme::primary_light()
+                            } else {
+                                theme::surface()
+                            })
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(if active {
+                                theme::primary_light_text()
+                            } else {
+                                theme::text()
+                            })
+                            .cursor_pointer()
+                            .hover(|style| style.bg(theme::surface_hover()))
+                            .truncate()
+                            .child(label)
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                view.set_engine(Some(path.clone()), cx);
+                            })),
+                    );
+                }
+                let mut controls = div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(8.))
+                    .text_size(px(theme::FONT_SM))
+                    .child(
+                        button("Choose engine…")
+                            .debug_selector(|| "analysis-choose-engine".into())
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.focus.focus(window, cx);
+                                view.start(&Start, window, cx);
+                            })),
+                    )
+                    .child(
+                        button("Manage engines")
+                            .debug_selector(|| "analysis-manage-engines".into())
+                            .on_click(cx.listener(|view, _, _, cx| {
+                                view.navigate_sidebar(crate::Page::Engines, cx);
+                            })),
+                    );
+                if has_engine {
+                    controls = controls.child(button("Stop").on_click(cx.listener(
+                        |view, _, window, cx| {
+                            view.focus.focus(window, cx);
+                            view.stop(&Stop, window, cx);
+                        },
+                    )));
+                }
+                if let Some(name) = engine_name {
+                    controls = controls.child(
+                        div()
+                            .text_size(px(theme::FONT_XS))
+                            .text_color(theme::dimmed())
+                            .child(name),
+                    );
+                }
+                div()
+                    .id("analysis-content")
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .overflow_y_scroll()
+                    .p(px(theme::SPACE_SM))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(theme::SPACE_SM))
+                            .flex_1()
+                            .min_h_0()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_SM))
+                                    .text_color(theme::dimmed())
+                                    .child(t("Engine")),
+                            )
+                            .child(chooser)
+                            .child(controls)
+                            .child(
+                                div()
+                                    .id("pv")
+                                    .debug_selector(|| "pv".into())
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(6.))
+                                    .flex_1()
+                                    .min_h(px(60.))
+                                    .min_w_0()
+                                    .overflow_y_scroll()
+                                    .children(self.evaluation.lines().map(|line| {
+                                        div()
+                                            .text_size(px(theme::FONT_SM))
+                                            .text_color(theme::text())
+                                            .child(line.to_owned())
+                                    })),
+                            ),
+                    )
+            }
+        };
+        div()
+            .flex()
+            .flex_row()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .w_full()
+            .child(content)
+            .child(rail)
     }
 
     pub(crate) fn annotate_panel(&self, cx: &mut Context<Self>) -> Div {
@@ -840,21 +853,7 @@ impl Workspace {
     }
 
     pub(crate) fn top_panel(&self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
-        let mut tab_specs = vec![
-            (
-                PanelTab::Analysis,
-                "Analysis",
-                "zoom-check",
-                "panel-tab-analysis",
-            ),
-            (
-                PanelTab::Annotate,
-                "Annotate",
-                "notes",
-                "panel-tab-annotate",
-            ),
-            (PanelTab::Info, "Info", "info-circle", "panel-tab-info"),
-        ];
+        let mut tab_specs = Vec::new();
         if self.practice_is_repertoire_active(cx) {
             tab_specs.push((
                 PanelTab::Practice,
@@ -863,19 +862,34 @@ impl Workspace {
                 "panel-tab-practice",
             ));
         }
-        tab_specs.push((
-            PanelTab::Database,
-            "Database",
-            "database",
-            "panel-tab-database",
-        ));
+        tab_specs.extend([
+            (
+                PanelTab::Analysis,
+                "Analysis",
+                "zoom-check",
+                "panel-tab-analysis",
+            ),
+            (
+                PanelTab::Database,
+                "Database",
+                "database",
+                "panel-tab-database",
+            ),
+            (
+                PanelTab::Annotate,
+                "Annotate",
+                "notes",
+                "panel-tab-annotate",
+            ),
+            (PanelTab::Info, "Info", "info-circle", "panel-tab-info"),
+        ]);
         let mut tabs = div()
             .id("top-panel-tabs")
             .flex()
             .items_center()
             .flex_none()
             .min_w_0()
-            .overflow_x_scroll()
+            .w_full()
             .border_b_1()
             .border_color(theme::border())
             .text_size(px(theme::FONT_SM));
@@ -891,7 +905,8 @@ impl Workspace {
                     .tab_index(0)
                     .focus(|s| s.border_1().border_color(theme::focus_ring()))
                     .flex()
-                    .flex_none()
+                    .flex_1()
+                    .min_w_0()
                     .items_center()
                     .justify_center()
                     .gap(px(5.))
@@ -939,164 +954,40 @@ impl Workspace {
             PanelTab::Practice => self.practice_panel(cx).into_any_element(),
             PanelTab::Database => self.database_panel(cx).into_any_element(),
         };
+        let body = if self.panel_tab == PanelTab::Analysis {
+            div()
+                .id("top-panel-body")
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .overflow_hidden()
+                .child(body)
+        } else {
+            div()
+                .id("top-panel-body")
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .overflow_y_scroll()
+                .p(px(theme::SPACE_MD))
+                .child(body)
+        };
         panel()
             .id("top-panel")
-            .flex_1()
+            .flex_grow(2.)
+            .flex_shrink(1.)
+            .flex_basis(px(0.))
             .min_h_0()
             .min_w_0()
             .child(tabs)
-            .child(
-                div()
-                    .id("top-panel-body")
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .overflow_y_scroll()
-                    .p(px(theme::SPACE_MD))
-                    .child(body),
-            )
+            .child(body)
     }
 
     pub(crate) fn moves_panel(&self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
-        let (tokens, current, result, starting_comments) = {
-            let tree = self.tree(cx);
-            let current = tree.current();
-            let comments =
-                ec_domain::comment_text(&tree.nodes()[current].starting_comments.join(" "));
-            (
-                inline_moves_with(tree, self.notation_symbols()),
-                current,
-                tree.result().to_owned(),
-                comments,
-            )
-        };
-        let blurred = self.documents[self.game].read(cx).notation_blurred;
-        let mut list = div()
-            .id("move-list")
-            .debug_selector(|| "move-list".into())
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(2.))
-            .text_size(px(theme::FONT_SM))
-            .text_color(theme::text());
-        for token in tokens {
-            match token.id {
-                None => {
-                    list = list.child(
-                        div()
-                            .px(px(2.))
-                            .text_color(theme::dimmed())
-                            .child(token.text),
-                    );
-                }
-                Some(id) => {
-                    let selected = id == current;
-                    list = list.child(
-                        div()
-                            .id(("move", id))
-                            .debug_selector(move || format!("move-{id}"))
-                            .role(gpui::Role::Button)
-                            .aria_label(token.aria)
-                            .aria_selected(selected)
-                            .tab_index(0)
-                            .focus(|s| s.bg(theme::surface_hover()))
-                            .px(px(5.))
-                            .py(px(3.))
-                            .rounded(px(theme::RADIUS_SM))
-                            .cursor_pointer()
-                            .when(selected, |d| d.bg(theme::surface_hover()))
-                            .hover(|d| d.bg(theme::surface_hover()))
-                            .when_some(
-                                token.quality.and_then(theme::annotation_color),
-                                |d, color| d.text_color(color),
-                            )
-                            .child(token.text)
-                            .on_click(cx.listener(move |view, _, window, cx| {
-                                view.focus.focus(window, cx);
-                                view.navigate(
-                                    |tree| {
-                                        tree.select(id);
-                                    },
-                                    cx,
-                                );
-                            })),
-                    );
-                }
-            }
-        }
-        let mut notation = div()
-            .relative()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .min_w_0()
-            .child(
-                div()
-                    .id("moves-scroll")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .p(px(theme::SPACE_SM))
-                    .child(list),
-            );
-        if !starting_comments.is_empty() {
-            notation = notation.child(
-                div()
-                    .px(px(theme::SPACE_SM))
-                    .pb(px(6.))
-                    .text_size(px(theme::FONT_XS))
-                    .text_color(theme::dimmed())
-                    .child(starting_comments),
-            );
-        }
-        if result != "*" && !result.is_empty() {
-            let outcome = match result.as_str() {
-                "1-0" => Some(t("White wins")),
-                "0-1" => Some(t("Black wins")),
-                "1/2-1/2" => Some(t("Draw")),
-                _ => None,
-            };
-            let mut outcome_column = div()
-                .flex()
-                .flex_col()
-                .items_center()
-                .gap(px(2.))
-                .pb(px(theme::SPACE_SM))
-                .child(
-                    div()
-                        .text_size(px(theme::FONT_SM))
-                        .text_color(theme::text())
-                        .child(result),
-                );
-            if let Some(outcome) = outcome {
-                outcome_column = outcome_column.child(
-                    div()
-                        .text_size(px(theme::FONT_SM))
-                        .italic()
-                        .text_color(theme::text())
-                        .child(outcome),
-                );
-            }
-            notation = notation.child(outcome_column);
-        }
-        if blurred {
-            notation = notation.child(
-                div()
-                    .id("moves-blur-overlay")
-                    .debug_selector(|| "moves-blur-overlay".into())
-                    .absolute()
-                    .inset_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(theme::background().opacity(0.78))
-                    .child(icon("eye", 20., theme::dimmed())),
-            );
-        }
         panel()
             .id("moves-panel")
             .flex_1()
@@ -1105,7 +996,7 @@ impl Workspace {
             .flex_row()
             .child(self.board_toolbar(cx))
             .child(div().w(px(1.)).h_full().flex_none().bg(theme::border()))
-            .child(notation)
+            .child(self.notation_view(cx))
     }
 
     pub(crate) fn nav_controls(&self, cx: &mut Context<Self>) -> Div {
@@ -1173,7 +1064,7 @@ impl Workspace {
             )
     }
 
-    fn current_eval_score(&self, cx: &Context<Self>) -> Option<f32> {
+    fn current_eval_score(&self, cx: &Context<Self>) -> Option<ScoreValue> {
         for line in self.evaluation.lines() {
             let Some(token) = line.split_whitespace().next() else {
                 continue;
@@ -1181,19 +1072,13 @@ impl Workspace {
             if token.starts_with("[%") {
                 continue;
             }
-            if let Some(score) = report::parse_eval_token(token) {
+            if let Some(score) = report::parse_engine_score(token) {
                 return Some(score);
             }
         }
         let tree = self.tree(cx);
         let node = &tree.nodes()[tree.current()];
-        let mut found = None;
-        for comment in &node.comments {
-            if let Some(value) = report::eval_from_comment(comment) {
-                found = Some(value);
-            }
-        }
-        found
+        ec_domain::report::node_score(node)
     }
 
     pub(crate) fn board_page_canvas(&self, width: f32, cx: &mut Context<Self>) -> Div {
@@ -1218,18 +1103,51 @@ impl Workspace {
         let bar_space = if eval_open { 33. } else { 0. };
         let board_size = (width - bar_space).max(140.);
         let eval_bar: AnyElement = if eval_open {
-            let cp = (eval_score.unwrap_or(0.0) * 100.0).clamp(-1000., 1000.);
-            let progress = if eval_score.is_some() {
-                let value = 50.0 + 50.0 * (2.0 / (1.0 + (-0.00368208 * cp).exp()) - 1.0);
-                value.clamp(0.0, 100.0)
-            } else {
-                50.0
-            };
+            let progress = report::win_chance_percent(eval_score).clamp(0.0, 100.0);
             let white_h = px(board_size * progress / 100.0);
             let black_h = px(board_size * (1.0 - progress / 100.0));
-            let white = div().w_full().h(white_h).flex_none().bg(rgb(theme::DARK_0));
-            let black = div().w_full().h(black_h).flex_none().bg(rgb(theme::DARK_4));
-            div()
+            let label = report::format_eval_bar_number(eval_score);
+            let positive = matches!(
+                eval_score,
+                Some(ScoreValue::Cp(cp)) if cp > 0.0
+            ) || matches!(eval_score, Some(ScoreValue::Mate(mate)) if mate > 0);
+            let show_white = eval_score.is_some() && positive;
+            let show_black = eval_score.is_some() && !positive;
+            let white_label = div()
+                .debug_selector(|| "eval-bar-number".into())
+                .py(px(3.))
+                .text_size(px(theme::FONT_XS))
+                .text_color(rgb(theme::DARK_8))
+                .child(label.clone());
+            let black_label = div()
+                .debug_selector(|| "eval-bar-number".into())
+                .py(px(3.))
+                .text_size(px(theme::FONT_XS))
+                .text_color(theme::eval_white())
+                .child(label.clone());
+            let white_section = div()
+                .w_full()
+                .h(white_h)
+                .flex_none()
+                .flex()
+                .flex_col()
+                .items_center()
+                .bg(theme::eval_white())
+                .when(flipped, |d| d.justify_start())
+                .when(!flipped, |d| d.justify_end())
+                .when(show_white, |d| d.child(white_label));
+            let black_section = div()
+                .w_full()
+                .h(black_h)
+                .flex_none()
+                .flex()
+                .flex_col()
+                .items_center()
+                .bg(rgb(theme::DARK_4))
+                .when(flipped, |d| d.justify_end())
+                .when(!flipped, |d| d.justify_start())
+                .when(show_black, |d| d.child(black_label));
+            let mut bar = div()
                 .id("eval-bar")
                 .debug_selector(|| "eval-bar".into())
                 .w(px(25.))
@@ -1239,12 +1157,22 @@ impl Workspace {
                 .flex_col()
                 .rounded(px(theme::RADIUS_XS))
                 .overflow_hidden()
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(|view, _, _, cx| {
+                        view.documents[view.game].update(cx, |doc, _| doc.eval_open = false);
+                        cx.notify();
+                    }),
+                )
                 .children(if flipped {
-                    [white, black]
+                    [white_section, black_section]
                 } else {
-                    [black, white]
-                })
-                .into_any_element()
+                    [black_section, white_section]
+                });
+            if let Some(score) = eval_score {
+                bar = bar.tooltip(tooltip_owned(report::format_score(score, 2)));
+            }
+            bar.into_any_element()
         } else {
             div().into_any_element()
         };

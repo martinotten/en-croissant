@@ -1248,7 +1248,7 @@ impl Workspace {
             .focus(|s| s.border_1().border_color(theme::focus_ring()))
             .cursor_pointer()
             .text_size(px(theme::FONT_XS))
-            .font_weight(theme::WEIGHT_SEMIBOLD)
+            .font_weight(theme::WEIGHT_BOLD)
             .text_color(theme::dimmed())
             .hover(|s| s.text_color(theme::text_bright()))
             .child(t("White").to_uppercase())
@@ -1265,7 +1265,7 @@ impl Workspace {
             .focus(|s| s.border_1().border_color(theme::focus_ring()))
             .cursor_pointer()
             .text_size(px(theme::FONT_XS))
-            .font_weight(theme::WEIGHT_SEMIBOLD)
+            .font_weight(theme::WEIGHT_BOLD)
             .text_color(theme::dimmed())
             .hover(|s| s.text_color(theme::text_bright()))
             .child(t("Black").to_uppercase())
@@ -1343,9 +1343,10 @@ impl Workspace {
         let site_date_row = div()
             .flex()
             .items_center()
+            .justify_center()
             .gap(px(6.))
             .min_w_0()
-            .child(div().flex_1().min_w_0().child(site_field))
+            .child(div().w(px(112.)).flex_none().child(site_field))
             .child(div().w(px(82.)).flex_none().child(date_field));
 
         let result_open = self.info.result_open;

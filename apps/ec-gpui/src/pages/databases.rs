@@ -2929,6 +2929,7 @@ impl Workspace {
         self.add_tab(doc, cx);
     }
 
+    #[allow(dead_code)]
     pub(crate) fn save_document_to_database(&mut self, cx: &mut Context<Self>) {
         let Some(target) = self.documents.get(self.game).cloned() else {
             return;

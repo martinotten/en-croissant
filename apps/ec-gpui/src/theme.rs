@@ -150,6 +150,65 @@ pub fn annotation_color(nag: u8) -> Option<Rgba> {
         _ => return None,
     }))
 }
+
+/// Annotation colour shade 6 (React notation move text and tooltip title).
+pub fn annotation_color_text(nag: u8) -> Option<Rgba> {
+    Some(rgb(match nag {
+        3 => 0x15AABF,
+        1 => 0x12B886,
+        5 => 0x82C91E,
+        6 => 0xFAB005,
+        2 => 0xFD7E14,
+        4 => 0xFA5252,
+        _ => return None,
+    }))
+}
+
+/// Annotation colour shade 7 (React EvalChart dots).
+pub fn annotation_color_strong(nag: u8) -> Option<Rgba> {
+    Some(rgb(match nag {
+        3 => 0x1098AD,
+        1 => 0x0CA678,
+        5 => 0x66A80F,
+        6 => 0xF59F00,
+        2 => 0xF76707,
+        4 => 0xF03E3E,
+        _ => return None,
+    }))
+}
+
+/// Mantine `gray.5`, used by the EvalChart line and phase reference lines.
+pub fn chart_line() -> Rgba {
+    rgb(0xADB5BD)
+}
+/// Mantine `gray.1`, the EvalChart fill above zero.
+pub fn chart_white_fill() -> Rgba {
+    rgb(0xF1F3F5)
+}
+/// EvalChart fill below zero.
+pub fn chart_black_fill() -> Rgba {
+    rgb(0x000000)
+}
+/// Mantine `gray.6`, the EvalChart WDL draw band.
+pub fn chart_draw() -> Rgba {
+    rgb(0x868E96)
+}
+/// Mantine `blue.7`, the EvalChart current-move indicator line.
+pub fn chart_current() -> Rgba {
+    rgb(0x1C7ED6)
+}
+/// Mantine `gray.2`, the white side of the eval bar.
+pub fn eval_white() -> Rgba {
+    rgb(0xE9ECEF)
+}
+/// Mantine `gray.1`, notation move text.
+pub fn move_text() -> Rgba {
+    rgb(0xF1F3F5)
+}
+/// Notation variation border/connector colour (`#404040` in React CSS).
+pub fn variation_border() -> Rgba {
+    rgb(0x404040)
+}
 pub fn switch_off() -> Rgba {
     rgb(DARK_5)
 }
