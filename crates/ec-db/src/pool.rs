@@ -12,6 +12,7 @@
 //! the unsigned extension from that path, matching the shipping Tauri app.
 
 use std::{
+    collections::HashSet,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -35,6 +36,9 @@ pub(crate) struct DbInner {
     pub(crate) player_catalogs: dashmap::DashMap<String, Arc<Mutex<Option<duckdb::Connection>>>>,
     pub(crate) position_caches: dashmap::DashMap<String, Arc<Mutex<PositionCache>>>,
     extension_path: Mutex<Option<PathBuf>>,
+    /// Database files the shell asked to open with DuckDB's read-only access
+    /// mode, so no operation can change them on disk.
+    read_only: Mutex<HashSet<String>>,
 }
 
 impl DbInner {
@@ -44,7 +48,37 @@ impl DbInner {
             player_catalogs: dashmap::DashMap::new(),
             position_caches: dashmap::DashMap::new(),
             extension_path: Mutex::new(extension_path),
+            read_only: Mutex::new(HashSet::new()),
         }
+    }
+
+    /// Marks `path` read-only (or writable again). Drops a pool already open
+    /// in the other mode so the next access reopens it correctly.
+    pub(crate) fn set_read_only(&self, path: &Path, read_only: bool) -> Result<(), DbError> {
+        let key = duckdb_pool_key(path);
+        let changed = {
+            let mut set = self
+                .read_only
+                .lock()
+                .map_err(|_| std::io::Error::other("read-only set mutex poisoned"))?;
+            if read_only {
+                set.insert(key)
+            } else {
+                set.remove(&key)
+            }
+        };
+        if changed {
+            remove_duckdb_pool(self, path);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn is_read_only(&self, path: &Path) -> Result<bool, DbError> {
+        Ok(self
+            .read_only
+            .lock()
+            .map_err(|_| std::io::Error::other("read-only set mutex poisoned"))?
+            .contains(&duckdb_pool_key(path)))
     }
 
     pub(crate) fn set_extension_path(&self, path: Option<PathBuf>) {
@@ -78,10 +112,16 @@ impl CustomizeConnection<Connection, duckdb::Error> for DuckdbConnectionCustomiz
 fn create_duckdb_pool(
     path: &Path,
     extension_path: Option<&Path>,
+    read_only: bool,
 ) -> Result<Pool<DuckdbConnectionManager>, DbError> {
+    let mode = if read_only {
+        AccessMode::ReadOnly
+    } else {
+        AccessMode::ReadWrite
+    };
     let config = Config::default()
         .allow_unsigned_extensions()?
-        .access_mode(AccessMode::ReadWrite)?;
+        .access_mode(mode)?;
     let manager = DuckdbConnectionManager::file_with_flags(path, config)?;
     let mut builder = Pool::builder();
     if let Some(extension_path) = extension_path {
@@ -138,7 +178,7 @@ pub(super) fn database_pool(
 ) -> Result<Option<Arc<Pool<DuckdbConnectionManager>>>, DbError> {
     get_or_create_database_pool(inner, path, || {
         let extension = inner.extension_path()?;
-        create_duckdb_pool(path, extension.as_deref())
+        create_duckdb_pool(path, extension.as_deref(), inner.is_read_only(path)?)
     })
 }
 
@@ -327,6 +367,60 @@ mod tests {
             }
         });
         assert_eq!(creations.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn read_only_pool_refuses_writes_and_leaves_the_file_unchanged() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("shared.duckdb");
+        {
+            let db = Connection::open(&path).unwrap();
+            db.execute_batch("CREATE TABLE t (x INTEGER); INSERT INTO t VALUES (1);")
+                .unwrap();
+        }
+        let before = std::fs::read(&path).unwrap();
+        let inner = DbInner::new(None);
+        inner.set_read_only(&path, true).unwrap();
+        let pool = get_duckdb_pool(&inner, &path).unwrap();
+        let db = pool.get().unwrap();
+        let value: i32 = db
+            .query_row("SELECT x FROM t", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(value, 1);
+        assert!(db.execute_batch("INSERT INTO t VALUES (2);").is_err());
+        drop(db);
+        drop(pool);
+        remove_duckdb_pool(&inner, &path);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert!(!directory.path().join("shared.duckdb.wal").exists());
+    }
+
+    #[test]
+    fn switching_read_only_mode_reopens_the_pool() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("mode.duckdb");
+        let inner = DbInner::new(None);
+        get_duckdb_pool(&inner, &path)
+            .unwrap()
+            .get()
+            .unwrap()
+            .execute_batch("CREATE TABLE t (x INTEGER);")
+            .unwrap();
+        inner.set_read_only(&path, true).unwrap();
+        let read_only = get_duckdb_pool(&inner, &path).unwrap();
+        assert!(read_only
+            .get()
+            .unwrap()
+            .execute_batch("INSERT INTO t VALUES (1);")
+            .is_err());
+        drop(read_only);
+        inner.set_read_only(&path, false).unwrap();
+        get_duckdb_pool(&inner, &path)
+            .unwrap()
+            .get()
+            .unwrap()
+            .execute_batch("INSERT INTO t VALUES (1);")
+            .unwrap();
     }
 
     #[test]

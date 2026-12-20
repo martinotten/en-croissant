@@ -56,6 +56,13 @@ impl DbService {
         self.inner.set_extension_path(Some(path.into()));
     }
 
+    /// Opens `file` with DuckDB's read-only access mode from now on (or
+    /// writable again with `false`). Use it for databases another app owns:
+    /// every write then fails inside DuckDB and the file is never changed.
+    pub fn set_read_only(&self, file: impl AsRef<Path>, read_only: bool) -> Result<(), DbError> {
+        self.inner.set_read_only(file.as_ref(), read_only)
+    }
+
     pub fn extension_path(&self) -> Option<PathBuf> {
         self.inner.extension_path().ok().flatten()
     }

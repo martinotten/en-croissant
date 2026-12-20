@@ -17,13 +17,26 @@ use super::{
     },
 };
 
+fn refuse_read_only(inner: &DbInner, file: &Path) -> Result<(), DbError> {
+    if inner.is_read_only(file)? {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "This database is open read-only and cannot be changed.",
+        )
+        .into());
+    }
+    Ok(())
+}
+
 pub(crate) fn delete_database(inner: &DbInner, file: &Path) -> Result<(), DbError> {
+    refuse_read_only(inner, file)?;
     remove_duckdb_pool(inner, file);
     remove_file(file)?;
     Ok(())
 }
 
 pub(crate) fn compact_database(inner: &DbInner, file: &Path) -> Result<(), DbError> {
+    refuse_read_only(inner, file)?;
     with_pool_compaction(inner, file, || compact_db(file))
 }
 
@@ -157,5 +170,21 @@ mod tests {
             )
             .unwrap();
         assert_eq!(empty_annotated, 1);
+    }
+
+    #[test]
+    fn read_only_databases_are_neither_compacted_nor_deleted() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("shared.duckdb");
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch("CREATE TABLE t (x INTEGER);")
+            .unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let inner = DbInner::new(None);
+        inner.set_read_only(&path, true).unwrap();
+        assert!(compact_database(&inner, &path).is_err());
+        assert!(delete_database(&inner, &path).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), before);
     }
 }

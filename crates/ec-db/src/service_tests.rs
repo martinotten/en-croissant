@@ -651,3 +651,50 @@ async fn convert_legacy_database_on_a_copy_preserves_source() {
     assert_eq!(games.data[0].white, "White");
     assert_eq!(games.data[0].black, "Black");
 }
+
+#[tokio::test]
+async fn read_only_database_can_be_browsed_but_never_changed() {
+    let temp = tempfile::tempdir().unwrap();
+    let writer = DbService::default();
+    let db_path = import_fixture(&writer, temp.path()).await;
+    writer.clear_all_caches();
+    let before = std::fs::read(&db_path).unwrap();
+
+    let service = DbService::default();
+    service.set_read_only(&db_path, true).unwrap();
+    let info = service.get_db_info(db_path.clone()).await.unwrap();
+    assert_eq!(info.game_count, 3);
+    assert_eq!(info.player_count, 4);
+    let games = service
+        .get_games(db_path.clone(), GameQuery::default())
+        .await
+        .unwrap();
+    assert_eq!(games.data.len(), 3);
+    let players = service
+        .get_players(
+            db_path.clone(),
+            PlayerQuery {
+                options: options(PlayerSort::Name, SortDirection::Asc),
+                name: None,
+                range: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert!(!players.data.is_empty());
+
+    assert!(service
+        .edit_db_info(db_path.clone(), Some("Changed".into()), None)
+        .await
+        .is_err());
+    assert!(service
+        .delete_db_game(db_path.clone(), games.data[0].id)
+        .await
+        .is_err());
+    assert!(service.compact_database(db_path.clone()).await.is_err());
+    assert!(service.delete_database(db_path.clone()).await.is_err());
+
+    service.clear_all_caches();
+    assert_eq!(std::fs::read(&db_path).unwrap(), before);
+    assert!(!db_path.with_extension("duckdb.wal").exists());
+}
