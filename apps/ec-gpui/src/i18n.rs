@@ -1321,8 +1321,8 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
         ),
         (
             "forked from {name} by {author}",
-            "Abgeleitet von {name} durch {author}",
-            "Dérivé de {name} par {author}",
+            "Basiert auf {name} von {author}",
+            "Basé sur {name} de {author}",
         ),
     ]
 }
