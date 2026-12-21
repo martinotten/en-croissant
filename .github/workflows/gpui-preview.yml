@@ -11,7 +11,6 @@ on:
       - 'src/translation/**'
       - 'public/pieces/cburnett.css'
       - 'public/pieces/staunty.css'
-      - 'src-tauri/resources/vision/**'
       - 'sound/**'
       - '.github/workflows/gpui-preview.yml'
 
@@ -92,7 +91,6 @@ jobs:
           cargo build --locked --manifest-path apps/ec-gpui/Cargo.toml --release
           mkdir preview
           cp apps/ec-gpui/README.md apps/ec-gpui/LICENSE-APACHE LICENSE preview/
-          cp -R src-tauri/resources/vision preview/
           cp -R sound preview/
           cp apps/ec-gpui/target/release/ec-gpui${{ runner.os == 'Windows' && '.exe' || '' }} preview/
           tar -czf ec-gpui-${{ matrix.target }}.tar.gz preview

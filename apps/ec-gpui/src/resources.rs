@@ -1,5 +1,7 @@
-//! Shared installed-app resource lookup for vision models, sound and the AIX
-//! DuckDB extension.
+//! Shared installed-app resource lookup for sound and the AIX DuckDB
+//! extension. The optional ChessQ vision model is resolved separately by
+//! `vision_model.rs` (environment override → profile download → debug-only
+//! repository copy; never packaged).
 //!
 //! `cargo-packager` places mapped resources in a format-specific directory:
 //!
@@ -17,7 +19,6 @@
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 
-pub(crate) const VISION_MODEL: &str = "chessq-lite-v4.safetensors";
 pub(crate) const SOUND_DIR: &str = "sound";
 pub(crate) const AIX_EXTENSION: &str = "aixchess.duckdb_extension";
 
@@ -33,7 +34,6 @@ pub(crate) enum HostOs {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ResourceKind {
-    Vision,
     Sound,
     Aix,
 }
@@ -41,7 +41,6 @@ pub(crate) enum ResourceKind {
 impl ResourceKind {
     pub(crate) fn env_name(self) -> &'static str {
         match self {
-            Self::Vision => "EC_VISION_MODEL",
             Self::Sound => "EC_SOUND_DIR",
             Self::Aix => "EC_AIX_EXTENSION",
         }
@@ -50,13 +49,12 @@ impl ResourceKind {
     fn matches(self, path: &Path) -> bool {
         match self {
             Self::Sound => path.is_dir(),
-            Self::Vision | Self::Aix => path.is_file(),
+            Self::Aix => path.is_file(),
         }
     }
 
     fn resource_path(self, resource_root: &Path) -> PathBuf {
         match self {
-            Self::Vision => resource_root.join("vision").join(VISION_MODEL),
             Self::Sound => resource_root.join(SOUND_DIR),
             Self::Aix => resource_root.join(AIX_EXTENSION),
         }
@@ -169,9 +167,6 @@ pub(crate) fn candidates(
 
     if let Some(repo) = layout.repo {
         match kind {
-            ResourceKind::Vision => {
-                push(repo.join("src-tauri/resources/vision").join(VISION_MODEL));
-            }
             ResourceKind::Sound => push(repo.join(SOUND_DIR)),
             ResourceKind::Aix => {
                 push(repo.join(AIX_EXTENSION));
@@ -215,11 +210,6 @@ fn resolve_installed(kind: ResourceKind) -> Option<PathBuf> {
     })
 }
 
-/// Resolves the bundled ChessQ vision model path.
-pub(crate) fn vision_model_path() -> Option<PathBuf> {
-    resolve_installed(ResourceKind::Vision)
-}
-
 /// Resolves the bundled `sound/` directory.
 pub(crate) fn sound_dir() -> Option<PathBuf> {
     resolve_installed(ResourceKind::Sound)
@@ -254,21 +244,6 @@ mod tests {
         let repo = Path::new("/repo");
         let layout = layout(HostOs::MacOs, exe, None, Some(repo));
         assert_eq!(
-            candidates(ResourceKind::Vision, &layout, None),
-            vec![
-                PathBuf::from(
-                    "/Applications/En Croissant Preview.app/Contents/MacOS/vision/chessq-lite-v4.safetensors"
-                ),
-                PathBuf::from(
-                    "/Applications/En Croissant Preview.app/Contents/MacOS/resources/vision/chessq-lite-v4.safetensors"
-                ),
-                PathBuf::from(
-                    "/Applications/En Croissant Preview.app/Contents/Resources/vision/chessq-lite-v4.safetensors"
-                ),
-                PathBuf::from("/repo/src-tauri/resources/vision/chessq-lite-v4.safetensors"),
-            ]
-        );
-        assert_eq!(
             candidates(ResourceKind::Sound, &layout, None),
             vec![
                 PathBuf::from("/Applications/En Croissant Preview.app/Contents/MacOS/sound"),
@@ -297,10 +272,10 @@ mod tests {
         );
 
         // Env override is always the first candidate.
-        let override_path = OsStr::new("/custom/model");
+        let override_path = OsStr::new("/custom/sound");
         assert_eq!(
-            candidates(ResourceKind::Vision, &layout, Some(override_path))[0],
-            PathBuf::from("/custom/model")
+            candidates(ResourceKind::Sound, &layout, Some(override_path))[0],
+            PathBuf::from("/custom/sound")
         );
     }
 
@@ -310,18 +285,6 @@ mod tests {
             Path::new("C:/Users/test/AppData/Local/Programs/En Croissant Preview/ec-gpui.exe");
         let repo = Path::new("C:/repo");
         let layout = layout(HostOs::Windows, exe, None, Some(repo));
-        assert_eq!(
-            candidates(ResourceKind::Vision, &layout, None),
-            vec![
-                PathBuf::from(
-                    "C:/Users/test/AppData/Local/Programs/En Croissant Preview/vision/chessq-lite-v4.safetensors"
-                ),
-                PathBuf::from(
-                    "C:/Users/test/AppData/Local/Programs/En Croissant Preview/resources/vision/chessq-lite-v4.safetensors"
-                ),
-                PathBuf::from("C:/repo/src-tauri/resources/vision/chessq-lite-v4.safetensors"),
-            ]
-        );
         assert_eq!(
             candidates(ResourceKind::Sound, &layout, None),
             vec![
@@ -347,15 +310,6 @@ mod tests {
         let exe = Path::new("/usr/bin/ec-gpui");
         let repo = Path::new("/repo");
         let layout = layout(HostOs::Linux, exe, None, Some(repo));
-        assert_eq!(
-            candidates(ResourceKind::Vision, &layout, None),
-            vec![
-                PathBuf::from("/usr/bin/vision/chessq-lite-v4.safetensors"),
-                PathBuf::from("/usr/bin/resources/vision/chessq-lite-v4.safetensors"),
-                PathBuf::from("/usr/lib/ec-gpui/vision/chessq-lite-v4.safetensors"),
-                PathBuf::from("/repo/src-tauri/resources/vision/chessq-lite-v4.safetensors"),
-            ]
-        );
         assert_eq!(
             candidates(ResourceKind::Sound, &layout, None),
             vec![
@@ -412,20 +366,6 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let root_path = root.path();
 
-        // macOS Resources layout.
-        let mac = root_path.join("En Croissant Preview.app/Contents");
-        std::fs::create_dir_all(mac.join("MacOS")).unwrap();
-        std::fs::create_dir_all(mac.join("Resources/vision")).unwrap();
-        let mac_exe = mac.join("MacOS/ec-gpui");
-        let mac_layout = layout(HostOs::MacOs, &mac_exe, None, None);
-        let model = mac.join("Resources/vision/chessq-lite-v4.safetensors");
-        std::fs::write(&model, "model").unwrap();
-        assert_eq!(
-            resolve_with(ResourceKind::Vision, &mac_layout, None, |path| path
-                .is_file()),
-            Some(normalize(&model))
-        );
-
         // Linux deb layout.
         let linux = root_path.join("linux");
         std::fs::create_dir_all(linux.join("bin")).unwrap();
@@ -476,9 +416,13 @@ mod tests {
         );
 
         // Nothing present -> None.
+        let empty = root_path.join("empty");
+        std::fs::create_dir_all(empty.join("bin")).unwrap();
+        let empty_exe = empty.join("bin/ec-gpui");
+        let empty_layout = layout(HostOs::Linux, &empty_exe, None, None);
         assert_eq!(
-            resolve_with(ResourceKind::Vision, &linux_layout, None, |path| path
-                .is_file()),
+            resolve_with(ResourceKind::Sound, &empty_layout, None, |path| path
+                .is_dir()),
             None
         );
     }

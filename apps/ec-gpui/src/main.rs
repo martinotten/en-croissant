@@ -62,6 +62,9 @@ mod text_input;
 mod theme;
 mod ui;
 mod updates;
+mod vision_model;
+mod vision_model_state;
+mod vision_model_ui;
 mod welcome;
 mod window_state;
 
@@ -273,6 +276,7 @@ struct Workspace {
     message: String,
     toasts: ui::ToastQueue,
     pub(crate) updates: updates::UpdatesState,
+    pub(crate) vision_model: vision_model_state::VisionModelState,
     play_clock: Arc<dyn ec_game::GameClock>,
     play_service: Option<Arc<pages::play::PlayService>>,
     play_sessions: Vec<Arc<std::sync::Mutex<Option<String>>>>,
@@ -385,6 +389,22 @@ impl Workspace {
         policy: ec_accounts::NetworkPolicy,
     ) {
         self.catalog = catalog::CatalogState::with_http(http, policy);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_vision_model_test_backend(
+        &mut self,
+        http: Arc<dyn ec_accounts::HttpClient>,
+        policy: ec_accounts::NetworkPolicy,
+    ) {
+        let ignore_dev_model = self.vision_model.ignore_dev_model;
+        self.vision_model = vision_model_state::VisionModelState::with_http(http, policy);
+        self.vision_model.ignore_dev_model = ignore_dev_model;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn disable_dev_vision_model(&mut self) {
+        self.vision_model.ignore_dev_model = true;
     }
 
     fn build(
@@ -573,6 +593,7 @@ impl Workspace {
             message: String::new(),
             toasts: ui::ToastQueue::new(),
             updates: updates::UpdatesState::new(),
+            vision_model: vision_model_state::VisionModelState::new(),
             play_clock: Arc::new(ec_game::SystemClock),
             play_service: None,
             play_sessions: Vec::new(),
@@ -906,7 +927,7 @@ impl Workspace {
         });
         cx.spawn(async move |this, cx| {
             let result = paths.await;
-            this.update(cx, |view, cx| {
+            this.update_in(cx, |view, window, cx| {
                 match result {
                     Ok(Ok(Some(mut paths))) => {
                         if let Some(path) = paths.pop() {
@@ -920,6 +941,8 @@ impl Workspace {
                                     view.set_engine(Some(path), cx);
                                     view.persist(cx);
                                 });
+                            } else if diagram::supports(&path) {
+                                view.open_diagram_with_window(path, Some(window), cx);
                             } else {
                                 view.load_game(Some(path), 0, cx);
                             }
@@ -1227,6 +1250,10 @@ impl Workspace {
             cx.notify();
             return;
         }
+        if self.vision_model.dialog.is_some() {
+            self.cancel_vision_model_dialog(Some(window), cx);
+            return;
+        }
         if self.report_dialog.is_some() {
             self.close_report_dialog(cx);
             self.restore_dialog_opener(window, cx);
@@ -1380,6 +1407,7 @@ impl Workspace {
             || self.about_open
             || self.updates.open
             || self.report_dialog.is_some()
+            || self.vision_model.dialog.is_some()
         {
             return;
         }

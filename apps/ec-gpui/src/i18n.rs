@@ -603,6 +603,70 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
         ("Users", "Benutzer", "Utilisateurs"),
         ("Network access", "Netzwerkzugriff", "Accès réseau"),
         (
+            "Board recognition model",
+            "Brett-Erkennungsmodell",
+            "Modèle de reconnaissance de l’échiquier",
+        ),
+        (
+            "Optional ChessQ model for reading pieces from a board image (63 MB)",
+            "Optionales ChessQ-Modell zum Erkennen von Figuren auf einem Brettbild (63 MB)",
+            "Modèle ChessQ facultatif pour lire les pièces d’une image d’échiquier (63 Mo)",
+        ),
+        ("Downloading…", "Wird heruntergeladen…", "Téléchargement…"),
+        ("Not installed", "Nicht installiert", "Non installé"),
+        ("Source", "Quelle", "Source"),
+        ("License", "Lizenz", "Licence"),
+        (
+            "Notice and license",
+            "Hinweis und Lizenz",
+            "Avis et licence",
+        ),
+        (
+            "Board image recognition converts a picture of a chess board into a position. The optional ChessQ model is not bundled with the app.",
+            "Die Brettbild-Erkennung wandelt ein Bild eines Schachbretts in eine Stellung um. Das optionale ChessQ-Modell ist nicht in die App eingebunden.",
+            "La reconnaissance d’image d’échiquier convertit une photo d’échiquier en position. Le modèle ChessQ facultatif n’est pas fourni avec l’application.",
+        ),
+        (
+            "It is 63 MB and licensed under PolyForm Noncommercial 1.0.0. This project is non-commercial.",
+            "Es ist 63 MB groß und steht unter der Lizenz PolyForm Noncommercial 1.0.0. Dieses Projekt ist nicht kommerziell.",
+            "Il pèse 63 Mo et est sous licence PolyForm Noncommercial 1.0.0. Ce projet est non commercial.",
+        ),
+        (
+            "NOTICE-ChessQ, LICENSE-ChessQ and LICENSE-DINOv2 are written next to the installed model.",
+            "NOTICE-ChessQ, LICENSE-ChessQ und LICENSE-DINOv2 werden neben dem installierten Modell abgelegt.",
+            "NOTICE-ChessQ, LICENSE-ChessQ et LICENSE-DINOv2 sont écrits à côté du modèle installé.",
+        ),
+        (
+            "Network access is disabled in Settings. Enable it to download the board recognition model.",
+            "Der Netzwerkzugriff ist in den Einstellungen deaktiviert. Aktiviere ihn, um das Brett-Erkennungsmodell herunterzuladen.",
+            "L’accès réseau est désactivé dans les paramètres. Activez-le pour télécharger le modèle de reconnaissance de l’échiquier.",
+        ),
+        (
+            "Board recognition model already exists.",
+            "Das Brett-Erkennungsmodell ist bereits vorhanden.",
+            "Le modèle de reconnaissance de l’échiquier existe déjà.",
+        ),
+        (
+            "Board recognition model failed SHA-256 verification.",
+            "Das Brett-Erkennungsmodell hat die SHA-256-Prüfung nicht bestanden.",
+            "Le modèle de reconnaissance de l’échiquier a échoué à la vérification SHA-256.",
+        ),
+        (
+            "Board recognition model has the wrong size.",
+            "Das Brett-Erkennungsmodell hat die falsche Größe.",
+            "Le modèle de reconnaissance de l’échiquier a une taille incorrecte.",
+        ),
+        (
+            "Board recognition model download failed",
+            "Download des Brett-Erkennungsmodells fehlgeschlagen",
+            "Échec du téléchargement du modèle de reconnaissance de l’échiquier",
+        ),
+        (
+            "Failed to remove board recognition model",
+            "Brett-Erkennungsmodell konnte nicht entfernt werden",
+            "Impossible de supprimer le modèle de reconnaissance de l’échiquier",
+        ),
+        (
             "No preview release has been published yet",
             "Es wurde noch keine Vorschauversion veröffentlicht",
             "Aucune version préliminaire n’a encore été publiée",

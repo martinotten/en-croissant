@@ -307,7 +307,9 @@ Only one migration remains, and it never reads the Tauri profile.
 - **External hosts.** Only the documented services are contacted: lichess.org
   API/OAuth, explorer.lichess.org, tablebase.lichess.org, api.chess.com,
   chessdb.cn, the upstream catalog hosts (`www.encroissant.org`,
-  `db.encroissant.org`) and api.github.com for releases; FIDE data comes
+  `db.encroissant.org`), api.github.com for releases and
+  `raw.githubusercontent.com` for the optional ChessQ model download (pinned
+  upstream commit; may move to a Tempozug release asset); FIDE data comes
   through the Lichess API, and `ratings.fide.com` profile pages are only opened
   in the browser
   ([`crates/ec-accounts/src/brand.rs`](../../crates/ec-accounts/src/brand.rs)).
@@ -372,14 +374,18 @@ Only one migration remains, and it never reads the Tauri profile.
   [`assets/icons/`](../../apps/ec-gpui/assets/icons) (MIT; see `LICENSE` and
   `NOTICE-FontAwesome`) and rendered through `ui::icon`.
 - **Piece sets and boards.** [`pieces.rs`](../../apps/ec-gpui/src/pieces.rs)
-  embeds 25 licensed 2D piece sets, each with a `NOTICE-*` file in
+  embeds all 25 licensed 2D piece sets, each with a `NOTICE-*` file in
   `assets/pieces/` recording author, licence and source; sets with non-free or
   unclear terms are listed in `EXCLUDED_PIECE_SETS` and rejected by preference
-  validation. Some included sets are non-commercial, notably the default
-  Staunty set (CC BY-NC-SA 4.0); this, like the PolyForm Noncommercial ChessQ
-  vision model, is an open licensing decision (R-11 in
-  [Section 11](11_technical_risks.md)). [`board_images.rs`](../../apps/ec-gpui/src/board_images.rs) embeds
-  27 2D board textures with the lila/pirouetti licence notice
+  validation. The project is non-commercial: the maintainer accepted keeping
+  all 25 sets (including optional CC BY-NC-SA Staunty) and changed the default
+  to the freely licensed Cburnett set (`f4c57716`,
+  [ADR-013](09_architecture_decisions.md#adr-013-non-commercial-asset-licensing-keep-all-piece-sets-default-cburnett-vision-model-as-optional-download)).
+  The PolyForm Noncommercial ChessQ vision model is no longer bundled; it is an
+  optional verified user download whose notice and licence files are embedded
+  under `assets/vision/` and written beside the installed model (R-11 resolved).
+  [`board_images.rs`](../../apps/ec-gpui/src/board_images.rs) embeds 27 2D board
+  textures with the lila/pirouetti licence notice
   (`assets/board/NOTICE-board-images`). 3D board/piece mode was removed from
   both apps for licensing and stale 3D preferences normalise to 2D defaults
   ([ADR-007](09_architecture_decisions.md)).
@@ -388,12 +394,15 @@ Only one migration remains, and it never reads the Tauri profile.
   system so notation/report glyphs (for example U+2A71/U+2A72) render on every
   platform; it also picks an installed UI font with distinct bold/italic faces
   and attaches the symbol fallback chain to glyph-bearing elements.
-- **Packaged resources.** Pieces, icons and translations are compiled into the
-  binary via GPUI's asset source; installed lookups for the vision model,
-  `sound/` and `aixchess.duckdb_extension` go through one resolver,
-  [`resources.rs`](../../apps/ec-gpui/src/resources.rs) (env override →
+- **Packaged resources.** Pieces, icons, translations and the vision
+  notice/licence texts are compiled into the binary via GPUI's asset source;
+  installed lookups for packaged `sound/` and `aixchess.duckdb_extension` go
+  through [`resources.rs`](../../apps/ec-gpui/src/resources.rs) (env override →
   exe-relative → macOS Resources → `/usr/lib/ec-gpui`/`$APPDIR` → repo paths in
-  development).
+  development). The optional vision model resolves separately
+  ([`vision_model.rs`](../../apps/ec-gpui/src/vision_model.rs)): `EC_VISION_MODEL`
+  → `<profile>/models/chessq-lite-v4.safetensors` → repository dev copy only in
+  debug builds; release builds never use repo paths.
 
 ## Testing Strategy
 

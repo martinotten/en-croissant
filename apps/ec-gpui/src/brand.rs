@@ -162,6 +162,11 @@ pub const UPSTREAM_NAME: &str = "En Croissant";
 pub const UPSTREAM_AUTHOR: &str = "Francisco Salgueiro";
 /// Upstream repository linked from the About attribution.
 pub const UPSTREAM_REPO_URL: &str = "https://github.com/franciscoBSalgueiro/en-croissant";
+/// Pinned upstream ChessQ model download (see ADR-013; can later move to a
+/// Tempozug release asset with the same file name, size and checksum).
+pub const VISION_MODEL_URL: &str = "https://raw.githubusercontent.com/franciscoBSalgueiro/en-croissant/dcfd4fcc5e52e434007656e1c4e56f6a3fcda2ac/src-tauri/resources/vision/chessq-lite-v4.safetensors";
+pub const VISION_MODEL_SOURCE: &str =
+    "github.com/franciscoBSalgueiro/en-croissant (dcfd4fcc5e52e434007656e1c4e56f6a3fcda2ac)";
 /// About-dialog upstream attribution sentence template. `{name}` and
 /// `{author}` are filled from [`UPSTREAM_NAME`] and [`UPSTREAM_AUTHOR`] so the
 /// upstream credit stays owned by this inventory.

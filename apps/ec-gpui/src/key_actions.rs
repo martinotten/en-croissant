@@ -54,6 +54,7 @@ impl Workspace {
             || self.home_rep_open
             || self.tab_menu.is_some()
             || self.report_dialog.is_some()
+            || self.vision_model.dialog.is_some()
         {
             return ShortcutGate::Defer;
         }

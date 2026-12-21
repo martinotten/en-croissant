@@ -130,10 +130,12 @@ export snapshots so that I can study, explain and share chess games.
     `pages::board::tests::camera_menu_offers_svg_and_png_export`; Open recovers
     position/orientation from embedded FEN in exported SVGs.
 - **STORY 1.4.4:** As a user I want to open PNG/JPEG/WebP/BMP board images and
-  have the bundled ChessQ vision model recognise the position into Setup for
+  have the optional ChessQ vision model recognise the position into Setup for
   review, so that I can digitise a game from a diagram.
   - *Acceptance:* `ec-services::vision::recognize` and preprocessing tests;
-    recognition opens Setup for review, never applies unreviewed.
+    when the model is missing an explicit Download dialog (with licence/notice
+    and network gating) resumes recognition after a verified download; open
+    Setup for review, never applies unreviewed.
 
 ## Epic 2: Engine analysis
 
@@ -667,20 +669,28 @@ executes without my explicit action.
 
 ### FEATURE 8.3: Packaged resources and asset licensing
 
-**Status:** Done in GPUI.
+**Status:** Done in GPUI; optional vision model download (ADR-013, 2026-12-21).
 
-- **STORY 8.3.1:** As a user I want bundled AIX DuckDB extension, ChessQ vision
-  model, sound collections, icons, board/piece assets and NOTICE files to be
-  packaged per target and resolved by one resolver (env override → executable
-  relative → macOS Resources → Linux `/usr/lib/ec-gpui` + `$APPDIR` → legacy AIX
-  paths → repo dev paths), so that installed builds find their assets.
+- **STORY 8.3.1:** As a user I want the packaged AIX DuckDB extension, sound
+  collections, icons and board/piece assets to be packaged per target and
+  resolved by the shared resolver (env override → executable relative → macOS
+  Resources → Linux `/usr/lib/ec-gpui` + `$APPDIR` → legacy AIX paths → repo dev
+  paths), while the optional 63 MB ChessQ model is not packaged and resolves as
+  `EC_VISION_MODEL` → `<profile>/models/chessq-lite-v4.safetensors` → debug-only
+  repo copy, so that GPUI installers ship no non-commercial model and users can
+  opt into verified recognition.
   - *Acceptance:* `resources.rs` layout tests for macOS/Windows/Linux deb/
     AppImage; missing AIX extension yields a clear message and normal database
-    browsing still works; only licence-compatible assets are bundled
-    ([ADR-007](../architecture/09_architecture_decisions.md)).
-- **STORY 8.3.2:** As a maintainer I want licence notices for the ChessQ model
-  (PolyForm Noncommercial), Staunty pieces, Tabler icons and board textures
-  recorded beside the assets, so that redistribution terms are traceable.
+    browsing still works; the freely licensed Cburnett set stays the default
+    and all 25 piece sets remain available ([ADR-007](../architecture/09_architecture_decisions.md),
+    [ADR-013](../architecture/09_architecture_decisions.md)); vision tests cover
+    verified success, checksum/temp cleanup, cancel, network-disabled refusal,
+    missing-model dialog/no-request, resolution order and Settings row states.
+- **STORY 8.3.2:** As a maintainer I want licence notices for the optional
+  ChessQ model (PolyForm Noncommercial; embedded in `assets/vision/` and written
+  beside the downloaded model), Staunty pieces, Tabler icons and board textures
+  recorded beside the assets, so that redistribution terms are traceable and
+  the 2026-12-21 non-commercial decision stays auditable.
 
 ## Epic 9: Migration from En Croissant (Tauri)
 
@@ -917,9 +927,10 @@ are enablers/checks rather than end-user capabilities.
   decorations and orphan-engine cleanup on Windows verified across macOS arm64,
   macOS x64, Windows x64, Linux x64 X11 and Linux x64 Wayland, so that the
   parity checklist has real runtime evidence rather than unit tests on Linux CI.
-- **STORY R.2.3:** As a user I want the installed binary to find packaged AIX
-  extension, vision model, sound and assets on every target, and honour the
-  configured document/engines/databases/puzzles directories.
+- **STORY R.2.3:** As a user I want the installed binary to find the packaged
+  AIX extension, sound and assets on every target, resolve/download the optional
+  vision model into the profile, and honour the configured
+  document/engines/databases/puzzles directories.
 
 ### FEATURE R.4: Tauri/React verification after 3D removal
 

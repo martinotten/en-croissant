@@ -41,25 +41,34 @@ tab in place; Home uses the same cards (missing files are pruned and `.pgn` is h
 New Repertoire creates a PGN + `.info` sidecar in the document directory and
 opens Practice. Files browses the document directory, and Settings uses
 section navigation with title/description rows, a search box that filters rows,
-and Mantine dark-theme controls; Settings → Data has Open logs, About and
-Clear saved data (confirmed before removing profile stores). Window size,
+and Mantine dark-theme controls; Settings → Data has Open logs, About, Network
+access, Board recognition model (installed size or not installed, with
+Download/Remove) and Clear saved data (confirmed before removing profile
+stores). Window size,
 position and maximized state are persisted in `window.json` and clamped to a
 visible display on startup.
 
-The default board is the Tauri gray board with the Staunty piece set; Sage,
-Walnut and Blue board palettes and the Cburnett piece set remain in Settings →
-Board, along with move notation (symbols or letters), last-move highlight and
-piece-destination toggles. Tabler outline icons (MIT; see
-`assets/icons/LICENSE`) and the Staunty pieces, decoded from `public/pieces/staunty.css` (`assets/pieces/NOTICE-staunty`)
-are embedded in the combined `AssetSource`.
+The default board is the Tauri gray board with the freely licensed Cburnett
+piece set; all 25 licensed 2D piece sets (including optional Staunty, CC
+BY-NC-SA 4.0) remain available in Settings → Appearance, along with Sage,
+Walnut and Blue board palettes, move notation (symbols or letters), last-move
+highlight and piece-destination toggles. Tabler outline icons (MIT; see
+`assets/icons/LICENSE`), the 25 piece sets with their `assets/pieces/NOTICE-*`
+records, and `assets/vision/` notice/licence texts are embedded in the combined
+`AssetSource`. See ADR-013 in `docs/architecture/09_architecture_decisions.md`.
 
 ## Source layout
 
 - `src/main.rs`: workspace state, actions, keybindings, startup and tests.
-- `src/resources.rs`: shared packaged-resource resolver for vision models,
-  `sound/` and the AIX DuckDB extension (env override → exe-relative packaged
-  layout → macOS `Resources` → Linux `/usr/lib/ec-gpui` + `$APPDIR` → legacy
-  AIX paths → repo paths for dev builds; unit-tested per OS layout).
+- `src/resources.rs`: shared packaged-resource resolver for `sound/` and the
+  AIX DuckDB extension (env override → exe-relative packaged layout → macOS
+  `Resources` → Linux `/usr/lib/ec-gpui` + `$APPDIR` → legacy AIX paths → repo
+  paths for dev builds; unit-tested per OS layout).
+- `src/vision_model.rs`, `vision_model_state.rs`, `vision_model_ui.rs`: optional
+  ChessQ board-recognition model download (pinned URL/size/SHA-256), temp file
+  + fsync + verification + atomic rename, embedded `assets/vision/` notices,
+  resolution order `EC_VISION_MODEL` → `<profile>/models/…` → debug-only repo
+  path, explicit-consent modal with progress/cancel, and Settings → Data row.
 - `src/sound.rs`: one workspace-wide `ec_sound::SoundPlayer`; SAN cue helper
   and settings application; tests inject a recording sink/manual clock.
 - `src/launch.rs`: CLI / `file://` / `encroissant-preview://` deep-link parsing
@@ -159,12 +168,14 @@ forwards its arguments to the running instance and exits. On Linux, GPUI uses
 Wayland if `WAYLAND_DISPLAY` is set; unset it to test X11. The file picker
 requires a desktop portal with a file chooser backend.
 
-Resources resolve through one shared resolver: `EC_VISION_MODEL`,
-`EC_SOUND_DIR` and `EC_AIX_EXTENSION` override; packaged locations are beside
-the executable (Windows/dev), `Contents/Resources` (macOS `.app`),
+Resources resolve through `resources.rs` for packaged `sound/` and the AIX
+extension: `EC_SOUND_DIR` and `EC_AIX_EXTENSION` override; packaged locations
+are beside the executable (Windows/dev), `Contents/Resources` (macOS `.app`),
 `/usr/lib/ec-gpui` (Linux deb/AppImage, plus `$APPDIR`), legacy AIX paths
 `/usr/lib/en-croissant` and `/usr/libexec/en-croissant`, then repo paths for
-development builds.
+development builds. The optional ChessQ model resolves separately
+(`vision_model.rs`): `EC_VISION_MODEL` → `<profile>/models/chessq-lite-v4.safetensors`
+→ repository dev copy in debug builds only (never in release).
 
 - Open (Ctrl/Cmd+O) and collection rows open games in tabs; PGN files can also
   be dragged onto the window. Ctrl/Cmd+T (and Ctrl/Cmd+N) opens a New Tab chooser
@@ -247,9 +258,16 @@ development builds.
   tab in place. The Home sidebar page shows the same cards and recent files.
   FEN copies the current position. SVG exports the current board colors and orientation.
   Open can recover the position and orientation from the embedded FEN in these
-  SVGs. PNG, JPEG, WebP and BMP board images are recognized with the bundled
-  ChessQ model (PolyForm Noncommercial, see `vision/NOTICE-ChessQ`) and open in
-  Setup for review. Set `EC_VISION_MODEL` if the model is not beside the executable.
+  SVGs. PNG, JPEG, WebP and BMP board images are recognized with the optional
+  ChessQ model and open in Setup for review. The model is not shipped in GPUI
+  installers: on first use a modal explains the 63 MB size, PolyForm
+  Noncommercial 1.0.0 licence, notice and source, and only Download requests it
+  from the pinned URL (respecting Settings → Data → Network access). After a
+  verified download (size + SHA-256) recognition continues automatically; the
+  model resolves as `EC_VISION_MODEL` → `<profile>/models/chessq-lite-v4.safetensors`
+  → repository copy in debug builds only. Settings → Data shows status and
+  Download/Remove; notices live in `assets/vision/` and beside the installed
+  model.
 - Setup (Ctrl/Cmd+Shift+E) starts from the active position. Pick a piece or
   Erase, click squares and set turn and castling rights. Apply position opens
   a separate tab. Painting pieces resets en passant and move counters.

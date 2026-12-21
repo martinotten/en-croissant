@@ -125,8 +125,9 @@ desktop target.
 **Measure.** The four release targets build, package and (when installed-build
 gates R.2 pass) run the core workflows: **macOS arm64 (aarch64)**, **macOS
 x64**, **Windows x64 (NSIS)** and **Linux x64 (`.deb`/AppImage, X11 and
-Wayland)**; per-target AIX DuckDB extension, vision model, sounds, icons and
-assets resolve through `resources.rs`; fractional scaling/GPU/driver handling
+Wayland)**; per-target AIX DuckDB extension, sounds, icons and assets resolve through
+`resources.rs`, and the optional ChessQ model resolves through `vision_model.rs`
+(profile download or debug-only repo copy); fractional scaling/GPU/driver handling
 is checked on representative hardware; Linux X11 and Wayland both work
 (`gpui-release.yml` matrix, `docs/gpui/packaging.md`). Current automated
 coverage is Linux CI plus local Xvfb; the installed runtime matrix is open
@@ -423,15 +424,20 @@ yet cover `apps/ec-gpui`/shared crates (R.5).
 ### QR-22: Licence-compatible assets and upstream attribution
 
 **Scenario.** The app is packaged or released with bundled piece sets, board
-textures, icons, fonts, sounds, the vision model or derived source code.
+textures, icons, fonts, sounds or derived source code, or downloads the
+optional vision model after user consent.
 **Measure.** Every bundled asset has a recorded licence and carries a
-NOTICE/licence reference. Open point: the default Staunty pieces (CC BY-NC-SA
-4.0) and the ChessQ model (PolyForm Noncommercial) are non-commercial, which
-needs a maintainer decision ([RISK-12](12_risks-assumptions.md#risks)). References (e.g. Tabler icons MIT in `assets/icons/LICENSE`,
-Staunty pieces in `assets/pieces/NOTICE-staunty`, ChessQ PolyForm
-Noncommercial in `vision/NOTICE-ChessQ`, board textures licence notice); the
-non-free Lichess Staunton 3D set is removed from both apps and stale
-preferences normalise to licensed 2D defaults ([ADR-007](../architecture/09_architecture_decisions.md));
+NOTICE/licence reference. The maintainer accepted the non-commercial-asset
+resolution on 2026-12-21 ([ADR-013](../architecture/09_architecture_decisions.md)):
+all 25 licensed 2D piece sets remain (including Staunty, CC BY-NC-SA 4.0, and
+other notices in `assets/pieces/`), the default is the freely licensed Cburnett
+set (`f4c57716`), and the PolyForm Noncommercial ChessQ model is no longer
+shipped in GPUI installers—it is an explicit, network-gated, checksum-verified
+optional download with notices embedded in `apps/ec-gpui/assets/vision/` and
+written beside the installed model. References: Tabler icons MIT
+(`assets/icons/LICENSE`), board textures licence notice; the non-free Lichess
+Staunton 3D set is removed from both apps and stale preferences normalise to
+licensed 2D defaults ([ADR-007](../architecture/09_architecture_decisions.md));
 the project stays GPL-3.0 with upstream credit "Based on En Croissant by
 Francisco Salgueiro" in About/attribution; TMview trademark clearance for the
 Tempozug name is an open user action (R.6).

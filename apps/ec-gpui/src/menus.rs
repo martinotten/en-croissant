@@ -468,6 +468,7 @@ impl Workspace {
                 || self.about_open
                 || self.file_dialog.is_some()
                 || self.report_dialog.is_some()
+                || self.vision_model.dialog.is_some()
                 || self.home_rep_open
                 || self.info.fide.is_some()
             {

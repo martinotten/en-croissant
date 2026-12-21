@@ -1212,18 +1212,42 @@ impl Workspace {
             if let Ok(Ok(Some(mut paths))) = paths.await
                 && let Some(path) = paths.pop()
             {
-                this.update(cx, |view, cx| view.import_info_diagram(path, cx))
-                    .ok();
+                this.update_in(cx, |view, window, cx| {
+                    view.import_info_diagram_with_window(path, Some(window), cx);
+                })
+                .ok();
             }
         })
         .detach();
     }
 
+    #[allow(dead_code)]
     pub(crate) fn import_info_diagram(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.import_info_diagram_with_window(path, None, cx);
+    }
+
+    fn import_info_diagram_with_window(
+        &mut self,
+        path: PathBuf,
+        window: Option<&mut Window>,
+        cx: &mut Context<Self>,
+    ) {
+        let request = crate::vision_model_state::VisionRequest::Info(path.clone());
+        let Some(weights) = self.ensure_vision_model(request, window, cx) else {
+            return;
+        };
+        self.recognize_info_diagram(path, weights, cx);
+    }
+
+    pub(crate) fn recognize_info_diagram(
+        &mut self,
+        path: PathBuf,
+        weights: PathBuf,
+        cx: &mut Context<Self>,
+    ) {
         self.message = t("Recognizing board image…").into();
         cx.notify();
         let job = cx.background_spawn(async move {
-            let weights = crate::diagram::model_path()?;
             let path = path
                 .to_str()
                 .ok_or("Image path is not valid UTF-8")?

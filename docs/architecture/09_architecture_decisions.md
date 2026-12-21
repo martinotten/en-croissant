@@ -18,6 +18,7 @@ tests or workflow that enforce the decision.
 | [ADR-010](#adr-010-first-stable-releases-ad-hocunsigned-check-opens-release-page) | First stable releases ad-hoc/unsigned; update check opens the release page (no in-app updater yet) | Accepted (2026-12-21) |
 | [ADR-011](#adr-011-session-persistence-off-the-main-thread-with-sequence-ordered-writes) | Session persistence off the main thread with sequence-ordered writes | Accepted |
 | [ADR-012](#adr-012-never-start-engines-or-download-without-explicit-user-action) | Never start engines or download without explicit user action; network kill switch | Accepted |
+| [ADR-013](#adr-013-non-commercial-asset-licensing-keep-all-piece-sets-default-cburnett-vision-model-as-optional-download) | Non-commercial asset licensing: keep all piece sets, default Cburnett, vision model as optional download | Accepted (2026-12-21) |
 | [ADR-014](#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant) | Remove Tauri import; no automatic migration from En Croissant; keep preview→stable copy | Accepted (2026-12-21) |
 
 ## ADR-001: Native GPUI executable next to the Tauri app
@@ -283,13 +284,61 @@ React where applicable). Tests assert engines do not auto-start, cloud and
 network-backed requests respect the network switch, and catalog mocks exist
 only in debug builds.
 
+## ADR-013: Non-commercial asset licensing: keep all piece sets, default Cburnett, vision model as optional download
+
+**Status:** Accepted (decided 2026-12-21).
+
+**Context.** Some upstream assets carry non-commercial licences: the Staunty
+piece set is CC BY-NC-SA 4.0 and the ChessQ board-recognition model weights are
+PolyForm Noncommercial 1.0.0. The project is non-commercial, but the GPUI
+installers should not ship the 63 MB model as an unconditional bundled asset.
+The maintainer decision resolves [R-11](../architecture/11_technical_risks.md)
+and [RISK-12](../requirements/12_risks-assumptions.md).
+
+**Decision.**
+- Keep all 25 licensed 2D piece sets, including the non-commercial Staunty set,
+  with their `assets/pieces/NOTICE-*` records; change the default piece set to
+  Cburnett (`f4c57716`), which is freely licensed. Other sets remain selectable
+  in Settings.
+- Remove the ChessQ model from GPUI packaging, release staging and installer
+  contents; the Tauri app is untouched.
+- Embed the ChessQ/DINOv2 notice and licence files in
+  [`apps/ec-gpui/assets/vision`](../../apps/ec-gpui/assets/vision) and write
+  them beside an installed model. On first recognition without a model, show a
+  modal explaining the feature, 63 MB size, PolyForm Noncommercial 1.0.0,
+  notice and upstream source; only an explicit Download click (and enabled
+  network access) starts the request (ADR-012). Settings → Data also shows
+  status with Download/Remove.
+- Resolve the model as `EC_VISION_MODEL` override → `<profile>/models/chessq-lite-v4.safetensors`
+  → repository development copy only in debug builds. Release builds never
+  use repository paths. Downloads use the shared `ec-accounts` HTTP stack with
+  User-Agent, cancellation and progress, write to a temp file in `models/`,
+  fsync, verify the pinned size and SHA-256
+  (`fd269bcfdefe6208b75490d7ac72524c0970f8212470a88012ce755b5f092d10`), and
+  atomically rename without overwriting an existing model; mismatches delete
+  the temp file. The pinned URL is
+  `https://raw.githubusercontent.com/franciscoBSalgueiro/en-croissant/dcfd4fcc5e52e434007656e1c4e56f6a3fcda2ac/src-tauri/resources/vision/chessq-lite-v4.safetensors`
+  and can later move to a Tempozug release asset with the same checksum.
+- Update requirements and architecture docs so IF-14, Feature 8.3, QR-22 and
+  RISK-12 reflect this accepted resolution; the app remains GPL-3.0 with the
+  recorded upstream attribution.
+
+**Consequences.** GPUI installers contain no ChessQ model; users who want board
+image recognition opt into a verified local download in their profile, which
+is never shared with other apps. Non-commercial piece sets remain optional
+assets with notices, while the default Cburnett set avoids making a
+non-commercial asset the default. Tests cover verified success, checksum
+mismatch cleanup, cancellation, network-disabled refusal, dialog/no-request
+behaviour, resolution order and Settings row states.
+
 ## ADR-014: Remove Tauri import; no automatic migration from En Croissant
 
 **Status:** Accepted (decided 2026-12-21).
 
 **Context.** There is no planned return to Tauri, and the automatic Tauri
 import (exporter snapshot/folder wizard, welcome detection, Settings/Help
-import actions, GPUI profile export and the 20k-line `ec-migration` crate)
+import actions, GPUI profile export and the `ec-migration` crate, about 16,000 lines
+removed in total)
 added complexity and a second migration contract for data users can add
 themselves. The preview→stable profile copy is a separate, smaller mechanism
 that does not use `ec-migration`.

@@ -42,9 +42,10 @@ icons = [
 path = "ec-gpui"
 main = true
 
-# Mirror src-tauri/tauri.conf.json bundle.resources. Sources are relative to
-# apps/ec-gpui/Packager.toml: sound/ and the AIX extension live at the repo root,
-# vision models under src-tauri/resources/vision.
+# Mirror src-tauri/tauri.conf.json bundle.resources except the ChessQ vision
+# model, which is an optional verified download (not bundled; see
+# docs/gpui/packaging.md). Sources are relative to apps/ec-gpui/Packager.toml:
+# sound/ and the AIX extension live at the repo root.
 #
 # Placement by cargo-packager 0.11.8:
 # - macOS .app: <Product>.app/Contents/Resources/<target>
@@ -57,10 +58,6 @@ target = "sound"
 [[resources]]
 src = "../../aixchess.duckdb_extension"
 target = "aixchess.duckdb_extension"
-
-[[resources]]
-src = "../../src-tauri/resources/vision"
-target = "vision"
 
 # Tauri did not register file associations in tauri.conf.json. The preview
 # registers .pgn explicitly; runtime file-opening follow-ups are documented in

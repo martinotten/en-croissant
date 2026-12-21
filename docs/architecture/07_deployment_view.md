@@ -35,10 +35,13 @@ material is only used when repository secrets are configured.
 
 **Mapping of building blocks to infrastructure.** The `ec-gpui` binary (with
 the shared `ec-*` crates statically linked) is the only deployed executable.
-Bundled resources (sound, vision model, AIX extension) are placed by the
-installer; UI assets, pieces and translations are embedded in the binary via
-GPUI's `AssetSource`. User state is written to the profile directory; user PGN
-and DuckDB files live wherever the user opens or saves them.
+Bundled resources (sound and the AIX extension) are placed by the installer;
+UI assets, pieces, translations and the ChessQ/DINOv2 notice/licence texts are
+embedded in the binary via GPUI's `AssetSource`. The optional ChessQ
+board-recognition model is not packaged: after explicit user consent it is
+downloaded to `<profile>/models/` and verified (size + SHA-256). User state is
+written to the profile directory; user PGN and DuckDB files live wherever the
+user opens or saves them.
 
 ### Release Channels and Matrix
 
@@ -74,26 +77,26 @@ default-switch runbook are in
 
 cargo-packager maps the resources listed in
 [`apps/ec-gpui/Packager.toml`](../../apps/ec-gpui/Packager.toml)
-(`sound/`, `vision/`, `aixchess.duckdb_extension`) plus icons and file
-associations as follows. Preview product name is `En Croissant Preview` /
-package `en-croissant-preview`; stable is `Tempozug` / package `tempozug`
-(after `configure-packager.mjs --channel stable`).
+(`sound/`, `aixchess.duckdb_extension`) plus icons and file associations as
+follows. The ChessQ vision model is deliberately not packaged (ADR-013).
+Preview product name is `En Croissant Preview` / package
+`en-croissant-preview`; stable is `Tempozug` / package `tempozug` (after
+`configure-packager.mjs --channel stable`).
 
 | Platform / format | Executable | Resources | Other installed items |
 |---|---|---|---|
-| macOS `.app` (plus `.dmg`) | `<Product>.app/Contents/MacOS/ec-gpui` | `<Product>.app/Contents/Resources/{sound,vision,aixchess.duckdb_extension}` | Entitlements from `src-tauri/Entitlements.plist`; `.pgn` association and URL scheme in the bundle |
-| Linux `.deb` | `/usr/bin/ec-gpui` | `/usr/lib/ec-gpui/{sound,vision,aixchess.duckdb_extension}` | `/usr/share/applications/ec-gpui.desktop` (`Exec=ec-gpui %U`, `.pgn` MIME and scheme handler), hicolor icons |
+| macOS `.app` (plus `.dmg`) | `<Product>.app/Contents/MacOS/ec-gpui` | `<Product>.app/Contents/Resources/{sound,aixchess.duckdb_extension}` | Entitlements from `src-tauri/Entitlements.plist`; `.pgn` association and URL scheme in the bundle |
+| Linux `.deb` | `/usr/bin/ec-gpui` | `/usr/lib/ec-gpui/{sound,aixchess.duckdb_extension}` | `/usr/share/applications/ec-gpui.desktop` (`Exec=ec-gpui %U`, `.pgn` MIME and scheme handler), hicolor icons |
 | Linux `.AppImage` | `<mount>/usr/bin/ec-gpui` | `<mount>/usr/lib/ec-gpui/...` | Compatibility copy of the AIX extension at `<mount>/usr/libexec/en-croissant/aixchess.duckdb_extension` |
 | Windows NSIS | `<install dir>\ec-gpui.exe` in `$INSTDIR` (default `%LOCALAPPDATA%\En Croissant Preview\` for preview) | Next to the executable | Current-user install mode; `*-setup.exe` installer (documented preview name `ec-gpui_<version>_x64-setup.exe`) |
 
 ### Resource Lookup Order
 
 [`apps/ec-gpui/src/resources.rs`](../../apps/ec-gpui/src/resources.rs) resolves
-the vision model (`vision/chessq-lite-v4.safetensors`), sound directory and
-AIX extension with one shared resolver:
+the packaged sound directory and AIX extension:
 
-1. Environment override (`EC_VISION_MODEL`, `EC_SOUND_DIR`,
-   `EC_AIX_EXTENSION`); invalid paths fall through.
+1. Environment override (`EC_SOUND_DIR`, `EC_AIX_EXTENSION`); invalid paths
+   fall through.
 2. `<exe dir>/<resource>` and `<exe dir>/resources/<resource>` (Windows NSIS
    and local/development layouts).
 3. macOS: `<exe dir>/../Resources/<resource>`.
@@ -104,8 +107,23 @@ AIX extension with one shared resolver:
    `/usr/lib/en-croissant`, `/usr/lib64/en-croissant`,
    `/usr/share/en-croissant`, `/usr/libexec/en-croissant` and
    `/libexec/en-croissant`.
-6. Repository paths for local builds (`src-tauri/resources/vision`,
-   repo-root `sound/`, repo-root `aixchess.duckdb_extension`).
+6. Repository paths for local builds (repo-root `sound/`, repo-root and
+   `src-tauri/resources` `aixchess.duckdb_extension`).
+
+The optional ChessQ vision model resolves separately in
+[`apps/ec-gpui/src/vision_model.rs`](../../apps/ec-gpui/src/vision_model.rs):
+`EC_VISION_MODEL` override → `<profile>/models/chessq-lite-v4.safetensors` →
+repository development copy only in debug builds (`cfg(debug_assertions)`);
+release builds never use repository paths. It is downloaded only after an
+explicit click, respects Settings → Data → Network access, checks size
+(63,147,914 bytes) and SHA-256
+(`fd269bcfdefe6208b75490d7ac72524c0970f8212470a88012ce755b5f092d10`), writes
+to a temp file in `models/`, fsyncs, atomically renames and never overwrites an
+existing model; notice/licence files are embedded in
+[`apps/ec-gpui/assets/vision/`](../../apps/ec-gpui/assets/vision) and written
+beside the downloaded model. The pinned download host is
+`raw.githubusercontent.com` (upstream commit; may move to a Tempozug release
+asset later).
 
 Pieces, Tabler icons and translations are compiled into the binary, so no UI
 resource directory is installed.
@@ -139,6 +157,7 @@ Tauri keeps its own app-data directory under `org.encroissant.app`.
 | `instance.json` | profile dir | Single-instance port and random token (mode 0600) |
 | `profile_migration.json` | profile dir | Marker of the one-time preview→stable migration (source path and time) |
 | `<profile>/databases/*.duckdb` | profile dir | Default writable DuckDB databases; databases outside this directory are opened read-only |
+| `<profile>/models/chessq-lite-v4.safetensors` + `NOTICE-ChessQ`, `LICENSE-ChessQ`, `LICENSE-DINOv2` | profile dir | Optional verified ChessQ board-recognition model and its notice/licence files; not installed by the bundle |
 
 The default documents folder is `Documents/EnCroissant` for preview and
 `Documents/Tempozug` for stable (with a `$HOME/...` fallback). Stable starts
