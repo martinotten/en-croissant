@@ -1,0 +1,118 @@
+# Scope
+
+## Business Scope
+
+The business scope is a cross-platform desktop chess toolkit for studying,
+analysing, storing and training chess **offline on the user's own computer**,
+with optional online integrations. It covers the migration of the existing
+En Croissant (React/Tauri) desktop users to the native GPUI application and
+its independent stable channel **Tempozug**, including safe handling of their
+PGN files, databases and profiles.
+
+Within the business scope are: opening and annotating PGN games, UCI engine
+analysis and game reports, DuckDB game and puzzle databases, playing against
+engines, repertoire and puzzle training with FSRS spaced repetition, optional
+Lichess and Chess.com accounts and imports, engine/resource downloads on
+explicit user action, read-only import from En Croissant (Tauri), desktop
+integration (menus, shortcuts, file association, deep links, window state,
+localisation, accessibility) and the long-term maintainability of a shared
+Rust core.
+
+## Product Scope
+
+The product is the native Rust/GPUI desktop executable
+[`apps/ec-gpui/`](../../apps/ec-gpui/) plus the UI-framework-free shared crates
+in [`crates/`](../../crates/). The shipping React/Tauri app (`src/`,
+`src-tauri/`) stays the behaviour reference, release default and migration
+source until the native app passes the gates in
+[`docs/gpui/packaging.md#default-switch`](../gpui/packaging.md#default-switch);
+it is then removed.
+
+| Capability in product scope | Backlog |
+|---|---|
+| Analysis board, move tree, annotations, comments, setup, snapshots, PGN parity | [Epic 1](04_product-backlog.md#epic-1-analyse-and-annotate-games) |
+| Local UCI engines, cloud/remote engines, reports, tablebase, explorer | [Epic 2](04_product-backlog.md#epic-2-engine-analysis) |
+| Files browser, new-tab home, safe in-place save/auto-save/Save As, sessions and tabs | [Epic 3](04_product-backlog.md#epic-3-files-sessions-and-safe-saving) |
+| DuckDB databases: import, browse, search, edit, export, legacy conversion | [Epic 4](04_product-backlog.md#epic-4-game-databases) |
+| Live games against engines/humans with clocks, premoves, takeback, books | [Epic 5](04_product-backlog.md#epic-5-play-against-engines) |
+| Puzzle databases and repertoire practice with FSRS | [Epic 6](04_product-backlog.md#epic-6-puzzles-and-repertoire-training) |
+| Lichess/Chess.com accounts, token/OAuth sign-in, imports, FIDE profile | [Epic 7](04_product-backlog.md#epic-7-online-accounts-and-imports) |
+| Engine library, download catalogs, packaged AIX/vision/sound resources | [Epic 8](04_product-backlog.md#epic-8-engine-and-resource-management) |
+| First-run welcome, Tauri profile import, open-tab/layout migration, preview→stable copy | [Epic 9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri) |
+| Shell, menus, shortcuts, window/launch/single instance, settings, 16 locales, accessibility | [Epic 10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation) |
+
+## Context Diagram
+
+```mermaid
+flowchart LR
+  User["User: club player, coach, opening preparer, migrating En Croissant user"]
+  App["Native GPUI app (preview / Tempozug stable) + shared crates"]
+  TauriUser["En Croissant (Tauri) user / app-data profile"]
+
+  User -->|"keyboard, mouse, drag, CLI, deep links"| App
+  App -->|"board, notation, reports, dialogs, sounds"| User
+  App <-->|"read/write PGN and .info sidecars (safe save rules)"| Pgn["PGN files"]
+  App <-->|"read/write managed DuckDB, read-only external"| Db["DuckDB databases + AIX extension"]
+  App <-->|"spawn/reap UCI processes"| Engines["Local UCI engines"]
+  App <-->|"launch built-in / remote engine profiles"| Cloud["Lichess Cloud and chessdb.cn"]
+  App <-->|"HTTPS API, OAuth, explorer, tablebase"| Lichess["Lichess"]
+  App <-->|"HTTPS API"| ChessCom["Chess.com"]
+  App -->|"FIDE player lookup via Lichess API, profile page opened in browser"| Fide["FIDE ratings"]
+  App -->|"HTTPS catalog and downloads (user action)"| Catalogs["encroissant.org catalogs"]
+  App -->|"HTTPS release list (check only)"| GitHub["GitHub releases"]
+  App <-->|"store and read tokens"| Keychain["OS keychain"]
+  App <-->|"dialogs, clipboard, windows, file association, deep links"| OS["Operating system / desktop portal"]
+  App -->|"explicit read-only import (stat-only detection)"| TauriProfile["Tauri app-data profile (never modified)"]
+  TauriUser -.->|"exporter JSON or folder choice"| App
+```
+
+## Interfaces
+
+| Interface | Meaning / Explanation |
+|---|---|
+| **IF-1** | **User interface** — native GPUI pages (Home, Board, Play, Puzzles, Accounts, Files, Databases, Engines, Settings, Setup), tabs, per-tab side panels (Analysis, Annotate, Info, Practice, Database, Moves), native menus with in-app fallback, configurable shortcuts, keyboard/mouse/drag input. |
+| **IF-2** | **PGN files** — open, edit and save annotated PGN (UTF-8 and Windows-1252/Latin-1, multi-game byte ranges, CRLF/LF/CR, BOM), `.info` sidecar metadata for repertoire/file type, `.pgn.zst`/`.pgn.bz2` import; drag/drop, CLI and `file://` delivery. |
+| **IF-3** | **DuckDB databases** — game databases via [`crates/ec-db`](../../crates/ec-db/) (`games` table, players, events, collections, position search through the AIX extension) and read-only puzzle databases via [`crates/ec-puzzles`](../../crates/ec-puzzles/). Databases under `<profile>/databases` are writable; files outside are read-only. |
+| **IF-4** | **UCI engines** — local UCI executables started only on explicit user action through [`crates/ec-services`](../../crates/ec-services/) (`Analysis`) and [`crates/ec-game`](../../crates/ec-game/) (`GameManager`); UCI handshake, options, MultiPV, engine logs, process reaping on close/quit. |
+| **IF-5** | **Lichess** — HTTPS API, OAuth PKCE (`app.tempozug.desktop`), public/token accounts, game downloads, opening explorer (`explorer.lichess.org`), tablebase (`tablebase.lichess.org`) and cloud evaluation; requests carry the `Tempozug/<version>` User-Agent and respect the network switch. |
+| **IF-6** | **Chess.com** — HTTPS account lookup and incremental game archive downloads into a per-account DuckDB database in the native profile. |
+| **IF-7** | **chessdb.cn** — remote ChessDB engine client in [`crates/ec-accounts`](../../crates/ec-accounts/src/chessdb.rs), gated by the network switch and never auto-started. |
+| **IF-8** | **FIDE** — player search and rating data through the Lichess FIDE API (`lichess.org/api/fide/player`, [`lichess.rs`](../../crates/ec-accounts/src/lichess.rs)) for player cards and the FIDE dialog; a player's `ratings.fide.com/profile/<id>` page is only opened in the browser ([`fide.rs`](../../apps/ec-gpui/src/fide.rs)). |
+| **IF-9** | **Catalogs** — engine, database and puzzle-set lists and downloads from the upstream hosts (`www.encroissant.org/engines`, `/databases`, `/puzzle_databases`; kept unchanged for now, [ADR-008](../architecture/09_architecture_decisions.md)); installs use temp files and no-clobber renames and require user action. |
+| **IF-10** | **GitHub releases** — `api.github.com` release list of the channel repository (`martinotten/en-croissant` with `gpui-v*` for preview; `martinotten/tempozug` with `tempozug-v*` only for stable). Help → Check for updates only opens the release page; it never downloads or installs. |
+| **IF-11** | **OS keychain** — account tokens stored through `KeyringCredentialStore` under service `org.encroissant.accounts` (kept for now); no plaintext fallback; `accounts.json` stores token-free sessions. |
+| **IF-12** | **OS desktop integration** — native file dialogs/desktop portal, clipboard, sound output (`ec-sound`), window state persisted in `window.json` and clamped to a visible display, `.pgn` file association, `file://`/CLI launch and single-instance forwarding over a loopback socket with a random token file, deep links (`tempozug://import?url=…` stable, `encroissant-preview://` + legacy `encroissant://` preview), welcome/menus, document folder (`Documents/Tempozug` stable, `Documents/EnCroissant` preview). |
+| **IF-13** | **Tauri profile import / preview profile migration** — first-run detection stats the Tauri app-data directory (`org.encroissant.app`) only and pre-fills an explicit importer; import reads exporter JSON or a Tauri app-data folder read-only (never modifies it). Stable first launch copies the known preview stores from `ec-gpui-preview` into `tempozug` via a staged, fsynced, verified, atomic rename with `profile_migration.json`; preview stays untouched. |
+| **IF-14** | **Bundled resources** — resources are resolved by [`apps/ec-gpui/src/resources.rs`](../../apps/ec-gpui/src/resources.rs) (environment override → executable-relative → macOS `Contents/Resources` → Linux `/usr/lib/ec-gpui` + `$APPDIR` → legacy AIX paths → repo dev paths): AIX DuckDB extension (per target), ChessQ vision model, sound collections, icons and board/piece assets with NOTICE files. |
+
+## Out of Scope
+
+The following are explicitly **not** part of this product or the first stable
+release:
+
+- **Web and mobile clients** — no browser app, responsive web chrome or mobile
+  app ([`GPUI-MIGRATION.md`](../../GPUI-MIGRATION.md)).
+- **Cloud sync** — no account service, cloud storage or sync between devices;
+  only external Lichess/Chess.com integrations exist.
+- **Redesign** — the native app reproduces the Tauri behaviour and layout
+  rather than redesigning workflows; React stays the behaviour reference.
+- **Database format changes** — DuckDB layouts, legacy SQLite conversion on a
+  copy, the AIX extension and PGN formats remain compatible with the shipping
+  app.
+- **In-app updater for the first stable release** — Help → Check for updates
+  only opens the GitHub release page; download/install/rollback and any updater
+  feed/keys are deferred until after the first stable release
+  ([ADR-010](../architecture/09_architecture_decisions.md)).
+- **3D board mode** — removed from both apps because the Lichess Staunton 3D
+  set is non-free; stale 3D preferences normalise to licensed 2D defaults
+  ([ADR-007](../architecture/09_architecture_decisions.md)).
+- **Telemetry** — GPUI has no analytics client; `telemetry_enabled` is only
+  persisted/migrated and sends nothing.
+- **Deferred quality/platform items for the first stable release** — 60 Hz
+  frame-pacing judgement, code signing/notarisation (ad-hoc/unsigned
+  installers) and the keychain service rename are deferred to later versions
+  ([ADR-009](../architecture/09_architecture_decisions.md),
+  [ADR-010](../architecture/09_architecture_decisions.md),
+  [ADR-008](../architecture/09_architecture_decisions.md)); see the release
+  readiness backlog in
+  [`04_product-backlog.md#release-readiness-non-functional-backlog`](04_product-backlog.md#release-readiness-non-functional-backlog).

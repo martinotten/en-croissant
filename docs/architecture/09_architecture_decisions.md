@@ -1,0 +1,282 @@
+# Architecture Decisions
+
+The table indexes the important decisions; each entry below records status,
+context, decision and consequences. Evidence links point to the implementation,
+tests or workflow that enforce the decision.
+
+| ID | Decision | Status |
+|---|---|---|
+| [ADR-001](#adr-001-native-gpui-executable-next-to-the-tauri-app) | Build a native GPUI executable next to the Tauri app; React stays default until gates pass, then is removed | Accepted, migration in progress |
+| [ADR-002](#adr-002-pin-gpui-and-gpui_platform-to-030) | Pin `gpui` and `gpui_platform` to `=0.3.0` | Accepted |
+| [ADR-003](#adr-003-ui-framework-free-shared-crates-as-path-dependencies) | UI-framework-free shared crates as path dependencies (no root workspace) | Accepted |
+| [ADR-004](#adr-004-service-owned-tokio-runtimes-and-http-via-run_in_tokio) | Service-owned Tokio runtimes; HTTP always via `run_in_tokio`; UI state only on the GPUI foreground thread | Accepted |
+| [ADR-005](#adr-005-safe-saving-rule) | Safe saving rule: atomic in-place Ctrl/Cmd+S and auto-save, no-clobber Save As, auto-save on by default | Accepted |
+| [ADR-006](#adr-006-separate-identity-per-channel-stable-name-tempozug) | Separate identity per channel; stable name Tempozug; preview→stable profile migration; Tauri profile read-only | Accepted (2026-12-20) |
+| [ADR-007](#adr-007-remove-3d-board-mode) | Remove 3D board mode (non-free piece set) | Accepted |
+| [ADR-008](#adr-008-keep-upstream-catalog-hosts-and-keychain-service-name-for-now) | Keep upstream catalog hosts and the keychain service name for now | Accepted, later migration |
+| [ADR-009](#adr-009-performance-gate-definition-defer-judging-60-hz-frame-pacing) | Define the performance gate; defer judging GPUI 60 Hz frame pacing | Accepted (2026-12-21) |
+| [ADR-010](#adr-010-first-stable-releases-ad-hocunsigned-check-opens-release-page) | First stable releases ad-hoc/unsigned; update check opens the release page (no in-app updater yet) | Accepted (2026-12-21) |
+| [ADR-011](#adr-011-session-persistence-off-the-main-thread-with-sequence-ordered-writes) | Session persistence off the main thread with sequence-ordered writes | Accepted |
+| [ADR-012](#adr-012-never-start-engines-or-download-without-explicit-user-action) | Never start engines or download without explicit user action; network kill switch | Accepted |
+
+## ADR-001: Native GPUI executable next to the Tauri app
+
+**Status:** Accepted; React/Tauri remains the release default until the gates
+pass, then is removed.
+
+**Context.** The repository is a fork of En Croissant, shipping a React 19 +
+TypeScript UI in a Tauri 2 host (`src/`, `src-tauri/`). The migration target is
+a native Rust desktop app with GPUI; both clients have to coexist while parity
+and release gates are still open.
+
+**Decision.** Build the native app in `apps/ec-gpui/` next to the Tauri app
+(`apps/ec-gpui/README.md`, `GPUI-MIGRATION.md`). Keep React/Tauri as the
+default release path; switch the default only when the gates in
+[`docs/gpui/parity-checklist.md`](../gpui/parity-checklist.md) and
+[`docs/gpui/packaging.md#default-switch`](../gpui/packaging.md#default-switch)
+are green, then remove the React app.
+
+**Consequences.** Duplicate maintenance until removal (see
+[Risks](11_technical_risks.md)); the React app stays the behaviour reference
+and source for the PGN fixture exporter. Native work can proceed
+incrementally without breaking shipping releases. The default switch still
+requires installed-build checks, performance and migration rehearsals.
+
+## ADR-002: Pin gpui and gpui_platform to `=0.3.0`
+
+**Status:** Accepted.
+
+**Context.** GPUI is pre-1.0 and its API changes between releases; the native
+app was built and verified against a specific GPUI version with documented
+macOS frame-pacing behaviour.
+
+**Decision.** Pin exact versions in
+[`apps/ec-gpui/Cargo.toml`](../../apps/ec-gpui/Cargo.toml): `gpui = "=0.3.0"`,
+`gpui_platform = { version = "=0.3.0", … }`, and the dev-dependency
+`gpui = { version = "=0.3.0", features = ["test-support"] }`.
+
+**Consequences.** Upgrades are deliberate changes that must re-run tests and
+performance measurements. The pinned version is the source of the 60 Hz
+frame-pacing behaviour deferred in [ADR-009](#adr-009-performance-gate-definition-defer-judging-60-hz-frame-pacing).
+
+## ADR-003: UI-framework-free shared crates as path dependencies
+
+**Status:** Accepted.
+
+**Context.** Chess, database, engine, puzzle, practice, account, migration, i18n
+and sound logic must be testable without a UI and usable while the UI framework
+changes.
+
+**Decision.** Put domain/service logic in crates under `crates/`
+(`ec-domain`, `ec-services`, `ec-db`, `ec-game`, `ec-accounts`, `ec-puzzles`,
+`ec-practice`, `ec-migration`, `ec-i18n`, `ec-sound`) and consume them from
+`apps/ec-gpui` via `path = "../../crates/…"` dependencies. There is no root
+Cargo workspace; each crate and the app have their own manifest. CI tests each
+crate and checks its dependency tree contains no `tauri`/`gpui`
+([`.github/workflows/gpui-preview.yml`](../../.github/workflows/gpui-preview.yml)).
+
+**Consequences.** Crates stay shell-agnostic and reusable by tests or future
+hosts. Commands and CI must target manifests individually instead of a
+workspace build, and shared changes require running the crate test suites as
+well as the GPUI suite. Shell independence is enforced in CI rather than by
+convention.
+
+## ADR-004: Service-owned Tokio runtimes and HTTP via `run_in_tokio`
+
+**Status:** Accepted.
+
+**Context.** GPUI's background executor is not Tokio. Services (engines, game
+manager, catalog, updates, reports, databases, accounts) use async I/O and
+Tokio-dependent libraries. Calling reqwest from GPUI's executor panicked with
+"there is no reactor running" and aborted the app (commit `0d6a163b`).
+
+**Decision.** Keep all UI state and mutations on the GPUI foreground thread.
+Background work uses `cx.background_spawn`; services that need Tokio own a
+named runtime (for example `ec-report`, `ec-catalog`). Every HTTP call in
+`ec-accounts` goes through `run_in_tokio`
+([`crates/ec-accounts/src/http.rs`](../../crates/ec-accounts/src/http.rs)),
+which runs on the current Tokio runtime if present and otherwise on a shared
+fallback runtime `ec-accounts-http`.
+
+**Consequences.** HTTP works from any executor; the regression is covered by
+tests driving the clients from a non-Tokio executor. Per-service runtimes add
+threads and must be sized/reported deliberately. Freshness must be handled by
+generations/stale-result checks (see
+[Section 8](08_concepts.md#concurrency-and-threading)).
+
+## ADR-005: Safe saving rule
+
+**Status:** Accepted.
+
+**Context.** Users open and edit PGN files, often multi-game collections, that
+may also be touched by other programs. Silent overwrites, partial writes or
+lost edits are the highest-impact failure.
+
+**Decision.** Ctrl/Cmd+S and auto-save overwrite only the opened file, in place,
+atomically (temp file, fsync, rename) and only after the serialised PGN has been
+re-parsed and semantically compared (`save_in_place`, `prepare_pgn` in
+[`save.rs`](../../apps/ec-gpui/src/save.rs)). Auto-save is on by default,
+debounced, flushed on close/game switch/quit, and uses the same path
+([`autosave.rs`](../../apps/ec-gpui/src/autosave.rs)). Save As never overwrites
+(`save_as` / `persist_noclobber`); nothing else overwrites existing files or
+libraries. In-place saves carry a fingerprint and refuse on external change,
+read-only files or unrepresentable legacy encodings.
+
+**Consequences.** Editors get conflict dialogs with explicit Save As/Overwrite
+choices (auto-save pauses with a non-modal notice instead of prompting). PGN
+bytes outside the edited game range are preserved. Fingerprints are persisted in
+session state. Tests cover external change, read-only, encoding, multi-game
+byte ranges and no-clobber Save As.
+
+## ADR-006: Separate identity per channel; stable name Tempozug
+
+**Status:** Accepted (decided 2026-12-20).
+
+**Context.** The native app must install and run alongside the Tauri app and
+the preview channel without sharing profiles, schemes or installers. The stable
+channel needed a product name and package identity.
+
+**Decision.** Build-time `EC_GPUI_CHANNEL=preview|stable` (default preview)
+selects identity in [`brand.rs`](../../apps/ec-gpui/src/brand.rs). Stable is
+**Tempozug**: bundle id `app.tempozug.desktop`, scheme `tempozug://`, profile
+`tempozug`, package `tempozug`, documents folder `Tempozug`, release repo
+`martinotten/tempozug`, tag prefix `tempozug-v*`. Preview keeps
+`org.encroissant.preview` / `encroissant-preview://` / `ec-gpui-preview`. On
+first stable launch, an existing preview profile is copied into `tempozug`
+with staged verification and a marker; the preview profile stays untouched as
+rollback. The Tauri profile is only read by explicit import, never
+automatically.
+
+**Consequences.** All three identities are distinct and guarded by tests and
+packaging scripts. Pending external steps: register `tempozug.app`, rename the
+GitHub repo, register the Lichess OAuth client, run the TMview check. Shared
+network values (User-Agent, OAuth client id) live in `ec-accounts::brand`;
+keychain and catalog hosts stay upstream per [ADR-008](#adr-008-keep-upstream-catalog-hosts-and-keychain-service-name-for-now).
+
+## ADR-007: Remove 3D board mode
+
+**Status:** Accepted.
+
+**Context.** The removed 3D board/piece assets added in `20b38611` had no
+NOTICE or licence file; their names matched Lichess lila's non-free Staunton
+set (listed under "Exceptions (non-free)" with no licence). They are not
+clearly redistributable in a GPL-3.0 application.
+
+**Decision.** Remove 3D boards and pieces from both apps
+(commit `302ff486`), drop the 2D/3D toggle and normalise stale 3D preferences
+to the licensed 2D defaults (`gray.svg`, `staunty`). Migration maps removed 3D
+values to 2D defaults with a reported reason.
+
+**Consequences.** Users lose 3D mode in both apps; saved preferences remain
+valid. The 25 licensed 2D piece sets, 27 board images and bundled fonts keep
+their NOTICE/licence records.
+
+## ADR-008: Keep upstream catalog hosts and keychain service name for now
+
+**Status:** Accepted; rename deferred to a later migration.
+
+**Context.** Existing saved logins and catalog downloads must keep working
+across the fork and the Tempozug rename. Changing credential service or download
+hosts would strand saved tokens or break downloads.
+
+**Decision.** Keep `KEYRING_SERVICE_NAME = "org.encroissant.accounts"` and the
+upstream catalog hosts/URLs (`www.encroissant.org`, `db.encroissant.org`) in
+[`crates/ec-accounts/src/brand.rs`](../../crates/ec-accounts/src/brand.rs),
+while updating non-persisted metadata (User-Agent token/repo, OAuth client id)
+to Tempozug values.
+
+**Consequences.** Existing tokens remain readable and hosted catalogs keep
+working. A keychain rename later requires a one-time credential migration
+(read old service once, write/verify new entry, delete old only after success).
+Changing hosts later requires server/endpoint changes and OAuth registration.
+See [`docs/gpui/packaging.md`](../gpui/packaging.md#rebrand).
+
+## ADR-009: Performance gate definition; defer judging 60 Hz frame pacing
+
+**Status:** Accepted (deferred 2026-12-21).
+
+**Context.** The release gate needs a measurable drag frame-time criterion
+during engine analysis. Measurements on a forced 60 Hz ProMotion display showed
+the empty `baseline-animate` scenario missing as many frames as the drag
+scenario (5/1796 vs 5 and 4) with about 0 ms of app work, i.e. GPUI 0.3 macOS
+pacing rather than app work.
+
+**Decision.** Define a run gate: PASS if raw p95 ≤ 16.7 ms, or 0 missed frames
+and paced p95 ≤ refresh interval + 0.5 ms; a display configuration passes when
+all of its at least 10 runs pass
+([`gate_verdict`](../../apps/ec-gpui/src/perf.rs),
+[`drag_gate`](../../apps/ec-gpui/scripts/perf_report.py),
+`REQUIRED_DRAG_RUNS = 10`). Keep recording frame data, but defer judging the
+60 Hz gate (baseline-relative allowance, GPUI pacing patch or a native 60 Hz
+monitor) to a later version.
+
+**Consequences.** The first stable release is not blocked by the 60 Hz pacing
+question; the full ×10 suite at scales 1.0/2.0 and the Tauri comparison remain
+open gates. Recorded measurements so far: warm launch 222 ms vs Tauri 618 ms,
+RSS 153 MB vs 321 MB (M4 Max, scale 2.0).
+
+## ADR-010: First stable releases ad-hoc/unsigned; check opens release page
+
+**Status:** Accepted (decided 2026-12-21).
+
+**Context.** Signing/notarisation secrets and an in-app updater are not ready
+for the first stable releases, and reusing Tauri updater keys/feeds would
+conflict with the separate identity.
+
+**Decision.** Ship first stable releases without signing secrets: macOS
+`.app`/`.dmg` ad-hoc signed and not notarised, Windows NSIS unsigned, Linux
+packages unsigned; `gpui-release.yml` falls back automatically when secrets are
+absent. Help → Check for updates reads the channel's release list and opens the
+GitHub release page only; no download/install/rollback in the app
+([`updates.rs`](../../apps/ec-gpui/src/updates.rs)).
+
+**Consequences.** Users face Gatekeeper "Open Anyway" and SmartScreen warnings
+until signing returns in a later version; release notes must state the unsigned
+status. The in-app updater and rollback are deferred and never reuse Tauri's
+updater keys/feed. Manual installers remain the upgrade path and stable
+packaging stays manual-only.
+
+## ADR-011: Session persistence off the main thread with sequence-ordered writes
+
+**Status:** Accepted.
+
+**Context.** Serialising and fsyncing `tabs.json` on the UI thread could stall
+frames; moving writes off-thread allows a slow earlier write to finish after a
+newer snapshot (for example a quit flush).
+
+**Decision.** Build session snapshots on the UI thread, debounce (300 ms), and
+serialise/fsync/rename on the GPUI background executor
+([`session.rs`](../../apps/ec-gpui/src/session.rs)). Assign every snapshot a
+monotonically increasing sequence number (`SESSION_WRITE_SEQ`); track the last
+written sequence per profile directory and skip any stale write.
+
+**Consequences.** The newest snapshot always wins regardless of completion
+order. Writes can overlap, so the mutual exclusion and per-directory sequence
+map are part of the contract. Corrupt session files are quarantined instead of
+deleted; failures are reported in the status line. Covered by ordering and
+concurrent-write tests.
+
+## ADR-012: Never start engines or download without explicit user action
+
+**Status:** Accepted.
+
+**Context.** Unexpected engine processes, network requests or downloads cost
+CPU, expose the user to external services and make behaviour unpredictable.
+The app must remain a polite, identifiable client.
+
+**Decision.** Engines never auto-start; each tab/engine setting starts disabled
+and selecting a loaded engine does not start it
+([`pages/engines.rs`](../../apps/ec-gpui/src/pages/engines.rs),
+[`pages/analysis_panel.rs`](../../apps/ec-gpui/src/pages/analysis_panel.rs)).
+Nothing downloads without explicit user action
+([`catalog.rs`](../../apps/ec-gpui/src/catalog.rs)). Settings → Privacy →
+Network access (`preferences.network_enabled`) is the kill switch checked
+before explorer, tablebase, cloud, ChessDB, catalog and update requests; when
+it is off those features refuse or cancel requests. The app identifies itself
+with `User-Agent: Tempozug/<version> (https://github.com/martinotten/tempozug)`
+and has no telemetry client.
+
+**Consequences.** Some workflows need an explicit start/download click (mirroring
+React where applicable). Tests assert engines do not auto-start, cloud and
+network-backed requests respect the network switch, and catalog mocks exist
+only in debug builds.
