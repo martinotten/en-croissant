@@ -10,7 +10,7 @@ import {
   moveMethodAtom,
   pieceAnimationAtom,
 } from "@/state/atoms/preferences/board";
-import { render } from "@/tests/harness";
+import { act, render } from "@/tests/harness";
 
 const fakeApi = vi.hoisted(() => ({
   state: {
@@ -109,7 +109,6 @@ test("exposes premove controls on the ref", () => {
 
 test("falls back to the default coordinate colours for unknown boards", () => {
   const store = createStore();
-  store.set(boardImageAtom, "custom-board.png");
   const { container } = render(
     <MantineProvider>
       <Provider store={store}>
@@ -117,6 +116,12 @@ test("falls back to the default coordinate colours for unknown boards", () => {
       </Provider>
     </MantineProvider>,
   );
+  // The storage schema normalises unknown board names to the default when the
+  // atom reads from storage on mount, so change the board afterwards — the
+  // way BoardSelect does while the board is mounted.
+  act(() => {
+    store.set(boardImageAtom, "custom-board.png");
+  });
   const element = container.querySelector("div") as HTMLElement;
 
   expect(element.style.getPropertyValue("--board-coord-color-white")).toBe(
