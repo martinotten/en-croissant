@@ -25,9 +25,8 @@ timeline
     section Next
         First Tempozug stable release : Manual workflow_dispatch channel stable
         First Tempozug stable release : Ad-hoc signed or unsigned installers
-        Default switch : After remaining gates are green
-        Tauri fallback window : At least one stable release
-        Remove React and Tauri : After fallback window and final audit
+        Default switch : As soon as parity is reached and gates are green
+        Remove React and Tauri : Together with the default switch, no fallback window
     section Later
         In-app updater : Download install and rollback
         Signing and notarisation : Apple and Windows certificates
@@ -73,7 +72,7 @@ and [packaging](../gpui/packaging.md#default-switch)):
   explicitly waived (for example spell-check has no GPUI 0.3 API, restored Play
   tabs are reviewable snapshots only, no PGN token-lexer parity).
 
-## Next: first stable release, default switch and Tauri fallback
+## Next: first stable release, default switch and React/Tauri removal
 
 1. **First Tempozug stable release:** run `.github/workflows/gpui-release.yml`
    manually with `channel: stable` and create a `tempozug-v*` tag (for example
@@ -84,14 +83,13 @@ and [packaging](../gpui/packaging.md#default-switch)):
    the default release path in `gpui-release.yml` to stable (`tempozug-v*`),
    while preview stays buildable from the same commit for rollback and
    `EC_GPUI_CHANNEL` still defaults to `preview` locally until then.
-3. **Tauri fallback window:** the original plan keeps React/Tauri as a
-   supported fallback for at least one stable release; the maintainer intends
-   to remove the React app as soon as parity is reached and may waive the
-   window. Either way, Tempozug never touches Tauri's profile, URL scheme or
-   updater feed/keys; rollback paths are in
-   [packaging](../gpui/packaging.md#default-switch).
-4. **Remove React/Tauri:** only after the fallback window and a final audit of
-   asset preparation, translation tooling and test coverage
+3. **No Tauri fallback window (decided 2026-12-21):** there is no planned
+   return to Tauri. Rollback after the switch means going back to an earlier
+   Tempozug or preview build; Tempozug still never touches Tauri's profile,
+   URL scheme or updater feed/keys
+   ([packaging](../gpui/packaging.md#default-switch)).
+4. **Remove React/Tauri together with the default switch**, after a final
+   audit of asset preparation, translation tooling and test coverage
    ([`GPUI-MIGRATION.md`](../../GPUI-MIGRATION.md), release gate).
 
 ## Later

@@ -561,9 +561,11 @@ below are green.
   installer; `ec-gpui-preview` was never modified and Tempozug has the separate
   `tempozug` profile. Copy known stores back from `tempozug` to preview if
   post-migration edits must be rescued.
-- **Back to Tauri:** uninstall/close Tempozug and launch/reinstall the signed
-  Tauri build; Tauri's own app data, `org.encroissant.app`, `encroissant://`
-  registration and updater feed were never touched by Tempozug.
+- **No return to Tauri is planned** (decided 2026-12-21): React/Tauri are
+  removed together with the default switch. Tempozug still never touches
+  Tauri's app data, `org.encroissant.app`, `encroissant://` registration or
+  updater feed, so an existing Tauri installation keeps working for users who
+  have it.
 - In CI revert the workflow default/tag change to preview and stop publishing
   stable drafts; existing `gpui-v*` preview releases remain the fallback.
 

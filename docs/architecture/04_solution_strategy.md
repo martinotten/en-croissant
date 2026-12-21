@@ -23,8 +23,9 @@ The system consists of shared Rust crates under `crates/` (`ec-domain`,
 `ec-migration`, `ec-i18n`, `ec-sound`), one native GPUI binary crate
 `apps/ec-gpui` and one `Workspace` entity that owns pages, tabs, preferences,
 analysis, play, puzzles, databases, accounts, catalog, updates, sound, launch
-inbox and migration state. The Tauri app remains the behaviour reference and
-shipping fallback. Details are in [Section 5](05_building_block_view.md) and
+inbox and migration state. The Tauri app remains the behaviour reference and the
+shipping release until parity; it is removed with the default switch, with no
+fallback window. Details are in [Section 5](05_building_block_view.md) and
 [`GPUI-MIGRATION.md`](../../GPUI-MIGRATION.md).
 
 ## How Quality Goals Are Achieved

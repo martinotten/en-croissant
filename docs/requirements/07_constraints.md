@@ -13,11 +13,10 @@
 - **Migration and release path.** React/Tauri stays the release default until
   functional parity, installed-build, migration/rollback and performance gates
   are green. Only then does the native app become the default (stable channel
-  **Tempozug**). The maintainer intends to remove the React app as soon as
-  parity is reached; the original plan additionally keeps Tauri as a supported
-  fallback for at least one stable release before the React frontend, bindings
-  and Tauri packaging are removed, which stays the default unless the
-  maintainer waives it ([`GPUI-MIGRATION.md`](../../GPUI-MIGRATION.md),
+  **Tempozug**). As soon as parity is reached the default switches to GPUI and
+  the React frontend, bindings and Tauri packaging are removed; there is no
+  Tauri fallback window and no planned return to Tauri (maintainer decision,
+  2026-12-21) ([`GPUI-MIGRATION.md`](../../GPUI-MIGRATION.md),
   [packaging](../gpui/packaging.md#default-switch),
   [ADR-001](../architecture/09_architecture_decisions.md)).
 - **Quality gates.** Every change passes automated gates in CI before review.

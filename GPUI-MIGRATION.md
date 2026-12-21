@@ -152,7 +152,7 @@ downgrade; provide a signed manual installer if updater formats differ.
 
 Release an opt-in beta first. Switch the default only after every checklist
 item passes or has an explicitly approved exception, migration and rollback
-pass on all targets, and no known data-loss issues remain. Keep a supported
-Tauri fallback for at least one stable release. Remove the web frontend,
-bindings and Tauri packaging only after that window and a final audit of
+pass on all targets, and no known data-loss issues remain. There is no Tauri
+fallback window (decided 2026-12-21): remove the web frontend, bindings and
+Tauri packaging together with the default switch, after a final audit of
 asset preparation, translation tooling and test coverage.

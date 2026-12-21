@@ -34,7 +34,8 @@ and release gates are still open.
 default release path; switch the default only when the gates in
 [`docs/gpui/parity-checklist.md`](../gpui/parity-checklist.md) and
 [`docs/gpui/packaging.md#default-switch`](../gpui/packaging.md#default-switch)
-are green, then remove the React app.
+are green, then remove the React app together with the switch. There is no
+Tauri fallback window and no planned return to Tauri (decided 2026-12-21).
 
 **Consequences.** Duplicate maintenance until removal (see
 [Risks](11_technical_risks.md)); the React app stays the behaviour reference
