@@ -124,7 +124,7 @@ pub fn local_key_metadata(key: &str) -> Option<KeyMetadata> {
     Some(match key {
         "show-dests" => mapped("GPUI preferences.show_dests"),
         "move-highlight" => mapped("GPUI preferences.move_highlight"),
-        "piece-set" => mapped("GPUI preferences.piece_set (25 licensed 2D sets; removed 3D names fall back to staunty)"),
+        "piece-set" => mapped("GPUI preferences.piece_set (25 licensed 2D sets; removed 3D names fall back to cburnett)"),
         "board-image" => mapped("GPUI preferences.board_image and board colors theme (removed 3D names fall back to gray.svg)"),
         "letters" => mapped("GPUI preferences.notation (letters, symbols, lan)"),
         "move-notation" => mapped("GPUI preferences.notation (legacy key; letters, symbols, lan)"),

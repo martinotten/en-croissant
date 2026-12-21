@@ -1747,7 +1747,7 @@ mod tests {
             "settings-board-image-gray",
             "settings-3d-unavailable",
             "settings-accent-violet",
-            "settings-piece-preview-staunty",
+            "settings-piece-preview-cburnett",
             "settings-piece-fantasy",
         ] {
             assert!(

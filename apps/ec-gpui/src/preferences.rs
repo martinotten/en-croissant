@@ -39,7 +39,7 @@ const DEFAULT_THEME: &str = "gray";
 const DEFAULT_LOCALE: &str = "en";
 const DEFAULT_LINES: u16 = 1;
 const DEFAULT_DEPTH: u8 = 10;
-const DEFAULT_PIECE_SET: &str = "staunty";
+const DEFAULT_PIECE_SET: &str = "cburnett";
 const DEFAULT_NOTATION: &str = "symbols";
 const DEFAULT_MOVE_HIGHLIGHT: bool = true;
 const DEFAULT_SHOW_DESTS: bool = true;
@@ -1477,7 +1477,7 @@ mod tests {
         assert!(preferences.shortcuts.is_empty());
         assert_eq!(preferences.lines, 1);
         assert_eq!(preferences.depth, 10);
-        assert_eq!(preferences.piece_set, "staunty");
+        assert_eq!(preferences.piece_set, "cburnett");
         assert_eq!(preferences.notation, "symbols");
         assert!(preferences.move_highlight);
         assert!(preferences.show_dests);

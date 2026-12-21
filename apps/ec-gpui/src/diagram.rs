@@ -85,7 +85,14 @@ fn recognizes_rendered_export() {
     let svg = dir.path().join("board.svg");
     let png = dir.path().join("board.png");
     let fen = "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3";
-    image_export::export_svg(&svg, fen, false, crate::theme::BoardTheme::Walnut.colors()).unwrap();
+    image_export::export_svg(
+        &svg,
+        fen,
+        false,
+        crate::theme::BoardTheme::Walnut.colors(),
+        crate::theme::PieceSet::Cburnett,
+    )
+    .unwrap();
     let status = std::process::Command::new("magick")
         .args(["-density", "144"])
         .arg(&svg)

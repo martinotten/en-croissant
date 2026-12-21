@@ -519,7 +519,7 @@ impl PieceSet {
     pub fn from_key(key: &str) -> Self {
         crate::pieces::def(key)
             .map(|set| Self(set.key))
-            .unwrap_or(Self::Staunty)
+            .unwrap_or(Self::Cburnett)
     }
 
     pub fn key(self) -> &'static str {

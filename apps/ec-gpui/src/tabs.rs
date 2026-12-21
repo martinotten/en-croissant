@@ -867,6 +867,7 @@ impl Workspace {
             return;
         }
         let colors = self.theme.colors();
+        let piece_set = self.piece_set();
         let target = self.documents[index].clone();
         if target.read(cx).saving || (index == self.game && !self.remember_note(cx)) {
             if let Some(callback) = on_done {
@@ -903,7 +904,13 @@ impl Workspace {
                 Ok(Ok(Some(path))) => {
                     cx.background_spawn(async move {
                         if image {
-                            image_export::export_svg(&path, &tree.fen(), flipped, colors)?;
+                            image_export::export_svg(
+                                &path,
+                                &tree.fen(),
+                                flipped,
+                                colors,
+                                piece_set,
+                            )?;
                             Ok::<_, String>(Some(SaveAsOutcome::Image(path)))
                         } else {
                             save::save_as(&path, &tree)?;

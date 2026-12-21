@@ -1859,14 +1859,14 @@ fn removed_3d_board_and_piece_preferences_map_to_2d_defaults_with_a_reason() {
         let plan = plan_import_value(&snapshot).unwrap();
         assert_eq!(
             plan.preferences.piece_set.as_deref(),
-            Some("staunty"),
+            Some("cburnett"),
             "{piece_set}"
         );
         assert!(
             plan.report.unsupported.iter().any(|item| {
                 item.key == "localStorage.piece-set"
                     && item.reason.contains("removed for licensing")
-                    && item.reason.contains("staunty")
+                    && item.reason.contains("cburnett")
             }),
             "{piece_set} should report the 2D fallback reason"
         );
@@ -1877,7 +1877,7 @@ fn removed_3d_board_and_piece_preferences_map_to_2d_defaults_with_a_reason() {
         };
         let resolved = plan.resolve_preferences(&existing);
         resolved.validate().unwrap();
-        assert_eq!(resolved.piece_set, "staunty");
+        assert_eq!(resolved.piece_set, "cburnett");
     }
 }
 

@@ -34,7 +34,7 @@ pub fn import(path: &Path) -> Result<(ec_domain::Tree, bool), String> {
     Ok((tree, orientation == "b"))
 }
 
-fn svg(fen: &str, flipped: bool, colors: (u32, u32)) -> String {
+fn svg(fen: &str, flipped: bool, colors: (u32, u32), piece_set: PieceSet) -> String {
     let pieces = Pieces::load_theme();
     let board = board::position(fen);
 
@@ -67,7 +67,7 @@ fn svg(fen: &str, flipped: bool, colors: (u32, u32)) -> String {
         if piece == ' ' {
             continue;
         }
-        let name = piece_path(PieceSet::Staunty, piece);
+        let name = piece_path(piece_set, piece);
         let Some(bytes) = pieces.load(&name).ok().flatten() else {
             continue;
         };
@@ -239,8 +239,14 @@ pub(crate) fn export_png(
     write_noclobber(path, &data)
 }
 
-pub fn export_svg(path: &Path, fen: &str, flipped: bool, colors: (u32, u32)) -> Result<(), String> {
-    let data = svg(fen, flipped, colors);
+pub fn export_svg(
+    path: &Path,
+    fen: &str,
+    flipped: bool,
+    colors: (u32, u32),
+    piece_set: PieceSet,
+) -> Result<(), String> {
+    let data = svg(fen, flipped, colors, piece_set);
     write_noclobber(path, data.as_bytes())
 }
 
@@ -317,8 +323,8 @@ mod tests {
     #[test]
     fn renders_initial_position_and_flips() {
         let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
-        let normal = svg(fen, false, COLORS);
-        let flipped = svg(fen, true, COLORS);
+        let normal = svg(fen, false, COLORS, PieceSet::Cburnett);
+        let flipped = svg(fen, true, COLORS, PieceSet::Cburnett);
 
         assert!(normal.starts_with("<svg "));
         assert!(normal.ends_with("</svg>"));
@@ -343,9 +349,24 @@ mod tests {
 
     #[test]
     fn renders_empty_board_without_pieces() {
-        let rendered = svg("8/8/8/8/8/8/8/8 w - - 0 1", false, COLORS);
+        let rendered = svg(
+            "8/8/8/8/8/8/8/8 w - - 0 1",
+            false,
+            COLORS,
+            PieceSet::Cburnett,
+        );
         assert_eq!(rendered.matches("<rect ").count(), 64);
         assert_eq!(rendered.matches("<svg x=").count(), 0);
+    }
+
+    #[test]
+    fn svg_export_uses_the_selected_piece_set() {
+        let fen = "8/8/8/8/8/8/8/4K2k w - - 0 1";
+        let cburnett = svg(fen, false, COLORS, PieceSet::Cburnett);
+        let staunty = svg(fen, false, COLORS, PieceSet::Staunty);
+        assert_eq!(cburnett.matches("<svg x=").count(), 2);
+        assert_eq!(staunty.matches("<svg x=").count(), 2);
+        assert_ne!(cburnett, staunty);
     }
 
     #[test]
@@ -354,14 +375,14 @@ mod tests {
         let path = dir.path().join("board.svg");
         let fen = "8/8/8/8/8/8/8/4K2k w - - 0 1";
 
-        export_svg(&path, fen, true, COLORS).unwrap();
+        export_svg(&path, fen, true, COLORS, PieceSet::Cburnett).unwrap();
         let (tree, flipped) = import(&path).unwrap();
         assert_eq!(tree.fen(), fen);
         assert!(flipped);
         let original = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(original, svg(fen, true, COLORS));
+        assert_eq!(original, svg(fen, true, COLORS, PieceSet::Cburnett));
 
-        let err = export_svg(&path, fen, false, COLORS).unwrap_err();
+        let err = export_svg(&path, fen, false, COLORS, PieceSet::Cburnett).unwrap_err();
         assert!(err.contains("failed to save"));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
