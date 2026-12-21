@@ -16,24 +16,37 @@ pub(super) fn supports(path: &Path) -> bool {
         })
 }
 
-/// Model lookup goes through the shared installed-app resource resolver
-/// (`src/resources.rs`): `EC_VISION_MODEL`, executable-relative packaged
-/// locations, then the repository resources for local builds.
-pub(crate) fn model_path() -> Result<PathBuf, String> {
-    crate::resources::vision_model_path()
-        .ok_or_else(|| "Board recognition model not found. Set EC_VISION_MODEL.".to_owned())
-}
-
 pub(super) fn position(placement: &str) -> String {
     format!("{placement} w - - 0 1")
 }
 
 impl Workspace {
     pub(super) fn open_diagram(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.open_diagram_with_window(path, None, cx);
+    }
+
+    pub(crate) fn open_diagram_with_window(
+        &mut self,
+        path: PathBuf,
+        window: Option<&mut Window>,
+        cx: &mut Context<Self>,
+    ) {
+        let request = crate::vision_model_state::VisionRequest::Diagram(path.clone());
+        let Some(weights) = self.ensure_vision_model(request, window, cx) else {
+            return;
+        };
+        self.recognize_diagram(path, weights, cx);
+    }
+
+    pub(crate) fn recognize_diagram(
+        &mut self,
+        path: PathBuf,
+        weights: PathBuf,
+        cx: &mut Context<Self>,
+    ) {
         self.message = t("Recognizing board image…").into();
         cx.notify();
         let job = cx.background_spawn(async move {
-            let weights = model_path()?;
             let path = path
                 .to_str()
                 .ok_or("Image path is not valid UTF-8")?
@@ -100,7 +113,7 @@ fn recognizes_rendered_export() {
         .status()
         .unwrap();
     assert!(status.success());
-    let placement =
-        ec_services::vision::recognize(png.to_str().unwrap(), &model_path().unwrap()).unwrap();
+    let weights = crate::vision_model::resolve_model(None, true).unwrap();
+    let placement = ec_services::vision::recognize(png.to_str().unwrap(), &weights).unwrap();
     assert_eq!(placement, fen.split(' ').next().unwrap());
 }

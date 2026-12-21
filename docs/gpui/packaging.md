@@ -202,10 +202,10 @@ Path resolution matters:
 
 - cargo-packager 0.11.8 changes its working directory to the directory
   containing `Packager.toml` before packaging. All paths in `Packager.toml`
-  are therefore relative to `apps/ec-gpui/`: resources are `../../sound`,
-  `../../aixchess.duckdb_extension`, `../../src-tauri/resources/vision`, icons
-  are `../../src-tauri/icons/*`, and entitlements are
-  `../../src-tauri/Entitlements.plist`.
+  are therefore relative to `apps/ec-gpui/`: resources are `../../sound` and
+  `../../aixchess.duckdb_extension`, icons are `../../src-tauri/icons/*`, and
+  entitlements are `../../src-tauri/Entitlements.plist`. The ChessQ vision
+  model is not a packaged resource (ADR-013).
 - `binaries-dir = "target/release"` is relative to `apps/ec-gpui/` and the
   binary is `ec-gpui` (cargo-packager appends `.exe` for Windows NSIS).
 - A standalone `Packager.toml` does **not** inherit `version` from
@@ -226,13 +226,16 @@ Path resolution matters:
   install mode (default).
 - Linux: `.deb` (`en-croissant-preview`) and `.AppImage`.
 - Resources: `sound/` → `sound/`, `aixchess.duckdb_extension` →
-  `aixchess.duckdb_extension`, `src-tauri/resources/vision/` → `vision/`, and
-  the Tauri icons from `src-tauri/icons`.
+  `aixchess.duckdb_extension`, and the Tauri icons from `src-tauri/icons`.
+  The 63 MB ChessQ board-recognition model is deliberately **not** packaged;
+  GPUI installers contain only free assets, and CI's preview artifact no longer
+  copies `src-tauri/resources/vision/`.
 - File association: `.pgn` (`application/x-chess-pgn`). Tauri does **not**
   register `.pgn` in `tauri.conf.json` or an Info.plist; the preview adds it.
 - Deep link: `encroissant-preview://` (not Tauri's `encroissant://`).
 - UI assets: pieces and Tabler icons are embedded in the `ec-gpui` binary via
-  GPUI's `AssetSource` (`apps/ec-gpui/src/board.rs`); translations are
+  GPUI's `AssetSource` (`apps/ec-gpui/src/board.rs`); translations and the
+  ChessQ/DINOv2 notice and licence texts (`apps/ec-gpui/assets/vision/`) are
   compiled into the app. No separate UI resource directory is needed.
 
 ## Signing, notarization and updates
@@ -306,54 +309,50 @@ cargo-packager 0.11.8 places mapped resources as follows:
   `usr/lib/ec-gpui/...`) wrapped by linuxdeploy; resources stay in
   `usr/lib/ec-gpui/...`.
 
-The runtime lookups now go through **one shared resolver**,
-`apps/ec-gpui/src/resources.rs`, used for:
+Runtime lookup has two parts:
 
-- Vision: `apps/ec-gpui/src/diagram.rs` (`model()`) passes the resolved
-  `vision/chessq-lite-v4.safetensors` path to `ec-services::vision::recognize`.
-- Sound: `apps/ec-gpui/src/sound.rs` resolves `sound/` and creates the one
-  workspace-wide `ec_sound::SoundPlayer` (the crate keeps
-  `resolve_sound_dir()` for standalone callers with the same Linux libdir
-  candidate).
-- AIX extension: `apps/ec-gpui/src/pages/databases.rs`
-  (`resolve_aix_extension()`) passes the resolved path to `ec-db`'s
-  `DbConfig`.
-
-Candidate order for every resource:
-
-1. environment override: `EC_VISION_MODEL`, `EC_SOUND_DIR` or
-   `EC_AIX_EXTENSION` (first candidate; invalid paths fall through);
-2. `<exe dir>/<resource>` and `<exe dir>/resources/<resource>` (Windows NSIS
-   and local/dev layouts);
-3. macOS: `<exe dir>/../Resources/<resource>`;
-4. Linux: `<exe dir>/../lib/ec-gpui/<resource>` = `/usr/lib/ec-gpui/<resource>`,
-   plus `$APPDIR/usr/lib/ec-gpui/<resource>` for AppImage (normalized and
-   deduplicated);
-5. AIX only, Linux legacy Tauri paths: `/usr/lib/en-croissant`,
-   `/usr/lib64/en-croissant`, `/usr/share/en-croissant`,
-   `/usr/libexec/en-croissant` and `/libexec/en-croissant`;
-6. repository paths for local builds (`src-tauri/resources/vision`,
-   repo-root `sound/`, repo-root `aixchess.duckdb_extension`).
-
-Sound and vision candidates are directories/files respectively (vision probes
-`<dir>/vision/chessq-lite-v4.safetensors`; sound probes `<dir>/sound`). The
-candidate order is a pure function unit-tested with fake executable paths for
-macOS, Windows, Linux deb, Linux AppImage and legacy AIX layouts.
+- [`apps/ec-gpui/src/resources.rs`](../../apps/ec-gpui/src/resources.rs)
+  resolves the packaged **sound** directory and **AIX DuckDB extension** with
+  one shared resolver, used by `sound.rs` and `pages/databases.rs`. Candidate
+  order: environment override (`EC_SOUND_DIR`, `EC_AIX_EXTENSION`) →
+  `<exe dir>/<resource>` and `<exe dir>/resources/<resource>` → macOS
+  `Contents/Resources` → Linux `/usr/lib/ec-gpui` and `$APPDIR` → legacy Tauri
+  AIX paths on Linux → repository paths for local development.
+- [`apps/ec-gpui/src/vision_model.rs`](../../apps/ec-gpui/src/vision_model.rs)
+  resolves the optional vision model in this order:
+  1. `EC_VISION_MODEL` override (when it points at a readable file);
+  2. `<profile>/models/chessq-lite-v4.safetensors`;
+  3. the repository copy `src-tauri/resources/vision/chessq-lite-v4.safetensors`
+     **only in debug builds** (`cfg(debug_assertions)`); release builds never
+     use repository paths.
+  Nothing is downloaded automatically. When recognition is requested and the
+  model is missing, a modal explains the feature, 63 MB size, PolyForm
+  Noncommercial 1.0.0 licence, notice and pinned upstream source; Download is
+  the only action that starts a request and respects Settings → Data → Network
+  access (ADR-012). The download uses the shared `ec-accounts` HTTP stack
+  (`HttpClient`/`NetworkClient` stream, `run_in_tokio`, User-Agent,
+  cancellation and progress), writes a temporary file in `<profile>/models/`,
+  fsyncs, verifies the exact size (63,147,914 bytes) and SHA-256
+  (`fd269bcfdefe6208b75490d7ac72524c0970f8212470a88012ce755b5f092d10`), and
+  atomically renames it without overwriting an existing model; a mismatch
+  deletes the temp file. `NOTICE-ChessQ`, `LICENSE-ChessQ` and `LICENSE-DINOv2`
+  are written next to the installed model. The pinned URL is
+  `https://raw.githubusercontent.com/franciscoBSalgueiro/en-croissant/dcfd4fcc5e52e434007656e1c4e56f6a3fcda2ac/src-tauri/resources/vision/chessq-lite-v4.safetensors`
+  (may later move to a Tempozug release asset). Settings → Data shows the
+  "Board recognition model" row with status (installed size or not installed)
+  and Download/Remove buttons.
 
 | Resource | Platform / format | Packaged location | Runtime lookup result | Status |
 | --- | --- | --- | --- | --- |
-| Vision model | macOS `.app` | `En Croissant Preview.app/Contents/Resources/vision/chessq-lite-v4.safetensors` | `Contents/MacOS/../Resources/vision/...` | Covered |
-| Vision model | Windows NSIS | `%LOCALAPPDATA%\En Croissant Preview\vision\chessq-lite-v4.safetensors` (next to `ec-gpui.exe`) | `<exe dir>/vision/...` | Covered |
-| Vision model | Linux `.deb` | `/usr/lib/ec-gpui/vision/chessq-lite-v4.safetensors` | `<exe dir>/../lib/ec-gpui/vision/...` = `/usr/lib/ec-gpui/vision/...` | Covered |
-| Vision model | Linux AppImage | `<mount>/usr/lib/ec-gpui/vision/chessq-lite-v4.safetensors` | `<mount>/usr/bin/../lib/ec-gpui/vision/...` / `$APPDIR/usr/lib/ec-gpui/vision/...` | Covered |
-| Sound | macOS `.app` | `Contents/Resources/sound/...` | `Contents/MacOS/../Resources/sound` | Covered |
-| Sound | Windows NSIS | `<install dir>\sound\...` | `<exe dir>/sound` | Covered |
-| Sound | Linux `.deb` | `/usr/lib/ec-gpui/sound/...` | `<exe dir>/../lib/ec-gpui/sound` = `/usr/lib/ec-gpui/sound` | Covered |
-| Sound | Linux AppImage | `<mount>/usr/lib/ec-gpui/sound/...` | `<mount>/usr/bin/../lib/ec-gpui/sound` / `$APPDIR/usr/lib/ec-gpui/sound` | Covered |
-| AIX extension | macOS `.app` | `Contents/Resources/aixchess.duckdb_extension` | `<exe dir>/../Resources/aixchess.duckdb_extension` | Covered |
-| AIX extension | Windows NSIS | `<install dir>\aixchess.duckdb_extension` | `<exe dir>/aixchess.duckdb_extension` | Covered |
-| AIX extension | Linux `.deb` | `/usr/lib/ec-gpui/aixchess.duckdb_extension` | `<exe dir>/../lib/ec-gpui/aixchess.duckdb_extension` | Covered (legacy deb compatibility copy removed) |
-| AIX extension | Linux AppImage | Canonical `<mount>/usr/lib/ec-gpui/aixchess.duckdb_extension`; `[appimage.files]` copy at `<mount>/usr/libexec/en-croissant/aixchess.duckdb_extension` | canonical path first; legacy `<mount>/usr/libexec/en-croissant/...` fallback | Covered; AppImage compatibility copy retained |
+| Sound | macOS `.app` | `Contents/Resources/sound/...` | `Contents/MacOS/../Resources/sound` | Packaged |
+| Sound | Windows NSIS | `<install dir>\sound\...` | `<exe dir>/sound` | Packaged |
+| Sound | Linux `.deb` | `/usr/lib/ec-gpui/sound/...` | `<exe dir>/../lib/ec-gpui/sound` = `/usr/lib/ec-gpui/sound` | Packaged |
+| Sound | Linux AppImage | `<mount>/usr/lib/ec-gpui/sound/...` | `<mount>/usr/bin/../lib/ec-gpui/sound` / `$APPDIR/usr/lib/ec-gpui/sound` | Packaged |
+| AIX extension | macOS `.app` | `Contents/Resources/aixchess.duckdb_extension` | `<exe dir>/../Resources/aixchess.duckdb_extension` | Packaged |
+| AIX extension | Windows NSIS | `<install dir>\aixchess.duckdb_extension` | `<exe dir>/aixchess.duckdb_extension` | Packaged |
+| AIX extension | Linux `.deb` | `/usr/lib/ec-gpui/aixchess.duckdb_extension` | `<exe dir>/../lib/ec-gpui/aixchess.duckdb_extension` | Packaged (legacy deb compatibility copy removed) |
+| AIX extension | Linux AppImage | Canonical `<mount>/usr/lib/ec-gpui/aixchess.duckdb_extension`; `[appimage.files]` copy at `<mount>/usr/libexec/en-croissant/aixchess.duckdb_extension` | canonical path first; legacy `<mount>/usr/libexec/en-croissant/...` fallback | Packaged; AppImage compatibility copy retained |
+| ChessQ vision model | All (optional) | Not packaged; downloaded on explicit click to `<profile>/models/chessq-lite-v4.safetensors` (+ notice/licence files) | `EC_VISION_MODEL` → profile model → repo path (debug only) | Optional download (ADR-013) |
 
 The Linux AIX AppImage compatibility copy stays in `Packager.toml`
 (`[appimage.files]` → `/usr/libexec/en-croissant/aixchess.duckdb_extension`):
@@ -615,8 +614,11 @@ the archive confirmed:
   Francisco Salgueiro <fgcdbs@gmail.com>`, all GPUI dependencies, description
   `Ultimate Chess Toolkit`;
 - `usr/bin/ec-gpui`;
-- `usr/lib/ec-gpui/sound/...` (32 files), `usr/lib/ec-gpui/vision/...`,
-  `usr/lib/ec-gpui/aixchess.duckdb_extension`;
+- `usr/lib/ec-gpui/sound/...` (32 files) and
+  `usr/lib/ec-gpui/aixchess.duckdb_extension`; the earlier pre-ADR-013 archive
+  also contained `usr/lib/ec-gpui/vision/...`, which is now removed from
+  `Packager.toml` and CI staging (re-run packaging on a target to confirm the
+  archive has no `vision/` directory);
 - the earlier archive included the deb compatibility copy at
   `/usr/lib/en-croissant/aixchess.duckdb_extension`; `[deb.files]` is now
   removed from `Packager.toml` (the config still parses with `tomllib`), while

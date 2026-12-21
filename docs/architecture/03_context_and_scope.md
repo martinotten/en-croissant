@@ -18,6 +18,7 @@ flowchart LR
   app --> fide["FIDE rating profile links"]
   app --> catalogs["encroissant.org catalogs (engines, databases, puzzles)"]
   app --> github["GitHub Releases (update check)"]
+  app --> raw["raw.githubusercontent.com (optional vision model download)"]
   app --> keychain["OS keychain"]
   app --> shell["OS shell: file associations, deep links, menus"]
   tauri["Existing En Croissant Tauri profile"] --> app
@@ -34,17 +35,19 @@ flowchart LR
 | FIDE | Player search and rating data (via Lichess API) | Player queries; clicking a profile opens its `ratings.fide.com` page in the browser |
 | encroissant.org catalogs | Engine, database and puzzle catalog listings and downloads | Catalog requests; downloads only on explicit user action |
 | GitHub Releases | Public release lists for the configured release repository | Update-check requests; opening the release page in the browser |
+| raw.githubusercontent.com | Optional ChessQ board-recognition model at a pinned upstream commit (can later move to a Tempozug release asset) | Download request only after explicit user click and enabled network access; size/SHA-256 verified into the profile `models/` folder |
 | OS keychain | Stored OAuth access tokens for linked accounts | Token reads/writes/deletes under service `org.encroissant.accounts` |
 | OS shell | File-open events (`.pgn`), URL-scheme launches, CLI arguments, menu/action events | Deep-link registration, `.pgn` file association, native menus, single-instance forwarding |
 | Existing En Croissant Tauri profile | Preferences, tabs, engines, decks and directories read during explicit import (read-only; directory stat on first launch) | None; the Tauri profile is never written |
-| Licensors of bundled assets | Piece sets, icons, fonts, sounds, vision models (outside the running system) | Attribution in the About dialog and repository notices |
+| Licensors of bundled assets | Piece sets, icons, fonts, sounds; optional ChessQ model (outside the running system) | Attribution in the About dialog, repository notices and the model-download dialog; notices written beside downloaded model files |
 
 ## Technical Context
 
 ```mermaid
 flowchart LR
   app["Native GPUI app (ec-gpui) + shared crates"]
-  app -- "HTTPS REST (reqwest)" --> web["Lichess, Chess.com, chessdb.cn, encroissant.org, GitHub API"]
+  app -- "HTTPS REST (reqwest)" --> web["Lichess, Chess.com, chessdb.cn, encroissant.org, GitHub API, raw.githubusercontent.com"]
+  app -- "Optional model download (explicit click)" --> raw["raw.githubusercontent.com"]
   app -- "OAuth 2.0 + PKCE, loopback HTTP callback" --> lichess["Lichess OAuth"]
   app -- "UCI over stdin/stdout pipes" --> engines["Engine child processes"]
   app -- "DuckDB files + aixchess extension" --> db["Database files"]
@@ -57,7 +60,7 @@ flowchart LR
 
 | Channel / protocol | Implementation | Used for |
 |---|---|---|
-| HTTPS REST over `reqwest` | [`crates/ec-accounts/src/http.rs`](../../crates/ec-accounts/src/http.rs) with `User-Agent: Tempozug/<version> (https://github.com/martinotten/tempozug)` ([`headers.rs`](../../crates/ec-accounts/src/headers.rs)); HTTP always runs through `run_in_tokio` so it works on any executor (ADR-004) | Lichess API/explorer/tablebase/cloud-eval/FIDE lookup, Chess.com API, chessdb.cn, encroissant.org catalogs, GitHub releases API |
+| HTTPS REST over `reqwest` | [`crates/ec-accounts/src/http.rs`](../../crates/ec-accounts/src/http.rs) with `User-Agent: Tempozug/<version> (https://github.com/martinotten/tempozug)` ([`headers.rs`](../../crates/ec-accounts/src/headers.rs)); HTTP always runs through `run_in_tokio` so it works on any executor (ADR-004) | Lichess API/explorer/tablebase/cloud-eval/FIDE lookup, Chess.com API, chessdb.cn, encroissant.org catalogs, GitHub releases API, optional ChessQ model download from `raw.githubusercontent.com` |
 | OAuth 2.0 authorization code + PKCE | [`crates/ec-accounts/src/oauth.rs`](../../crates/ec-accounts/src/oauth.rs): SHA-256 PKCE challenge, CSRF state, loopback callback `http://127.0.0.1:<port>/callback`, scope `preference:read`, client id `app.tempozug.desktop` | Linking a Lichess account |
 | OS keychain | `keyring` crate, service name `org.encroissant.accounts` ([`crates/ec-accounts/src/brand.rs`](../../crates/ec-accounts/src/brand.rs)) | Storing Lichess/Chess.com access tokens |
 | UCI over stdin/stdout | Child-process pipes; `vampirc-uci` fork; engine processes owned per engine/play session | Engine analysis, game reports, engine play, engine options |
@@ -80,6 +83,7 @@ flowchart LR
 | FIDE player lookup | HTTPS REST via Lichess API; profile links open `ratings.fide.com` in the browser |
 | Browse/download engines, databases, puzzles | HTTPS REST catalog listing and download, only after explicit user action |
 | Check for updates | HTTPS REST to GitHub Releases API; opens the release page, never downloads |
+| Optional board-recognition model | HTTPS GET from `raw.githubusercontent.com` only after explicit click with network access enabled; temp file, fsync, size/SHA-256 verification, atomic rename into `<profile>/models/` |
 | Restore session, preferences, engines, databases | JSON stores and DuckDB files in the profile directory |
 | Single-instance launch of a file or link | Local loopback TCP socket + token file |
 | Migration from En Croissant (Tauri) | Local file system read of Tauri app-data folder after explicit import; welcome screen only stats the directory |

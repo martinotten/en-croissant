@@ -16,8 +16,9 @@ failed writes, simulated dirty-close prompts and three live Stockfish lines.
 History uses whole-tree snapshots; measure memory on large annotated games.
 
 Note (visual parity pass): the preview now uses Mantine dark-theme tokens
-(`apps/ec-gpui/src/theme.rs`), Tabler outline icons and the bundled Staunty
-piece set with the Tauri gray board as defaults, adds last-move highlights and
+(`apps/ec-gpui/src/theme.rs`), Tabler outline icons and the freely licensed
+Cburnett piece set (all 25 licensed sets remain selectable; ADR-013) with the
+Tauri gray board as defaults, adds last-move highlights and
 piece-destination markers, and splits the shell and pages into modules
 (`shell.rs`, `ui.rs`, `pages/{board,home,settings}.rs`). See the preview
 README for the "Adding a page" checklist.
@@ -29,8 +30,9 @@ a persistent preview-only profile (recent files, engine library, colors,
 language, PV lines, report settings), editable shortcuts with conflict
 detection, English/German/French UI text, focus and screen-reader roles and
 labels on controls, and board-image import. Recognition uses the same ChessQ
-code as Tauri, now in `ec-services` behind the `vision` feature; results open
-in Setup for review.
+code as Tauri, now in `ec-services` behind the `vision` feature; the model is
+an optional, network-gated, checksum-verified download with embedded notices
+(not packaged, ADR-013), and results open in Setup for review.
 
 All phase 2 features in the plan are implemented in the preview. The phase 2
 **gate is not passed**: it still needs a Tauri ↔ GPUI round trip on installed

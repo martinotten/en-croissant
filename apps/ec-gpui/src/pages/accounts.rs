@@ -1956,14 +1956,39 @@ impl Workspace {
             if let Ok(Ok(Some(mut paths))) = paths.await
                 && let Some(path) = paths.pop()
             {
-                this.update(cx, |view, cx| view.home_import_recognize_image(path, cx))
-                    .ok();
+                this.update_in(cx, |view, window, cx| {
+                    view.home_import_recognize_image_with_window(path, Some(window), cx);
+                })
+                .ok();
             }
         })
         .detach();
     }
 
+    #[allow(dead_code)]
     fn home_import_recognize_image(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.home_import_recognize_image_with_window(path, None, cx);
+    }
+
+    fn home_import_recognize_image_with_window(
+        &mut self,
+        path: PathBuf,
+        window: Option<&mut gpui::Window>,
+        cx: &mut Context<Self>,
+    ) {
+        let request = crate::vision_model_state::VisionRequest::HomeImport(path.clone());
+        let Some(weights) = self.ensure_vision_model(request, window, cx) else {
+            return;
+        };
+        self.recognize_home_import_image(path, weights, cx);
+    }
+
+    pub(crate) fn recognize_home_import_image(
+        &mut self,
+        path: PathBuf,
+        weights: PathBuf,
+        cx: &mut Context<Self>,
+    ) {
         self.accounts.home_import_error.clear();
         self.accounts.home_import_fen_error.clear();
         self.accounts.home_import_loading = true;
@@ -1971,7 +1996,6 @@ impl Workspace {
         let generation = self.accounts.home_import_generation;
         let future = async move {
             let result = tokio::task::spawn_blocking(move || {
-                let weights = crate::diagram::model_path()?;
                 let path = path
                     .to_str()
                     .ok_or("Image path is not valid UTF-8")?

@@ -1280,6 +1280,12 @@ impl Workspace {
         });
         entries.push(Entry {
             section: SettingsSection::Data,
+            title: "Board recognition model",
+            description: "Optional ChessQ model for reading pieces from a board image (63 MB)",
+            control: self.vision_model_setting_control(cx).into_any_element(),
+        });
+        entries.push(Entry {
+            section: SettingsSection::Data,
             title: "Clear saved data",
             description: "Remove saved preferences, tabs and engine settings",
             control: activate_with_key(

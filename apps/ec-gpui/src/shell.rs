@@ -788,6 +788,7 @@ impl Render for Workspace {
                 None
             })
             .children(self.update_dialog(cx))
+            .children(self.vision_model_dialog_overlay(cx))
             .children(self.report_dialog_overlay(cx))
             .children(self.fide_dialog_overlay(cx))
             .children(self.auto_save_notice(cx))

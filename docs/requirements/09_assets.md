@@ -51,5 +51,5 @@ Work streams and their topic areas are listed in [Teams](10_teams.md).
 | Performance test hardware | Release-build performance gate | Apple M4 Max (macOS 27.2.1, ProMotion 120 Hz and forced 60 Hz) per `docs/gpui/measurement-protocol.md` |
 | Linux development host | Headless smoke and acceptance runs | Linux ARM64 musl host with Xvfb and software Vulkan (llvmpipe) |
 | Stockfish engine | Local engine integration tests and performance protocol | Protocol names Stockfish 17 (or the recorded binary); local integration test used Stockfish 11; tests otherwise use scripted engines |
-| Bundled assets | UI, board, sounds, vision | Tabler icons, board images, piece sets, Noto Sans Math, move sounds and the ChessQ vision model, each with its own notice/licence (see [Constraints](07_constraints.md)) |
+| Bundled assets | UI, board, sounds | Tabler icons, board images, 25 piece sets (default Cburnett), Noto Sans Math and move sounds, each with its own notice/licence; optional ChessQ model is an explicit verified download with embedded notices (see [Constraints](07_constraints.md), ADR-013) |
 | Lichess OAuth client | Account sign-in on the stable channel | Client id `app.tempozug.desktop`; registration pending |

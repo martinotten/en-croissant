@@ -77,7 +77,8 @@
 - **Desktop targets.** Release packages are built for macOS arm64
   (`macos-latest`), macOS x64 (`macos-15-intel`), Linux x64 (Ubuntu 24.04,
   `.deb` and `.AppImage`) and Windows x64 (NSIS). Each target bundles its
-  matching AIX DuckDB extension, the vision models, move sounds and icons. The
+  matching AIX DuckDB extension, move sounds and icons; the optional ChessQ
+  vision model is downloaded separately after explicit user consent. The
   version in `apps/ec-gpui/Packager.toml` must match
   `apps/ec-gpui/Cargo.toml` (enforced by the release workflow).
 - **DuckDB databases.** Game and puzzle databases are DuckDB files; position
@@ -120,11 +121,14 @@
   the app is GPL-3.0, GPUI's input prototype is Apache-2.0
   ([`apps/ec-gpui/LICENSE-APACHE`](../../apps/ec-gpui/LICENSE-APACHE)), Tabler
   icons are MIT, 2D board images are AGPL-3.0-or-later, piece sets carry
-  per-set notices (for example Staunty CC BY-NC-SA 4.0), Noto Sans Math is
-  OFL, and the ChessQ vision model is PolyForm Noncommercial
-  (`src-tauri/resources/vision/NOTICE-ChessQ`). The non-free 3D board mode
-  was removed from both apps and stale 3D preferences map to licensed 2D
-  defaults ([ADR-007](../architecture/09_architecture_decisions.md)).
+  per-set notices (for example Staunty CC BY-NC-SA 4.0; all 25 sets are kept,
+  default Cburnett), Noto Sans Math is OFL, and the optional ChessQ vision model
+  is PolyForm Noncommercial (embedded notices in `apps/ec-gpui/assets/vision/`).
+  The ChessQ model is not packaged in GPUI installers: it is an explicit,
+  checksum-verified download written with its notices to `<profile>/models/`
+  ([ADR-013](../architecture/09_architecture_decisions.md)). The non-free 3D
+  board mode was removed from both apps and stale 3D preferences map to
+  licensed 2D defaults ([ADR-007](../architecture/09_architecture_decisions.md)).
 - **No telemetry.** The native app sends no analytics; the migrated
   `telemetry_enabled` preference is persisted and displayed but has no client.
   The React app's PostHog integration is not carried over.
@@ -134,12 +138,15 @@
   the build's channel and opens the release page; there is no in-app updater
   yet ([ADR-010](../architecture/09_architecture_decisions.md),
   [ADR-012](../architecture/09_architecture_decisions.md)).
-- **Packaged resource lookup.** Resources resolve in one place
+- **Packaged resource lookup.** Packaged resources resolve in one place
   ([`apps/ec-gpui/src/resources.rs`](../../apps/ec-gpui/src/resources.rs)):
-  environment override (`EC_VISION_MODEL`, `EC_SOUND_DIR`,
-  `EC_AIX_EXTENSION`) → executable-relative paths → macOS
-  `Contents/Resources` → Linux `/usr/lib/ec-gpui` and `$APPDIR` → repository
-  paths for development builds.
+  environment override (`EC_SOUND_DIR`, `EC_AIX_EXTENSION`) →
+  executable-relative paths → macOS `Contents/Resources` → Linux
+  `/usr/lib/ec-gpui` and `$APPDIR` → legacy AIX paths → repository paths for
+  development builds. The optional ChessQ model is not packaged; its own
+  resolver (`vision_model.rs`) checks `EC_VISION_MODEL` → `<profile>/models/` →
+  repository dev copy only in debug builds, and downloads only after explicit
+  user consent.
 - **Performance gate.** A run passes if raw p95 frame time is ≤ 16.7 ms, or if
   there are 0 missed frames and paced p95 is ≤ refresh + 0.5 ms; a
   configuration passes when all ≥ 10 runs pass. Measurement uses release builds
