@@ -14,7 +14,6 @@ ec-domain = { path = "../../crates/ec-domain" }
 ec-game = { path = "../../crates/ec-game" }
 ec-i18n = { path = "../../crates/ec-i18n" }
 ec-practice = { path = "../../crates/ec-practice" }
-ec-migration = { path = "../../crates/ec-migration" }
 ec-puzzles = { path = "../../crates/ec-puzzles" }
 ec-services = { path = "../../crates/ec-services", features = ["vision"] }
 ec-sound = { path = "../../crates/ec-sound" }

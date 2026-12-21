@@ -120,7 +120,7 @@ jobs:
 
       - name: Test shared crates and enforce shell independence
         run: |
-          for crate in ec-domain ec-services ec-game ec-puzzles ec-db ec-accounts ec-practice ec-migration ec-sound; do
+          for crate in ec-domain ec-services ec-game ec-puzzles ec-db ec-accounts ec-practice ec-sound; do
             manifest="crates/$crate/Cargo.toml"
             cargo test --locked --all-features --manifest-path "$manifest"
             deps=$(cargo tree --locked --all-features --manifest-path "$manifest" --target all --prefix none)

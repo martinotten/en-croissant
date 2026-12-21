@@ -20,7 +20,6 @@ flowchart LR
   app --> github["GitHub Releases (update check)"]
   app --> keychain["OS keychain"]
   app --> shell["OS shell: file associations, deep links, menus"]
-  tauri["Existing En Croissant Tauri profile"] --> app
 ```
 
 | Partner | Inputs to the system | Outputs from the system |
@@ -36,7 +35,6 @@ flowchart LR
 | GitHub Releases | Public release lists for the configured release repository | Update-check requests; opening the release page in the browser |
 | OS keychain | Stored OAuth access tokens for linked accounts | Token reads/writes/deletes under service `org.encroissant.accounts` |
 | OS shell | File-open events (`.pgn`), URL-scheme launches, CLI arguments, menu/action events | Deep-link registration, `.pgn` file association, native menus, single-instance forwarding |
-| Existing En Croissant Tauri profile | Preferences, tabs, engines, decks and directories read during explicit import (read-only; directory stat on first launch) | None; the Tauri profile is never written |
 | Licensors of bundled assets | Piece sets, icons, fonts, sounds, vision models (outside the running system) | Attribution in the About dialog and repository notices |
 
 ## Technical Context
@@ -52,7 +50,6 @@ flowchart LR
   app -- "Keyring API" --> keychain["OS keychain"]
   app -- "Loopback TCP socket + token file" --> self["Running instance"]
   app -- "CLI args, file:// and URL schemes" --> shell["OS shell / browser"]
-  app -- "Read-only profile import" --> tauri["Tauri app-data folder"]
 ```
 
 | Channel / protocol | Implementation | Used for |
@@ -63,7 +60,7 @@ flowchart LR
 | UCI over stdin/stdout | Child-process pipes; `vampirc-uci` fork; engine processes owned per engine/play session | Engine analysis, game reports, engine play, engine options |
 | DuckDB files + `aixchess` extension | [`crates/ec-db/`](../../crates/ec-db); extension loaded into the connection pool (`pool.rs`); databases outside `<profile>/databases` are read-only | Game databases, imports, search, players, tournaments, collections |
 | PGN files | Read with `pgn-reader`/`shakmaty`; serialized PGN is re-parsed and compared before writing; atomic temp + fsync + rename save | Open/import/export of games and collections |
-| JSON profile stores | [`apps/ec-gpui/src/preferences.rs`](../../apps/ec-gpui/src/preferences.rs), [`save.rs`](../../apps/ec-gpui/src/save.rs), [`session.rs`](../../apps/ec-gpui/src/session.rs); atomic writes, session writes ordered off the main thread (ADR-011) | Preferences, session, window state, engines, databases, puzzles, accounts, directories, migration marker |
+| JSON profile stores | [`apps/ec-gpui/src/preferences.rs`](../../apps/ec-gpui/src/preferences.rs), [`profile_files.rs`](../../apps/ec-gpui/src/profile_files.rs), [`session_store.rs`](../../apps/ec-gpui/src/session_store.rs), [`practice_store.rs`](../../apps/ec-gpui/src/practice_store.rs); atomic writes, session writes ordered off the main thread (ADR-011) | Preferences, session, window state, engines, databases, puzzles, accounts, directories, practice decks/settings, first-run and profile-migration markers |
 | Loopback socket + token file | [`apps/ec-gpui/src/instance.rs`](../../apps/ec-gpui/src/instance.rs): `instance.json` in the profile dir (port + random token, mode 0600) | Single-instance forwarding of arguments and cwd; untrusted requests rejected |
 | OS URL schemes and file association | [`apps/ec-gpui/src/launch.rs`](../../apps/ec-gpui/src/launch.rs): preview `encroissant-preview://` (plus legacy `encroissant://`), stable `tempozug://`; `.pgn` association (`application/x-chess-pgn`); plain paths and `file://` URLs | Opening files and `import?url=<http(s) game URL>` deep links from the OS or browser |
 | Local profile directory | Per-channel directory under the OS config directory (see [Section 7](07_deployment_view.md)); `EC_GPUI_PROFILE` overrides it | All persistent local state |
@@ -82,5 +79,5 @@ flowchart LR
 | Check for updates | HTTPS REST to GitHub Releases API; opens the release page, never downloads |
 | Restore session, preferences, engines, databases | JSON stores and DuckDB files in the profile directory |
 | Single-instance launch of a file or link | Local loopback TCP socket + token file |
-| Migration from En Croissant (Tauri) | Local file system read of Tauri app-data folder after explicit import; welcome screen only stats the directory |
+| Preview → stable profile copy | First stable launch copies preview profile stores (`ec-gpui-preview` → `tempozug`) with staging, verification and `profile_migration.json`; En Croissant (Tauri) import was removed by decision 2026-12-21 and Tauri databases/puzzles are opened manually as read-only files via the Databases page |
 | Deep link from browser (`import?url=…`) | OS URL scheme → validated `http(s)` game URL → HTTPS fetch via `ec-accounts` |

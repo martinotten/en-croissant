@@ -1,7 +1,6 @@
 //! Live session persistence: writes the open tabs, their trees (including
 //! unsaved edits and dirty flags), origins, orientation, active tab and
-//! side-panel tab to `<profile>/tabs.json` (the same store written/read by
-//! the migration importer) and restores them on startup.
+//! side-panel tab to `<profile>/tabs.json` and restores them on startup.
 //!
 //! Play tabs persist their setup settings, clocks, moves and result as a
 //! PlaySnapshot plus a reviewable PGN tree. In-progress games restore as a
@@ -11,8 +10,8 @@
 use crate::Workspace;
 use crate::document::Document;
 use crate::i18n::text as t;
-use crate::migration::{self, SavedTab, SavedTabs};
 use crate::perf;
+use crate::session_store::{self, SavedTab, SavedTabs};
 use crate::{PanelTab, navigation};
 use gpui::{AppContext, Context, Entity};
 use std::collections::HashMap;
@@ -47,7 +46,7 @@ fn write_saved_tabs_ordered(dir: &Path, store: &SavedTabs, seq: u64) -> Result<b
     if written.get(dir).is_some_and(|&last| last >= seq) {
         return Ok(false);
     }
-    migration::write_saved_tabs(dir, store)?;
+    session_store::write_saved_tabs(dir, store)?;
     written.insert(dir.to_path_buf(), seq);
     Ok(true)
 }
@@ -113,7 +112,7 @@ impl Workspace {
     /// `tabs.json.corrupt-<timestamp>` (never deleted) and reported in the
     /// status area while the workspace keeps its blank analysis tab.
     pub(crate) fn restore_session_from_dir(&mut self, dir: &Path, cx: &mut Context<Self>) {
-        let path = migration::tabs_file_path(dir);
+        let path = session_store::tabs_file_path(dir);
         let metadata = match fs::symlink_metadata(&path) {
             Ok(metadata) => metadata,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
@@ -130,7 +129,7 @@ impl Workspace {
             );
             return;
         }
-        let store = match migration::read_saved_tabs(dir) {
+        let store = match session_store::read_saved_tabs(dir) {
             Ok(store) => store,
             Err(error) => {
                 self.message = match quarantine_corrupt_tabs(dir, &path) {
@@ -163,11 +162,11 @@ impl Workspace {
                         Some(self.play_document_from_snapshot(snapshot, Some(tab.id.clone()), cx))
                     }
                     None => {
-                        migration::document_from_saved(tab).map(|document| cx.new(|_| document))
+                        session_store::document_from_saved(tab).map(|document| cx.new(|_| document))
                     }
                 }
             } else {
-                migration::document_from_saved(tab).map(|document| cx.new(|_| document))
+                session_store::document_from_saved(tab).map(|document| cx.new(|_| document))
             };
             if let Some(entity) = entity {
                 documents.push((tab.id.clone(), entity));
@@ -375,7 +374,7 @@ impl Workspace {
         }
         let active = active_id.or_else(|| tabs.first().map(|tab| tab.id.clone()));
         SavedTabs {
-            version: crate::migration::TABS_SCHEMA_VERSION,
+            version: crate::session_store::TABS_SCHEMA_VERSION,
             tabs,
             active,
             panel: Some(panel_key(self.panel_tab).to_string()),
@@ -477,7 +476,8 @@ mod tests {
             write_saved_tabs_ordered(dir.path(), &older, first),
             Ok(false)
         );
-        let text = std::fs::read_to_string(migration::tabs_file_path(dir.path())).expect("tabs");
+        let text =
+            std::fs::read_to_string(session_store::tabs_file_path(dir.path())).expect("tabs");
         assert!(text.contains("newer") && !text.contains("older"), "{text}");
     }
     use super::*;
@@ -540,7 +540,7 @@ mod tests {
         });
         assert!(profile.path().join("tabs.json").is_file());
 
-        let stored = migration::read_saved_tabs(profile.path()).unwrap();
+        let stored = session_store::read_saved_tabs(profile.path()).unwrap();
         assert_eq!(stored.tabs.len(), 2);
         assert_eq!(stored.panel.as_deref(), Some("info"));
         assert_eq!(stored.tabs[0].game, 1);
@@ -578,7 +578,7 @@ mod tests {
             );
             assert_eq!(
                 first.file_state.as_ref(),
-                migration::read_saved_tabs(profile.path()).unwrap().tabs[0]
+                session_store::read_saved_tabs(profile.path()).unwrap().tabs[0]
                     .fingerprint
                     .as_ref()
             );
@@ -690,7 +690,7 @@ mod tests {
         // Debounced write is scheduled; no immediate write before the timer.
         cx.executor().advance_clock(Duration::from_millis(400));
         cx.run_until_parked();
-        let stored = migration::read_saved_tabs(profile.path()).unwrap();
+        let stored = session_store::read_saved_tabs(profile.path()).unwrap();
         assert_eq!(stored.tabs.len(), 1);
         assert!(stored.tabs[0].pgn.as_ref().unwrap().contains("e4"));
     }
@@ -746,7 +746,7 @@ mod tests {
             view.write_session_now(cx);
         });
         assert!(
-            migration::read_saved_tabs(profile.path()).unwrap().tabs[0]
+            session_store::read_saved_tabs(profile.path()).unwrap().tabs[0]
                 .fingerprint
                 .is_some()
         );
@@ -828,7 +828,7 @@ mod tests {
             windows_state: None,
             compact_windows_state: None,
         };
-        migration::write_saved_tabs(profile.path(), &stored).unwrap();
+        session_store::write_saved_tabs(profile.path(), &stored).unwrap();
         let (workspace, cx1) = open_profile_workspace(cx, profile.path().to_path_buf());
         cx1.run_until_parked();
         workspace.update(cx1, |view, cx| {
@@ -872,7 +872,7 @@ mod tests {
             windows_state: None,
             compact_windows_state: None,
         };
-        migration::write_saved_tabs(profile2.path(), &stored2).unwrap();
+        session_store::write_saved_tabs(profile2.path(), &stored2).unwrap();
         let (clean, cx2) = open_profile_workspace(cx1, profile2.path().to_path_buf());
         cx2.run_until_parked();
         clean.update(cx2, |view, cx| {
@@ -904,7 +904,7 @@ mod tests {
             assert_eq!(view.documents[0].read(cx).title(cx), t("New Tab"));
             view.write_session_now(cx);
         });
-        let stored = migration::read_saved_tabs(profile.path()).unwrap();
+        let stored = session_store::read_saved_tabs(profile.path()).unwrap();
         assert_eq!(stored.tabs.len(), 1);
         assert_eq!(stored.tabs[0].kind, "new");
         assert_eq!(stored.tabs[0].name, t("New Tab"));

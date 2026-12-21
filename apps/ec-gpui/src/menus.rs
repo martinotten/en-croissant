@@ -33,7 +33,6 @@ pub(crate) enum MenuCommand {
     Documentation,
     ClearSavedData,
     OpenLogs,
-    ImportFromTauri,
     CheckForUpdates,
     About,
     Settings,
@@ -136,7 +135,6 @@ impl MenuCommand {
             Self::Documentation => Box::new(crate::OpenDocumentation),
             Self::ClearSavedData => Box::new(crate::ClearSavedData),
             Self::OpenLogs => Box::new(crate::OpenLogs),
-            Self::ImportFromTauri => Box::new(crate::ImportFromTauri),
             Self::CheckForUpdates => Box::new(crate::CheckForUpdates),
             Self::About => Box::new(crate::ShowAbout),
             Self::Settings => Box::new(crate::Settings),
@@ -235,7 +233,6 @@ fn view_group() -> MenuGroupDef {
 
 fn help_group(mac: bool) -> MenuGroupDef {
     let mut items = vec![
-        MenuEntry::item(brand::MENU_IMPORT_LABEL, MenuCommand::ImportFromTauri),
         MenuEntry::item("Documentation", MenuCommand::Documentation),
         MenuEntry::item("Clear saved data", MenuCommand::ClearSavedData),
         MenuEntry::item("Open Logs", MenuCommand::OpenLogs),
@@ -879,7 +876,6 @@ mod tests {
         assert_eq!(
             help,
             [
-                Some(brand::MENU_IMPORT_LABEL),
                 Some("Documentation"),
                 Some("Clear saved data"),
                 Some("Open Logs"),
@@ -888,9 +884,13 @@ mod tests {
                 Some("About")
             ]
         );
-        assert_eq!(
-            linux[2].items[0].command(),
-            Some(MenuCommand::ImportFromTauri)
+        assert!(
+            linux
+                .iter()
+                .flat_map(|group| group.items.iter())
+                .all(|entry| !entry
+                    .label()
+                    .is_some_and(|label| label.to_ascii_lowercase().contains("import")))
         );
 
         let mac = menu_groups(&prefs, OperatingSystem::Mac);
@@ -1040,26 +1040,6 @@ mod tests {
         cx.simulate_click(toggle, Default::default());
         cx.run_until_parked();
         workspace.update(cx, |view, _| assert!(view.preferences.show_tab_bar));
-    }
-
-    #[gpui::test]
-    fn help_import_action_opens_settings_import(cx: &mut gpui::TestAppContext) {
-        cx.update(crate::bind_keys);
-        let (workspace, cx) = cx.add_window_view(|window, cx| {
-            let view = Workspace::new(cx);
-            view.focus.focus(window, cx);
-            view
-        });
-        cx.run_until_parked();
-        workspace.update_in(cx, |view, window, cx| {
-            view.menu_import_from_tauri(&crate::ImportFromTauri, window, cx);
-        });
-        cx.run_until_parked();
-        workspace.read_with(cx, |view, _| {
-            assert_eq!(view.page, crate::Page::Settings);
-            assert_eq!(view.settings_section, crate::SettingsSection::Import);
-        });
-        assert!(cx.debug_bounds("migration-panel").is_some());
     }
 
     #[gpui::test]

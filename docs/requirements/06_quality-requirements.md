@@ -139,20 +139,22 @@ Epic [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation)
 
 **Scenario.** A user has the shipping En Croissant (Tauri) app and/or the GPUI
 preview installed and installs stable **Tempozug**; later they roll back to
-preview or Tauri.
+preview or an earlier Tempozug build while the Tauri app remains unaffected.
 **Measure.** Stable uses distinct bundle id `app.tempozug.desktop`, scheme
 `tempozug://` only, profile `tempozug`, package `tempozug`, repo
 `martinotten/tempozug` and tags `tempozug-v*`; preview keeps
 `org.encroissant.preview`/`ec-gpui-preview`/`encroissant-preview://`; Tauri
 keeps `org.encroissant.app`/`encroissant://`/`v*` and its updater feed/keys.
-The first stable launch migrates the preview profile by staged, fsynced,
+The first stable launch copies the preview profile via a staged, fsynced,
 JSON/size/hash-verified atomic copy with `profile_migration.json`, leaving
-preview untouched as backup; Tauri data is detected by stat only and imported
-only through the explicit read-only importer; installed coexistence, upgrade
-and rollback rehearsals are open (R.2, R.3).
+preview untouched as backup; the Tauri profile is never read or written and
+there is no Tauri import (users add databases manually, guided by the
+Databases help note and read-only Open database); installed coexistence and
+rollback rehearsals are open (R.2).
 **Links.** Epic [9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri),
 Epic [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation);
-scope [IF-13](03_scope.md#interfaces); [ADR-006](../architecture/09_architecture_decisions.md).
+scope [IF-13](03_scope.md#interfaces); [ADR-006](../architecture/09_architecture_decisions.md),
+[ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant).
 
 ### QR-9: Polite, compatible external service clients
 
@@ -198,17 +200,17 @@ Epic [5](04_product-backlog.md#epic-5-play-against-engines), Epic
 
 ### QR-11: Localisation in 16 locales with safe fallback
 
-**Scenario.** A user selects any supported interface language or imports a
-locale from Tauri; a key is missing from a catalog or a GPUI-only string is not
-translated.
+**Scenario.** A user selects any supported interface language or an existing
+preview profile has a stored locale; a key is missing from a catalog or a
+GPUI-only string is not translated.
 **Measure.** All **16** locales embedded verbatim from `src/translation/*.json`
 (en, en-GB, de, fr, es-ES, it-IT, pt-PT, pl-PL, ru-RU, uk-UA, be-BY, nb-NO,
 tr-TR, ko-KR, zh-CN, zh-TW) are listed and usable; locale tags such as `de-AT`
 or `fr_FR` canonicalise; missing keys and unknown locales fall back to English
 without empty strings; GPUI-only strings use `fallback_pairs()` for en/de/fr
-otherwise English; the choice persists in `preferences.locale` and is mapped
-during migration (`ec_i18n::tests::embeds_all_sixteen_react_locales`,
-`i18n::tests::*`).
+otherwise English; the choice persists in `preferences.locale` and is
+validated/mapped when preferences load
+(`ec_i18n::tests::embeds_all_sixteen_react_locales`, `i18n::tests::*`).
 **Links.** Epic [9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri),
 Epic [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation)
 (Feature 10.4); scope [IF-1](03_scope.md#interfaces).
@@ -251,7 +253,8 @@ and surface explicit actions; failed auto-save pauses with a non-modal notice
 (Overwrite only on explicit click for external change); untitled/Play/puzzle
 tabs are never auto-saved; corrupt `tabs.json` is quarantined as
 `tabs.json.corrupt-<timestamp>` (never deleted) and reported; database files
-outside `<profile>/databases` are read-only; Tauri profile is never modified.
+outside `<profile>/databases` are read-only; the Tauri profile is never read
+or modified.
 **Links.** Epics [3](04_product-backlog.md#epic-3-files-sessions-and-safe-saving),
 [4](04_product-backlog.md#epic-4-game-databases),
 [9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri); scope
@@ -278,25 +281,25 @@ quit; profile writes are chained so they land in order.
 [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation);
 [ADR-011](../architecture/09_architecture_decisions.md).
 
-### QR-15: Migration safety and rollback
+### QR-15: Preview→stable profile migration safety and rollback
 
-**Scenario.** An existing user migrates from Tauri (exporter JSON or manual
-folder) or from the GPUI preview profile to stable Tempozug; an item is
-invalid, missing, a credential or unsupported.
-**Measure.** Tauri app-data detection uses `stat` only and never reads Tauri
-files; import is read-only on the Tauri side and validated against an
-allowlist (credentials/secrets rejected, unknown keys reported, invalid values
-skipped individually without aborting); the wizard previews imported/skipped/
-unsupported counts with reasons and offers Retry skipped; Apply writes GPUI
-stores atomically; preview→stable copies known stores via a private staging
+**Scenario.** An existing preview user upgrades to stable Tempozug; the
+preview profile is missing, partial, has legacy JSON or an interrupted copy
+happens. En Croissant (Tauri) import/export was removed by decision 2026-12-21
+(ADR-014).
+**Measure.** Preview→stable copies known stores via a private staging
 directory, fsync, JSON/size/hash verification and atomic rename with a
 `profile_migration.json` marker, leaving `ec-gpui-preview` untouched; any
-failure leaves the target profile untouched and falls back to the welcome
-screen; rollback runbook is documented in
-[`packaging.md#default-switch`](../gpui/packaging.md#default-switch); a real
-Tauri-profile rehearsal on every target is open (R.3).
+failure leaves the target profile untouched and falls back to the clean welcome
+screen; existing preview profile JSON (`preferences.json`, `databases.json`,
+`puzzles.json`, `practice/*`, `tabs.json`/layout) still loads
+(`existing_preview_*` tests); the Tauri profile is never read or written and
+there is no Tauri import/exporter snapshot; rollback runbook is documented in
+[`packaging.md#default-switch`](../gpui/packaging.md#default-switch); the real
+Tauri-profile rehearsal gate was removed with the import.
 **Links.** Epic [9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri);
-scope [IF-13](03_scope.md#interfaces); [ADR-006](../architecture/09_architecture_decisions.md);
+scope [IF-13](03_scope.md#interfaces); [ADR-006](../architecture/09_architecture_decisions.md),
+[ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant);
 [`GPUI-MIGRATION.md`](../../GPUI-MIGRATION.md#data-migration-and-rollback).
 
 ### QR-16: Engine and job lifecycle without leaks or stale results
@@ -333,7 +336,7 @@ toggle gates all external requests (catalog, explorer, tablebase, cloud/remote
 engines including cache hits at panel level, accounts/downloads, FIDE, update
 check); nothing downloads, connects or starts an engine without explicit user
 action; there is no analytics/telemetry client in GPUI (`telemetry_enabled`
-is persisted/migrated but sends nothing); request bodies/URLs for credentials
+is persisted but sends nothing); request bodies/URLs for credentials
 are never logged; no debug mock backend is active in release builds;
 application start never opens a Tauri profile.
 **Links.** Epics [2](04_product-backlog.md#epic-2-engine-analysis),
@@ -352,12 +355,11 @@ service `org.encroissant.accounts` (kept for now, [ADR-008](../architecture/09_a
 if the OS keychain is unavailable the UI explains the fix and never falls back
 to plaintext; `accounts.json` contains token-free sessions
 (`access_token` skipped by serde); sign-out deletes the credential from the
-store and removes the account; migration excludes credential keys and reports
-them rejected without echoing raw values; public accounts work without a
+store and removes the account; profile stores stay token-free and no migration
+snapshot/export exists to carry credentials; public accounts work without a
 keychain; the Lichess OAuth client id is `app.tempozug.desktop`.
-**Links.** Epic [7](04_product-backlog.md#epic-7-online-accounts-and-imports),
-Epic [9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri); scope
-[IF-5](03_scope.md#interfaces), [IF-11](03_scope.md#interfaces).
+**Links.** Epic [7](04_product-backlog.md#epic-7-online-accounts-and-imports);
+scope [IF-5](03_scope.md#interfaces), [IF-11](03_scope.md#interfaces).
 
 ### QR-19: Untrusted launch and single-instance input
 
@@ -381,10 +383,10 @@ Epic [7](04_product-backlog.md#epic-7-online-accounts-and-imports), Epic
 ### QR-20: Separable, UI-framework-free core
 
 **Scenario.** A contributor changes or adds chess, database, engine, account,
-puzzle, practice, migration, i18n or sound logic.
+puzzle, practice, i18n or sound logic.
 **Measure.** Logic lives in the shared crates (`ec-domain`, `ec-services`,
-`ec-db`, `ec-game`, `ec-accounts`, `ec-puzzles`, `ec-practice`, `ec-migration`,
-`ec-i18n`, `ec-sound`) as path dependencies with **no** `tauri`/`gpui`
+`ec-db`, `ec-game`, `ec-accounts`, `ec-puzzles`, `ec-practice`, `ec-i18n`,
+`ec-sound`) as path dependencies with **no** `tauri`/`gpui`
 dependencies (CI checks the dependency trees); both shells call the services
 directly; GPUI foreground state is owned by one `Workspace` entity while
 service Tokio runtimes and generation tagging isolate background work
@@ -405,9 +407,9 @@ mutation ratchets, shared-crate and GPUI fmt/clippy/tests, and the PGN fixture
 parity runner; quality limits for new code: complexity ≤ 10, ≤ 50
 lines/function, files ≤ 400 lines, no `unwrap` outside tests in `src-tauri`,
 diff coverage ≥ 90 %, mutation ≥ 95 % (`quality/README.md`,
-`MUTATION-TESTING.md`); GPUI tests (≈453 preview / ≈460 stable unit tests plus
+`MUTATION-TESTING.md`); GPUI tests (≈452 preview / ≈459 stable unit tests plus
 acceptance and parity fixtures) cover analysis, databases, Play, puzzles/
-practice, migration, saving and settings; acceptance scenarios in
+practice, preview-profile compatibility, saving and settings; acceptance scenarios in
 [`acceptance.md`](../gpui/acceptance.md) are kept green. Open gaps: the Rust
 Linux baseline file is missing and quality/coverage/mutation ratchets do not
 yet cover `apps/ec-gpui`/shared crates (R.5).

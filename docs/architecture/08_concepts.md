@@ -41,9 +41,11 @@ engine dependencies.
   game manager/clocks/opening books, [`ec-accounts`](../../crates/ec-accounts/src/lib.rs)
   accounts/OAuth/explorer/tablebase/catalog, [`ec-puzzles`](../../crates/ec-puzzles/src/lib.rs)
   puzzle databases with FSRS, [`ec-practice`](../../crates/ec-practice/src/lib.rs)
-  repertoire decks, [`ec-migration`](../../crates/ec-migration/src/lib.rs)
-  imports, [`ec-i18n`](../../crates/ec-i18n/src/lib.rs) translations and
-  [`ec-sound`](../../crates/ec-sound/src/lib.rs) playback.
+  repertoire decks and deck key parsing, [`ec-i18n`](../../crates/ec-i18n/src/lib.rs)
+  translations and [`ec-sound`](../../crates/ec-sound/src/lib.rs) playback.
+  The removed `ec-migration` crate's still-needed persistence types now live in
+  the app (`layout_state.rs`, `play_preferences.rs`, `practice_store.rs`,
+  `session_store.rs`, `profile_files.rs`).
 
 Parity of the tree/annotation model with the TypeScript domain is pinned by the
 fixture corpus in
@@ -57,8 +59,8 @@ lexer API and broad malformed-input fuzzing remain open
 
 - **Foreground ownership.** A single `Workspace` entity on the GPUI foreground
   thread owns UI state: preferences, documents/tabs, analysis, play, puzzles,
-  databases, accounts, catalog, updates, sound, launch inbox and migration
-  state ([`apps/ec-gpui/src/main.rs`](../../apps/ec-gpui/src/main.rs)). UI
+  databases, accounts, catalog, updates, sound and launch inbox
+  ([`apps/ec-gpui/src/main.rs`](../../apps/ec-gpui/src/main.rs)). UI
   state is only mutated on that thread; background tasks report back through
   the entity/context.
 - **GPUI background executor.** Blocking work runs via `cx.background_spawn`
@@ -111,14 +113,14 @@ identity and channels*). Persistent stores include `preferences.json`,
 `tabs.json` (session), `window.json`, `engines.json`, `databases.json`,
 `database-panel.json`, `puzzles.json`, `accounts.json`, `directories.json`,
 `instance.json`, `practice/decks.json`, `practice/settings.json` and the
-migration marker (`profile_migration.json`) / first-run marker
+profile-migration marker (`profile_migration.json`) / first-run marker
 (`first_run_done`). Timestamps/state are versioned JSON written atomically.
 
 - **Atomic writes.** JSON stores are validated, serialised, written to a
   temporary file in the destination directory, flushed with `sync_all`,
   renamed into place and followed by a directory fsync
   ([`preferences.rs`](../../apps/ec-gpui/src/preferences.rs),
-  [`migration.rs`](../../apps/ec-gpui/src/migration.rs),
+  [`profile_files.rs`](../../apps/ec-gpui/src/profile_files.rs),
   [`files.rs`](../../apps/ec-gpui/src/files.rs)).
 - **Saving rule.** Only explicit Ctrl/Cmd+S and auto-save overwrite the opened
   file, and only in place and atomically. Auto-save is on by default
@@ -156,10 +158,11 @@ migration marker (`profile_migration.json`) / first-run marker
   [`crates/ec-db/src/pool.rs`](../../crates/ec-db/src/pool.rs), called from
   [`pages/databases.rs`](../../apps/ec-gpui/src/pages/databases.rs)); read-only
   maintenance operations refuse to compact/delete them.
-- **Backups.** Stable's one-time preview-profile migration leaves the preview
+- **Backups.** Stable's one-time preview-profile copy leaves the preview
   directory untouched as the rollback source; corrupt session files are
-  quarantined; migration snapshots and exports never overwrite existing files.
-  Tauri's profile is read-only and is never modified by import.
+  quarantined; profile JSON writes never overwrite symlinks or non-regular
+  files. The Tauri profile is never read or written, and there is no Tauri
+  import/export (decision 2026-12-21).
 
 ## Profile, Identity and Channels
 
@@ -193,7 +196,7 @@ client id `app.tempozug.desktop`; the keyring service stays
   ([`preferences.rs`](../../apps/ec-gpui/src/preferences.rs)). The XDG/config
   root selection is shared with the profile helpers.
 - **First run and stable migration.** With no profile marker/preferences the
-  welcome screen offers language/theme and import vs. start fresh
+  welcome screen offers language/theme and **Start fresh** only
   ([`welcome.rs`](../../apps/ec-gpui/src/welcome.rs)). On the first stable launch
   with a missing/empty `tempozug` profile and an existing `ec-gpui-preview`
   profile, [`profile_migration.rs`](../../apps/ec-gpui/src/profile_migration.rs)
@@ -210,41 +213,24 @@ client id `app.tempozug.desktop`; the keyring service stays
 
 ## Migration
 
-Two distinct migrations exist; neither writes to a source the user did not
-select.
+Only one migration remains, and it never reads the Tauri profile.
 
-- **Tauri → native (`ec-migration`).** The shipping React app exports a
-  versioned snapshot (`format = "encroissant-migration"`, `version = 1`). The
-  UI-free [`ec-migration`](../../crates/ec-migration/src/lib.rs) crate validates
-  it against explicit allowlists ([`keys.rs`](../../crates/ec-migration/src/keys.rs)),
-  rejects credential keys/values (`sessions` and credential-looking keys are
-  excluded and reported), and produces a typed `ImportPlan` plus an
-  `ImportReport` of skipped and unsupported items
-  ([`report.rs`](../../crates/ec-migration/src/report.rs)). It covers
-  preferences, keybinds, recent files, directories, engines (including remote
-  ChessDB/Lichess Cloud profiles), explorer/database-panel options, tabs/trees
-  (versioned trees; missing trees reported), layouts (`windowsState` /
-  `compactWindowsState`) and practice decks. A manual Tauri app-data folder
-  import ([`folder.rs`](../../crates/ec-migration/src/folder.rs)) can read
-  allowlisted JSON files but cannot read WebView `localStorage`/`sessionStorage`.
-- **GPUI `ProfileWriter`.** Applying a plan is delegated to a trait; the GPUI
-  implementation in [`apps/ec-gpui/src/migration.rs`](../../apps/ec-gpui/src/migration.rs)
-  writes each target store atomically into the GPUI profile, shows preview
-  counts/expandable lists, and reloads the workspace on apply. The same file
-  contains the GPUI profile **exporter** (`build_migration_export`, Settings →
-  Privacy → Data export) which writes a snapshot without overwriting an
-  existing file (`persist_noclobber`).
-- **Read-only Tauri profile.** First-run detection of the default Tauri
-  app-data directory is stat-only (no reads); the welcome screen uses it only
-  to pre-fill and open the import wizard
-  ([`welcome.rs`](../../apps/ec-gpui/src/welcome.rs)). The Tauri profile is
-  never modified; only an explicitly chosen snapshot or folder is read.
 - **Preview → stable.** Handled by
   [`profile_migration.rs`](../../apps/ec-gpui/src/profile_migration.rs) as
-  described above.
-- **Known gaps.** Manual folder import cannot read WebView storage; a real
-  Tauri-profile migration rehearsal on every target is still pending
-  ([parity checklist](../gpui/parity-checklist.md#b-gates-that-need-installed-builds--the-user)).
+  described above: a missing/empty `tempozug` profile copies the known
+  `ec-gpui-preview` stores through staging, verification, atomic rename and
+  `profile_migration.json`, leaving preview untouched. Existing preview profile
+  JSON (`preferences.json`, `databases.json`, `puzzles.json`, `practice/*`,
+  `tabs.json`/layout) stays byte-compatible and loads (`existing_preview_*`
+  tests).
+- **Tauri import removed (decision 2026-12-21, [ADR-014](09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)).**
+  `ec-migration`, the import wizard/Settings Import/Help Import, welcome Tauri
+  detection, exporter snapshot/folder import and GPUI profile export were
+  removed. There is no return to Tauri. Users coming from Tauri add their
+  databases manually: the Databases page help note lists the Tauri app-data
+  paths (`org.encroissant.app`, `db/` and `puzzles/` subfolders, per-OS
+  paths), and **Add database → Open database** opens an external database
+  read-only and remembers it in `databases.json` (no copy-to-library option).
 
 ## Error Handling and User Feedback
 
@@ -253,7 +239,6 @@ select.
   `AccountsError` / `HttpError`
   ([`crates/ec-accounts/src/error.rs`](../../crates/ec-accounts/src/error.rs)),
   `GameError` ([`crates/ec-game/src/error.rs`](../../crates/ec-game/src/error.rs)),
-  `MigrationError` ([`crates/ec-migration/src/error.rs`](../../crates/ec-migration/src/error.rs)),
   plus practice/puzzles errors; `ec-domain` implements `Display`/`Error` for
   `TreeError`. Cross-boundary errors serialise as their display string so the
   Tauri error shape stays compatible. Public crate APIs return `Result`.
@@ -285,10 +270,9 @@ select.
   ([`crates/ec-accounts/src/credentials.rs`](../../crates/ec-accounts/src/credentials.rs)).
   If no keychain/Secret Service is available, public features still work and
   sign-in explains what is missing; tokens are never written to plain files.
-- **No secrets in snapshots.** The migration allowlist excludes `sessions`, and
-  snapshot validation detects and rejects credential-looking keys/values
-  ([`crates/ec-migration/src/keys.rs`](../../crates/ec-migration/src/keys.rs),
-  [`snapshot.rs`](../../crates/ec-migration/src/snapshot.rs)).
+- **No secrets in profile files.** Account tokens live only in the OS keychain;
+  profile JSON stores carry account metadata, paths and settings only
+  ([`accounts.rs`](../../apps/ec-gpui/src/pages/accounts.rs)).
 - **Single instance.** A second launch forwards its arguments over a loopback
   TCP socket to the running instance and exits
   ([`instance.rs`](../../apps/ec-gpui/src/instance.rs)). The endpoint (port plus a
@@ -344,7 +328,7 @@ select.
   dynamic labels. The active locale is a thread-local on the GPUI foreground
   thread, set by `activate()`; unknown tags fall back without panicking.
 - **Presentation constraints.** The locale is persisted in `preferences.json`
-  and mapped during migration. The bundled font set has no CJK coverage, so
+  and validated/mapped when preferences load. The bundled font set has no CJK coverage, so
   Settings shows CJK language names in Latin text
   ([`profile.rs`](../../apps/ec-gpui/src/profile.rs)). Unit tests check the
   language list, English-first ordering and translations through the shared
@@ -414,15 +398,14 @@ select.
 ## Testing Strategy
 
 - **Unit and interaction tests.** `ec-gpui` has roughly 450+ unit tests
-  (about 453 preview / 460 stable per the current tree) using GPUI's
+  (about 452 preview / 459 stable per the current tree) using GPUI's
   `TestAppContext`/visual test context, debug selectors and temp profiles. The
   shared crates have their own unit/integration tests under `crates/*/tests`.
 - **Acceptance scenarios.** [`apps/ec-gpui/src/acceptance/`](../../apps/ec-gpui/src/acceptance/mod.rs)
   holds end-to-end interaction tests with disposable profiles, scripted
   engines/test doubles and no network: analysis edit/save/reopen/undo,
-  auto-save conflict, welcome/Tauri import, database import/edit/export/cancel,
-  timed Play with takeback/resign/timeout and engine cleanup, puzzles/resume
-  and FSRS parity. They are mapped in
+  auto-save conflict, database import/edit/export/cancel, timed Play with
+  takeback/resign/timeout and engine cleanup, puzzles/resume and FSRS parity. They are mapped in
   [`docs/gpui/acceptance.md`](../gpui/acceptance.md) and run with the accepted
   cargo command in that file.
 - **Parity fixtures.** TypeScript PGN snapshots are exported by

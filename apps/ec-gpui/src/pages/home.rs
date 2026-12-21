@@ -46,11 +46,11 @@ pub(crate) fn recent_icon(kind: FileType) -> &'static str {
 /// Pending (due + unseen) repertoire cards for a recent file's deck.
 pub(crate) fn recent_due_count(profile_dir: Option<&Path>, path: &Path) -> Option<usize> {
     let profile_dir = profile_dir?;
-    let decks = crate::migration::read_practice_decks(profile_dir).ok()?;
+    let decks = crate::practice_store::read_practice_decks(profile_dir).ok()?;
     let now = crate::pages::practice::now_ms();
     let mut pending = 0usize;
     for (key, deck) in decks {
-        if let Some((file, game)) = ec_migration::parse_deck_storage_key(&key)
+        if let Some((file, game)) = ec_practice::parse_deck_storage_key(&key)
             && game == 0
             && Path::new(&file) == path
             && !deck.positions.is_empty()
@@ -685,7 +685,7 @@ mod tests {
             "logs": []
         });
         let key = ec_practice::deck_storage_key(pgn.to_str().unwrap(), 0);
-        crate::migration::save_practice_deck(
+        crate::practice_store::save_practice_deck(
             profile.path(),
             &key,
             &ec_practice::PracticeData::from_storage_json(&deck.to_string()).unwrap(),

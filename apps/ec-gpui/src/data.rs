@@ -208,7 +208,7 @@ impl Workspace {
         self.recent.clear();
         self.engines.clear();
         self.engines_page = crate::pages::engines::EnginesState::new(cx);
-        self.practice_settings = crate::migration::PracticeSettingsStore::default();
+        self.practice_settings = crate::practice_store::PracticeSettingsStore::default();
         self.practice_ui = crate::pages::practice::PracticeUi::default();
         let lines = self.preferences.lines;
         let blank = cx.new(|_| {

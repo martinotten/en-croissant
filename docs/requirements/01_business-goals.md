@@ -41,14 +41,15 @@ to Tauri, React removed once gates pass).
 | PAM | Description |
 |---|---|
 | **Purpose** | Guarantee that user games, PGN files, DuckDB databases and application profiles are never lost, silently overwritten or corrupted. |
-| **Advantage** | Users can edit and auto-save confidently across tabs and sessions; existing En Croissant (Tauri) data stays untouched and available for rollback. |
-| **Metric** | Only Ctrl/Cmd+S and auto-save overwrite the opened file, and only atomically with round-trip verification; Save As never overwrites; auto-save pauses on external change, read-only files or unrepresentable encoding; a corrupt `tabs.json` is quarantined, never deleted; the Tauri profile is never modified; databases outside the native profile's `databases/` folder are read-only (QR-13, QR-15). |
+| **Advantage** | Users can edit and auto-save confidently across tabs and sessions; existing En Croissant (Tauri) data stays untouched (the Tauri profile is never read or written) and remains available if the user opens it manually. |
+| **Metric** | Only Ctrl/Cmd+S and auto-save overwrite the opened file, and only atomically with round-trip verification; Save As never overwrites; auto-save pauses on external change, read-only files or unrepresentable encoding; a corrupt `tabs.json` is quarantined, never deleted; the Tauri profile is never read or modified; databases outside the native profile's `databases/` folder are read-only (QR-13, QR-15). |
 
 Links: Epics [3](04_product-backlog.md#epic-3-files-sessions-and-safe-saving),
 [4](04_product-backlog.md#epic-4-game-databases),
 [9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri);
 [ADR-005](../architecture/09_architecture_decisions.md),
-[ADR-006](../architecture/09_architecture_decisions.md).
+[ADR-006](../architecture/09_architecture_decisions.md),
+[ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant).
 
 ### BG-3: Offline-first, privacy-respecting chess toolkit
 
@@ -68,22 +69,23 @@ Links: Epics [2](04_product-backlog.md#epic-2-engine-analysis),
 | PAM | Description |
 |---|---|
 | **Purpose** | Ship the stable channel as **Tempozug** under its own identity so it can coexist with the Tauri app and the preview channel without collisions. |
-| **Advantage** | Users can install Tempozug alongside En Croissant, keep their preview profile via a staged, verified migration, and fall back to preview or Tauri at any time. |
-| **Metric** | Stable identity is `app.tempozug.desktop`, `tempozug://`, profile `tempozug`, package `tempozug`, releases repo `martinotten/tempozug` and tag prefix `tempozug-v*`, all distinct from Tauri (`org.encroissant.app`, `encroissant://`) and preview; first stable launch migrates the preview profile by staged, verified copy and records `profile_migration.json`; the Tauri profile is only read through explicit import; coexistence/upgrade/rollback checks pass on installed builds (QR-8). |
+| **Advantage** | Users can install Tempozug alongside En Croissant, keep their preview profile via a staged, verified copy, and fall back to preview or an earlier Tempozug build at any time. |
+| **Metric** | Stable identity is `app.tempozug.desktop`, `tempozug://`, profile `tempozug`, package `tempozug`, releases repo `martinotten/tempozug` and tag prefix `tempozug-v*`, all distinct from Tauri (`org.encroissant.app`, `encroissant://`) and preview; first stable launch copies the preview profile with staging, verification and `profile_migration.json`; the Tauri profile is never read or written and there is no Tauri import (users add databases manually via the Databases help note/Open database); coexistence/upgrade/rollback checks pass on installed builds (QR-8). |
 
 Links: Epics [9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri),
 [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation);
 [ADR-006](../architecture/09_architecture_decisions.md),
 [ADR-008](../architecture/09_architecture_decisions.md),
-[ADR-010](../architecture/09_architecture_decisions.md).
+[ADR-010](../architecture/09_architecture_decisions.md),
+[ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant).
 
 ### BG-5: Maintainable, separable core
 
 | PAM | Description |
 |---|---|
-| **Purpose** | Keep chess, database, engine, account, puzzle, practice, migration, i18n and sound logic independent of any UI framework in shared crates. |
+| **Purpose** | Keep chess, database, engine, account, puzzle, practice, i18n and sound logic independent of any UI framework in shared crates. |
 | **Advantage** | The UI can change (or the Tauri shell can be removed) without touching domain logic; behaviour is tested once in the core and reused by both shells. |
-| **Metric** | `crates/ec-domain`, `ec-services`, `ec-db`, `ec-game`, `ec-accounts`, `ec-puzzles`, `ec-practice`, `ec-migration`, `ec-i18n` and `ec-sound` stay free of `tauri`/`gpui` dependencies (checked in CI); GPUI unit/acceptance/fixture tests run in the `gpui-preview.yml` workflow; new code respects the documented quality limits and ratchets (QR-20, QR-21). |
+| **Metric** | `crates/ec-domain`, `ec-services`, `ec-db`, `ec-game`, `ec-accounts`, `ec-puzzles`, `ec-practice`, `ec-i18n` and `ec-sound` stay free of `tauri`/`gpui` dependencies (checked in CI); GPUI unit/acceptance/fixture tests run in the `gpui-preview.yml` workflow; new code respects the documented quality limits and ratchets (QR-20, QR-21). |
 
 Links: Epic [1](04_product-backlog.md#epic-1-analyse-and-annotate-games)–[10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation);
 [ADR-002](../architecture/09_architecture_decisions.md),

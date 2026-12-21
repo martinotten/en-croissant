@@ -144,5 +144,5 @@ Coverage includes:
 3. Settings → Sound provides the collection selector and volume slider with
    preview playback and persists `sound-collection` / `sound-volume` in
    `preferences.json`.
-4. `crates/ec-migration` maps both keys (validating collection ids against
-   this crate) and the GPUI `ProfileWriter` writes them to the native profile.
+4. The native GPUI preferences load and save both keys, validating collection
+   ids against this crate.

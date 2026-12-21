@@ -2620,7 +2620,7 @@ impl Workspace {
         let inner_width = (content_width - 24.).max(1.);
         let sizes = crate::layout::pane_sizes(&node, inner_width, content_height);
         let (left_width, left_height) = sizes
-            .get(&ec_migration::layout::PaneId::Left)
+            .get(&crate::layout::PaneId::Left)
             .copied()
             .unwrap_or((inner_width, content_height));
         let width = left_width.min((left_height - 65.).max(140.)).max(220.);
@@ -5375,7 +5375,7 @@ mod tests {
                 view.write_session_now(cx);
             });
         }
-        let stored = crate::migration::read_saved_tabs(profile.path()).unwrap();
+        let stored = crate::session_store::read_saved_tabs(profile.path()).unwrap();
         assert_eq!(stored.tabs.len(), 1);
         assert_eq!(stored.tabs[0].kind, "play");
         assert!(stored.tabs[0].play.is_some());

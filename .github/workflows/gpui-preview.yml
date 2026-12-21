@@ -65,7 +65,7 @@ jobs:
       - name: Lint shared crates and the app
         if: runner.os == 'Linux'
         run: |
-          for crate in ec-domain ec-services ec-game ec-puzzles ec-db ec-accounts ec-practice ec-migration ec-sound ec-i18n; do
+          for crate in ec-domain ec-services ec-game ec-puzzles ec-db ec-accounts ec-practice ec-sound ec-i18n; do
             manifest="crates/$crate/Cargo.toml"
             cargo fmt --check --manifest-path "$manifest"
             cargo clippy --locked --all-targets --all-features --manifest-path "$manifest" -- -D warnings
@@ -74,7 +74,7 @@ jobs:
           cargo clippy --locked --all-targets --manifest-path apps/ec-gpui/Cargo.toml -- -D warnings
       - name: Test shared crates and enforce shell independence
         run: |
-          for crate in ec-domain ec-services ec-game ec-puzzles ec-db ec-accounts ec-practice ec-migration ec-sound ec-i18n; do
+          for crate in ec-domain ec-services ec-game ec-puzzles ec-db ec-accounts ec-practice ec-sound ec-i18n; do
             manifest="crates/$crate/Cargo.toml"
             cargo test --locked --all-features --manifest-path "$manifest"
             deps=$(cargo tree --locked --all-features --manifest-path "$manifest" --target all --prefix none)

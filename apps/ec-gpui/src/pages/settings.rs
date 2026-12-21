@@ -59,11 +59,6 @@ fn section_info(section: SettingsSection) -> (&'static str, &'static str, &'stat
             "Select a trusted local UCI engine and PV lines",
         ),
         SettingsSection::Data => ("Data", "database-off", "Logs, About and saved data"),
-        SettingsSection::Import => (
-            "Import from En Croissant (Tauri)",
-            "file-import",
-            "Bring preferences, tabs, engines and practice decks from the Tauri app",
-        ),
     }
 }
 
@@ -79,7 +74,6 @@ const SECTION_ORDER: &[SettingsSection] = &[
     SettingsSection::Privacy,
     SettingsSection::Engine,
     SettingsSection::Data,
-    SettingsSection::Import,
 ];
 
 fn section_debug(section: SettingsSection) -> &'static str {
@@ -95,7 +89,6 @@ fn section_debug(section: SettingsSection) -> &'static str {
         SettingsSection::Privacy => "settings-section-privacy",
         SettingsSection::Engine => "settings-section-engine",
         SettingsSection::Data => "settings-section-data",
-        SettingsSection::Import => "settings-section-import",
     }
 }
 
@@ -1155,32 +1148,6 @@ impl Workspace {
             self.preferences.telemetry_enabled,
             |view| view.preferences.telemetry_enabled = !view.preferences.telemetry_enabled,
         );
-        entries.push(Entry {
-            section: SettingsSection::Privacy,
-            title: "Data export",
-            description: "Save preferences, shortcuts, recent file paths and custom folders for future migration.",
-            control: self.migration_export_control(cx).into_any_element(),
-        });
-        entries.push(Entry {
-            section: SettingsSection::Privacy,
-            title: "Import from En Croissant (Tauri)",
-            description: "Bring preferences, tabs, engines and practice decks from the Tauri app",
-            control: activate_with_key(
-                button("Import…")
-                    .debug_selector(|| "settings-open-import".into())
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.settings_section = SettingsSection::Import;
-                        cx.notify();
-                    })),
-                cx,
-                |view, _, cx| {
-                    view.settings_section = SettingsSection::Import;
-                    cx.notify();
-                },
-            )
-            .into_any_element(),
-        });
-
         // ── Engine (GPUI preview specific) ─────────────────────────────────
         entries.push(Entry {
             section: SettingsSection::Engine,
@@ -1315,11 +1282,6 @@ impl Workspace {
         for &section in SECTION_ORDER {
             let (label, icon_name, _) = section_info(section);
             let active = self.settings_section == section;
-            let display_label = if section == SettingsSection::Import {
-                "Import"
-            } else {
-                label
-            };
             let debug = section_debug(section);
             let item = div()
                 .id(debug)
@@ -1361,7 +1323,7 @@ impl Workspace {
                         theme::dimmed()
                     },
                 ))
-                .child(div().whitespace_nowrap().child(t(display_label)))
+                .child(div().whitespace_nowrap().child(t(label)))
                 .on_click(cx.listener(move |view, _, _, cx| {
                     view.settings_section = section;
                     cx.notify();
@@ -1444,19 +1406,6 @@ impl Workspace {
                 || t("Customize keyboard shortcuts")
                     .to_lowercase()
                     .contains(&query);
-            let import_match = "import".contains(&query)
-                || "migration".contains(&query)
-                || brand::SHORT_NAME
-                    .to_ascii_lowercase()
-                    .replace(' ', "")
-                    .contains(&query)
-                || "tauri".contains(&query)
-                || t("Import from En Croissant (Tauri)")
-                    .to_lowercase()
-                    .contains(&query)
-                || t("Bring preferences, tabs, engines and practice decks from the Tauri app")
-                    .to_lowercase()
-                    .contains(&query);
             let mut remaining = entries;
             let mut matched_any = false;
             for &section in SECTION_ORDER {
@@ -1465,8 +1414,7 @@ impl Workspace {
                     .partition(|entry| entry.section == section && matches(entry));
                 remaining = rest;
                 let keybinds_here = section == SettingsSection::Keybinds && keybinds_match;
-                let import_here = section == SettingsSection::Import && import_match;
-                if matching.is_empty() && !keybinds_here && !import_here {
+                if matching.is_empty() && !keybinds_here {
                     continue;
                 }
                 matched_any = true;
@@ -1494,13 +1442,6 @@ impl Workspace {
                         div()
                             .pt(px(theme::SPACE_SM))
                             .child(shortcuts::panel(self, cx)),
-                    );
-                }
-                if import_here {
-                    results.push(
-                        div()
-                            .pt(px(theme::SPACE_SM))
-                            .child(self.migration_panel(cx)),
                     );
                 }
             }
@@ -1558,13 +1499,6 @@ impl Workspace {
             }
             SettingsSection::Engine => {
                 content = content.child(heading).children(section_rows);
-            }
-            SettingsSection::Import => {
-                content = content.child(heading).child(
-                    div()
-                        .pt(px(theme::SPACE_SM))
-                        .child(self.migration_panel(cx)),
-                );
             }
             _ => {
                 content = content.child(heading).children(section_rows);
@@ -1787,7 +1721,7 @@ mod tests {
         assert!(theme::is_dark());
         assert_eq!(theme::scaled_font(14.), 14.);
 
-        // Directories rows use migration's directories.json keys.
+        // Directories rows use the profile's directories.json keys.
         click_section(cx, SettingsSection::Directories);
         for id in [
             "settings-change-directory-document-dir",
@@ -1809,7 +1743,7 @@ mod tests {
             assert_eq!(view.practice_settings.coverage_min_games, 20);
             assert_eq!(view.practice_settings.auto_difficulty, "3");
         });
-        let stored = crate::migration::read_practice_settings(profile.path()).unwrap();
+        let stored = crate::practice_store::read_practice_settings(profile.path()).unwrap();
         assert_eq!(stored.coverage_min_games, 20);
         assert_eq!(stored.auto_difficulty, "3");
         click(cx, "settings-repertoire-min-games-plus");
@@ -1817,23 +1751,21 @@ mod tests {
             assert_eq!(view.practice_settings.coverage_min_games, 25);
         });
 
-        // Privacy and import navigation.
+        // Privacy telemetry; there is no import/export migration UI.
         click_section(cx, SettingsSection::Privacy);
         click(cx, "settings-switch-telemetry");
         workspace.read_with(cx, |view, _| {
             assert!(!view.preferences.telemetry_enabled);
         });
-        assert!(cx.debug_bounds("migration-export-button").is_some());
-        assert!(cx.debug_bounds("migration-export-snapshot").is_some());
-        click(cx, "migration-export-snapshot");
-        workspace.read_with(cx, |view, _| {
-            assert!(view.migration.export_include_snapshot);
-        });
-        click(cx, "settings-open-import");
-        workspace.read_with(cx, |view, _| {
-            assert_eq!(view.settings_section, SettingsSection::Import);
-        });
-        assert!(cx.debug_bounds("migration-panel").is_some());
+        for id in [
+            "migration-export-button",
+            "migration-export-snapshot",
+            "settings-open-import",
+            "settings-section-import",
+            "migration-panel",
+        ] {
+            assert!(cx.debug_bounds(id).is_none(), "unexpected {id}");
+        }
     }
 
     #[gpui::test]
@@ -1886,7 +1818,7 @@ mod tests {
 
         // Remaining rail sections, then the first content control (Theme
         // Auto). Enter activates it and updates the preference.
-        for _ in 0..8 {
+        for _ in 0..7 {
             cx.simulate_keystrokes("tab");
             cx.run_until_parked();
         }

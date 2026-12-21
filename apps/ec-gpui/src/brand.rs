@@ -174,24 +174,10 @@ pub const WEBSITE_URL: &str = ec_accounts::brand::CATALOG_BASE_URL;
 pub const DOCS_URL: &str = "https://encroissant.org/docs/";
 /// Legacy upstream package/application slug (compatibility paths and logs).
 pub const LEGACY_SLUG: &str = "en-croissant";
-/// Tauri bundle/application identifier from `src-tauri/tauri.conf.json`
-/// (used only to locate the default Tauri app-data directory for detection).
-pub const TAURI_BUNDLE_ID: &str = "org.encroissant.app";
-/// Welcome screen short introduction (En Croissant names the Tauri app).
-pub const WELCOME_INTRO: &str =
-    "This app keeps its own profile. Bring your data from En Croissant, or start fresh.";
-/// Existing Tauri data callout (path placeholder).
-pub const WELCOME_TAURI_FOUND: &str = "Existing En Croissant data found at {path}";
-/// Shown when the default Tauri app-data directory does not exist.
-pub const WELCOME_TAURI_NOT_FOUND: &str =
-    "No existing En Croissant data found at the default location.";
-/// Explains the exporter JSON option for tabs/unsaved trees.
-pub const WELCOME_EXPORT_NOTE: &str =
-    "For open tabs and unsaved trees, export a migration JSON from En Croissant (Tauri).";
-/// Welcome import action label (names the Tauri app).
-pub const WELCOME_IMPORT_LABEL: &str = "Import from En Croissant (Tauri)";
-/// Help menu import action label (names the Tauri app).
-pub const MENU_IMPORT_LABEL: &str = "Import from En Croissant…";
+/// Welcome screen short introduction.
+pub const WELCOME_INTRO: &str = "Choose your language and theme to get started.";
+/// Databases-page help note: where the Tauri app stored databases/puzzles.
+pub const TAURI_DATABASES_HELP: &str = "En Croissant (Tauri) stored databases in the app-data folder for org.encroissant.app, in the db/ and puzzles/ subfolders: macOS ~/Library/Application Support/org.encroissant.app, Windows %APPDATA%\\org.encroissant.app, Linux ~/.local/share/org.encroissant.app. Use Add database → Open database to open a db/ database file; files outside this app's profile are opened read-only.";
 
 #[cfg(test)]
 mod tests {
@@ -201,9 +187,8 @@ mod tests {
 
     /// Files that intentionally keep upstream/migration identifiers or are
     /// owned by the translation/import streams.
-    const ALLOWED_FILES: &[&str] = &["brand.rs", "i18n.rs", "migration.rs"];
-    /// Exact import-from-Tauri wording must remain unchanged.
-    const ALLOWED_LITERALS: &[&str] = &["Import from En Croissant (Tauri)"];
+    const ALLOWED_FILES: &[&str] = &["brand.rs", "i18n.rs"];
+    const ALLOWED_LITERALS: &[&str] = &[];
 
     fn collect_rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
         for entry in fs::read_dir(dir).unwrap() {
@@ -455,10 +440,7 @@ mod tests {
     #[test]
     fn stable_identity_is_distinct_from_tauri_identity() {
         let stable = stable_identity::BUNDLE_ID;
-        assert_ne!(
-            stable, TAURI_BUNDLE_ID,
-            "stable bundle id must not take over Tauri"
-        );
+        assert_ne!(stable, "org.encroissant.app");
         assert_ne!(stable, "org.encroissant.preview");
         assert_ne!(stable, "org.encroissant.app");
         assert_ne!(stable_identity::DISPLAY_NAME, "En Croissant");

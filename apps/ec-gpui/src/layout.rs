@@ -7,9 +7,9 @@
 //! used below the same 850px container breakpoint and persisted separately.
 
 use super::*;
+pub(crate) use crate::layout_state::{LayoutDirection, LayoutNode, LayoutState, PaneId};
 use crate::theme;
 use crate::ui::tooltip;
-use ec_migration::layout::{LayoutDirection, LayoutNode, PaneId};
 use gpui::{
     AnyElement, Context, CursorStyle, Div, IntoElement, MouseButton, Stateful, Window, div,
     prelude::*, px,
@@ -735,8 +735,8 @@ mod tests {
             "wide drag {before_wide} -> {after_wide}"
         );
         persist_and_wait(cx);
-        let stored = crate::migration::read_saved_tabs(profile.path()).unwrap();
-        assert_eq!(stored.version, crate::migration::TABS_SCHEMA_VERSION);
+        let stored = crate::session_store::read_saved_tabs(profile.path()).unwrap();
+        assert_eq!(stored.version, crate::session_store::TABS_SCHEMA_VERSION);
         let stored_wide = stored
             .windows_state
             .as_ref()
@@ -890,7 +890,7 @@ mod tests {
                 .unwrap()
         });
         persist_and_wait(cx);
-        let stored = crate::migration::read_saved_tabs(profile.path()).unwrap();
+        let stored = crate::session_store::read_saved_tabs(profile.path()).unwrap();
         let stored_compact = stored
             .compact_windows_state
             .as_ref()

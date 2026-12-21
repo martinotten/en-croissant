@@ -527,7 +527,7 @@ spaced repetition so that I improve tactics and remember my lines.
   deck built/synced from my repertoire tree, orientation/start from PGN tags,
   progress/due/unseen counts and session stats, so that I can drill my lines.
   - *Acceptance:* `pages::practice::tests::deck_builds_grades_and_persists_across_correct_and_incorrect`,
-    `pages::practice::tests::imported_migration_deck_and_settings_load`,
+    `pages::practice::tests::existing_practice_deck_and_settings_load`,
     `crates/ec-practice/tests/deck.rs::*`,
     `crates/ec-practice/tests/repertoire.rs::*`.
 - **STORY 6.2.2:** As a player I want the board to ask for my repertoire move,
@@ -539,8 +539,8 @@ spaced repetition so that I improve tactics and remember my lines.
     `crates/ec-practice/tests/parity.rs::matches_committed_typescript_practice_fixture`.
 - **STORY 6.2.3:** As a user I want decks persisted as compact `ec-practice`
   JSON in `<profile>/practice/decks.json` under `deck-<file>-<game>` and
-  settings in `practice/settings.json`, compatible with migrated decks, so that
-  progress survives restarts and import.
+  settings in `practice/settings.json`, compatible with existing preview
+  profiles, so that progress survives restarts.
   - *Acceptance:* `pages::practice::tests::build_rows_*`; settings keys
     `coverage_min_games` and `auto_difficulty`.
 
@@ -684,89 +684,55 @@ executes without my explicit action.
 
 ## Epic 9: Migration from En Croissant (Tauri)
 
-As an existing En Croissant user I want to import my preferences, engines,
-settings, open tabs and practice decks from the Tauri app (or the GPUI preview
-profile) without modifying the source profile, so that switching to Tempozug
-keeps my setup and an intact rollback path.
+**Decision 2026-12-21 ([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)):** Tauri import/export is removed; there is no return to Tauri and nothing is migrated automatically from En Croissant (Tauri). Users add their databases manually using the Databases page help note (Tauri app-data `org.encroissant.app` `db/` and `puzzles/` paths) and **Add database → Open database** (read-only). The only remaining migration is the preview→stable profile copy.
 
-### FEATURE 9.1: First-run welcome and Tauri detection
+### FEATURE 9.1: First-run welcome (Tauri detection removed)
 
-**Status:** Done in GPUI.
+**Status:** Done in GPUI; Tauri detection/Import removed by decision 2026-12-21.
 
 - **STORY 9.1.1:** As a new user I want a welcome screen on first launch (no
   `preferences.json` and no marker) with language and theme selection plus
-  **Import from En Croissant (Tauri)** or **Start fresh**, so that I can choose
-  how to begin.
+  **Start fresh**, so that I can begin with a clean profile.
   - *Acceptance:* `welcome::tests::first_run_shows_welcome_screen_and_controls`,
-    `acceptance::migration::welcome_import_from_tauri_app_data_folder_reloads_workspace`;
+    `welcome::tests::welcome_screen_has_no_tauri_import_when_tauri_data_exists`;
     seeded `preferences.json`, the `first_run_done` marker and `EC_GPUI_PERF`
     runs skip the welcome; locale defaults to the OS locale on first run.
-- **STORY 9.1.2:** As a privacy-conscious user I want Tauri data detection to
-  only `stat` the default Tauri app-data directory (`org.encroissant.app`) and
-  never read Tauri files, and the welcome to pre-fill the import wizard, so that
-  detection has no side effects.
-  - *Acceptance:* `welcome::tests::tauri_app_data_paths_and_detection_only_stat_the_directory`,
-    `welcome::tests::stable_builds_detect_tauri_profile_using_tauri_bundle_id`.
+- **STORY 9.1.2 (removed by decision 2026-12-21):** Tauri app-data detection
+  and the welcome Import button were removed; the welcome screen performs no
+  Tauri reads or stats and shows no import/export controls.
 
 ### FEATURE 9.2: Exporter JSON and manual folder import
 
-**Status:** Done in GPUI with a documented manual-folder gap.
+**Status:** Removed by decision 2026-12-21 ([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)).
 
-- **STORY 9.2.1:** As a migrating user I want Settings → Import (and Help →
-  Import from En Croissant…) to accept an exporter JSON snapshot or a Tauri
-  app-data folder read-only, preview imported/skipped/unsupported counts and
-  expandable item lists with reasons, and Apply atomically to the GPUI profile
-  (`preferences.json` incl. locale/theme/board/sound/shortcuts/recent/engine
-  paths, `engines.json`, `puzzles.json`, `databases.json`, `tabs.json`,
-  `practice/settings.json`, `practice/decks.json`, `directories.json`), so that
-  a switch is transparent.
-  - *Acceptance:* `crates/ec-migration/tests/migration.rs::full_snapshot_maps_allowlisted_preferences_and_reports_gaps`,
-    `invalid_values_are_skipped_individually_without_aborting`,
-    `migration::tests::fixture_apply_writes_all_gpui_profile_stores`,
-    `licensed_piece_sets_are_imported_and_unlicensed_ones_reported`.
-- **STORY 9.2.2:** As a migrating user I want skipped items reported with
-  reasons, credentials/secrets rejected by allowlist, **Retry skipped** to
-  re-read the same source, and missing-tree tabs reported, so that nothing is
-  silently lost.
-  - *Acceptance:* `ImportReport` carries only key paths/reasons (never raw
-    secret values); `manual_tauri_folder_import_reads_engines_and_databases_and_reports_storage`;
-    Tauri profile is never modified.
-- **GAP 9.2.3:** Manual folder import cannot read WebView
-  `localStorage`/`sessionStorage`
-  ([`crates/ec-migration/src/folder.rs`](../../crates/ec-migration/src/folder.rs));
-  a real Tauri-profile rehearsal on every target is pending (R.3).
+- **STORY 9.2.1 (removed):** Settings → Import and Help → Import from En
+  Croissant…, exporter JSON/folder preview and apply were removed together with
+  `crates/ec-migration`.
+- **STORY 9.2.2 / GAP 9.2.3 (removed):** skipped/unsupported reporting, Retry
+  skipped and the manual-folder WebView-storage gap no longer exist. Old Tauri
+  databases are ordinary files users open with Add database → Open database
+  (read-only; no copy-into-library option), guided by the Databases help note.
 
 ### FEATURE 9.3: Tabs, layout, explorer options and remote engines migration
 
-**Status:** Done in GPUI.
+**Status:** Removed by decision 2026-12-21 ([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)).
 
-- **STORY 9.3.1:** As a migrating user I want open tabs with trees to reopen as
-  analysis tabs (missing-tree tabs skipped and reported), Mosaic
-  `windowsState`/`compactWindowsState` mapped into `tabs.json` v2 when tabs are
-  present (else `NoSessionTabs`), and old/damaged layouts repaired without
-  quarantining the session, so that my workspace looks familiar.
-  - *Acceptance:* `crates/ec-migration/tests/migration.rs::layout_fixture_maps_wide_and_compact_mosaic_state_to_migrated_tabs`,
-    `migration::tests::layout_fixture_applies_to_tabs_json_and_restores_workspace`,
-    `layout::tests::old_or_damaged_layouts_load_and_repair_without_quarantine`.
-- **STORY 9.3.2:** As a migrating user I want React remote engines (ChessDB /
-  Lichess Cloud) mapped with validation into `engines.json`, Lichess/Masters
-  explorer options parsed from `lichess-all-options`/`lichess-master-options`
-  into `database-panel.json`, and removed 3D board/piece names normalised to
-  licensed 2D defaults with a reported reason, so that old preferences still
-  make sense.
-  - *Acceptance:* `crates/ec-migration/tests/migration.rs::remote_engines_map_chessdb_and_lichess_with_validation`,
-    `keybinds.rs::tauri_action` maps all 37 Tauri keymap actions.
+- **STORY 9.3.1 (removed):** Importing Tauri tabs/layouts was removed; the
+  native layout model lives in `layout_state.rs`, and existing preview
+  `tabs.json`/layout JSON still loads (`existing_preview_tabs_and_layout_json_load`,
+  `preview_layout_json_repairs_and_roundtrips`).
+- **STORY 9.3.2 (removed):** Tauri remote-engine/explorer-option migration was
+  removed; native engine and explorer stores keep their existing JSON formats,
+  and loading preferences still normalises removed 3D values to licensed 2D
+  defaults (`settings_hides_3d_controls_and_keeps_migrated_preference`).
 
-### FEATURE 9.4: GPUI profile export and preview→stable profile migration
+### FEATURE 9.4: GPUI profile export (removed) and preview→stable profile migration
 
-**Status:** Done in GPUI.
+**Status:** GPUI profile export removed by decision 2026-12-21; preview→stable profile copy done in GPUI.
 
-- **STORY 9.4.1:** As a GPUI user I want a versioned, allowlisted GPUI profile
-  export snapshot (preferences, keybinds, recent files, directories and opt-in
-  open-tabs/tree snapshot) that never overwrites an existing file, so that
-  settings are portable/backup-able.
-  - *Acceptance:* `migration::tests::export_snapshot_roundtrips_and_never_overwrites`;
-    credential keys excluded.
+- **STORY 9.4.1 (removed):** The GPUI profile export (`build_migration_export`,
+  Settings → Privacy → Data export) only served the migration workflow and was
+  removed with the Tauri import.
 - **STORY 9.4.2:** As a preview user upgrading to stable **Tempozug** I want
   the first stable launch to copy the known preview stores from
   `ec-gpui-preview` into `tempozug` via a private staging directory, fsync,
@@ -857,7 +823,7 @@ it feels like a first-class desktop tool.
   - *Acceptance:* `pages::settings::tests::settings_hides_3d_controls_and_keeps_migrated_preference`.
 - **GAP 10.3.3:** `preferences.spell_check` is persisted/displayed but not
   wired (no GPUI 0.3 platform spell-check API), and `telemetry_enabled` is
-  persisted/migrated but no analytics client exists; the title-bar
+  persisted but no analytics client exists; the title-bar
   Native/Custom row is not applicable (GPUI native decorations). See parity
   checklist readiness items 2, 9 and row 9.
 
@@ -876,9 +842,9 @@ it feels like a first-class desktop tool.
     Settings language choices persist in `preferences.locale`; GPUI-only
     strings use `fallback_pairs()` for en/de/fr and otherwise fall back to
     English.
-- **STORY 10.4.2:** As a migrating user I want my Tauri locale mapped and
-  restricted to supported locales during import, so that my language choice
-  carries over.
+- **STORY 10.4.2 (removed by decision 2026-12-21):** Tauri locale mapping
+  during import was removed with the Tauri import ([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant));
+  locales stored in existing preview profiles are still validated on load.
 
 ### FEATURE 10.5: Accessibility and installed desktop behaviour
 
@@ -941,9 +907,9 @@ are enablers/checks rather than end-user capabilities.
   (`app.tempozug.desktop`), URL scheme (`tempozug://`), profile (`tempozug`)
   and package (`tempozug`), so that no collision or data overwrite occurs.
   - *Acceptance:* exclusive-access profile tests, verified backups and
-    old-app reopen/rollback checks; preview profile migration or welcome/Tauri
-    detection verified on installed builds; release repo/tag prefix and update
-    channel constants verified.
+    old-app reopen/rollback checks; preview profile migration or clean welcome
+    screen (no Tauri import/detection) verified on installed builds; release
+    repo/tag prefix and update channel constants verified.
 - **STORY R.2.2:** As a desktop user I want installed `.pgn` association
   registration/delivery, `file://`/CLI/single-instance forwarding,
   `tempozug://import` deep links, native file dialogs/portal, clipboard edge
@@ -954,19 +920,6 @@ are enablers/checks rather than end-user capabilities.
 - **STORY R.2.3:** As a user I want the installed binary to find packaged AIX
   extension, vision model, sound and assets on every target, and honour the
   configured document/engines/databases/puzzles directories.
-
-### FEATURE R.3: Real Tauri-profile migration rehearsal
-
-**Status:** Gap (open).
-
-- **STORY R.3.1:** As a migrating En Croissant user I want a real Tauri
-  profile imported via exporter JSON and manual folder import on every target,
-  with skipped/unsupported reporting, retry skipped, interrupted-write
-  recovery, reauthentication and rollback verified, so that migration is
-  proven beyond fixtures.
-  - *Acceptance:* real-profile import leaves the Tauri profile byte-identical;
-    changes saved in Tempozug can be reconciled/rolled back per
-    [`GPUI-MIGRATION.md`](../../GPUI-MIGRATION.md#data-migration-and-rollback).
 
 ### FEATURE R.4: Tauri/React verification after 3D removal
 

@@ -232,11 +232,11 @@ impl Workspace {
     fn files_due_badges(&mut self) {
         let mut badges = HashMap::new();
         if let Some(dir) = &self.profile_dir
-            && let Ok(decks) = crate::migration::read_practice_decks(dir)
+            && let Ok(decks) = crate::practice_store::read_practice_decks(dir)
         {
             let now = crate::pages::practice::now_ms();
             for (key, deck) in decks {
-                if let Some((file, game)) = ec_migration::parse_deck_storage_key(&key)
+                if let Some((file, game)) = ec_practice::parse_deck_storage_key(&key)
                     && game == 0
                     && !deck.positions.is_empty()
                 {

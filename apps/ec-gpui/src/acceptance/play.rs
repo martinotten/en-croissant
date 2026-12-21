@@ -18,7 +18,7 @@ fn play_snapshot(
     profile: &Path,
 ) -> serde_json::Value {
     workspace.update(cx, |view, cx| view.write_session_now(cx));
-    let saved = crate::migration::read_saved_tabs(profile).unwrap();
+    let saved = crate::session_store::read_saved_tabs(profile).unwrap();
     let tab = saved
         .tabs
         .iter()

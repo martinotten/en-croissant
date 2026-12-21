@@ -953,7 +953,6 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Ordner gespeichert",
             "Dossier enregistré",
         ),
-        ("Import…", "Importieren…", "Importer…"),
         (
             "Increase font size",
             "Schriftgröße vergrößern",
@@ -1001,21 +1000,10 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Vorhandene Dateien werden nie überschrieben.",
             "Les fichiers existants ne sont jamais écrasés.",
         ),
-        (
-            "Export complete",
-            "Export abgeschlossen",
-            "Exportation terminée",
-        ),
         ("File deleted", "Datei gelöscht", "Fichier supprimé"),
         ("File duplicated", "Datei dupliziert", "Fichier dupliqué"),
-        (
-            "Import applied",
-            "Import angewendet",
-            "Importation appliquée",
-        ),
         ("Moved", "Verschoben", "Déplacé"),
         ("Open folder", "Ordner öffnen", "Ouvrir le dossier"),
-        ("items skipped", "Einträge übersprungen", "éléments ignorés"),
         (
             "Confirm reset practice data",
             "Zurücksetzen der Übungsdaten bestätigen",
@@ -1185,11 +1173,6 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Gespeicherte lokale UCI-Engines und Optionen verwalten",
             "Gérer les moteurs UCI locaux enregistrés et leurs options",
         ),
-        (
-            "Save preferences, shortcuts, recent file paths and custom folders for future migration.",
-            "Einstellungen, Tastenkürzel, zuletzt geöffnete Dateipfade und benutzerdefinierte Ordner für eine spätere Migration speichern.",
-            "Enregistrer les préférences, les raccourcis, les chemins des fichiers récents et les dossiers personnalisés pour une migration ultérieure.",
-        ),
         (" (file missing)", " (Datei fehlt)", " (fichier manquant)"),
         ("ELO ?", "Elo ?", "Elo ?"),
         ("Engine ELO", "Engine-Elo", "Elo du moteur"),
@@ -1341,48 +1324,7 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Willkommen bei En Croissant",
             "Bienvenue dans En Croissant",
         ),
-        (
-            "This app keeps its own profile. Bring your data from En Croissant, or start fresh.",
-            "Diese App verwendet ein eigenes Profil. Übernimm deine Daten aus En Croissant oder starte neu.",
-            "Cette application utilise son propre profil. Importez vos données depuis En Croissant ou repartez de zéro.",
-        ),
-        (
-            "Existing En Croissant data found at {path}",
-            "Vorhandene En-Croissant-Daten gefunden unter {path}",
-            "Données En Croissant existantes trouvées dans {path}",
-        ),
-        (
-            "No existing En Croissant data found at the default location.",
-            "Keine vorhandenen En-Croissant-Daten am Standardspeicherort gefunden.",
-            "Aucune donnée En Croissant existante trouvée à l’emplacement par défaut.",
-        ),
-        (
-            "For open tabs and unsaved trees, export a migration JSON from En Croissant (Tauri).",
-            "Für offene Tabs und ungespeicherte Zugbäume exportiere eine Migrations-JSON aus En Croissant (Tauri).",
-            "Pour les onglets ouverts et les arbres non enregistrés, exportez un JSON de migration depuis En Croissant (Tauri).",
-        ),
-        (
-            "Import from En Croissant…",
-            "Aus En Croissant importieren…",
-            "Importer depuis En Croissant…",
-        ),
-        (
-            "Choose a Tauri folder or export JSON, then apply.",
-            "Tauri-Ordner oder Export-JSON wählen, dann anwenden.",
-            "Choisissez un dossier Tauri ou un JSON d’export, puis appliquez.",
-        ),
         ("Start fresh", "Neu beginnen", "Commencer à zéro"),
-        (
-            "Use a clean profile. Import later from Settings.",
-            "Sauberes Profil starten. Import später in den Einstellungen möglich.",
-            "Utiliser un profil vierge. Import ultérieur depuis les paramètres.",
-        ),
-        (
-            "Preview what will be imported, then apply. The Tauri profile is only read, never modified.",
-            "Vorschau der zu importierenden Daten anzeigen und dann anwenden. Das Tauri-Profil wird nur gelesen, nie verändert.",
-            "Prévisualisez ce qui sera importé, puis appliquez. Le profil Tauri est uniquement lu, jamais modifié.",
-        ),
-        ("Back", "Zurück", "Retour"),
         (
             "3D mode is unavailable: the bundled 3D board and piece assets have an unclear redistribution licence.",
             "Der 3D-Modus ist nicht verfügbar: Die Weiterverbreitungslizenz der mitgelieferten 3D-Brett- und Figuren-Assets ist unklar.",
@@ -1431,6 +1373,22 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Based on {name} by {author}",
             "Basiert auf {name} von {author}",
             "Basé sur {name} par {author}",
+        ),
+        // First-run welcome text and Databases help note (no Tauri import).
+        (
+            "Choose your language and theme to get started.",
+            "Wähle Sprache und Design, um zu beginnen.",
+            "Choisissez votre langue et votre thème pour commencer.",
+        ),
+        (
+            "Use a clean profile.",
+            "Sauberes Profil verwenden.",
+            "Utiliser un profil vierge.",
+        ),
+        (
+            "En Croissant (Tauri) stored databases in the app-data folder for org.encroissant.app, in the db/ and puzzles/ subfolders: macOS ~/Library/Application Support/org.encroissant.app, Windows %APPDATA%\\org.encroissant.app, Linux ~/.local/share/org.encroissant.app. Use Add database → Open database to open a db/ database file; files outside this app's profile are opened read-only.",
+            "En Croissant (Tauri) speicherte Datenbanken im App-Datenordner für org.encroissant.app in den Unterordnern db/ und puzzles/: macOS ~/Library/Application Support/org.encroissant.app, Windows %APPDATA%\\org.encroissant.app, Linux ~/.local/share/org.encroissant.app. Öffne eine Datenbankdatei aus db/ über Datenbank hinzufügen → Datenbank öffnen; Dateien außerhalb des Profils dieser App werden schreibgeschützt geöffnet.",
+            "En Croissant (Tauri) stockait les bases de données dans le dossier de données d’application pour org.encroissant.app, dans les sous-dossiers db/ et puzzles/ : macOS ~/Library/Application Support/org.encroissant.app, Windows %APPDATA%\\org.encroissant.app, Linux ~/.local/share/org.encroissant.app. Utilisez Ajouter une base de données → Ouvrir une base de données pour ouvrir un fichier de db/ ; les fichiers situés hors du profil de cette application sont ouverts en lecture seule.",
         ),
     ]
 }
@@ -2241,56 +2199,11 @@ const EN: &[(&str, &str)] = &[
     ("gpui_robot", "Robot"),
     ("gpui_sfx", "SFX"),
     ("gpui_woodland", "WoodLand"),
-    ("gpui_import", "Import"),
-    ("gpui_import_title", "Import from En Croissant (Tauri)"),
-    (
-        "gpui_import_desc",
-        "Bring preferences, tabs, engines and practice decks from the Tauri app",
-    ),
-    (
-        "gpui_import_intro",
-        "Import preferences, tabs, engines and practice decks from an En Croissant (Tauri) export. The Tauri profile is only read, never modified.",
-    ),
-    (
-        "gpui_import_path_placeholder",
-        "Snapshot JSON or Tauri folder path",
-    ),
-    ("gpui_import_source_aria", "Migration source path"),
-    ("gpui_load_path", "Load path"),
-    ("gpui_choose_export", "Choose export file…"),
-    ("gpui_choose_tauri_folder", "Choose Tauri folder…"),
-    ("gpui_choose_export_prompt", "Choose export JSON"),
-    ("gpui_choose_tauri_prompt", "Choose Tauri app-data folder"),
-    (
-        "gpui_enter_path",
-        "Enter a path to an export file or Tauri folder",
-    ),
-    ("gpui_could_not_read", "Could not read migration source"),
-    ("gpui_import_failed", "Import failed"),
     ("gpui_profile_unavailable", "Profile directory unavailable"),
-    ("gpui_migration_failed", "Migration failed"),
-    ("gpui_nothing_listed", "Nothing listed"),
-    ("gpui_not_yet_supported", "Not yet supported"),
-    ("gpui_obsolete", "Obsolete"),
-    ("gpui_imported", "Imported"),
-    ("gpui_skipped", "Skipped"),
-    ("gpui_unsupported", "Unsupported"),
     ("gpui_notation", "Notation"),
     ("gpui_shortcuts", "Shortcuts"),
     ("gpui_tabs", "Tabs"),
     ("gpui_practice_decks", "Practice decks"),
-    ("gpui_apply_import", "Apply import"),
-    ("gpui_import_complete", "Import complete"),
-    ("gpui_no_preview", "No import preview yet"),
-    (
-        "gpui_no_preview_desc",
-        "Choose an export file or Tauri folder above to preview the import.",
-    ),
-    (
-        "gpui_retry_hint",
-        "Retry skipped re-reads the same source after fixing missing paths or directories.",
-    ),
-    ("gpui_retry_skipped", "Retry skipped"),
     ("gpui_importing_game", "Importing game…"),
     ("gpui_imported_link", "Imported game link."),
     ("gpui_files_title", "Files"),
@@ -3264,59 +3177,11 @@ const DE: &[(&str, &str)] = &[
     ("gpui_robot", "Roboter"),
     ("gpui_sfx", "SFX"),
     ("gpui_woodland", "Wald"),
-    ("gpui_import", "Importieren"),
-    ("gpui_import_title", "Import aus En Croissant (Tauri)"),
-    (
-        "gpui_import_desc",
-        "Einstellungen, Tabs, Engines und Übungsdecks aus der Tauri-App übernehmen",
-    ),
-    (
-        "gpui_import_intro",
-        "Einstellungen, Tabs, Engines und Übungsdecks aus einem En-Croissant-(Tauri)-Export importieren. Das Tauri-Profil wird nur gelesen, nie verändert.",
-    ),
-    (
-        "gpui_import_path_placeholder",
-        "Pfad zu Snapshot-JSON oder Tauri-Ordner",
-    ),
-    ("gpui_import_source_aria", "Pfad der Migrationsquelle"),
-    ("gpui_load_path", "Pfad laden"),
-    ("gpui_choose_export", "Exportdatei wählen…"),
-    ("gpui_choose_tauri_folder", "Tauri-Ordner wählen…"),
-    ("gpui_choose_export_prompt", "Export-JSON wählen"),
-    ("gpui_choose_tauri_prompt", "Tauri-App-Datenordner wählen"),
-    (
-        "gpui_enter_path",
-        "Pfad zu einer Exportdatei oder einem Tauri-Ordner eingeben",
-    ),
-    (
-        "gpui_could_not_read",
-        "Migrationsquelle konnte nicht gelesen werden",
-    ),
-    ("gpui_import_failed", "Import fehlgeschlagen"),
     ("gpui_profile_unavailable", "Profilordner nicht verfügbar"),
-    ("gpui_migration_failed", "Migration fehlgeschlagen"),
-    ("gpui_nothing_listed", "Nichts aufgeführt"),
-    ("gpui_not_yet_supported", "Noch nicht unterstützt"),
-    ("gpui_obsolete", "Veraltet"),
-    ("gpui_imported", "Importiert"),
-    ("gpui_skipped", "Übersprungen"),
-    ("gpui_unsupported", "Nicht unterstützt"),
     ("gpui_notation", "Notation"),
     ("gpui_shortcuts", "Tastenkürzel"),
     ("gpui_tabs", "Tabs"),
     ("gpui_practice_decks", "Übungsdecks"),
-    ("gpui_apply_import", "Import übernehmen"),
-    ("gpui_import_complete", "Import abgeschlossen"),
-    ("gpui_no_preview", "Noch keine Importvorschau"),
-    (
-        "gpui_no_preview_desc",
-        "Exportdatei oder Tauri-Ordner oben wählen, um den Import anzuzeigen.",
-    ),
-    (
-        "gpui_retry_hint",
-        "„Übersprungene erneut versuchen“ liest die gleiche Quelle nach dem Beheben fehlender Pfade oder Ordner neu ein.",
-    ),
-    ("gpui_retry_skipped", "Übersprungene erneut versuchen"),
     ("gpui_importing_game", "Partie wird importiert…"),
     ("gpui_imported_link", "Spiel-Link importiert."),
     ("gpui_files_title", "Dateien"),
@@ -4374,65 +4239,11 @@ const FR: &[(&str, &str)] = &[
     ("gpui_robot", "Robot"),
     ("gpui_sfx", "SFX"),
     ("gpui_woodland", "Forêt"),
-    ("gpui_import", "Importer"),
-    ("gpui_import_title", "Importer depuis En Croissant (Tauri)"),
-    (
-        "gpui_import_desc",
-        "Importer les préférences, onglets, moteurs et paquets d’entraînement de l’application Tauri",
-    ),
-    (
-        "gpui_import_intro",
-        "Importer les préférences, onglets, moteurs et paquets d’entraînement depuis un export En Croissant (Tauri). Le profil Tauri est uniquement lu, jamais modifié.",
-    ),
-    (
-        "gpui_import_path_placeholder",
-        "Chemin du JSON ou du dossier Tauri",
-    ),
-    (
-        "gpui_import_source_aria",
-        "Chemin de la source de migration",
-    ),
-    ("gpui_load_path", "Charger le chemin"),
-    ("gpui_choose_export", "Choisir un fichier d’export…"),
-    ("gpui_choose_tauri_folder", "Choisir un dossier Tauri…"),
-    ("gpui_choose_export_prompt", "Choisir le JSON d’export"),
-    (
-        "gpui_choose_tauri_prompt",
-        "Choisir le dossier de données Tauri",
-    ),
-    (
-        "gpui_enter_path",
-        "Saisissez un chemin vers un fichier d’export ou un dossier Tauri",
-    ),
-    (
-        "gpui_could_not_read",
-        "Impossible de lire la source de migration",
-    ),
-    ("gpui_import_failed", "Échec de l’import"),
     ("gpui_profile_unavailable", "Dossier de profil indisponible"),
-    ("gpui_migration_failed", "Échec de la migration"),
-    ("gpui_nothing_listed", "Aucun élément"),
-    ("gpui_not_yet_supported", "Pas encore pris en charge"),
-    ("gpui_obsolete", "Obsolète"),
-    ("gpui_imported", "Importés"),
-    ("gpui_skipped", "Ignorés"),
-    ("gpui_unsupported", "Non pris en charge"),
     ("gpui_notation", "Notation"),
     ("gpui_shortcuts", "Raccourcis"),
     ("gpui_tabs", "Onglets"),
     ("gpui_practice_decks", "Paquets d’entraînement"),
-    ("gpui_apply_import", "Appliquer l’import"),
-    ("gpui_import_complete", "Import terminé"),
-    ("gpui_no_preview", "Aucun aperçu d’import"),
-    (
-        "gpui_no_preview_desc",
-        "Choisissez un fichier d’export ou un dossier Tauri ci-dessus pour prévisualiser l’import.",
-    ),
-    (
-        "gpui_retry_hint",
-        "« Réessayer les éléments ignorés » relit la même source après avoir corrigé les chemins ou dossiers manquants.",
-    ),
-    ("gpui_retry_skipped", "Réessayer les éléments ignorés"),
     ("gpui_importing_game", "Importation de la partie…"),
     ("gpui_imported_link", "Lien de partie importé."),
     ("gpui_files_title", "Fichiers"),
@@ -4842,5 +4653,23 @@ mod tests {
         );
         activate("en");
         assert_eq!(text("Welcome to Tempozug"), "Welcome to Tempozug");
+    }
+    #[test]
+    fn first_run_welcome_and_database_help_strings_are_localized() {
+        activate("de-DE");
+        assert_eq!(
+            text(crate::brand::WELCOME_INTRO),
+            "Wähle Sprache und Design, um zu beginnen."
+        );
+        assert_eq!(text("Start fresh"), "Neu beginnen");
+        assert_eq!(text("Use a clean profile."), "Sauberes Profil verwenden.");
+        activate("fr-FR");
+        assert_eq!(
+            text(crate::brand::WELCOME_INTRO),
+            "Choisissez votre langue et votre thème pour commencer."
+        );
+        assert_eq!(text("Start fresh"), "Commencer à zéro");
+        assert_eq!(text("Use a clean profile."), "Utiliser un profil vierge.");
+        activate("en");
     }
 }

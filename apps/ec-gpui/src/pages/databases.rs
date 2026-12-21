@@ -236,11 +236,6 @@ pub(crate) struct DatabaseService {
 
 impl Databases {
     #[cfg(test)]
-    pub(crate) fn state_ref(&self) -> &DatabaseProfileState {
-        &self.state
-    }
-
-    #[cfg(test)]
     pub(crate) fn panel_stats_error(&self) -> Option<String> {
         self.panel.stats_error.clone()
     }
@@ -7003,6 +6998,28 @@ fn alert_box(message: String, color: gpui::Rgba, icon_name: Option<&'static str>
     row.child(div().flex_1().min_w_0().child(message))
 }
 
+fn databases_import_help_note() -> Div {
+    div()
+        .debug_selector(|| "db-import-help".into())
+        .flex()
+        .items_start()
+        .gap(px(8.))
+        .p(px(10.))
+        .rounded(px(theme::RADIUS_SM))
+        .border_1()
+        .border_color(theme::border())
+        .bg(theme::surface())
+        .child(icon("info-circle", 16., theme::dimmed()))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_size(px(theme::scaled_font(theme::FONT_XS)))
+                .text_color(theme::dimmed())
+                .child(t(crate::brand::TAURI_DATABASES_HELP)),
+        )
+}
+
 fn ellipsis_text(text: impl Into<String>, size: f32, color: gpui::Rgba) -> Div {
     div()
         .min_w_0()
@@ -7240,6 +7257,12 @@ impl Workspace {
                                 .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t("Add a database to get started")),
+                        )
+                        .child(
+                            div()
+                                .w_full()
+                                .max_w(px(560.))
+                                .child(databases_import_help_note()),
                         )
                     }),
             );
@@ -8360,7 +8383,8 @@ impl Workspace {
                                     .child(t(
                                         "Opened files are remembered in the GPUI profile and can be converted from copies if they use the legacy format.",
                                     )),
-                            );
+                            )
+                            .child(databases_import_help_note());
                         if !self.databases.add_error.is_empty() {
                             content = content.child(alert_box(
                                 self.databases.add_error.clone(),
@@ -15873,5 +15897,50 @@ mod tests {
         workspace.update(cx, |view, cx| view.database_close_add_dialog(cx));
         cx.run_until_parked();
         assert!(!workspace.read_with(cx, |view, _| view.databases.add_open));
+    }
+    #[gpui::test]
+    fn existing_preview_databases_json_loads(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let opened = profile.path().join("legacy.duckdb");
+        std::fs::write(
+            profile.path().join(STATE_FILE),
+            serde_json::json!({
+                "opened": [opened],
+                "reference": opened,
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let raw = std::fs::read(profile.path().join(STATE_FILE)).unwrap();
+        let parsed: DatabaseProfileState = serde_json::from_slice(&raw).unwrap();
+        assert_eq!(parsed.opened, vec![opened.clone()]);
+        assert_eq!(parsed.reference, Some(opened.clone()));
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        workspace.read_with(cx, |view, _| {
+            assert_eq!(view.databases.state.opened, vec![opened.clone()]);
+        });
+    }
+    #[gpui::test]
+    fn databases_help_note_lists_tauri_paths_in_empty_state_and_open_dialog(
+        cx: &mut TestAppContext,
+    ) {
+        let profile = tempfile::tempdir().unwrap();
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| view.show_databases_page(cx));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("db-import-help").is_some());
+        click_id(cx, "db-add-plus");
+        click_id(cx, "db-add-tab-open");
+        assert!(cx.debug_bounds("db-import-help").is_some());
+        crate::i18n::activate("de-DE");
+        let de = crate::i18n::text(crate::brand::TAURI_DATABASES_HELP);
+        assert!(de.starts_with("En Croissant (Tauri) speicherte"), "{de}");
+        assert!(de.contains("org.encroissant.app"));
+        crate::i18n::activate("fr-FR");
+        let fr = crate::i18n::text(crate::brand::TAURI_DATABASES_HELP);
+        assert!(fr.starts_with("En Croissant (Tauri) stockait"), "{fr}");
+        assert!(fr.contains("org.encroissant.app"));
+        crate::i18n::activate("en");
     }
 }

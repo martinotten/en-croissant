@@ -2,9 +2,9 @@
 
 The static decomposition below covers the native GPUI application and the
 shared Rust crates from [`crates/`](../../crates). The shipping React/Tauri
-application (`src/`, `src-tauri/`) is shown only as the migration source and
-behaviour reference; it reuses the shared service crates that are also used by
-the native app. Detailed behaviour is documented in
+application (`src/`, `src-tauri/`) is shown only as the behaviour reference and
+fallback until removal; it reuses the shared service crates that are also used
+by the native app. Detailed behaviour is documented in
 [`docs/gpui/parity-checklist.md`](../gpui/parity-checklist.md) and
 [`apps/ec-gpui/README.md`](../../apps/ec-gpui/README.md).
 
@@ -30,7 +30,6 @@ flowchart TB
     domain["ec-domain"]
     game["ec-game"]
     i18n["ec-i18n"]
-    migration["ec-migration"]
     practice["ec-practice"]
     puzzles["ec-puzzles"]
     services["ec-services"]
@@ -42,7 +41,6 @@ flowchart TB
   gpui --> domain
   gpui --> game
   gpui --> i18n
-  gpui --> migration
   gpui --> practice
   gpui --> puzzles
   gpui --> services
@@ -53,10 +51,6 @@ flowchart TB
   tauri --> puzzles
   tauri --> services
 
-  migration --> domain
-  migration --> i18n
-  migration --> sound
-  migration --> practice
   practice --> domain
   practice --> puzzles
   services --> domain
@@ -77,23 +71,26 @@ framework and shared with whichever shell is shipping. `apps/ec-gpui` owns
 only GPUI state, rendering, actions and desktop integration. `ec-domain` is the
 dependency-free core; `ec-db`, `ec-game` and `ec-services` are already consumed
 by both the Tauri host and the GPUI app; `ec-accounts`, `ec-practice`,
-`ec-migration`, `ec-i18n` and `ec-sound` are used by the native app. This keeps
-the migration reversible while React remains the release default and lets the
-UI be removed later without touching the core.
+`ec-i18n` and `ec-sound` are used by the native app. `ec-migration` was
+removed in the 2026-12-21 Tauri-import removal ([ADR-014](09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant));
+the native app now owns its persisted layout model (`layout_state.rs`),
+play-preference value types (`play_preferences.rs`), practice settings/deck
+storage (`practice_store.rs`), tabs/session store (`session_store.rs`) and
+shared profile-file helpers (`profile_files.rs`). This keeps the UI removable
+without touching the core.
 
 ### Contained Building Blocks
 
 | Building block | Location | Responsibility | Interfaces / key types |
 |---|---|---|---|
-| `ec-gpui` | [`apps/ec-gpui`](../../apps/ec-gpui) | Native desktop client: GPUI workspace, pages, board, persistence, desktop integration, background jobs | `Workspace`, `Document`, `save_in_place`, `ProfileWriter` implementation, `LaunchInbox`, `InstanceServer` |
+| `ec-gpui` | [`apps/ec-gpui`](../../apps/ec-gpui) | Native desktop client: GPUI workspace, pages, board, persistence, desktop integration, background jobs | `Workspace`, `Document`, `save_in_place`, `LaunchInbox`, `InstanceServer`; profile persistence modules `layout_state`, `play_preferences`, `practice_store`, `profile_files`, `session_store`, `profile_migration` |
 | `ec-domain` | [`crates/ec-domain`](../../crates/ec-domain) | Pure chess tree, PGN parse/export, annotations, navigation helpers, analysis/report formulas, eval arrows, material | `Tree`, `Node`, `TreeError`, `PgnOptions`, `build_eval_arrows`, report functions |
 | `ec-services` | [`crates/ec-services`](../../crates/ec-services) | UCI analysis stream, game-analysis/report engine loop, optional vision recognizer | `Analysis`, `AnalysisEvent`, `analyze_game`, `Report`, `recognize` (feature `vision`) |
 | `ec-db` | [`crates/ec-db`](../../crates/ec-db) | DuckDB database service, PGN import/export, searches, players, tournaments, collections, legacy conversion | `DbService`, `DbConfig`, `DbProgressSink`, `CancelToken`, `PgnService` |
 | `ec-game` | [`crates/ec-game`](../../crates/ec-game) | Live game manager, clocks, opening books, engine play | `GameManager`, `GameConfig`, `GameState`, `GameEvent`, `GameEventSink` |
 | `ec-accounts` | [`crates/ec-accounts`](../../crates/ec-accounts) | Lichess/Chess.com accounts, OAuth, keyring credentials, HTTP abstraction, explorer/tablebase/ChessDB/cloud lookups, network downloads, catalogs | `AccountsService`, `HttpClient`, `CredentialStore`, `NetworkClient`, `CatalogClient`, `ExplorerClient` |
 | `ec-puzzles` | [`crates/ec-puzzles`](../../crates/ec-puzzles) | Puzzle database access and FSRS scheduling | `PuzzleService`, `PuzzleSession`, `Fsrs`, `Card`, `Grade` |
-| `ec-practice` | [`crates/ec-practice`](../../crates/ec-practice) | Repertoire deck building, due-card selection, drill state machine, coverage/gaps | `PracticeData`, `PracticeSession`, `build_deck`, `sync_deck`, `PracticeState` |
-| `ec-migration` | [`crates/ec-migration`](../../crates/ec-migration) | Validates Tauri migration snapshots and folders into a typed import plan; no UI or profile writes | `MigrationExportV1`, `plan_import_json`, `ImportPlan`, `ProfileWriter` |
+| `ec-practice` | [`crates/ec-practice`](../../crates/ec-practice) | Repertoire deck building, due-card selection, drill state machine, coverage/gaps, deck storage keys | `PracticeData`, `PracticeSession`, `build_deck`, `sync_deck`, `PracticeState`, `parse_deck_storage_key` |
 | `ec-i18n` | [`crates/ec-i18n`](../../crates/ec-i18n) | Embedded translations from the React catalogs (16 locales) with English fallback and locale mapping | `translate_key`, `translate_english`, `LANGUAGES`, `map_locale`, `canonical_tag` |
 | `ec-sound` | [`crates/ec-sound`](../../crates/ec-sound) | Move-sound selection, throttling, MP3 decode cache and rodio playback | `SoundPlayer`, `SoundSink`, `PlayRequest`, `resolve_sound_dir` |
 
@@ -102,15 +99,20 @@ UI be removed later without touching the core.
 - **Purpose/Responsibility.** Single-window GPUI application. One `Workspace`
   entity ([`main.rs`](../../apps/ec-gpui/src/main.rs)) owns preferences,
   pages, tabs (`Vec<Entity<Document>>`), analysis, play, puzzles, databases,
-  accounts, catalog, updates, sound, launch inbox and migration state. Pages
-  render the Board, Play, Puzzles, Accounts, Engines, Databases, Files, Home
-  and Settings views.
+  accounts, catalog, updates, sound and launch inbox. Pages render the Board,
+  Play, Puzzles, Accounts, Engines, Databases, Files, Home and Settings views.
 - **Interfaces.** `Workspace` (private crate API); `Document` provides
   per-tab tree state, dirty tracking, undo/redo snapshots and origin metadata
   ([`document.rs`](../../apps/ec-gpui/src/document.rs)); `save` exposes
   `save_as`, `save_in_place`, `overwrite_in_place` and `FileFingerprint`
-  ([`save.rs`](../../apps/ec-gpui/src/save.rs)); `migration::GpuiProfileWriter`
-  implements `ec_migration::ProfileWriter`; `LaunchInbox`/`RawLaunch` and
+  ([`save.rs`](../../apps/ec-gpui/src/save.rs)); profile persistence uses
+  `layout_state.rs` (`LayoutState`/`LayoutNode`/`PaneId`),
+  `play_preferences.rs` (`GameInputColor`, `PlayEngine`, `PlayGoMode`,
+  `PlayOpponentSettings`, `PlayTimeControl`, `PlayTimeUnit`),
+  `practice_store.rs` (`PracticeSettingsStore`, `practice/` JSON),
+  `session_store.rs` (`SavedTabs`/`SavedTab`, `tabs.json`),
+  `profile_files.rs` (atomic write/read helpers) and `profile_migration.rs`
+  (preview→stable copy). `LaunchInbox`/`RawLaunch` and
   `parse_launch_args`/`parse_urls` parse CLI and URL input
   ([`launch.rs`](../../apps/ec-gpui/src/launch.rs)); `InstanceServer` and
   `forward` implement single-instance forwarding
@@ -235,27 +237,12 @@ UI be removed later without touching the core.
 - **Interfaces.** `PracticeData`, `PracticeSession`, `PracticeState`,
   `PracticePhase`, `build_deck`, `build_from_tree`, `sync_deck`,
   `update_card_performance`, `compute_tree_coverage`, `node_shapes`,
-  `parse_tree_session_practice`, `deck_storage_key`.
+  `parse_tree_session_practice`, `deck_storage_key`, `parse_deck_storage_key`.
 - **Location.** [`crates/ec-practice/src`](../../crates/ec-practice/src).
 - **Notable tests.** [`tests/deck.rs`](../../crates/ec-practice/tests/deck.rs),
   [`tests/parity.rs`](../../crates/ec-practice/tests/parity.rs),
   [`tests/repertoire.rs`](../../crates/ec-practice/tests/repertoire.rs),
   [`tests/session.rs`](../../crates/ec-practice/tests/session.rs).
-
-### ec-migration
-
-- **Purpose/Responsibility.** Reads the Tauri app's versioned
-  `encroissant-migration` snapshot or a chosen Tauri app-data folder, validates
-  it, drops credentials and maps allowlisted values into a typed `ImportPlan`.
-  Applying is delegated to a `ProfileWriter`; the crate never writes the Tauri
-  profile and has no dependency on Tauri, Specta or GPUI.
-- **Interfaces.** `MigrationExportV1`, `plan_import_json`,
-  `plan_import_value`, `plan_tauri_app_data_dir`, `ImportPlan`,
-  `ProfileWriter { apply(&mut self, &ImportPlan) }`, `FileProfileWriter`,
-  `ReferenceProfile`, `ImportReport`, `LayoutState`, keybind mapping types.
-- **Location.** [`crates/ec-migration/src`](../../crates/ec-migration/src).
-- **Notable tests.** [`tests/migration.rs`](../../crates/ec-migration/tests/migration.rs)
-  and module tests for snapshot planning, keybind mapping and layout.
 
 ### ec-i18n
 
@@ -312,11 +299,6 @@ UI be removed later without touching the core.
 - **`ec_accounts::ProgressSink`**
   ([`ports.rs`](../../crates/ec-accounts/src/ports.rs)): typed progress events
   for downloads/imports; `channel_sink` wraps a bounded `mpsc::Sender`.
-- **`ec_migration::ProfileWriter`**
-  ([`apply.rs`](../../crates/ec-migration/src/apply.rs)): `apply(&mut self,
-  &ImportPlan)`. The GPUI implementation is `GpuiProfileWriter` in
-  [`apps/ec-gpui/src/migration.rs`](../../apps/ec-gpui/src/migration.rs); it
-  merges the plan into the GPUI profile's JSON stores atomically.
 - **`ec_accounts::CredentialStore`**
   ([`credentials.rs`](../../crates/ec-accounts/src/credentials.rs)):
   `set_token`/`get_token`/`delete_token` keyed by provider and username.
@@ -353,8 +335,8 @@ flowchart TB
   end
 
   subgraph persist["Persistence and profiles"]
-    pr1["preferences, profile, session, save, autosave"]
-    pr2["files, window_state, profile_migration, migration, welcome, data"]
+    pr1["preferences, play_preferences, profile, profile_files, session, session_store, practice_store, save, autosave"]
+    pr2["files, layout, layout_state, window_state, profile_migration, welcome, data"]
   end
 
   subgraph platform["Platform integration"]
@@ -394,9 +376,9 @@ flowchart TB
 | `pages/mod.rs` | Pages | Module list and page registration rule |
 | `board.rs`, `pieces.rs`, `board_images.rs`, `shapes.rs`, `setup.rs`, `diagram.rs`, `image_export.rs` | Board and notation | Embedded asset source (icons, pieces, board images), board geometry, drawing shapes, position setup/board-image import, SVG export and read-only SVG metadata import |
 | `document.rs`, `notation.rs`, `comment.rs`, `navigation.rs`, `collection.rs` | Document model | Per-tab `Document` (tree, origin, revision/dirty, undo/redo, auto-save state), notation tree/table layout, rich comment editor, move-tree navigation helpers, PGN file collection indexing |
-| `preferences.rs`, `profile.rs`, `session.rs` | Persistence | Versioned `preferences.json` load/save and profile directory resolution, debounced preference persistence, live `tabs.json` session snapshot/restore with ordered background writes |
+| `preferences.rs`, `play_preferences.rs`, `profile.rs`, `profile_files.rs`, `session.rs`, `session_store.rs`, `practice_store.rs` | Persistence | Versioned `preferences.json` load/save and profile directory resolution, play-preference serde types, atomic profile-file helpers, live `tabs.json` snapshot/restore with ordered background writes, `practice/` settings and deck storage |
 | `save.rs`, `autosave.rs`, `files.rs` | Persistence | Round-trip-verified PGN export, no-clobber Save As, atomic in-place save with fingerprint checks, auto-save debounce/flush/conflict pause, document-directory file browser helpers |
-| `window_state.rs`, `profile_migration.rs`, `migration.rs`, `welcome.rs`, `data.rs` | Persistence / onboarding | Window geometry persistence and display clamping, one-time preview→stable profile copy (stable builds), Tauri import wizard and `GpuiProfileWriter`, first-run welcome/state, log/clear-data/About helpers |
+| `layout_state.rs`, `layout.rs`, `window_state.rs`, `profile_migration.rs`, `welcome.rs`, `data.rs` | Persistence / onboarding | Persisted Mosaic layout model and UI, window geometry persistence/display clamping, one-time preview→stable profile copy (stable builds), first-run welcome (language/theme + Start fresh only), log/clear-data/About helpers |
 | `launch.rs`, `instance.rs`, `resources.rs`, `sound.rs`, `i18n.rs`, `system.rs` | Platform integration | CLI/`file://`/deep-link parsing and launch inbox, single-instance loopback forwarding, packaged resource resolution, app-wide sound player, GPUI translation tables, host memory/hash-size info |
 | `catalog.rs`, `updates.rs`, `fide.rs`, `info.rs`, `player_card.rs`, `review.rs`, `report.rs` | Online and reports | Download-catalog state/UI, GitHub release check (opens release page only), FIDE lookup, game info panel, player profile card, report generation dialog/jobs, report chart/summary |
 | `logs.rs`, `perf.rs` | Diagnostics | Analysis → Logs view and filtering, opt-in frame-time/startup/memory recorder (`EC_GPUI_PERF`) |

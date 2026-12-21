@@ -11,14 +11,15 @@
   [`apps/ec-gpui/src/brand.rs`](../../apps/ec-gpui/src/brand.rs). Bundled
   assets keep their own licence notices (see technical constraints).
 - **Migration and release path.** React/Tauri stays the release default until
-  functional parity, installed-build, migration/rollback and performance gates
-  are green. Only then does the native app become the default (stable channel
+  functional parity, installed-build, preview-profile migration/rollback and
+  performance gates are green. Only then does the native app become the default (stable channel
   **Tempozug**). As soon as parity is reached the default switches to GPUI and
   the React frontend, bindings and Tauri packaging are removed; there is no
   Tauri fallback window and no planned return to Tauri (maintainer decision,
   2026-12-21) ([`GPUI-MIGRATION.md`](../../GPUI-MIGRATION.md),
   [packaging](../gpui/packaging.md#default-switch),
-  [ADR-001](../architecture/09_architecture_decisions.md)).
+  [ADR-001](../architecture/09_architecture_decisions.md),
+  [ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)).
 - **Quality gates.** Every change passes automated gates in CI before review.
   Gates may only get stricter: baselines, thresholds and lint configuration may
   not be relaxed, and an agent review never approves or merges a change
@@ -69,7 +70,7 @@
   GPUI is not vendored ([ADR-002](../architecture/09_architecture_decisions.md)).
 - **UI-framework-free shared crates, no root workspace.** `crates/` holds
   `ec-domain`, `ec-services`, `ec-db`, `ec-game`, `ec-accounts`, `ec-puzzles`,
-  `ec-practice`, `ec-migration`, `ec-i18n` and `ec-sound` as Cargo path
+  `ec-practice`, `ec-i18n` and `ec-sound` as Cargo path
   dependencies; there is no root `Cargo.toml` workspace. CI inspects every
   shared crate's dependency tree and fails on any `tauri` or `gpui` dependency
   ([`.github/workflows/gpui-preview.yml`](../../.github/workflows/gpui-preview.yml),
@@ -89,11 +90,16 @@
   that coalesces evaluations but keeps terminal results). Saved engines are
   never started automatically; only the active tab runs analysis and the user
   selects engines for analysis, play or reports.
-- **Compatibility with Tauri data formats and PGN.** The native app reads
-  exporter JSON snapshots and Tauri app-data folders read-only, maps
-  `tabs.json` v1/v2, React-shaped `engines.json` and preferences, and keeps the
-  keychain service `org.encroissant.accounts` and upstream catalog hosts for
-  now ([ADR-006](../architecture/09_architecture_decisions.md),
+- **Compatibility with existing profile formats and PGN.** En Croissant
+  (Tauri) import/export was removed by decision 2026-12-21
+  ([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant));
+  the Tauri profile is never read or written and users add old databases
+  manually via the Databases help note/Open database. Existing preview profile
+  JSON stays loadable: `preferences.json` (including play preference types),
+  `tabs.json` v1/v2 and layout, `databases.json`, `puzzles.json`, and
+  `practice/` stores, while the keychain service `org.encroissant.accounts`
+  and upstream catalog hosts are kept for now
+  ([ADR-006](../architecture/09_architecture_decisions.md),
   [ADR-008](../architecture/09_architecture_decisions.md)). PGN round-trip
   parity is checked against fixtures exported from the TypeScript
   implementation ([`tests/gpui/fixtures/pgn/cases.json`](../../tests/gpui/fixtures/pgn/cases.json));
@@ -125,8 +131,8 @@
   (`src-tauri/resources/vision/NOTICE-ChessQ`). The non-free 3D board mode
   was removed from both apps and stale 3D preferences map to licensed 2D
   defaults ([ADR-007](../architecture/09_architecture_decisions.md)).
-- **No telemetry.** The native app sends no analytics; the migrated
-  `telemetry_enabled` preference is persisted and displayed but has no client.
+- **No telemetry.** The native app sends no analytics; the persisted
+  `telemetry_enabled` preference is displayed but has no client.
   The React app's PostHog integration is not carried over.
 - **No unsolicited network or update activity.** Catalog downloads, account
   requests and engine downloads happen only on explicit user action. Help →

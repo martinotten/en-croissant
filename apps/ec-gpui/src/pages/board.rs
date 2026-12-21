@@ -3,6 +3,7 @@
 use crate::board::{index, parse_square, piece_path, position, square};
 use crate::fonts::SymbolFallback;
 use crate::i18n::text as t;
+use crate::layout::PaneId;
 use crate::report;
 use crate::shapes;
 use crate::theme::{self, PieceSet};
@@ -12,7 +13,6 @@ use crate::{
     PanelTab, Promote, Save, ShowReport, Workspace,
 };
 use ec_domain::{ScoreValue, Tree};
-use ec_migration::layout::PaneId;
 use gpui::{
     Animation, AnimationExt, AnyElement, Context, CursorStyle, Div, IntoElement, MouseButton,
     Render, ScrollDelta, SharedString, Stateful, Window, div, img, prelude::*, px, rgb,

@@ -41,8 +41,7 @@ sequenceDiagram
     W->>P: load preferences.json from channel profile dir
     alt first run: no preferences.json and no first_run_done marker, not perf
         W->>W: choose OS locale, show WelcomeState
-        W->>W: stat-only detection of default Tauri app-data directory
-        Note over W: User picks language/theme and "Start fresh" or "Import from En Croissant"
+        Note over W: User picks language/theme and "Start fresh" (no Tauri detection/import)
         W->>P: save preferences.json + first_run_done marker on Start fresh
     else existing profile
         W->>W: load puzzles, databases, engines, accounts stores
@@ -62,8 +61,9 @@ sequenceDiagram
   `instance.json` (mode 0600 inside a 0700 directory on Unix) and size/argument
   validation. A second launch exits after forwarding.
 - The first-run welcome screen is gated by the absence of both
-  `preferences.json` and the `first_run_done` marker. Import is only read from
-  the Tauri directory after the user opens the wizard.
+  `preferences.json` and the `first_run_done` marker. It only offers
+  language/theme and **Start fresh**; there is no Tauri detection or import
+  (removed by decision 2026-12-21).
 - Session restore skips `tabs.json` while the welcome screen is open; after
   the welcome completes, `session_ready` enables debounced session writes.
 

@@ -2,7 +2,7 @@
 //!
 //! Uses the UI-free `ec-practice` crate for deck construction/sync, FSRS
 //! scheduling, session state and persisted storage (`practice/decks.json`,
-//! `practice/settings.json` in the same format migration writes).
+//! `practice/settings.json` in the same format as existing preview profiles).
 
 use crate::document::Document;
 use crate::i18n::text as t;
@@ -338,7 +338,7 @@ impl Workspace {
             return true;
         }
         if let Some(dir) = &self.profile_dir
-            && let Ok(decks) = crate::migration::read_practice_decks(dir)
+            && let Ok(decks) = crate::practice_store::read_practice_decks(dir)
         {
             let key = self.practice_key_for_document(doc);
             if decks
@@ -357,7 +357,7 @@ impl Workspace {
 
     fn practice_stored_decks(&self) -> Result<BTreeMap<String, PracticeData>, String> {
         match &self.profile_dir {
-            Some(dir) => crate::migration::read_practice_state(dir).map(|state| state.decks),
+            Some(dir) => crate::practice_store::read_practice_state(dir).map(|state| state.decks),
             None => Ok(BTreeMap::new()),
         }
     }
@@ -645,7 +645,7 @@ impl Workspace {
         let Some(deck) = deck else {
             return;
         };
-        if let Err(error) = crate::migration::save_practice_deck(&dir, &key, &deck) {
+        if let Err(error) = crate::practice_store::save_practice_deck(&dir, &key, &deck) {
             self.practice_ui.error = Some(error);
         }
     }
@@ -653,7 +653,7 @@ impl Workspace {
     pub(crate) fn practice_settings_changed(&mut self) {
         if let Some(dir) = self.profile_dir.clone()
             && let Err(error) =
-                crate::migration::save_practice_settings(&dir, &self.practice_settings)
+                crate::practice_store::save_practice_settings(&dir, &self.practice_settings)
         {
             self.practice_ui.error = Some(error);
         }
@@ -3371,7 +3371,7 @@ mod tests {
                 .collect();
             assert_eq!(answers, ["Nf3", "Bb5"]);
         });
-        let stored = crate::migration::read_practice_decks(profile.path()).unwrap();
+        let stored = crate::practice_store::read_practice_decks(profile.path()).unwrap();
         assert_eq!(stored.get(&key).unwrap().positions.len(), 2);
 
         // Start due practice: the first card is the position after 1.e4 e5.
@@ -3421,7 +3421,7 @@ mod tests {
             );
             assert_eq!(doc.tree.current(), 4);
         });
-        let stored = crate::migration::read_practice_decks(profile.path()).unwrap();
+        let stored = crate::practice_store::read_practice_decks(profile.path()).unwrap();
         let persisted = stored.get(&key).unwrap();
         assert_eq!(persisted.positions[0].card.reps, 1);
         assert_eq!(persisted.logs.len(), 1);
@@ -3460,7 +3460,7 @@ mod tests {
         let confirm = cx.debug_bounds("practice-reset-confirm").unwrap().center();
         cx.simulate_click(confirm, Default::default());
         cx.run_until_parked();
-        let stored = crate::migration::read_practice_decks(profile.path()).unwrap();
+        let stored = crate::practice_store::read_practice_decks(profile.path()).unwrap();
         let reset_deck = stored.get(&key).unwrap();
         assert!(reset_deck.logs.is_empty());
         assert!(
@@ -3472,7 +3472,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn imported_migration_deck_and_settings_load(cx: &mut TestAppContext) {
+    fn existing_practice_deck_and_settings_load(cx: &mut TestAppContext) {
         let profile = tempfile::tempdir().unwrap();
         let docs = tempfile::tempdir().unwrap();
         let pgn = create_repertoire(
@@ -3486,11 +3486,11 @@ mod tests {
         assert_eq!(deck.positions.len(), 2);
         ec_practice::update_card_performance(&mut deck, 0, Grade::Good, now).unwrap();
         let key = ec_practice::deck_storage_key(&pgn.to_string_lossy(), 0);
-        // Same writer format migration uses for practice/decks.json.
-        crate::migration::save_practice_deck(profile.path(), &key, &deck).unwrap();
-        crate::migration::save_practice_settings(
+        // Same writer format as existing preview practice/decks.json.
+        crate::practice_store::save_practice_deck(profile.path(), &key, &deck).unwrap();
+        crate::practice_store::save_practice_settings(
             profile.path(),
-            &crate::migration::PracticeSettingsStore {
+            &crate::practice_store::PracticeSettingsStore {
                 coverage_min_games: 25,
                 auto_difficulty: "2".to_string(),
             },

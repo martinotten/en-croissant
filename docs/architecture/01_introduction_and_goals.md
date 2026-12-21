@@ -18,7 +18,7 @@ release gates (see [Section 11](11_technical_risks.md) and
 [`docs/gpui/packaging.md#default-switch`](../gpui/packaging.md#default-switch)).
 This documentation describes the **target architecture (native GPUI app and
 shared crates)** and covers the Tauri app only where it is still relevant
-(migration source, behaviour reference, fallback).
+(behaviour reference and fallback until removal).
 
 The requirements are documented in [`docs/requirements`](../requirements/)
 (req42). This section only summarises them.
@@ -38,7 +38,7 @@ offline on their own computer, with optional online integrations.
 | F6 | Training | Puzzles with FSRS scheduling; repertoire practice with spaced repetition | [Epic 6](../requirements/04_product-backlog.md#epic-6-puzzles-and-repertoire-training) |
 | F7 | Accounts | Link Lichess / Chess.com accounts, download own games, ratings, FIDE profile | [Epic 7](../requirements/04_product-backlog.md#epic-7-online-accounts-and-imports) |
 | F8 | Engines and downloads | Manage local engines; download engines, databases and puzzle sets on explicit user action | [Epic 8](../requirements/04_product-backlog.md#epic-8-engine-and-resource-management) |
-| F9 | Migration | Import preferences, tabs, engines and decks from an existing En Croissant (Tauri) profile, read-only | [Epic 9](../requirements/04_product-backlog.md#epic-9-migration-from-en-croissant-tauri) |
+| F9 | Migration | Copy an existing preview profile into stable Tempozug on first stable launch; En Croissant (Tauri) import was removed by decision 2026-12-21 (users add databases manually) | [Epic 9](../requirements/04_product-backlog.md#epic-9-migration-from-en-croissant-tauri) |
 | F10 | Desktop integration | Native menus, shortcuts, `.pgn` file association, deep links, single instance, window state, localisation, accessibility | [Epic 10](../requirements/04_product-backlog.md#epic-10-desktop-integration-and-personalisation) |
 
 The detailed workflow inventory with test evidence per workflow is the
@@ -51,7 +51,7 @@ The top five quality goals, in priority order. Measurable scenarios are in
 
 | Priority | Quality goal (ISO 25010) | Concrete meaning |
 |---|---|---|
-| 1 | **Reliability: data integrity** | User games, PGN files, databases and profiles are never lost or silently overwritten. Only Ctrl/Cmd+S and auto-save overwrite the opened file, and only atomically; Save As never overwrites; the Tauri profile is never modified. |
+| 1 | **Reliability: data integrity** | User games, PGN files, databases and profiles are never lost or silently overwritten. Only Ctrl/Cmd+S and auto-save overwrite the opened file, and only atomically; Save As never overwrites; the Tauri profile is never read or modified. |
 | 2 | **Performance efficiency: responsiveness** | The board stays smooth while engines analyse: p95 drag frame time ≤ 16.7 ms at 60 Hz (judgement of GPUI's own 60 Hz pacing deferred, see [ADR-009](09_architecture_decisions.md)); launch and memory clearly better than the Tauri baseline (measured: warm launch 222 ms vs 618 ms, RSS 153 MB vs 321 MB). |
 | 3 | **Functional suitability: parity** | Every workflow of the Tauri app exists in the native app (or has an approved exception) before the default switches. |
 | 4 | **Security and privacy** | Nothing downloads, connects or starts an engine without user action; tokens live in the OS keychain; deep links and single-instance forwarding reject untrusted input. |

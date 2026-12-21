@@ -481,6 +481,7 @@ impl Workspace {
         self.toast(crate::ui::ToastKind::Info, message, cx);
     }
 
+    #[allow(dead_code)]
     pub(crate) fn toast_warning(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
         self.toast(crate::ui::ToastKind::Warning, message, cx);
     }
@@ -721,7 +722,6 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::menu_open_documentation))
             .on_action(cx.listener(Self::menu_clear_saved_data))
             .on_action(cx.listener(Self::menu_open_logs))
-            .on_action(cx.listener(Self::menu_import_from_tauri))
             .on_action(cx.listener(Self::menu_check_for_updates))
             .on_action(cx.listener(Self::menu_show_about))
             .on_action(cx.listener(Self::menu_hide_window))
@@ -893,9 +893,9 @@ mod tests {
         let available = 1232. - 24.;
         let node = crate::layout::default_wide_node(0.46);
         let sizes = crate::layout::pane_sizes(&node, available, 603.);
-        let (left, _) = sizes[&ec_migration::layout::PaneId::Left];
-        let (panel, _) = sizes[&ec_migration::layout::PaneId::TopRight];
-        let (moves, _) = sizes[&ec_migration::layout::PaneId::BottomRight];
+        let (left, _) = sizes[&crate::layout::PaneId::Left];
+        let (panel, _) = sizes[&crate::layout::PaneId::TopRight];
+        let (moves, _) = sizes[&crate::layout::PaneId::BottomRight];
         assert!((left - (available - 14.) * 0.46).abs() < 0.01);
         assert!((panel - moves).abs() < 0.01);
         assert!((left + 14. + panel).abs() <= available + 0.01);

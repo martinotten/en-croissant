@@ -1600,7 +1600,7 @@ impl Workspace {
         let inner_width = (content_width - 24.).max(1.);
         let sizes = crate::layout::pane_sizes(&node, inner_width, content_height);
         let (left_width, left_height) = sizes
-            .get(&ec_migration::layout::PaneId::Left)
+            .get(&crate::layout::PaneId::Left)
             .copied()
             .unwrap_or((inner_width, content_height));
         let width = left_width.min((left_height - 25.).max(140.)).max(220.);
@@ -3558,6 +3558,48 @@ mod tests {
                 "custom puzzles directory should be scanned"
             );
             assert_eq!(view.puzzles_dir(), Some(custom.path().to_path_buf()));
+        });
+    }
+    #[gpui::test]
+    fn existing_preview_puzzles_json_loads(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let db = profile.path().join("puzzles/legacy.duckdb");
+        std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+        std::fs::write(
+            profile.path().join(SETTINGS_FILE),
+            serde_json::json!({
+                "databases": [db],
+                "selected": db,
+                "min_rating": 1200,
+                "max_rating": 1800,
+                "theme": "fork",
+                "hide_rating": true,
+                "progressive": true,
+                "jump_immediately": true,
+                "track_time": false
+            })
+            .to_string(),
+        )
+        .unwrap();
+        cx.update(bind_keys);
+        let profile_dir = profile.path().to_path_buf();
+        let (workspace, cx) = cx.add_window_view(move |_, cx| {
+            let mut view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            view.load_puzzle_state_from_dir(profile_dir.clone(), cx);
+            view
+        });
+        cx.run_until_parked();
+        workspace.read_with(cx, |view, _| {
+            let settings = view.puzzles.settings_ref();
+            assert_eq!(settings.databases, vec![db.clone()]);
+            assert_eq!(settings.selected, Some(db));
+            assert_eq!(settings.min_rating, 1200);
+            assert_eq!(settings.max_rating, 1800);
+            assert_eq!(settings.theme.as_deref(), Some("fork"));
+            assert!(settings.hide_rating);
+            assert!(settings.progressive);
+            assert!(settings.jump_immediately);
+            assert!(!settings.track_time);
         });
     }
 }

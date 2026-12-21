@@ -1,16 +1,18 @@
-//! React `windowsState` / `compactWindowsState` Mosaic layout model.
+//! Persisted React Mosaic layout (`windowsState` / `compactWindowsState`).
 //!
-//! The shipping app stores two layout atoms in `localStorage`:
+//! React's `BoardsPage.tsx` renders a plain `react-mosaic-component` Mosaic
+//! over three fixed leaves (`left`, `topRight`, `bottomRight`). The persisted
+//! JSON shape is kept byte-compatible with existing preview profiles and
+//! `tabs.json` files:
 //!
 //! ```json
 //! { "currentNode": { "direction": "row", "first": "left", "second": ... } }
 //! ```
 //!
-//! Leaves are the three fixed pane ids rendered by `BoardsPage.tsx`
-//! (`left`, `topRight`, `bottomRight`). Branches are `row`/`column` splits
-//! with an optional `splitPercentage` (Mosaic defaults to 50). A `null`
-//! `currentNode` means "use the default layout", matching React's
-//! `currentNode ?? defaultNode`.
+//! Leaves are the three fixed pane ids (`left`, `topRight`, `bottomRight`).
+//! Branches are `row`/`column` splits with an optional `splitPercentage`
+//! (Mosaic defaults to 50). A `null` `currentNode` means "use the default
+//! layout", matching React's `currentNode ?? defaultNode`.
 
 use std::collections::BTreeSet;
 
@@ -19,24 +21,14 @@ use serde_json::Value;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum PaneId {
+pub(crate) enum PaneId {
     Left,
     TopRight,
     BottomRight,
 }
 
 impl PaneId {
-    pub const ALL: [PaneId; 3] = [PaneId::Left, PaneId::TopRight, PaneId::BottomRight];
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            PaneId::Left => "left",
-            PaneId::TopRight => "topRight",
-            PaneId::BottomRight => "bottomRight",
-        }
-    }
-
-    pub fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         Some(match value {
             "left" => PaneId::Left,
             "topRight" => PaneId::TopRight,
@@ -48,7 +40,7 @@ impl PaneId {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum LayoutDirection {
+pub(crate) enum LayoutDirection {
     Row,
     Column,
 }
@@ -59,7 +51,7 @@ fn default_split_percentage() -> f32 {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
-pub enum LayoutNode {
+pub(crate) enum LayoutNode {
     Leaf(PaneId),
     Split {
         direction: LayoutDirection,
@@ -71,11 +63,11 @@ pub enum LayoutNode {
 }
 
 impl LayoutNode {
-    pub fn leaf(pane: PaneId) -> Self {
+    pub(crate) fn leaf(pane: PaneId) -> Self {
         Self::Leaf(pane)
     }
 
-    pub fn split(
+    pub(crate) fn split(
         direction: LayoutDirection,
         first: LayoutNode,
         second: LayoutNode,
@@ -90,7 +82,8 @@ impl LayoutNode {
     }
 
     /// React `defaultWideNode`: left board, right column of panel + moves.
-    pub fn default_wide() -> Self {
+    #[cfg(test)]
+    pub(crate) fn default_wide() -> Self {
         Self::split(
             LayoutDirection::Row,
             Self::leaf(PaneId::Left),
@@ -105,7 +98,7 @@ impl LayoutNode {
     }
 
     /// React `defaultCompactNode`: board above the panel tab strip.
-    pub fn default_compact() -> Self {
+    pub(crate) fn default_compact() -> Self {
         Self::split(
             LayoutDirection::Column,
             Self::leaf(PaneId::Left),
@@ -114,42 +107,14 @@ impl LayoutNode {
         )
     }
 
-    pub fn validate(&self) -> Result<(), String> {
-        let mut seen = BTreeSet::new();
-        self.validate_unique(&mut seen)
-    }
-
-    fn validate_unique(&self, seen: &mut BTreeSet<PaneId>) -> Result<(), String> {
-        match self {
-            LayoutNode::Leaf(pane) => {
-                if !seen.insert(*pane) {
-                    return Err(format!("duplicate pane `{}`", pane.as_str()));
-                }
-                Ok(())
-            }
-            LayoutNode::Split {
-                first,
-                second,
-                split_percentage,
-                ..
-            } => {
-                if !split_percentage.is_finite() || !(0.0..=100.0).contains(split_percentage) {
-                    return Err(format!(
-                        "split percentage must be between 0 and 100, got {split_percentage}"
-                    ));
-                }
-                first.validate_unique(seen)?;
-                second.validate_unique(seen)
-            }
-        }
-    }
-
-    pub fn leaves(&self) -> Vec<PaneId> {
+    #[cfg(test)]
+    pub(crate) fn leaves(&self) -> Vec<PaneId> {
         let mut leaves = Vec::new();
         self.collect_leaves(&mut leaves);
         leaves
     }
 
+    #[cfg(test)]
     fn collect_leaves(&self, leaves: &mut Vec<PaneId>) {
         match self {
             LayoutNode::Leaf(pane) => leaves.push(*pane),
@@ -162,7 +127,7 @@ impl LayoutNode {
 
     /// Looks up the split at a Mosaic path (`""` root, `first`, `second`,
     /// `second.first`, ...).
-    pub fn split_at(&self, path: &str) -> Option<(LayoutDirection, f32)> {
+    pub(crate) fn split_at(&self, path: &str) -> Option<(LayoutDirection, f32)> {
         let mut node = self;
         if !path.is_empty() {
             for component in path.split('.') {
@@ -184,7 +149,7 @@ impl LayoutNode {
         }
     }
 
-    pub fn set_split_at(&mut self, path: &str, percentage: f32) -> bool {
+    pub(crate) fn set_split_at(&mut self, path: &str, percentage: f32) -> bool {
         if !percentage.is_finite() {
             return false;
         }
@@ -213,7 +178,7 @@ impl LayoutNode {
 
     /// Repairs a React layout value by dropping unknown/duplicate leaves and
     /// clamping invalid split percentages instead of rejecting the session.
-    pub fn repair_from_value(value: &Value) -> Option<Self> {
+    pub(crate) fn repair_from_value(value: &Value) -> Option<Self> {
         let mut seen = BTreeSet::new();
         repair_node(value, &mut seen)
     }
@@ -263,61 +228,16 @@ fn repair_node(value: &Value, seen: &mut BTreeSet<PaneId>) -> Option<LayoutNode>
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct LayoutState {
+pub(crate) struct LayoutState {
     #[serde(default)]
-    pub current_node: Option<LayoutNode>,
+    pub(crate) current_node: Option<LayoutNode>,
 }
 
 impl LayoutState {
-    pub fn new(current_node: Option<LayoutNode>) -> Self {
-        Self { current_node }
-    }
-
-    pub fn default_wide() -> Self {
-        Self {
-            current_node: Some(LayoutNode::default_wide()),
-        }
-    }
-
-    pub fn default_compact() -> Self {
-        Self {
-            current_node: Some(LayoutNode::default_compact()),
-        }
-    }
-
-    pub fn node_or(&self, default: LayoutNode) -> LayoutNode {
-        self.current_node.clone().unwrap_or(default)
-    }
-
-    /// Strictly parses one React `windowsState` localStorage value.
-    pub fn from_react_json(raw: &str) -> Result<Self, String> {
-        let value: Value =
-            serde_json::from_str(raw).map_err(|error| format!("invalid JSON: {error}"))?;
-        Self::from_react_value(&value)
-    }
-
-    pub fn from_react_value(value: &Value) -> Result<Self, String> {
-        let Some(object) = value.as_object() else {
-            return Err("layout state must be a JSON object".into());
-        };
-        let Some(current) = object.get("currentNode") else {
-            return Err("layout state is missing `currentNode`".into());
-        };
-        if current.is_null() {
-            return Ok(Self { current_node: None });
-        }
-        let node: LayoutNode = serde_json::from_value(current.clone())
-            .map_err(|error| format!("invalid Mosaic layout: {error}"))?;
-        node.validate()?;
-        Ok(Self {
-            current_node: Some(node),
-        })
-    }
-
     /// Lenient parser used when restoring `tabs.json`: repairs bad/unknown
     /// panes and percentages, returning `None` only when there is no layout
     /// value to repair.
-    pub fn repair_from_value(value: &Value) -> Option<Self> {
+    pub(crate) fn repair_from_value(value: &Value) -> Option<Self> {
         let object = value.as_object()?;
         let current = object.get("currentNode")?;
         if current.is_null() {
@@ -330,14 +250,35 @@ impl LayoutState {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-pub struct LayoutPlan {
-    pub windows_state: Option<LayoutState>,
-    pub compact_windows_state: Option<LayoutState>,
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-impl LayoutPlan {
-    pub fn is_empty(&self) -> bool {
-        self.windows_state.is_none() && self.compact_windows_state.is_none()
+    #[test]
+    fn preview_layout_json_repairs_and_roundtrips() {
+        let raw = r#"{"currentNode":{"direction":"row","first":"left","second":{"direction":"column","first":"topRight","second":"bottomRight","splitPercentage":42.5},"splitPercentage":58}}"#;
+        let state: LayoutState = serde_json::from_str(raw).unwrap();
+        let node = state.current_node.clone().unwrap();
+        assert_eq!(
+            node.leaves(),
+            vec![PaneId::Left, PaneId::TopRight, PaneId::BottomRight]
+        );
+        assert_eq!(node.split_at(""), Some((LayoutDirection::Row, 58.0)));
+        assert_eq!(
+            node.split_at("second"),
+            Some((LayoutDirection::Column, 42.5))
+        );
+        let repaired = LayoutState::repair_from_value(
+            &serde_json::from_str(r#"{"currentNode":{"direction":"row","first":"left","second":"left","splitPercentage":150}}"#).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(repaired.current_node, Some(LayoutNode::Leaf(PaneId::Left)));
+        let serialized = serde_json::to_string(&state).unwrap();
+        let reparsed: LayoutState = serde_json::from_str(&serialized).unwrap();
+        assert_eq!(reparsed, state);
+        assert_eq!(
+            LayoutState::repair_from_value(&serde_json::json!({"currentNode": null})),
+            Some(LayoutState::default())
+        );
     }
 }

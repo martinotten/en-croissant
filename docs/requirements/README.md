@@ -22,3 +22,11 @@ documented with arc42 in [`docs/architecture`](../architecture/README.md).
 
 The workflow-level evidence (tests per workflow, platform coverage) is kept in
 the [parity checklist](../gpui/parity-checklist.md).
+
+The requirements are grouped by req42 sections; Epic 9 keeps its historical
+heading `Epic 9: Migration from En Croissant (Tauri)` for stable anchors even
+though the Tauri import was removed on 2026-12-21 (ADR-014) and only the
+preview→stable profile copy remains. Cross-links use requirement identifiers
+(BG-n, Epic/Feature/Story, QR-n, RISK-n, A-n) and architecture identifiers
+(ADR-n, R-n, TD-n); `python3 -I /tmp/opencode/check_docs.py .` validates links
+and anchors in `docs/architecture` and `docs/requirements`.

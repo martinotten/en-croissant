@@ -35,6 +35,21 @@ pub fn deck_storage_key(file: &str, game: i64) -> String {
     format!("{DECK_STORAGE_KEY_PREFIX}{file}-{game}")
 }
 
+/// Parses a dynamic practice deck key `deck-<file>-<game>` into its file and
+/// game number (the inverse of [`deck_storage_key`]).
+pub fn parse_deck_storage_key(key: &str) -> Option<(String, i64)> {
+    let rest = key.strip_prefix(DECK_STORAGE_KEY_PREFIX)?;
+    let (file, game) = rest.rsplit_once('-')?;
+    let game: i64 = game.parse().ok()?;
+    if game < 0 {
+        return None;
+    }
+    if deck_storage_key(file, game) != key {
+        return None;
+    }
+    Some((file.to_string(), game))
+}
+
 /// Outcome of reading a deck out of storage with the shipping app's
 /// reset-on-invalid behaviour.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -206,4 +221,25 @@ pub fn parse_tree_session_practice(raw: &str) -> Option<TreeSessionPractice> {
         version,
         practice_path,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_canonical_deck_storage_keys() {
+        assert_eq!(
+            parse_deck_storage_key("deck-/games/repertoire.pgn-0"),
+            Some(("/games/repertoire.pgn".to_string(), 0))
+        );
+        assert_eq!(parse_deck_storage_key("deck--0"), Some((String::new(), 0)));
+        assert_eq!(parse_deck_storage_key("deck-no-game"), None);
+        assert_eq!(
+            parse_deck_storage_key("deck-a-7"),
+            Some(("a".to_string(), 7))
+        );
+        assert_eq!(parse_deck_storage_key("other-a-1"), None);
+        assert_eq!(parse_deck_storage_key("deck-a-x"), None);
+    }
 }

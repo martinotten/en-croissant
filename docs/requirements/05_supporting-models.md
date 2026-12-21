@@ -49,7 +49,7 @@ erDiagram
 | `Node` | [`crates/ec-domain/src/lib.rs`](../../crates/ec-domain/src/lib.rs) | `san`, `children` (index 0 mainline, later variations), `starting_comments`, `comments`, `nags`, `fen`, `score` (from `[%eval ...]` or report), `wdl` (in-memory only). Root has empty `san`. |
 | `Tree` | [`crates/ec-domain/src/lib.rs`](../../crates/ec-domain/src/lib.rs) | `nodes`, `parents`, `current`, `tags` tag pairs, `result` (default `*`); editable annotated PGN tree with undo snapshots in the UI document. |
 | `Document` | [`apps/ec-gpui/src/document.rs`](../../apps/ec-gpui/src/document.rs) | `tree`, `source` PGN collection, `index`, `path`, `file_state` fingerprint, `database: Option<DatabaseOrigin>` (`path`, `game_id`, `managed`, `title`), `new_tab`, `flipped`, `engine`, `lines`, per-tab analysis/database/view flags, `revision`/`saved`/`saving`, `auto_save_paused`, `play: Option<Entity<PlayTab>>`, `practice: Option<PracticeSession>`, undo/redo snapshots (max 64). |
-| `Workspace` | [`apps/ec-gpui/src/main.rs`](../../apps/ec-gpui/src/main.rs) | Owns `documents: Vec<Entity<Document>>`, active tab, pages/sidebar, preferences, analysis, play, puzzles, databases, accounts, catalog, updates, sound, launch inbox and migration state. |
+| `Workspace` | [`apps/ec-gpui/src/main.rs`](../../apps/ec-gpui/src/main.rs) | Owns `documents: Vec<Entity<Document>>`, active tab, pages/sidebar, preferences, analysis, play, puzzles, databases, accounts, catalog, updates, sound and launch inbox. |
 | `PlayTab` / `PlayPhase` | [`apps/ec-gpui/src/pages/play.rs`](../../apps/ec-gpui/src/pages/play.rs) | UI phase `Setup`, `Playing`, `Finished`; setup, live game state, clocks, moves, engine choices, result; `PlaySnapshot` persists settings/clocks/moves/result for restore. |
 | `GameState` / `GameStatus` | [`crates/ec-game/src/types.rs`](../../crates/ec-game/src/types.rs) | `game_id`, `status` (`Playing` or `Finished { result }`), `initial_fen`, `moves`, `current_fen`, `ply`, `turn`, clocks, player names; result variants `WhiteWins`/`BlackWins` with `Checkmate`, `Timeout`, `Resignation`, `Abandonment`, or `Draw` with `Stalemate`, `InsufficientMaterial`, `ThreefoldRepetition`, `FiftyMoveRule`, `Agreement`. |
 | `GameMove` | [`crates/ec-game/src/types.rs`](../../crates/ec-game/src/types.rs) | `uci`, `san`, `fen_after`, `clock`, `white_time`, `black_time`. |
@@ -65,19 +65,19 @@ erDiagram
 
 The profile directory is per channel: preview `ec-gpui-preview`, stable
 `tempozug`, override `EC_GPUI_PROFILE` (`apps/ec-gpui/src/preferences.rs`,
-`brand.rs`). All JSON stores use atomic writes.
+`brand.rs`). All JSON stores use atomic writes via `profile_files.rs`.
 
 | Store | Written by | Content |
 |---|---|---|
-| `preferences.json` | `preferences.rs`, `profile.rs` | Appearance/theme, locale, board/piece/notation settings, shortcuts, recent files, sound, engine paths, report/play defaults, network toggle, auto-save, spell-check/telemetry flags, `first_run_done` marker. |
-| `tabs.json` | `session.rs`, `migration.rs` | Schema v2 session: `tabs` (`SavedTab`: id, name, kind, origin, PGN tree, dirty, position, `practice_path`, `origin_path`, `game`, `flipped`, save `fingerprint`, optional `play` snapshot), active tab, side panel, `windowsState`/`compactWindowsState` layouts. |
+| `preferences.json` | `preferences.rs`, `play_preferences.rs`, `profile.rs` | Appearance/theme, locale, board/piece/notation settings, shortcuts, recent files, sound, engine paths, report/play defaults, network toggle, auto-save, spell-check/telemetry flags, `first_run_done` marker. |
+| `tabs.json` | `session.rs`, `session_store.rs` | Schema v2 session: `tabs` (`SavedTab`: id, name, kind, origin, PGN tree, dirty, position, `practice_path`, `origin_path`, `game`, `flipped`, save `fingerprint`, optional `play` snapshot), active tab, side panel, `windowsState`/`compactWindowsState` layouts (layout model in `layout_state.rs`). |
 | `window.json` | `window_state.rs` | Window size, position, maximized state (clamped to a visible display on startup). |
 | `engines.json` | `pages/engines.rs` | Saved local and remote engine profiles (name/version/ELO/options/catalog metadata, `kind: local|chessdb|lichess`). |
 | `databases.json` | `pages/databases.rs` | Known databases and selected reference database. |
 | `puzzles.json`, `puzzle-session.json` | `pages/puzzles.rs` | Puzzle settings and resumable `PuzzleSession` queue/results. |
 | `accounts.json` | `pages/accounts.rs` | Token-free Lichess/Chess.com account sessions and aliases. |
 | `directories.json` | `files.rs`, settings | `document-dir` and custom directory paths. |
-| `practice/decks.json`, `practice/settings.json` | `pages/practice.rs`, `ec-practice` | Practice decks (`deck-<file>-<game>`) and settings (`coverage_min_games`, `auto_difficulty`). |
+| `practice/decks.json`, `practice/settings.json` | `pages/practice.rs`, `practice_store.rs`, `ec-practice` | Practice decks (`deck-<file>-<game>`, parsed by `ec_practice::parse_deck_storage_key`) and settings (`coverage_min_games`, `auto_difficulty`). |
 | `database-panel.json` | `pages/databases.rs` | Lichess/Masters explorer options and reference profile. |
 | `instance.json` | `instance.rs` | Loopback single-instance endpoint + random token file (runtime, not migrated). |
 | `profile_migration.json` | `profile_migration.rs` | Marker of preview→stable copy (source path, timestamp, version); omitted when not migrated. |
@@ -193,23 +193,23 @@ flowchart TD
   Copy -- "failure: log error, stable profile untouched" --> FirstQ
   LoadPrefs --> FirstQ{"First run? No preferences.json, no first_run_done marker, and not EC_GPUI_PERF or seeded profile"}
   FirstQ -- "no" --> Restore["Restore tabs.json (corrupt moved to tabs.json.corrupt-timestamp, old layouts repaired), restore window clamped to visible display"]
-  FirstQ -- "yes" --> Welcome["Welcome screen: language and theme, stat-only detection of Tauri app-data org.encroissant.app"]
-  Welcome -- "Start fresh" --> Marker["Write first_run_done marker"]
-  Welcome -- "Import from En Croissant (Tauri)" --> Wizard["Import wizard prefilled with detected Tauri app-data folder (read-only, no file reads during detection)"]
-  Wizard --> Plan["Parse exporter JSON or manual Tauri folder read-only into allowlisted ImportPlan and report imported/skipped/unsupported items"]
-  Plan --> Apply{"Apply import?"}
-  Apply -- "no / cancel" --> Welcome
-  Apply -- "yes" --> Write["Write GPUI profile stores atomically (preferences, engines, puzzles, databases, tabs, practice decks/settings, directories), source profile never modified, Retry skipped available"]
-  Write --> Marker
+  FirstQ -- "yes" --> Welcome["Welcome screen: language and theme + Start fresh only (no Tauri detection/import)"]
+  Welcome -- "Start fresh" --> Marker["Write preferences.json and first_run_done marker"]
   Marker --> Restore
   Restore --> Workspace["Workspace ready: restored tabs or New Tab chooser"]
 ```
 
 Implementation: startup in [`apps/ec-gpui/src/main.rs`](../../apps/ec-gpui/src/main.rs),
 preview copy in [`profile_migration.rs`](../../apps/ec-gpui/src/profile_migration.rs),
-first-run rule in [`welcome.rs`](../../apps/ec-gpui/src/welcome.rs), import
-planning in [`crates/ec-migration/src/snapshot.rs`](../../crates/ec-migration/src/snapshot.rs)
-and profile writing in [`apps/ec-gpui/src/migration.rs`](../../apps/ec-gpui/src/migration.rs).
+first-run rule and welcome in [`welcome.rs`](../../apps/ec-gpui/src/welcome.rs),
+and profile store loading/writing in [`preferences.rs`](../../apps/ec-gpui/src/preferences.rs),
+[`play_preferences.rs`](../../apps/ec-gpui/src/play_preferences.rs),
+[`practice_store.rs`](../../apps/ec-gpui/src/practice_store.rs),
+[`session_store.rs`](../../apps/ec-gpui/src/session_store.rs) and
+[`profile_files.rs`](../../apps/ec-gpui/src/profile_files.rs). Tauri import
+was removed by decision 2026-12-21 ([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant));
+the Databases page help note lists old Tauri app-data `db/` and `puzzles/`
+paths for manual read-only opening.
 
 Links: Epic [9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri),
 Epic [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation).

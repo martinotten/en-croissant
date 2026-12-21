@@ -3,8 +3,8 @@
 Stakeholders are listed by role first: requirements belong to roles, while the
 person or group filling a role can change. The product is the native GPUI app
 (preview and stable **Tempozug**) and the shared Rust crates; the shipping
-React/Tauri app remains the behaviour reference and migration source until it
-is removed. See
+React/Tauri app remains the behaviour reference and fallback until it is
+removed; there is no planned return to Tauri (ADR-014). See
 [`01_introduction_and_goals.md`](../architecture/01_introduction_and_goals.md#stakeholders)
 for the architecture view of the same group.
 
@@ -16,7 +16,7 @@ for the architecture view of the same group.
 | End user — club player | En Croissant users playing and practising chess | Analysis board, play against engines, puzzles, offline use, responsive UI, safe saving | Primary source of usability and performance quality goals; adoption decides whether the native app replaces Tauri. |
 | End user — coach | Coaches preparing lessons and annotated games | Annotated PGNs, game reports, databases, repertoire files, image/board export | Drives Epic 1–2 workflows (comments, NAGs, reports) and data-integrity expectations (QR-2, QR-13); can reject parity gaps. |
 | End user — opening preparer | Players building and drilling repertoires | Repertoire creation, Practice/Train and Build views, opening explorer, engine lines, practice decks | Drives Epic 2, 6 and 8 workflows; depends on database/AIX resources and FSRS schedule parity. |
-| Existing En Croissant (Tauri) users migrating | Users of the shipping Tauri app and the GPUI preview | Read-only Tauri profile import, preview profile migration, coexistence with Tauri, rollback, identity (Tempozug) | Strong influence on the default switch: migration rehearsal and coexistence/rollback acceptance must pass before stable becomes default. |
+| Existing En Croissant (Tauri) users | Users of the shipping Tauri app and the GPUI preview | Coexistence with Tauri, preview→stable profile copy, manual database opening with the Databases help note (no automatic Tauri import), rollback, identity (Tempozug) | Strong influence on the default switch: coexistence/rollback acceptance must pass before stable becomes default; practice decks/open tabs of exporter users are not carried over (ADR-014). |
 | Contributors (human and AI coding agents) | Pull-request authors, worktrees, coding agents | Code changes in `apps/ec-gpui` and `crates/`, tests, parity checklist, docs | Implement features and tests; must respect architecture invariants (threading, saving, i18n, quality limits) and keep the parity checklist evidence current. |
 | Upstream project | Francisco Salgueiro and `franciscoBSalgueiro/en-croissant` | GPL-3.0 licence, attribution ("Based on En Croissant by Francisco Salgueiro"), derived code and behaviour reference | Legal and community expectations; upstream changes may need to be tracked until the Tauri app is removed. |
 | External API operators | Lichess, Chess.com, chessdb.cn, FIDE, encroissant.org catalog hosts, GitHub | Polite, identifiable clients (`User-Agent: Tempozug/<version> (https://github.com/martinotten/tempozug)`), rate limits, API compatibility, catalog hosting | Can rate-limit, change endpoints or deny traffic; catalog hosts are kept unchanged for now ([ADR-008](../architecture/09_architecture_decisions.md)). |
@@ -31,10 +31,9 @@ for the architecture view of the same group.
   default switch; the platform vendors and external API operators effectively
   veto or constrain specific channels (signing, protocol registration, rate
   limits, hosted catalogs).
-- **Veto by data safety:** migrating Tauri users and end users can reject a
-  release that risks their files or profiles. This is why data integrity is
-  the top quality goal in
-  [`06_quality-requirements.md`](06_quality-requirements.md) and why the Tauri
-  profile is read-only.
+- **Veto by data safety:** Tauri users and end users can reject a release
+  that risks their files or profiles. This is why data integrity is the top
+  quality goal in [`06_quality-requirements.md`](06_quality-requirements.md)
+  and why the Tauri profile is never read or written.
 - **Legal boundary:** the upstream licence (GPL-3.0) and asset licensors set
   non-negotiable constraints on attribution and bundled assets.

@@ -19,7 +19,7 @@
 //! tests cannot accidentally read or write a real user profile. Unit tests
 //! exercise the isolated file helpers with temporary directories.
 
-pub use ec_migration::preferences::{
+pub(crate) use crate::play_preferences::{
     GameInputColor, PlayEngine, PlayGoMode, PlayOpponentSettings, PlayTimeControl, PlayTimeUnit,
 };
 use serde::{Deserialize, Serialize};
@@ -870,7 +870,7 @@ fn validate_paths(paths: &[PathBuf], label: &str, max_entries: usize) -> Result<
     Ok(())
 }
 
-fn validate_path(path: &Path) -> Result<(), String> {
+pub(crate) fn validate_path(path: &Path) -> Result<(), String> {
     let text = path
         .to_str()
         .ok_or_else(|| "path is not valid UTF-8".to_string())?;
@@ -1091,7 +1091,7 @@ pub(crate) fn first_run_marker_exists(dir: &Path) -> bool {
 }
 
 /// Writes the first-run marker atomically so the welcome screen does not
-/// return after Start fresh or Apply import.
+/// return after Start fresh.
 pub(crate) fn mark_first_run_done(dir: &Path) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|err| {
         format!(
@@ -1693,6 +1693,62 @@ mod tests {
         assert_eq!(loaded.board_split_ratio, DEFAULT_BOARD_SPLIT_RATIO);
         assert!(!loaded.is_3d);
         assert!(loaded.telemetry_enabled);
+    }
+
+    #[test]
+    fn existing_preview_preferences_json_loads_after_play_type_move() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = raw_file(
+            dir.path(),
+            r#"{
+                "version": 1,
+                "theme": "walnut",
+                "locale": "de-DE",
+                "game_input_color": "black",
+                "game_player1_settings": {
+                    "type": "human",
+                    "name": "Alice",
+                    "timeControl": {"milliseconds": 300000, "increment": 3000},
+                    "timeUnit": "m",
+                    "incrementUnit": "s"
+                },
+                "game_player2_settings": {
+                    "type": "engine",
+                    "timeUnit": "m",
+                    "incrementUnit": "s",
+                    "engine": {"type": "local", "name": "Stockfish", "path": "/opt/sf"},
+                    "go": {"t": "Nodes", "c": 1000000}
+                }
+            }"#,
+        );
+        let loaded = load_file(&path).unwrap();
+        loaded.validate().unwrap();
+        assert_eq!(loaded.theme, "walnut");
+        assert_eq!(loaded.game_input_color, GameInputColor::Black);
+        assert_eq!(
+            loaded.game_player1_settings,
+            PlayOpponentSettings::Human {
+                name: Some("Alice".into()),
+                time_control: Some(PlayTimeControl {
+                    milliseconds: 300_000,
+                    increment: Some(3_000),
+                    moves: None
+                }),
+                time_unit: Some(PlayTimeUnit::M),
+                increment_unit: Some(PlayTimeUnit::S),
+            }
+        );
+        assert_eq!(
+            loaded.game_player2_settings,
+            PlayOpponentSettings::Engine {
+                time_control: None,
+                time_unit: Some(PlayTimeUnit::M),
+                increment_unit: Some(PlayTimeUnit::S),
+                engine: Some(PlayEngine::from_path("/opt/sf", "Stockfish")),
+                go: PlayGoMode::Nodes { c: 1_000_000 },
+                engine_settings: None,
+            }
+        );
     }
 
     #[test]

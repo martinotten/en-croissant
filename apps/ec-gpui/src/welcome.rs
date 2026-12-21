@@ -1,134 +1,35 @@
-//! First-run welcome screen and Tauri app-data detection.
+//! First-run welcome screen.
 //!
 //! A profile is treated as first-run only when it has no `preferences.json`
 //! and no `first_run_done` marker, and never during perf runs
-//! (`EC_GPUI_PERF` set). Detection of the default Tauri app-data directory is
-//! a single directory stat: no Tauri file is read until the user explicitly
-//! starts the import wizard.
+//! (`EC_GPUI_PERF` set). The screen only selects language/theme and starts
+//! with a clean profile; there is no automatic migration from Tauri.
 
 use crate::Workspace;
 use crate::brand;
 use crate::i18n::{self, text as t};
 use crate::preferences;
 use crate::theme;
-use crate::ui::{
-    activate_with_key, button_as, icon, segment, segment_group, select_option, select_trigger,
-    tooltip_owned,
-};
+use crate::ui::{activate_with_key, icon, segment, segment_group, select_option, select_trigger};
 use gpui::{App, Context, Div, Role, Stateful, Window, div, prelude::*, px, relative};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub(crate) const PERF_ENV: &str = "EC_GPUI_PERF";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum WelcomeStep {
-    Choice,
-    Import,
-}
-
 pub(crate) struct WelcomeState {
     pub(crate) open: bool,
-    pub(crate) step: WelcomeStep,
     pub(crate) language_open: bool,
-    pub(crate) tauri_data_dir: Option<PathBuf>,
     pub(crate) error: Option<String>,
 }
 
 impl WelcomeState {
-    pub(crate) fn new(open: bool, tauri_data_dir: Option<PathBuf>) -> Self {
+    pub(crate) fn new(open: bool) -> Self {
         Self {
             open,
-            step: WelcomeStep::Choice,
             language_open: false,
-            tauri_data_dir,
             error: None,
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum HostPlatform {
-    Windows,
-    MacOs,
-    Linux,
-}
-
-pub(crate) fn host_platform() -> HostPlatform {
-    if cfg!(target_os = "windows") {
-        HostPlatform::Windows
-    } else if cfg!(target_os = "macos") {
-        HostPlatform::MacOs
-    } else {
-        HostPlatform::Linux
-    }
-}
-
-fn env_path(name: &str) -> Option<PathBuf> {
-    std::env::var_os(name)
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
-}
-
-/// Resolves the default Tauri app-data directory for a platform. Tauri uses
-/// the bundle identifier as the final directory component under the OS data
-/// directory (`dirs::data_dir`).
-pub(crate) fn tauri_app_data_dir_for(
-    platform: HostPlatform,
-    home: Option<&Path>,
-    xdg_data_home: Option<&Path>,
-    appdata: Option<&Path>,
-    local_appdata: Option<&Path>,
-) -> Option<PathBuf> {
-    match platform {
-        HostPlatform::Windows => appdata
-            .or(local_appdata)
-            .map(|root| root.join(brand::TAURI_BUNDLE_ID)),
-        HostPlatform::MacOs => home.map(|root| {
-            root.join("Library")
-                .join("Application Support")
-                .join(brand::TAURI_BUNDLE_ID)
-        }),
-        HostPlatform::Linux => xdg_data_home
-            .map(|root| root.join(brand::TAURI_BUNDLE_ID))
-            .or_else(|| {
-                home.map(|root| {
-                    root.join(".local")
-                        .join("share")
-                        .join(brand::TAURI_BUNDLE_ID)
-                })
-            }),
-    }
-}
-
-pub(crate) fn default_tauri_app_data_dir() -> Option<PathBuf> {
-    let home = env_path("HOME");
-    let xdg = env_path("XDG_DATA_HOME");
-    let appdata = env_path("APPDATA");
-    let local = env_path("LOCALAPPDATA");
-    tauri_app_data_dir_for(
-        host_platform(),
-        home.as_deref(),
-        xdg.as_deref(),
-        appdata.as_deref(),
-        local.as_deref(),
-    )
-}
-
-fn path_is_directory(path: &Path) -> bool {
-    std::fs::metadata(path).is_ok_and(|metadata| metadata.is_dir())
-}
-
-/// Detection seam: probes only the candidate directory itself.
-pub(crate) fn detect_existing_tauri_data_with(
-    candidate: Option<PathBuf>,
-    is_dir: impl FnOnce(&Path) -> bool,
-) -> Option<PathBuf> {
-    let path = candidate?;
-    is_dir(&path).then_some(path)
-}
-
-pub(crate) fn detect_existing_tauri_data() -> Option<PathBuf> {
-    detect_existing_tauri_data_with(default_tauri_app_data_dir(), path_is_directory)
 }
 
 pub(crate) fn perf_recording_active() -> bool {
@@ -332,13 +233,8 @@ impl Workspace {
             .key_context("Board")
             .on_action(cx.listener(Self::cycle_focus))
             .on_action(cx.listener(Self::escape))
-            .on_action(cx.listener(Self::menu_import_from_tauri))
             .p(px(theme::SPACE_MD));
-        if self.welcome.step == WelcomeStep::Import {
-            root.child(self.welcome_import_card(cx))
-        } else {
-            root.child(self.welcome_choice_card(cx))
-        }
+        root.child(self.welcome_choice_card(cx))
     }
 
     fn welcome_choice_card(&self, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -516,75 +412,6 @@ impl Workspace {
             )
             .child(preferences_box);
 
-        if let Some(path) = &self.welcome.tauri_data_dir {
-            let full = t(brand::WELCOME_TAURI_FOUND);
-            let (before, _) = full.split_once("{path}").unwrap_or((full, ""));
-            card = card.child(
-                div()
-                    .debug_selector(|| "welcome-tauri-found".into())
-                    .flex()
-                    .items_start()
-                    .gap(px(10.))
-                    .p(px(theme::SPACE_SM))
-                    .rounded(px(theme::RADIUS_SM))
-                    .border_1()
-                    .border_color(theme::primary().opacity(0.5))
-                    .bg(theme::primary_light())
-                    .child(icon("database", 20., theme::primary_light_text()))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.))
-                            .flex_1()
-                            .min_w(px(0.))
-                            .child(
-                                div()
-                                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
-                                    .font_weight(theme::WEIGHT_MEDIUM)
-                                    .text_color(theme::text_bright())
-                                    .child(before.trim().to_string()),
-                            )
-                            .child(
-                                div()
-                                    .id("welcome-tauri-path")
-                                    .debug_selector(|| "welcome-tauri-path".into())
-                                    .min_w(px(0.))
-                                    .truncate()
-                                    .tooltip(tooltip_owned(path.display().to_string()))
-                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
-                                    .text_color(theme::text())
-                                    .child(path.display().to_string()),
-                            ),
-                    ),
-            );
-        } else {
-            card = card.child(
-                div()
-                    .debug_selector(|| "welcome-tauri-missing".into())
-                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
-                    .text_color(theme::dimmed())
-                    .child(t(brand::WELCOME_TAURI_NOT_FOUND)),
-            );
-        }
-
-        card = card.child(
-            div()
-                .debug_selector(|| "welcome-export-note".into())
-                .flex()
-                .items_start()
-                .gap(px(8.))
-                .text_size(px(theme::scaled_font(theme::FONT_XS)))
-                .text_color(theme::dimmed())
-                .child(icon("info-circle", 16., theme::dimmed()))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.))
-                        .child(t(brand::WELCOME_EXPORT_NOTE)),
-                ),
-        );
-
         if let Some(error) = &self.welcome.error {
             card = card.child(
                 div()
@@ -601,30 +428,17 @@ impl Workspace {
             );
         }
 
-        let import = welcome_action(
-            "welcome-import",
-            "file-import",
-            brand::WELCOME_IMPORT_LABEL,
-            "Choose a Tauri folder or export JSON, then apply.",
-            true,
-        )
-        .on_click(cx.listener(|view, _, window, cx| {
-            view.welcome_open_import(window, cx);
-        }));
-        let import = activate_with_key(import, cx, |view, window, cx| {
-            view.welcome_open_import(window, cx);
-        });
-        let start_fresh = welcome_action(
+        let start = welcome_action(
             "welcome-start-fresh",
             "player-play",
             "Start fresh",
-            "Use a clean profile. Import later from Settings.",
-            false,
+            "Use a clean profile.",
+            true,
         )
         .on_click(cx.listener(|view, _, window, cx| {
             view.welcome_start_fresh(window, cx);
         }));
-        let start_fresh = activate_with_key(start_fresh, cx, |view, window, cx| {
+        let start = activate_with_key(start, cx, |view, window, cx| {
             view.welcome_start_fresh(window, cx);
         });
         card.child(
@@ -633,101 +447,8 @@ impl Workspace {
                 .flex_wrap()
                 .gap(px(theme::SPACE_SM))
                 .w_full()
-                .child(import)
-                .child(start_fresh),
+                .child(start),
         )
-    }
-
-    fn welcome_import_card(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let back = button_as("welcome-back", "Back", "Back")
-            .debug_selector(|| "welcome-back".into())
-            .track_focus(&self.dialog_focus)
-            .on_click(cx.listener(|view, _, window, cx| {
-                view.welcome_back_to_choice(window, cx);
-            }));
-        let back = activate_with_key(back, cx, |view, window, cx| {
-            view.welcome_back_to_choice(window, cx);
-        });
-        let mut card = div()
-            .id("welcome-import-card")
-            .debug_selector(|| "welcome-import-card".into())
-            .flex()
-            .flex_col()
-            .gap(px(theme::SPACE_SM))
-            .w_full()
-            .max_w(px(theme::scaled_font(860.)))
-            .max_h(relative(1.0))
-            .overflow_y_scroll()
-            .p(px(24.))
-            .rounded(px(theme::RADIUS_LG))
-            .border_1()
-            .border_color(theme::border())
-            .bg(theme::surface())
-            .shadow_lg()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(12.))
-                    .flex_wrap()
-                    .child(back)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.))
-                            .flex_1()
-                            .min_w(px(0.))
-                            .child(
-                                div()
-                                    .text_size(px(theme::scaled_font(theme::FONT_LG)))
-                                    .font_weight(theme::WEIGHT_BOLD)
-                                    .text_color(theme::text_bright())
-                                    .child(t(brand::WELCOME_IMPORT_LABEL)),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
-                                    .text_color(theme::dimmed())
-                                    .child(t(
-                                        "Preview what will be imported, then apply. The Tauri profile is only read, never modified.",
-                                    )),
-                            ),
-                    ),
-            )
-            .child(
-                div()
-                    .debug_selector(|| "welcome-import-export-note".into())
-                    .flex()
-                    .items_start()
-                    .gap(px(8.))
-                    .text_size(px(theme::scaled_font(theme::FONT_XS)))
-                    .text_color(theme::dimmed())
-                    .child(icon("info-circle", 16., theme::dimmed()))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .child(t(brand::WELCOME_EXPORT_NOTE)),
-                    ),
-            )
-            .child(self.migration_panel(cx));
-        if let Some(error) = &self.welcome.error {
-            card = card.child(
-                div()
-                    .debug_selector(|| "welcome-error".into())
-                    .rounded(px(theme::RADIUS_SM))
-                    .border_1()
-                    .border_color(theme::danger().opacity(0.6))
-                    .bg(theme::danger().opacity(0.12))
-                    .px(px(10.))
-                    .py(px(8.))
-                    .text_size(px(theme::scaled_font(theme::FONT_SM)))
-                    .text_color(theme::danger())
-                    .child(error.clone()),
-            );
-        }
-        card
     }
 
     pub(crate) fn focus_welcome(&self, window: &mut Window, cx: &mut App) {
@@ -763,29 +484,6 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(crate) fn welcome_open_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.welcome.step = WelcomeStep::Import;
-        self.welcome.language_open = false;
-        self.welcome.error = None;
-        if let Some(path) = self.welcome.tauri_data_dir.clone() {
-            // User clicked Import: now it is safe to read the Tauri folder and
-            // show the existing wizard preview.
-            self.migration_load_path(path, cx);
-        } else {
-            self.migration_reset_for_welcome(cx);
-        }
-        window.focus(&self.dialog_focus, cx);
-        cx.notify();
-    }
-
-    pub(crate) fn welcome_back_to_choice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.welcome.step = WelcomeStep::Choice;
-        self.welcome.language_open = false;
-        self.welcome.error = None;
-        window.focus(&self.dialog_focus, cx);
-        cx.notify();
-    }
-
     pub(crate) fn welcome_start_fresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(dir) = self.profile_dir.clone() else {
             self.welcome.error = Some(t("Profile directory unavailable").to_string());
@@ -804,24 +502,10 @@ impl Workspace {
         }
         self.dirty_preferences = false;
         self.welcome.open = false;
-        self.welcome.step = WelcomeStep::Choice;
         self.welcome.language_open = false;
         self.welcome.error = None;
         self.session_ready = true;
         self.focus.focus(window, cx);
-        cx.notify();
-    }
-
-    pub(crate) fn welcome_complete_import(&mut self, cx: &mut Context<Self>) {
-        if !self.welcome.open {
-            return;
-        }
-        self.welcome.open = false;
-        self.welcome.step = WelcomeStep::Choice;
-        self.welcome.language_open = false;
-        self.welcome.error = None;
-        self.session_ready = true;
-        self.page = crate::Page::Board;
         cx.notify();
     }
 }
@@ -832,7 +516,6 @@ mod tests {
     use crate::bind_keys;
     use crate::preferences::Preferences;
     use gpui::{Entity, TestAppContext, VisualTestContext};
-    use std::cell::RefCell;
     use std::fs;
 
     fn open_first_run<'a>(
@@ -881,120 +564,6 @@ mod tests {
     }
 
     #[test]
-    fn tauri_app_data_paths_and_detection_only_stat_the_directory() {
-        let home = Path::new("/home/tester");
-        let xdg = Path::new("/data/home");
-        let appdata = Path::new("/roaming");
-        let local = Path::new("/local");
-        assert_eq!(brand::TAURI_BUNDLE_ID, "org.encroissant.app");
-        assert_eq!(
-            tauri_app_data_dir_for(
-                HostPlatform::Windows,
-                Some(home),
-                Some(xdg),
-                Some(appdata),
-                Some(local)
-            ),
-            Some(appdata.join(brand::TAURI_BUNDLE_ID))
-        );
-        assert_eq!(
-            tauri_app_data_dir_for(
-                HostPlatform::MacOs,
-                Some(home),
-                Some(xdg),
-                Some(appdata),
-                Some(local)
-            ),
-            Some(
-                home.join("Library")
-                    .join("Application Support")
-                    .join(brand::TAURI_BUNDLE_ID)
-            )
-        );
-        assert_eq!(
-            tauri_app_data_dir_for(
-                HostPlatform::Linux,
-                Some(home),
-                Some(xdg),
-                Some(appdata),
-                Some(local)
-            ),
-            Some(xdg.join(brand::TAURI_BUNDLE_ID))
-        );
-        assert_eq!(
-            tauri_app_data_dir_for(HostPlatform::Linux, Some(home), None, None, None),
-            Some(
-                home.join(".local")
-                    .join("share")
-                    .join(brand::TAURI_BUNDLE_ID)
-            )
-        );
-
-        let root = tempfile::tempdir().unwrap();
-        let tauri = root.path().join(brand::TAURI_BUNDLE_ID);
-        fs::create_dir_all(tauri.join("engines")).unwrap();
-        let file = tauri.join("engines/engines.json");
-        fs::write(&file, b"secret").unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(&file, fs::Permissions::from_mode(0o000));
-        }
-        let calls = RefCell::new(Vec::new());
-        let found = detect_existing_tauri_data_with(Some(tauri.clone()), |path| {
-            calls.borrow_mut().push(path.to_path_buf());
-            path == tauri
-        });
-        assert_eq!(found, Some(tauri.clone()));
-        assert_eq!(calls.borrow().as_slice(), std::slice::from_ref(&tauri));
-        // The real stat seam only inspects the directory metadata and works
-        // even when files inside are unreadable.
-        assert_eq!(
-            detect_existing_tauri_data_with(Some(tauri.clone()), path_is_directory),
-            Some(tauri)
-        );
-        let mut probed = false;
-        assert_eq!(
-            detect_existing_tauri_data_with(None, |_| {
-                probed = true;
-                true
-            }),
-            None
-        );
-        assert!(!probed);
-    }
-
-    #[test]
-    fn stable_builds_detect_tauri_profile_using_tauri_bundle_id() {
-        assert_eq!(brand::TAURI_BUNDLE_ID, "org.encroissant.app");
-        assert_ne!(
-            brand::BUNDLE_ID,
-            brand::TAURI_BUNDLE_ID,
-            "GPUI bundle id must stay distinct so stable can coexist with Tauri"
-        );
-        let root = tempfile::tempdir().unwrap();
-        let tauri = root.path().join(brand::TAURI_BUNDLE_ID);
-        fs::create_dir_all(&tauri).unwrap();
-        let own = root.path().join(brand::BUNDLE_ID);
-        if own != tauri {
-            fs::create_dir_all(&own).unwrap();
-        }
-        let candidate = tauri_app_data_dir_for(
-            HostPlatform::Linux,
-            Some(root.path()),
-            Some(root.path()),
-            None,
-            None,
-        )
-        .unwrap();
-        assert_eq!(candidate, tauri);
-        assert_eq!(
-            detect_existing_tauri_data_with(Some(candidate), path_is_directory),
-            Some(tauri)
-        );
-    }
-
-    #[test]
     fn system_locale_maps_environment_tags() {
         assert_eq!(
             system_locale_from_env(None, None, Some("de_DE.UTF-8"), None),
@@ -1026,7 +595,6 @@ mod tests {
         cx.run_until_parked();
         workspace.read_with(cx, |view, _| {
             assert!(view.welcome.open);
-            assert_eq!(view.welcome.step, WelcomeStep::Choice);
         });
         for id in [
             "welcome-screen",
@@ -1035,11 +603,18 @@ mod tests {
             "welcome-theme-auto",
             "welcome-theme-light",
             "welcome-theme-dark",
-            "welcome-import",
             "welcome-start-fresh",
-            "welcome-export-note",
         ] {
             assert!(cx.debug_bounds(id).is_some(), "missing {id}");
+        }
+        for id in [
+            "welcome-import",
+            "welcome-tauri-found",
+            "welcome-tauri-missing",
+            "welcome-export-note",
+            "migration-panel",
+        ] {
+            assert!(cx.debug_bounds(id).is_none(), "unexpected {id}");
         }
         assert!(cx.debug_bounds("newtab-page").is_none());
         let focused = cx.update(|window, app| window.focused(app));
@@ -1104,44 +679,22 @@ mod tests {
     }
 
     #[gpui::test]
-    fn import_button_prefills_detected_path_and_shows_wizard_preview(cx: &mut TestAppContext) {
+    fn welcome_screen_has_no_tauri_import_when_tauri_data_exists(cx: &mut TestAppContext) {
         let profile = tempfile::tempdir().unwrap();
-        let tauri = tempfile::tempdir().unwrap();
-        fs::create_dir_all(tauri.path().join("engines")).unwrap();
-        fs::write(
-            tauri.path().join("engines/engines.json"),
-            r#"[{"type":"local","name":"Stockfish","version":"16","path":"/tmp/missing-engine"}]"#,
-        )
-        .unwrap();
+        let data_home = tempfile::tempdir().unwrap();
+        let tauri = data_home.path().join("org.encroissant.app");
+        fs::create_dir_all(tauri.join("db")).unwrap();
+        fs::create_dir_all(tauri.join("puzzles")).unwrap();
         let (workspace, cx) = open_first_run(cx, profile.path());
-        workspace.update(cx, |view, cx| {
-            view.welcome.tauri_data_dir = Some(tauri.path().to_path_buf());
-            cx.notify();
-        });
         cx.run_until_parked();
-        assert!(cx.debug_bounds("welcome-tauri-found").is_some());
-        assert!(cx.debug_bounds("welcome-tauri-path").is_some());
-        click(cx, "welcome-import");
-        workspace.read_with(cx, |view, cx| {
-            assert_eq!(view.welcome.step, WelcomeStep::Import);
-            assert_eq!(
-                view.migration.path.read(cx).text(),
-                tauri.path().display().to_string()
-            );
-            let plan = view.migration.plan.as_ref().expect("folder preview loaded");
-            assert_eq!(plan.engines.len(), 1);
-        });
-        assert!(cx.debug_bounds("welcome-import-card").is_some());
-        assert!(cx.debug_bounds("migration-panel").is_some());
-        assert!(cx.debug_bounds("migration-apply").is_some());
-        // Escape returns to the choice without writing the marker.
-        cx.simulate_keystrokes("escape");
-        cx.run_until_parked();
-        workspace.read_with(cx, |view, _| {
-            assert_eq!(view.welcome.step, WelcomeStep::Choice);
-            assert!(view.welcome.open);
-        });
-        assert!(!profile.path().join(preferences::FIRST_RUN_MARKER).exists());
+        workspace.read_with(cx, |view, _| assert!(view.welcome.open));
+        assert!(cx.debug_bounds("welcome-start-fresh").is_some());
+        assert!(cx.debug_bounds("welcome-import").is_none());
+        assert!(cx.debug_bounds("welcome-tauri-found").is_none());
+        assert!(cx.debug_bounds("welcome-export-note").is_none());
+        click(cx, "welcome-start-fresh");
+        assert!(profile.path().join(preferences::FIRST_RUN_MARKER).is_file());
+        workspace.read_with(cx, |view, _| assert!(!view.welcome.open));
     }
 
     #[gpui::test]
@@ -1162,10 +715,9 @@ mod tests {
         cx.run_until_parked();
         workspace.read_with(cx, |view, _| {
             assert!(!view.welcome.language_open);
-            assert_eq!(view.welcome.step, WelcomeStep::Choice);
             assert!(view.welcome.open);
         });
-        // Tab order: language -> Auto -> Light -> Dark -> Import.
+        // Tab order: language -> Auto -> Light -> Dark -> Start.
         cx.simulate_keystrokes("tab");
         cx.run_until_parked();
         cx.simulate_keystrokes("enter");
@@ -1177,13 +729,7 @@ mod tests {
         }
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
-        workspace.read_with(cx, |view, _| {
-            assert_eq!(view.welcome.step, WelcomeStep::Import);
-        });
-        cx.simulate_keystrokes("escape");
-        cx.run_until_parked();
-        workspace.read_with(cx, |view, _| {
-            assert_eq!(view.welcome.step, WelcomeStep::Choice);
-        });
+        assert!(profile.path().join(preferences::FIRST_RUN_MARKER).is_file());
+        workspace.read_with(cx, |view, _| assert!(!view.welcome.open));
     }
 }

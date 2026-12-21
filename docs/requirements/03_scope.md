@@ -4,29 +4,31 @@
 
 The business scope is a cross-platform desktop chess toolkit for studying,
 analysing, storing and training chess **offline on the user's own computer**,
-with optional online integrations. It covers the migration of the existing
-En Croissant (React/Tauri) desktop users to the native GPUI application and
-its independent stable channel **Tempozug**, including safe handling of their
-PGN files, databases and profiles.
+with optional online integrations. It covers the transition of existing
+En Croissant (React/Tauri) desktop users to the native GPUI application and its
+independent stable channel **Tempozug**, including safe handling of their PGN
+files, databases and profiles. En Croissant (Tauri) import was removed by
+maintainer decision 2026-12-21 (ADR-014): the preview→stable profile copy stays,
+while Tauri users add databases manually.
 
 Within the business scope are: opening and annotating PGN games, UCI engine
 analysis and game reports, DuckDB game and puzzle databases, playing against
 engines, repertoire and puzzle training with FSRS spaced repetition, optional
 Lichess and Chess.com accounts and imports, engine/resource downloads on
-explicit user action, read-only import from En Croissant (Tauri), desktop
-integration (menus, shortcuts, file association, deep links, window state,
-localisation, accessibility) and the long-term maintainability of a shared
-Rust core.
+explicit user action, preview→stable profile copy and manual database help
+notes, desktop integration (menus, shortcuts, file association, deep links,
+window state, localisation, accessibility) and the long-term maintainability of
+a shared Rust core.
 
 ## Product Scope
 
 The product is the native Rust/GPUI desktop executable
 [`apps/ec-gpui/`](../../apps/ec-gpui/) plus the UI-framework-free shared crates
 in [`crates/`](../../crates/). The shipping React/Tauri app (`src/`,
-`src-tauri/`) stays the behaviour reference, release default and migration
-source until the native app passes the gates in
+`src-tauri/`) stays the behaviour reference and release default until the
+native app passes the gates in
 [`docs/gpui/packaging.md#default-switch`](../gpui/packaging.md#default-switch);
-it is then removed.
+it is then removed, with no return to Tauri.
 
 | Capability in product scope | Backlog |
 |---|---|
@@ -38,16 +40,15 @@ it is then removed.
 | Puzzle databases and repertoire practice with FSRS | [Epic 6](04_product-backlog.md#epic-6-puzzles-and-repertoire-training) |
 | Lichess/Chess.com accounts, token/OAuth sign-in, imports, FIDE profile | [Epic 7](04_product-backlog.md#epic-7-online-accounts-and-imports) |
 | Engine library, download catalogs, packaged AIX/vision/sound resources | [Epic 8](04_product-backlog.md#epic-8-engine-and-resource-management) |
-| First-run welcome, Tauri profile import, open-tab/layout migration, preview→stable copy | [Epic 9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri) |
+| First-run welcome (language/theme + Start fresh), preview→stable profile copy; Tauri import removed by decision 2026-12-21 | [Epic 9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri) |
 | Shell, menus, shortcuts, window/launch/single instance, settings, 16 locales, accessibility | [Epic 10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation) |
 
 ## Context Diagram
 
 ```mermaid
 flowchart LR
-  User["User: club player, coach, opening preparer, migrating En Croissant user"]
+  User["User: club player, coach, opening preparer, returning En Croissant user"]
   App["Native GPUI app (preview / Tempozug stable) + shared crates"]
-  TauriUser["En Croissant (Tauri) user / app-data profile"]
 
   User -->|"keyboard, mouse, drag, CLI, deep links"| App
   App -->|"board, notation, reports, dialogs, sounds"| User
@@ -62,8 +63,6 @@ flowchart LR
   App -->|"HTTPS release list (check only)"| GitHub["GitHub releases"]
   App <-->|"store and read tokens"| Keychain["OS keychain"]
   App <-->|"dialogs, clipboard, windows, file association, deep links"| OS["Operating system / desktop portal"]
-  App -->|"explicit read-only import (stat-only detection)"| TauriProfile["Tauri app-data profile (never modified)"]
-  TauriUser -.->|"exporter JSON or folder choice"| App
 ```
 
 ## Interfaces
@@ -82,7 +81,7 @@ flowchart LR
 | **IF-10** | **GitHub releases** — `api.github.com` release list of the channel repository (`martinotten/en-croissant` with `gpui-v*` for preview; `martinotten/tempozug` with `tempozug-v*` only for stable). Help → Check for updates only opens the release page; it never downloads or installs. |
 | **IF-11** | **OS keychain** — account tokens stored through `KeyringCredentialStore` under service `org.encroissant.accounts` (kept for now); no plaintext fallback; `accounts.json` stores token-free sessions. |
 | **IF-12** | **OS desktop integration** — native file dialogs/desktop portal, clipboard, sound output (`ec-sound`), window state persisted in `window.json` and clamped to a visible display, `.pgn` file association, `file://`/CLI launch and single-instance forwarding over a loopback socket with a random token file, deep links (`tempozug://import?url=…` stable, `encroissant-preview://` + legacy `encroissant://` preview), welcome/menus, document folder (`Documents/Tempozug` stable, `Documents/EnCroissant` preview). |
-| **IF-13** | **Tauri profile import / preview profile migration** — first-run detection stats the Tauri app-data directory (`org.encroissant.app`) only and pre-fills an explicit importer; import reads exporter JSON or a Tauri app-data folder read-only (never modifies it). Stable first launch copies the known preview stores from `ec-gpui-preview` into `tempozug` via a staged, fsynced, verified, atomic rename with `profile_migration.json`; preview stays untouched. |
+| **IF-13** | **Preview profile migration** — stable first launch copies the known preview stores from `ec-gpui-preview` into `tempozug` via a staged, fsynced, verified, atomic rename with `profile_migration.json`; preview stays untouched as rollback backup. En Croissant (Tauri) profile import/export was removed by decision 2026-12-21 ([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)); the Tauri profile is never read or written, and the Databases page help note lists the old Tauri app-data `org.encroissant.app` `db/` and `puzzles/` paths for manual read-only opening via Add database → Open database. |
 | **IF-14** | **Bundled resources** — resources are resolved by [`apps/ec-gpui/src/resources.rs`](../../apps/ec-gpui/src/resources.rs) (environment override → executable-relative → macOS `Contents/Resources` → Linux `/usr/lib/ec-gpui` + `$APPDIR` → legacy AIX paths → repo dev paths): AIX DuckDB extension (per target), ChessQ vision model, sound collections, icons and board/piece assets with NOTICE files. |
 
 ## Out of Scope
@@ -106,8 +105,11 @@ release:
 - **3D board mode** — removed from both apps because the Lichess Staunton 3D
   set is non-free; stale 3D preferences normalise to licensed 2D defaults
   ([ADR-007](../architecture/09_architecture_decisions.md)).
+- **Automatic En Croissant (Tauri) import / profile export** — removed by
+  decision 2026-12-21; users add databases manually and there is no planned
+  return to Tauri ([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)).
 - **Telemetry** — GPUI has no analytics client; `telemetry_enabled` is only
-  persisted/migrated and sends nothing.
+  persisted and sends nothing.
 - **Deferred quality/platform items for the first stable release** — 60 Hz
   frame-pacing judgement, code signing/notarisation (ad-hoc/unsigned
   installers) and the keychain service rename are deferred to later versions

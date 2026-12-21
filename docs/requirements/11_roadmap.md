@@ -18,9 +18,10 @@ timeline
         2026-12-20 : Phase 3 remaining workflows
         2026-12-20 : Parity rounds 7 to 11 and Tempozug identity
         2026-12-21 : Signing and 60 Hz pacing deferred
+        2026-12-21 : Tauri import removed (ADR-014)
     section Current
         Release readiness : Performance suite x10 on fixed Mac hardware
-        Release readiness : Installed-build and migration rehearsal gates
+        Release readiness : Installed-build and preview-profile copy gates
         Release readiness : Maintainer actions for domain OAuth rename and trademark
     section Next
         First Tempozug stable release : Manual workflow_dispatch channel stable
@@ -40,11 +41,12 @@ timeline
 |-------|-------|---------------------|
 | **Phase 0 — baseline** | Parity checklist, deterministic PGN fixtures exported from TypeScript, fixed-hardware measurement protocol | Artifacts in [`docs/gpui`](../gpui/README.md): [parity checklist](../gpui/parity-checklist.md), [PGN fixtures](../gpui/pgn-fixtures.md), [measurement protocol](../gpui/measurement-protocol.md), exporter `scripts/gpui/export-pgn-fixtures.ts`; committed 2026-12-20 (`fa8d0cad`). Tauri baseline measurements remain part of the performance gate. |
 | **Phase 1 — board and service boundary** | `apps/ec-gpui` with pinned GPUI 0.3.0, shared crates extracted, fixture-backed PGN/navigation, UCI analysis, preview packaging | Implemented (`83a7cbfa`, `a3421af7`, `3ed34b1a`); preview is packaged by `gpui-release.yml`. Installed-build matrix gate still open. |
-| **Phase 2 — analysis end to end** | Tabs, split layouts, editing, rich comments, reports, safe saving and auto-save, settings, i18n, accessibility roles, image import/export, welcome and import | All phase 2 features implemented; the phase 2 gate is **not passed**: installed Tauri ↔ GPUI round trip, real IME, screen-reader checks (VoiceOver, Narrator, Orca) and keyboard-only play on installed builds are still open (see [`docs/gpui/README.md`](../gpui/README.md)). |
+| **Phase 2 — analysis end to end** | Tabs, split layouts, editing, rich comments, reports, safe saving and auto-save, settings, i18n, accessibility roles, image import/export, welcome | All phase 2 features implemented; the phase 2 gate is **not passed**: installed-build checks, real IME, screen-reader checks (VoiceOver, Narrator, Orca) and keyboard-only play on installed builds are still open (see [`docs/gpui/README.md`](../gpui/README.md)). |
 | **Phase 3 — remaining workflows** | Databases, Play, puzzles and practice, accounts and imports, with GPUI acceptance scenarios | Implemented with unit tests and acceptance scenarios (`dd7c3548`, `acceptance::*`); installed-platform verification remains open per workflow. |
 | **Parity rounds 7–11** | In-place Edit Position, cloud engines/ChessDB, report WDL, Mosaic layouts, restorable Play snapshots, rich comments, keyboard focus/focus rings, parity checklist refresh | Closed or documented in the [parity checklist](../gpui/parity-checklist.md#a-remaining-functional-gaps-ranked-by-user-impact); remaining gaps are listed there (for example spell-check, PGN token lexer, live Play restore). |
 | **Identity and licensing** | Stable channel Tempozug identity (`brand::stable_identity`, packaging guard), preview/stable switch, 3D board mode removed from both apps | Decided 2026-12-20 (`04a4659a`, `302ff486`); switch-over checklist open items are the maintainer actions below. |
 | **Gate decisions** | Signing/notarisation and the 60 Hz frame-pacing criterion deferred to a later version | Decided 2026-12-21 (`09216c11`, ADR-010, ADR-009); first stable versions ship ad-hoc/unsigned and say so in the release notes. |
+| **Tauri import removed** | En Croissant (Tauri) import wizard/export/GUI, welcome detection, `ec-migration` removed; preview→stable profile copy kept; Databases help note lists old Tauri app-data paths | Decided 2026-12-21 (ADR-014); users add databases manually, and practice deck progress/open tabs of exporter users are not carried over. |
 
 ## Current: release-readiness gates
 
@@ -62,8 +64,10 @@ and [packaging](../gpui/packaging.md#default-switch)):
   upgrade/rollback, `.pgn` association, deep links, single-instance
   forwarding, IME, screen readers, keyboard-only play and orphan-engine cleanup
   on Windows; verify the first unsigned/ad-hoc installers.
-- **Migration:** rehearsal importing a real Tauri profile (exporter JSON and
-  folder import), including skipped-data reports, retries and rollback.
+- **Preview-profile migration:** verify the automatic preview→stable profile
+  copy, marker and rollback runbook on installed builds. The real
+  Tauri-profile import rehearsal gate was removed with the Tauri import
+  (decision 2026-12-21, ADR-014); Tauri users add databases manually.
 - **Quality baseline:** add the missing `quality/baseline/rust.linux.json`.
 - **Maintainer actions:** register `tempozug.app` and Lichess OAuth client
   `app.tempozug.desktop`, complete the TMview trademark check for "Tempozug",

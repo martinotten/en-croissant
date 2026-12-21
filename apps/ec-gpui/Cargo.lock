@@ -2139,7 +2139,6 @@ dependencies = [
  "ec-domain",
  "ec-game",
  "ec-i18n",
- "ec-migration",
  "ec-practice",
  "ec-puzzles",
  "ec-services",
@@ -2167,20 +2166,6 @@ name = "ec-i18n"
 version = "0.1.0"
 dependencies = [
  "serde_json",
-]
-
-[[package]]
-name = "ec-migration"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "ec-domain",
- "ec-i18n",
- "ec-practice",
- "ec-sound",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
 ]
 
 [[package]]

@@ -20,17 +20,14 @@ sound collection/volume, PV lines, report settings (engine, go mode/value,
 reversed, novelty, variations) and shortcuts are saved in a
 separate preview profile (`ec-gpui-preview` in the OS config directory, or
 `EC_GPUI_PROFILE`). The live tab session is stored in `<profile>/tabs.json`
-and restored on startup. On a first launch with no `preferences.json`, a welcome screen offers language
-and theme selection plus **Import from En Croissant (Tauri)** or **Start fresh**;
-it only checks whether the default Tauri app-data directory exists (stat only,
-no file reads) and pre-fills the import wizard. Settings → **Import from En
-Croissant (Tauri)** and Help → **Import from En Croissant…** stay available and
-can read an exporter JSON snapshot or a Tauri app-data folder (read-only) and
-write selected data into the GPUI profile: preferences (including locale, sound and
-shortcuts), recent files, engines, puzzle/database settings, migrated tabs and
-practice decks. Imported tabs use the same `tabs.json` store and are restored
-on startup. Saved engines are never started automatically. The Tauri profile is
-never modified; there is no update feed.
+and restored on startup. On a first launch with no `preferences.json`, a
+welcome screen offers language and theme selection plus **Start fresh** only.
+There is no automatic import from En Croissant (Tauri) (removed by decision
+2026-12-21): users coming from Tauri add their databases manually, guided by
+the help note on the Databases page (Tauri app-data folder for
+`org.encroissant.app`, `db/` and `puzzles/` subfolders with per-OS paths).
+Preview→stable profile copy is handled by `profile_migration.rs`. Saved
+engines are never started automatically. There is no in-app update feed.
 
 The window follows the Tauri structure: a narrow left sidebar switches between
 Home (top), Board, Play, Puzzles, Accounts, Files, Databases, Engines and
@@ -71,12 +68,21 @@ are embedded in the combined `AssetSource`.
 - `src/instance.rs`: single-instance forwarding over a loopback socket with a
   random token file in the profile directory (mode 0600/0700 on Unix,
   validated size/arg/cwd limits, base64 argv/cwd, no shell execution).
-- `src/migration.rs`: GPUI `ProfileWriter` mapping `ec-migration` plans onto
-  real profile stores and the Settings import wizard UI (path field, native
-  file/folder pickers, preview counts/expandable lists, Apply, Retry skipped).
-- `src/session.rs`: live session persistence (`<profile>/tabs.json`, debounced
-  on changes and on quit, atomic writes) and startup restore, including
-  corrupt-file backup and missing-origin handling.
+- `src/layout_state.rs`: persisted Mosaic layout model (`LayoutState`,
+  `LayoutNode`, `PaneId`, `LayoutDirection`) with lenient repair; re-exported
+  by `layout.rs`.
+- `src/preferences.rs`, `src/play_preferences.rs`: versioned
+  `preferences.json` load/save, profile directory resolution and the
+  play-preference value types (`GameInputColor`, `PlayEngine`, `PlayGoMode`,
+  `PlayOpponentSettings`, `PlayTimeControl`, `PlayTimeUnit`).
+- `src/practice_store.rs`: `<profile>/practice/settings.json` and
+  `practice/decks.json` persistence (`PracticeSettingsStore`, deck keys via
+  `ec_practice::parse_deck_storage_key`).
+- `src/profile_files.rs`: shared atomic profile-file write and optional-JSON
+  read helpers.
+- `src/session.rs`, `src/session_store.rs`: live session persistence
+  (`<profile>/tabs.json`, debounced on changes and on quit, atomic writes),
+  startup restore, corrupt-file backup and missing-origin handling.
 - `src/save.rs`: round-trip-verified PGN serialization, no-clobber Save As and
   atomic in-place save with canonical-path, permission, multi-game byte-range
   and external-change conflict safety helpers.
@@ -218,9 +224,8 @@ development builds.
   games in the Info panel or with PageUp/PageDown updates the active tab in
   place (dirty tabs ask before discarding).
 - **Session restore**: the live workspace is written atomically to
-  `<profile>/tabs.json` (the version-1 format the migration importer also
-  reads/writes, extended compatibly with per-tab `flipped` and top-level
-  `panel`). It is debounced (~300 ms) after tab/document changes and flushed on
+  `<profile>/tabs.json` (the existing version-1 format stays loadable and is
+  extended compatibly with per-tab `flipped` and top-level `panel`). It is debounced (~300 ms) after tab/document changes and flushed on
   quit. Each analysis/repertoire tab stores its tree (including unsaved edits),
   dirty flag, title, origin PGN path + game index, board orientation and current
   position; the active tab and the side-panel tab are restored too. If a
@@ -335,7 +340,7 @@ development builds.
   PV-line defaults and links to the Engines page.
 - **Files** (sidebar **Files**, `files` icon): browses the document directory
   resolved from `<profile>/directories.json` (`document-dir`, written by
-  migration) or the default `Documents/EnCroissant` (fallback
+  Settings → Directories) or the default `Documents/EnCroissant` (fallback
   `~/EnCroissant`). The scan is recursive and sort directories before files
   alphabetically; PGNs carry optional `.info` sidecars in the Tauri format
   (`{"type":"game|repertoire|tournament|puzzle|other","tags":[]}`) and game
@@ -363,9 +368,9 @@ development builds.
   rebuilds the deck; Show all positions and Show logs modals jump to
   positions. Decks persist as compact `ec-practice` JSON in
   `<profile>/practice/decks.json` under `deck-<file>-<game>` (format-compatible
-  with migration imports) and settings (`coverage_min_games`,
-  `auto_difficulty`) in `<profile>/practice/settings.json`. Imported tab
-  origins keep their file path/game number so migrated decks load onto the
+  with existing preview profiles) and settings (`coverage_min_games`,
+  `auto_difficulty`) in `<profile>/practice/settings.json`. Restored tab
+  origins keep their file path/game number so saved decks load onto the
   reopened tab. The Build tab shows tree stats, side/start information,
   current-position moves, reference-database status and the practice settings
   controls (full reference-database coverage/gap computation is not yet
@@ -432,18 +437,7 @@ development builds.
   navigation (matching React `makeMove`/`goToNextNode`), Play moves for both
   sides, and puzzle solve/reply/replay; one workspace player owns the throttle
   and decode cache.
-- **Import from En Croissant (Tauri)**: Settings → Import lets you enter a
-  path or pick an exporter JSON snapshot or old Tauri app-data folder. It
-  previews resolved counts (imported/skipped/unsupported), summary values and
-  expandable item lists with reasons. **Apply import** writes atomically to the
-  GPUI profile: `preferences.json` (locale/theme/board/sound/shortcuts/recent/
-  engine paths), `engines.json`, `puzzles.json`, `databases.json`, `tabs.json`
-  (tabs with trees reopen as analysis tabs; missing-tree tabs are skipped and
-  reported), `practice/settings.json` and `practice/decks.json` (canonical
-  `deck-<file>-<game>` keys → exact `ec-practice` storage JSON strings), plus
-  `directories.json` for custom directory paths. The wizard shows the final
-  report and offers **Retry skipped** (re-reads the same source and reapplies)
-  when items were skipped; the Tauri profile is only read.
+
 
 ## Verify
 
@@ -476,9 +470,12 @@ settings collection/volume preview), Reports (dialog defaults and engine
 selection, no-engines empty state, background generation writing `[%eval]`
 comments and `??` NAGs with dirty tab and summary, cancel leaving the tree
 unchanged, translated engine failure without partial tree changes, persisted
-report settings and engine defaults), and migration fixtures applied into a
-temporary GPUI profile and reloaded into a workspace (preferences, sound,
-recent files, engines, tabs, puzzles/databases settings and practice decks).
+report settings and engine defaults), welcome screen without any Tauri import
+controls, and existing preview profile JSON compatibility tests
+(`existing_preview_preferences_json_loads_after_play_type_move`,
+`existing_preview_databases_json_loads`, `existing_preview_puzzles_json_loads`,
+`existing_preview_practice_json_loads`,
+`existing_preview_tabs_and_layout_json_load`).
 
 The Databases sidebar entry opens the native databases workspace. **Add
 database…** opens a dialog with **Web** (default), **Import PGN** and **Open
@@ -849,7 +846,7 @@ switch positions rapidly during analysis, test IME and clipboard, and verify
 the engine PID exits on stop and window close (also during startup). Record
 screen-reader behavior, resizing and large-file memory use. Follow
 `docs/gpui/measurement-protocol.md` for paired Tauri and native measurements.
-Keep existing files and libraries read-only until the migration plan's gates pass.
+Databases outside the app profile remain read-only until the default-switch gates pass.
 
 Provisional control choices: use GPUI 0.3's `uniform_list`, layout and input
 interfaces. The comment prototype adapts GPUI's Apache-2.0 `examples/input.rs`

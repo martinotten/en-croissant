@@ -28,17 +28,20 @@ mod instance;
 mod key_actions;
 mod launch;
 mod layout;
+mod layout_state;
 mod logs;
 mod menus;
-mod migration;
 mod navigation;
 mod notation;
 mod pages;
 mod perf;
 mod pieces;
+mod play_preferences;
 mod player_card;
+mod practice_store;
 mod preferences;
 mod profile;
+mod profile_files;
 #[cfg(gpui_channel_stable)]
 mod profile_migration;
 mod report;
@@ -46,6 +49,7 @@ mod resources;
 mod review;
 mod save;
 mod session;
+mod session_store;
 mod setup;
 mod shapes;
 mod shell;
@@ -106,7 +110,6 @@ enum SettingsSection {
     Privacy,
     Engine,
     Data,
-    Import,
 }
 
 const SIDEBAR_WIDTH: f32 = 48.;
@@ -198,7 +201,6 @@ actions!(
         OpenDocumentation,
         ClearSavedData,
         OpenLogs,
-        ImportFromTauri,
         CheckForUpdates,
         ShowAbout,
         HideWindow
@@ -237,8 +239,8 @@ struct Workspace {
     dialog_opener: Option<FocusHandle>,
     split_focus: FocusHandle,
     split_focus_secondary: FocusHandle,
-    wide_layout: ec_migration::layout::LayoutState,
-    compact_layout: ec_migration::layout::LayoutState,
+    wide_layout: layout::LayoutState,
+    compact_layout: layout::LayoutState,
     resize_drag: Option<layout::SplitDrag>,
     tab_focus: Vec<FocusHandle>,
     documents: Vec<Entity<Document>>,
@@ -281,8 +283,7 @@ struct Workspace {
     sound_volume_focus: FocusHandle,
     launch_inbox: LaunchInbox,
     profile_dir: Option<PathBuf>,
-    migration: migration::MigrationState,
-    practice_settings: migration::PracticeSettingsStore,
+    practice_settings: practice_store::PracticeSettingsStore,
     practice_ui: pages::practice::PracticeUi,
     tab_rename: Option<tabs::TabRename>,
     tab_menu: Option<tabs::TabMenu>,
@@ -469,11 +470,10 @@ impl Workspace {
         cx.observe(&engines_page.search, |_, _, cx| cx.notify())
             .detach();
         let sound = sound::player_from_preferences(&preferences);
-        let migration = migration::MigrationState::new(cx);
         let files = pages::files::FilesState::new(cx);
         let practice_settings = profile_dir
             .as_ref()
-            .and_then(|dir| migration::read_practice_settings(dir).ok())
+            .and_then(|dir| practice_store::read_practice_settings(dir).ok())
             .unwrap_or_default();
         let rep_weak = cx.weak_entity();
         let rep_escape_weak = rep_weak.clone();
@@ -506,14 +506,7 @@ impl Workspace {
         let initial_panel_tab = panel_tab_for(&preferences);
         let mut setup_board = setup::Setup::new(&Tree::default().fen());
         setup_board.attach_inputs(cx);
-        let welcome = welcome::WelcomeState::new(
-            first_run,
-            if first_run {
-                welcome::detect_existing_tauri_data()
-            } else {
-                None
-            },
-        );
+        let welcome = welcome::WelcomeState::new(first_run);
         let mut view = Self {
             comparison: None,
             setup_board,
@@ -542,8 +535,8 @@ impl Workspace {
             dialog_opener: None,
             split_focus: cx.focus_handle().tab_stop(true),
             split_focus_secondary: cx.focus_handle().tab_stop(true),
-            wide_layout: ec_migration::layout::LayoutState::default(),
-            compact_layout: ec_migration::layout::LayoutState::default(),
+            wide_layout: layout::LayoutState::default(),
+            compact_layout: layout::LayoutState::default(),
             resize_drag: None,
             tab_focus: Vec::new(),
             documents: vec![cx.new(|_| initial)],
@@ -590,7 +583,6 @@ impl Workspace {
             sound_volume_focus: cx.focus_handle().tab_stop(true),
             launch_inbox: LaunchInbox::default(),
             profile_dir: profile_dir.clone(),
-            migration,
             practice_settings,
             practice_ui: pages::practice::PracticeUi::default(),
             tab_rename: None,
@@ -1230,12 +1222,8 @@ impl Workspace {
         if self.welcome.open {
             if self.welcome.language_open {
                 self.welcome.language_open = false;
-                window.focus(&self.dialog_focus, cx);
-            } else if self.welcome.step == welcome::WelcomeStep::Import {
-                self.welcome_back_to_choice(window, cx);
-            } else {
-                window.focus(&self.dialog_focus, cx);
             }
+            window.focus(&self.dialog_focus, cx);
             cx.notify();
             return;
         }

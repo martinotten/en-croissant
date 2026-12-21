@@ -18,6 +18,7 @@ tests or workflow that enforce the decision.
 | [ADR-010](#adr-010-first-stable-releases-ad-hocunsigned-check-opens-release-page) | First stable releases ad-hoc/unsigned; update check opens the release page (no in-app updater yet) | Accepted (2026-12-21) |
 | [ADR-011](#adr-011-session-persistence-off-the-main-thread-with-sequence-ordered-writes) | Session persistence off the main thread with sequence-ordered writes | Accepted |
 | [ADR-012](#adr-012-never-start-engines-or-download-without-explicit-user-action) | Never start engines or download without explicit user action; network kill switch | Accepted |
+| [ADR-014](#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant) | Remove Tauri import; no automatic migration from En Croissant; keep preview→stable copy | Accepted (2026-12-21) |
 
 ## ADR-001: Native GPUI executable next to the Tauri app
 
@@ -41,7 +42,8 @@ Tauri fallback window and no planned return to Tauri (decided 2026-12-21).
 [Risks](11_technical_risks.md)); the React app stays the behaviour reference
 and source for the PGN fixture exporter. Native work can proceed
 incrementally without breaking shipping releases. The default switch still
-requires installed-build checks, performance and migration rehearsals.
+requires installed-build checks and performance gates; the Tauri import was
+removed separately (ADR-014).
 
 ## ADR-002: Pin gpui and gpui_platform to `=0.3.0`
 
@@ -64,13 +66,12 @@ frame-pacing behaviour deferred in [ADR-009](#adr-009-performance-gate-definitio
 
 **Status:** Accepted.
 
-**Context.** Chess, database, engine, puzzle, practice, account, migration, i18n
-and sound logic must be testable without a UI and usable while the UI framework
-changes.
+**Context.** Chess, database, engine, puzzle, practice, account, i18n and sound
+logic must be testable without a UI and usable while the UI framework changes.
 
 **Decision.** Put domain/service logic in crates under `crates/`
 (`ec-domain`, `ec-services`, `ec-db`, `ec-game`, `ec-accounts`, `ec-puzzles`,
-`ec-practice`, `ec-migration`, `ec-i18n`, `ec-sound`) and consume them from
+`ec-practice`, `ec-i18n`, `ec-sound`) and consume them from
 `apps/ec-gpui` via `path = "../../crates/…"` dependencies. There is no root
 Cargo workspace; each crate and the app have their own manifest. CI tests each
 crate and checks its dependency tree contains no `tauri`/`gpui`
@@ -145,8 +146,8 @@ selects identity in [`brand.rs`](../../apps/ec-gpui/src/brand.rs). Stable is
 `org.encroissant.preview` / `encroissant-preview://` / `ec-gpui-preview`. On
 first stable launch, an existing preview profile is copied into `tempozug`
 with staged verification and a marker; the preview profile stays untouched as
-rollback. The Tauri profile is only read by explicit import, never
-automatically.
+rollback. The Tauri profile is never read or modified (Tauri import was removed
+by [ADR-014](#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)).
 
 **Consequences.** All three identities are distinct and guarded by tests and
 packaging scripts. Pending external steps: register `tempozug.app`, rename the
@@ -165,8 +166,8 @@ clearly redistributable in a GPL-3.0 application.
 
 **Decision.** Remove 3D boards and pieces from both apps
 (commit `302ff486`), drop the 2D/3D toggle and normalise stale 3D preferences
-to the licensed 2D defaults (`gray.svg`, `staunty`). Migration maps removed 3D
-values to 2D defaults with a reported reason.
+to the licensed 2D defaults (`gray.svg`, `staunty`); loading preferences
+normalizes removed 3D values to 2D defaults.
 
 **Consequences.** Users lose 3D mode in both apps; saved preferences remain
 valid. The 25 licensed 2D piece sets, 27 board images and bundled fonts keep
@@ -281,3 +282,45 @@ and has no telemetry client.
 React where applicable). Tests assert engines do not auto-start, cloud and
 network-backed requests respect the network switch, and catalog mocks exist
 only in debug builds.
+
+## ADR-014: Remove Tauri import; no automatic migration from En Croissant
+
+**Status:** Accepted (decided 2026-12-21).
+
+**Context.** There is no planned return to Tauri, and the automatic Tauri
+import (exporter snapshot/folder wizard, welcome detection, Settings/Help
+import actions, GPUI profile export and the 20k-line `ec-migration` crate)
+added complexity and a second migration contract for data users can add
+themselves. The preview→stable profile copy is a separate, smaller mechanism
+that does not use `ec-migration`.
+
+**Decision.** Remove En Croissant (Tauri) import from the native app:
+`crates/ec-migration`, `apps/ec-gpui/src/migration.rs` (import wizard,
+`GpuiProfileWriter`, snapshot/folder import, preview/retry reporting and GPUI
+profile export), Settings → Import, Help → Import from En Croissant…,
+welcome-screen Tauri detection/Import button, `brand::TAURI_BUNDLE_ID`,
+related i18n strings and tests/fixtures are deleted. The welcome screen keeps
+language/theme selection and **Start fresh** only. Keep the preview→stable
+profile copy (`profile_migration.rs`) and existing preview profile JSON
+compatibility; move the still-needed types out of `ec-migration` into
+`layout_state.rs` (layout model), `play_preferences.rs` (play preference value
+types), `practice_store.rs` (practice settings/deck storage),
+`session_store.rs` + `profile_files.rs` (tabs/session and safe profile files),
+and `ec_practice::parse_deck_storage_key` for deck keys. On the Databases page
+(empty state and Add database → Open database), show a help note with the old
+Tauri app-data location for identifier `org.encroissant.app` and its `db/` and
+`puzzles/` subfolders (macOS `~/Library/Application Support/org.encroissant.app`,
+Windows `%APPDATA%\org.encroissant.app`, Linux
+`~/.local/share/org.encroissant.app`); **Open database** opens external files
+read-only and remembers them, with no copy-into-library feature.
+
+**Consequences.** Practice deck progress and open tabs of exporter users are
+not carried over; users add databases manually (external databases open
+read-only; Tauri's own profile is never read or written). The shipping Tauri
+app is unaffected and no fallback return to Tauri is planned. Preview profiles
+written before the change still load (`existing_preview_*` tests), existing
+Tauri databases remain ordinary read-only files, and the app no longer ships
+an exporter snapshot or imports any Tauri state. Related architecture,
+requirements, parity checklist and packaging documentation mark the removed
+epic/features/risks accordingly; the real-Tauri-profile migration rehearsal
+gate is dropped.

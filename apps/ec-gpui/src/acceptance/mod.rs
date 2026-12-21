@@ -5,7 +5,6 @@
 
 mod analysis;
 mod databases;
-mod migration;
 mod play;
 mod puzzles;
 

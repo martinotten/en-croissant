@@ -2,9 +2,15 @@
 
 The [native preview](../../apps/ec-gpui/README.md) is in phase 2 development.
 The user confirmed the phase 1 preview launches on macOS; architecture and
-performance were not recorded. Tauri stays the release default. The exporter is under **Settings →
-Privacy → Data export**. It writes a private JSON file; the preview has no
-profile importer. Existing PGNs and libraries remain read-only in the preview.
+performance were not recorded. Tauri stays the release default until the
+default-switch gates pass. The En Croissant (Tauri) importer/exporter and
+profile export were removed by decision 2026-12-21
+([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)):
+the welcome screen only selects language/theme and starts a clean profile,
+users add old databases manually (the Databases page help note lists the Tauri
+app-data paths), and existing preview profile JSON stores remain compatible.
+The preview→stable profile copy in `profile_migration.rs` is kept. PGNs and
+databases outside the profile remain read-only.
 
 ## Phase 2 coverage
 
@@ -33,11 +39,12 @@ code as Tauri, now in `ec-services` behind the `vision` feature; results open
 in Setup for review.
 
 All phase 2 features in the plan are implemented in the preview. The phase 2
-**gate is not passed**: it still needs a Tauri ↔ GPUI round trip on installed
-builds, real IME and screen-reader checks (VoiceOver, Narrator, Orca), and
-keyboard-only play on installed builds. The shipping Tauri build was not
-compiled here after the vision move (no network for its git dependencies).
-The platform and performance gates below remain open.
+**gate is not passed**: it still needs visible installed-build checks, real
+IME and screen-reader checks (VoiceOver, Narrator, Orca), and keyboard-only
+play on installed builds. There is no planned return to Tauri; the
+React/Tauri app is removed with the default switch. The shipping Tauri build
+was not compiled here after the vision move (no network for its git
+dependencies). The platform and performance gates below remain open.
 
 ## Local verification and outstanding gates
 

@@ -52,10 +52,9 @@ The GPUI app's product identity lives in one Rust inventory:
   `pub mod stable_identity` (Tempozug, decided 2026-12-20) and re-exports the
   same names when `EC_GPUI_CHANNEL=stable`.
 - Shared, non-channel identity: upstream credit stays `En Croissant` by
-  Francisco Salgueiro (`ABOUT_ATTRIBUTION = "Based on {name} by {author}"`),
-  and "Import from En Croissant (Tauri)" wording names the Tauri app and stays
-  unchanged. Preview's own name remains `En Croissant Preview`; stable calls
-  itself `Tempozug` in the window title, About, welcome, menus and update/error
+  Francisco Salgueiro (`ABOUT_ATTRIBUTION = "Based on {name} by {author}"`).
+  Preview's own name remains `En Croissant Preview`; stable calls itself
+  `Tempozug` in the window title, About, welcome, menus and update/error
   messages.
 - `crates/ec-accounts/src/brand.rs` holds the UI-free network/service identity:
   `HTTP_USER_AGENT_TOKEN = "Tempozug"`, `HTTP_REPO_URL =
@@ -74,8 +73,10 @@ The GPUI app's product identity lives in one Rust inventory:
   `STABLE_IDENTITY_PENDING` is now `false`, so the stable guard passes; the
   script and workflow guard still fail clearly if `STABLE_IDENTITY_PENDING` is
   set back to `true` or a placeholder is reintroduced.
-- Keep the `encroissant-migration` snapshot format identifiers and the
-  unchanged Tauri-import wording. Preview's release-repo values remain
+- The En Croissant (Tauri) importer, exporter snapshot/folder import, welcome
+  Tauri detection and GPUI profile export were removed by decision 2026-12-21
+  (ADR-014); existing preview profile JSON stores stay compatible
+  (`existing_preview_*` tests). Preview's release-repo values remain
   `martinotten/en-croissant` until the user renames the GitHub repository;
   GitHub redirects make them safe to update after the rename.
 
@@ -137,8 +138,7 @@ against reintroducing `STABLE_IDENTITY_PENDING = true` or stable placeholders.
 
 The unit test `no_product_literals_outside_brand_inventory` in
 `apps/ec-gpui/src/brand.rs` rejects product-name literals elsewhere in the GPUI
-source except the migration/i18n files, the unchanged Tauri-import wording,
-and tests.
+source except `i18n.rs` and tests.
 
 ### Safe to change in code
 
@@ -428,13 +428,16 @@ first-run welcome screen. The Tauri profile is never read automatically.
 Tauri's app data directory is separate (its `org.encroissant.app` identifier).
 Changing the GPUI bundle identifier alone will not move `ec-gpui-preview` and
 will not read or write Tauri's profile. On a first launch with no
-`preferences.json`, the GPUI app shows a welcome screen; it only stats the
-default Tauri app-data directory (`$XDG_DATA_HOME`/`~/.local/share`,
-`~/Library/Application Support`, or `%APPDATA%` + `org.encroissant.app`) to
-offer a pre-filled import wizard path. No Tauri files are read until the user
-clicks Import; the marker is `first_run_done` in the GPUI profile, and a seeded
-`preferences.json` or `EC_GPUI_PERF` perf run skips the welcome. OAuth tokens in
-both shells use the keyring service `brand::KEYRING_SERVICE` (currently
+`preferences.json`, the GPUI app shows a welcome screen with language/theme
+selection and **Start fresh** only; there is no Tauri detection or automatic
+import (decision 2026-12-21). The marker is `first_run_done` in the GPUI
+profile, and a seeded `preferences.json` or `EC_GPUI_PERF` perf run skips the
+welcome. Users coming from Tauri add their databases manually: the Databases
+page help note points to the Tauri app-data folder for `org.encroissant.app`
+(`db/` and `puzzles/` subfolders; per-OS paths shown in the note), and **Add
+database → Open database** opens an external database read-only and remembers
+its path (there is no copy-into-library option). OAuth tokens in both shells
+use the keyring service `brand::KEYRING_SERVICE` (currently
 `org.encroissant.accounts`, defined in `crates/ec-accounts/src/brand.rs`), which
 is also independent of the bundle identifier.
 
@@ -446,9 +449,10 @@ Preview remains `org.encroissant.preview` / `En Croissant Preview` / profile
 repo `martinotten/tempozug`, tag prefix `tempozug-v*`) so it installs alongside
 Tauri and preview. It never takes over Tauri's `org.encroissant.app` /
 `En Croissant` / `encroissant://` / `en-croissant` identity. First stable
-launch migrates the preview profile (`profile_migration::tests::*`) when
-present; otherwise the welcome screen offers the read-only Tauri import using
-`brand::TAURI_BUNDLE_ID` for detection (not the stable bundle id). Updater
+launch copies an existing preview profile (`profile_migration::tests::*`);
+otherwise it shows the clean language/theme + Start fresh welcome screen.
+There is no Tauri import (removed 2026-12-21); Tauri users add databases
+manually. Updater
 policy: the first stable release keeps **Check for updates → open release
 page**; in-app download/install/rollback is deferred until after the first
 stable release and never uses Tauri's updater keys/feed.
@@ -483,8 +487,9 @@ below are green.
 
 1. Close or explicitly waive the functional and installed-build gates in
    [`docs/gpui/parity-checklist.md#default-switch-readiness`](./parity-checklist.md#default-switch-readiness):
-   coexistence/upgrade/rollback, file associations/deep links, native
-   runtime/accessibility, and real Tauri-profile migration.
+   coexistence/upgrade/rollback, file associations/deep links, and native
+   runtime/accessibility. Real Tauri-profile migration rehearsal was removed
+   with the Tauri import decision (2026-12-21).
    **Waived for the first stable versions (2026-12-21):** signing/notarisation
    (ship ad-hoc/unsigned, say so in the release notes) and the 60 Hz
    frame-pacing gate.
@@ -546,14 +551,18 @@ below are green.
   records source + time. The preview profile stays untouched as backup/rollback
   source; failures log and fall back to the welcome screen.
 - **Tauri users:** install Tempozug alongside Tauri (separate bundle id,
-  scheme, profile and package names, so no collision). With no preview profile
-  to migrate, the empty Tempozug profile shows the welcome screen, which only
-  stats the default Tauri app-data dir via `brand::TAURI_BUNDLE_ID`
-  (`org.encroissant.app`, not `app.tempozug.desktop`) and offers **Import from
-  En Croissant (Tauri)** or Start fresh; import is read-only on the Tauri
-  side. The Tauri profile stays intact for rollback.
-- **Fresh users:** empty `tempozug` profile shows welcome, Tauri detection by
-  directory stat only, Start fresh/Import.
+  scheme, profile and package names, so no collision). Nothing is migrated
+  automatically from the Tauri profile and the welcome screen has no import
+  button; start fresh with language/theme, then add databases manually. The
+  Databases page help note lists the Tauri app-data `org.encroissant.app`
+  paths and its `db/` and `puzzles/` subfolders (macOS
+  `~/Library/Application Support/org.encroissant.app`, Windows
+  `%APPDATA%\org.encroissant.app`, Linux
+  `~/.local/share/org.encroissant.app`), and **Add database → Open database**
+  opens an external database read-only and remembers it in `databases.json`.
+  The Tauri profile stays intact for rollback.
+- **Fresh users:** empty `tempozug` profile shows welcome with language/theme
+  and **Start fresh** only.
 
 ### 4. Roll back
 

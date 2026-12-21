@@ -118,7 +118,7 @@ The profile directory name comes from the build-time channel
 | OS | Profile directory |
 |---|---|
 | macOS | `~/Library/Application Support/<profile-dir>` |
-| Windows | `%APPDATA%\<profile-dir>` (fallback `%LOCALAPPDATA%`) |
+| Windows | `%APPDATA%/<profile-dir>` (backslash separator; fallback `%LOCALAPPDATA%`) |
 | Linux/BSD | `$XDG_CONFIG_HOME/<profile-dir>`, fallback `~/.config/<profile-dir>` |
 | Any | `EC_GPUI_PROFILE` overrides the directory and disables the automatic preview-to-stable migration |
 
@@ -160,9 +160,13 @@ The three identities install side by side without sharing profile data,
 schemes or packages. On first stable launch, if the `tempozug` profile is
 missing or empty and `ec-gpui-preview` exists, the known stores are staged,
 fsynced, verified (JSON parse plus size/hash) and atomically renamed into
-place; preview stays untouched as backup. The Tauri profile is never read
-automatically: the welcome screen only stats it and offers an explicit
-read-only import.
+place; preview stays untouched as backup. The Tauri profile is never read or
+written, and there is no automatic import from En Croissant (Tauri) (removed
+by decision 2026-12-21, [ADR-014](09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)).
+Tauri users install Tempozug alongside Tauri, start fresh from the
+language/theme welcome screen, and add databases manually; the Databases page
+help note lists `org.encroissant.app`'s `db/` and `puzzles/` paths and **Add
+database → Open database** opens external files read-only.
 
 ### Signing, Updates and Channels
 

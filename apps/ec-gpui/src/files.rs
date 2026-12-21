@@ -230,14 +230,14 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), FileError> {
 }
 
 /// Persists the custom document directory in `<profile>/directories.json`
-/// using the same key migration imports (`document-dir`).
+/// using the existing `document-dir` key.
 pub(crate) fn set_document_dir(profile_dir: &Path, path: &Path) -> Result<(), FileError> {
     set_directory(profile_dir, DOCUMENT_DIR_KEY, path)
 }
 
 /// Persists one custom directory picker value in `<profile>/directories.json`
-/// using the keys migration imports (`document-dir`, `databases-dir`,
-/// `engines-dir`, `puzzles-dir`).
+/// using the existing keys (`document-dir`, `databases-dir`, `engines-dir`,
+/// `puzzles-dir`).
 pub(crate) fn set_directory(profile_dir: &Path, key: &str, path: &Path) -> Result<(), FileError> {
     if !matches!(
         key,
