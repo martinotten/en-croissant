@@ -116,9 +116,12 @@ Remaining **user actions** outside this code change:
 3. **TMview trademark check** for "Tempozug" (and the app icon/name) before
    publishing signed binaries; this documentation/code does not clear legal
    trademark availability.
-4. **Signing / notarisation:** configure Apple/Windows signing secrets and
-   verify signed installed builds; run the installed-build and performance
-   gates before making stable the default.
+4. **Signing / notarisation — deferred to a later version (2026-12-21).**
+   The first stable releases are ad-hoc signed (macOS, not notarised) and
+   unsigned (Windows/Linux); the workflow already falls back to that without
+   secrets. Mention it in the release notes, and still run the installed-build
+   gates before making stable the default. The 60 Hz frame-pacing gate is
+   likewise deferred (see `docs/gpui/parity-checklist.md`).
 5. **Stable release tag:** create `tempozug-v*` (for example
    `tempozug-v0.1.0`) when cutting a stable release. The release workflow is
    still manual-only (`workflow_dispatch` `channel: stable`); there is no
@@ -461,8 +464,9 @@ stable release and never uses Tauri's updater keys/feed.
   `STABLE_IDENTITY_PENDING = true` or placeholders.
 - [ ] Register `tempozug.app`, rename GitHub repo `martinotten/en-croissant` →
   `martinotten/tempozug` (preview values can follow after redirects), complete
-  TMview trademark check, configure signing.
-- [ ] Installed-build rehearsal, performance gates, and stable draft release
+  TMview trademark check.
+- [ ] Installed-build rehearsal, performance gates (60 Hz frame pacing
+  deferred), and stable draft release
   (`tempozug-v*` tag, manual `workflow_dispatch` `channel: stable`; no
   automatic tag trigger yet).
 - [ ] Later: in-app updater download/install/rollback and keychain service
@@ -479,23 +483,27 @@ below are green.
 
 1. Close or explicitly waive the functional and installed-build gates in
    [`docs/gpui/parity-checklist.md#default-switch-readiness`](./parity-checklist.md#default-switch-readiness):
-   signing/notarisation, coexistence/upgrade/rollback, file associations/deep
-   links, native runtime/accessibility, and real Tauri-profile migration.
-2. Complete the fixed-hardware performance protocol and pass the gate:
+   coexistence/upgrade/rollback, file associations/deep links, native
+   runtime/accessibility, and real Tauri-profile migration.
+   **Waived for the first stable versions (2026-12-21):** signing/notarisation
+   (ship ad-hoc/unsigned, say so in the release notes) and the 60 Hz
+   frame-pacing gate.
+2. Complete the fixed-hardware performance protocol and pass the gate
+   (except the deferred 60 Hz frame-pacing criterion):
    run [`apps/ec-gpui/scripts/perf-suite-mac.py`](../../apps/ec-gpui/scripts/perf-suite-mac.py)
    per [`docs/gpui/measurement-protocol.md`](./measurement-protocol.md),
    including the Tauri baseline, cold/warm launches, large-PGN, database scroll,
    memory, auto-save and drag frame gates at required scales.
 3. Verify both channels: `EC_GPUI_CHANNEL=preview` and
    `EC_GPUI_CHANNEL=stable` GPUI fmt/clippy/tests, `ec-accounts` tests, Tauri
-   tests, and a packaged/signed dry run after
+   tests, and a packaged (ad-hoc/unsigned) dry run after
    `node scripts/gpui/configure-packager.mjs --channel stable`.
 4. Complete the remaining Tempozug user actions in
    [When the final stable name is chosen](#when-the-final-stable-name-is-chosen):
    register `tempozug.app` + Lichess OAuth client `app.tempozug.desktop`, rename
    GitHub `martinotten/en-croissant` → `martinotten/tempozug` (preview values
-   stay old until then; redirects work), TMview trademark check, and signing
-   secrets/certificates.
+   stay old until then; redirects work), and TMview trademark check. Signing
+   secrets/certificates are deferred to a later version.
 
 ### 2. Build, tag and flip the release path
 

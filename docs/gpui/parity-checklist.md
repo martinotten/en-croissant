@@ -30,8 +30,8 @@ repo `martinotten/tempozug`, tag prefix `tempozug-v*`) filled in
 `scripts/gpui/configure-packager.mjs`, and never Tauri's identity, so it can
 coexist with an installed Tauri app and preview. The guards now pass and still
 refuse `STABLE_IDENTITY_PENDING = true` or reintroduced placeholders; remaining
-user actions (`tempozug.app` registration, GitHub repo rename, TMview check,
-signing) are listed in
+user actions (`tempozug.app` registration, GitHub repo rename, TMview check)
+are listed in
 [`docs/gpui/packaging.md#when-the-final-stable-name-is-chosen`](./packaging.md#when-the-final-stable-name-is-chosen).
 
 ### (a) Remaining functional gaps, ranked by user impact
@@ -138,11 +138,16 @@ signing) are listed in
 
 ### (b) Gates that need installed builds / the user
 
-- **Signing, notarisation and installers.** Configure Apple/Windows signing
-  secrets and verify the first signed/notarised macOS `.app`/`.dmg` and
-  Windows NSIS installers on real runners (including the ad-hoc `codesign`
-  timestamp and notarisation/staple caveats in `docs/gpui/packaging.md`);
-  Linux `.deb`/`.AppImage` remain unsigned.
+- **Signing, notarisation and installers — deferred (decided 2026-12-21).**
+  The first stable releases ship without Apple/Windows signing secrets:
+  macOS `.app`/`.dmg` are ad-hoc signed and not notarised (Gatekeeper needs
+  right-click → Open or System Settings → Open Anyway), Windows NSIS is
+  unsigned (SmartScreen warning), Linux `.deb`/`.AppImage` stay unsigned.
+  `gpui-release.yml` already falls back to this when the secrets are absent.
+  Still required: verify the first unsigned macOS/Windows installers on real
+  runners (including the ad-hoc `codesign --timestamp` caveat in
+  `docs/gpui/packaging.md`) and state the unsigned status in the release notes.
+  Signing/notarisation returns as a gate in a later version.
 - **Coexistence/upgrade/rollback rehearsal.** Verify stable installs alongside
   an installed Tauri app and preview with its own Tempozug bundle id
   (`app.tempozug.desktop`), URL scheme (`tempozug://`), profile dir (`tempozug`)
@@ -177,6 +182,13 @@ signing) are listed in
   manual and one autodrag 120 Hz series plus one 60 Hz autodrag series; the
   large-PGN/db-scroll/memory/launch scenarios are implemented but not yet
   recorded on fixed Mac hardware against Tauri.
+  **The 60 Hz frame-pacing gate is deferred to a later version (decided
+  2026-12-21).** Forced 60 Hz on a ProMotion M4 Max showed the empty
+  `baseline-animate` scenario missing as many frames as the drag test
+  (5/1796 vs 5 and 4) with ~0 ms app work on missed frames, i.e. GPUI 0.3
+  macOS pacing rather than app work; how to judge it (baseline-relative
+  allowance, GPUI pacing patch, or a native 60 Hz monitor) is left open.
+  Measured so far: warm launch 222 ms vs Tauri 618 ms, RSS 153 MB vs 321 MB.
 - **Migration rehearsal on a real Tauri profile.** Import a real profile with
   exporter JSON and manual folder import, verify skipped/unsupported reporting,
   retry, interrupted writes, reauthentication and rollback on every target.

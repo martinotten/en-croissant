@@ -31,7 +31,11 @@ For every machine, record the following in the results file before testing:
   state (idle ≥ 10 minutes, no background load).
 - CPU model, core count, RAM, GPU/driver version, storage type, OS build and
   version, compositor/window system (`X11` or `Wayland` on Linux).
-- Display resolution, refresh rate (fixed at 60 Hz for the gate), and display
+- Display resolution, refresh rate (fixed at 60 Hz for the gate; **the 60 Hz
+  frame-pacing gate is deferred to a later version as of 2026-12-21**, because
+  GPUI 0.3 misses frames on forced 60 Hz even in the empty `baseline-animate`
+  scenario; keep recording it, but it does not block the first stable
+  release), and display
   scale (`1.00`, `1.50`, `2.00` where supported). Run the drag gate at minimum
   at `1.00` and `2.00`, and at `1.50` if the platform offers fractional
   scaling.
