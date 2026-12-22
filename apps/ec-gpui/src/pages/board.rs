@@ -1809,10 +1809,12 @@ impl Workspace {
         let bar_space = if eval_open { 33.0 * scale } else { 0. };
         let board_size = (width - bar_space).max(140.);
         let eval_bar: AnyElement = if eval_open {
+            let label = report::format_eval_bar_number(eval_score);
+            let eval_score =
+                eval_score.map(|score| ec_domain::resolve_mate_score(score, &self.tree(cx).fen()));
             let progress = report::win_chance_percent(eval_score).clamp(0.0, 100.0);
             let white_h = px(board_size * progress / 100.0);
             let black_h = px(board_size * (1.0 - progress / 100.0));
-            let label = report::format_eval_bar_number(eval_score);
             let positive = matches!(
                 eval_score,
                 Some(ScoreValue::Cp(cp)) if cp > 0.0
