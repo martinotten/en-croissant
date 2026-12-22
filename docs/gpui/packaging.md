@@ -2,8 +2,8 @@
 
 `apps/ec-gpui` is packaged with [`cargo-packager`](https://docs.crabnebula.dev/packager/)
 0.11.8 using the standalone [`apps/ec-gpui/Packager.toml`](../../apps/ec-gpui/Packager.toml)
-configuration. The shipping Tauri app (`src-tauri/tauri.conf.json`,
-`.github/workflows/release.yml`) is unchanged.
+configuration. The former Tauri app and its release workflow were
+removed ([ADR-016](../architecture/09_architecture_decisions.md#adr-016-remove-the-reacttauri-app-before-the-release-gates-pass)); comparisons with Tauri below refer to upstream.
 
 The build-time channel flag `EC_GPUI_CHANNEL=preview|stable` (default
 `preview`) selects the GPUI identity. Preview keeps the existing preview
@@ -202,8 +202,8 @@ Path resolution matters:
 - cargo-packager 0.11.8 changes its working directory to the directory
   containing `Packager.toml` before packaging. All paths in `Packager.toml`
   are therefore relative to `apps/ec-gpui/`: resources are `../../sound` and
-  `../../aixchess.duckdb_extension`, icons are `../../src-tauri/icons/*`, and
-  entitlements are `../../src-tauri/Entitlements.plist`. The ChessQ vision
+  `../../aixchess.duckdb_extension`, icons are `assets/app-icons/*`, and
+  entitlements are `Entitlements.plist`. The ChessQ vision
   model is not a packaged resource (ADR-013).
 - `binaries-dir = "target/release"` is relative to `apps/ec-gpui/` and the
   binary is `ec-gpui` (cargo-packager appends `.exe` for Windows NSIS).
@@ -225,10 +225,10 @@ Path resolution matters:
   install mode (default).
 - Linux: `.deb` (`en-croissant-preview`) and `.AppImage`.
 - Resources: `sound/` → `sound/`, `aixchess.duckdb_extension` →
-  `aixchess.duckdb_extension`, and the Tauri icons from `src-tauri/icons`.
+  `aixchess.duckdb_extension`, and the icons from `apps/ec-gpui/assets/app-icons`.
   The 63 MB ChessQ board-recognition model is deliberately **not** packaged;
   GPUI installers contain only free assets, and CI's preview artifact no longer
-  copies `src-tauri/resources/vision/`.
+  copies `apps/ec-gpui/resources/vision/`.
 - File association: `.pgn` (`application/x-chess-pgn`). Tauri does **not**
   register `.pgn` in `tauri.conf.json` or an Info.plist; the preview adds it.
 - Deep link: `encroissant-preview://` (not Tauri's `encroissant://`).
@@ -241,7 +241,7 @@ Path resolution matters:
 
 | Target                | Default                                                                                                                                                                      | With repository secrets in `.github/workflows/gpui-release.yml`                                                                                                                                                                                                                                                                                                                         |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| macOS `.app` / `.dmg` | Ad-hoc signed with `src-tauri/Entitlements.plist` (`signing-identity = "-"`), same entitlement as Tauri (`com.apple.security.cs.disable-library-validation`). Not notarized. | `APPLE_CERTIFICATE` + `APPLE_CERTIFICATE_PASSWORD` import the p12 into a temporary keychain; `APPLE_SIGNING_IDENTITY` replaces `"-"` in `Packager.toml`; `APPLE_ID` + `APPLE_PASSWORD` + `APPLE_TEAM_ID` enable `notarytool` notarization of the `.app` (cargo-packager signs the `.dmg` after creating it).                                                                            |
+| macOS `.app` / `.dmg` | Ad-hoc signed with `apps/ec-gpui/Entitlements.plist` (`signing-identity = "-"`), same entitlement as Tauri (`com.apple.security.cs.disable-library-validation`). Not notarized. | `APPLE_CERTIFICATE` + `APPLE_CERTIFICATE_PASSWORD` import the p12 into a temporary keychain; `APPLE_SIGNING_IDENTITY` replaces `"-"` in `Packager.toml`; `APPLE_ID` + `APPLE_PASSWORD` + `APPLE_TEAM_ID` enable `notarytool` notarization of the `.app` (cargo-packager signs the `.dmg` after creating it).                                                                            |
 | Windows NSIS          | Unsigned.                                                                                                                                                                    | Optional `WINDOWS_CERTIFICATE` (base64 PFX) + `WINDOWS_CERTIFICATE_PASSWORD` are imported into `Cert:\CurrentUser\My`; `WINDOWS_CERTIFICATE_THUMBPRINT` (or the imported certificate's thumbprint) is written into a temporary `[windows]` table so cargo-packager invokes `signtool.exe` (SHA-256, `http://timestamp.digicert.com` by default, override with `WINDOWS_TIMESTAMP_URL`). |
 | Linux deb / AppImage  | Unsigned (no Linux signing configured).                                                                                                                                      | Unsigned.                                                                                                                                                                                                                                                                                                                                                                               |
 
@@ -321,7 +321,7 @@ Runtime lookup has two parts:
   resolves the optional vision model in this order:
   1. `EC_VISION_MODEL` override (when it points at a readable file);
   2. `<profile>/models/chessq-lite-v4.safetensors`;
-  3. the repository copy `src-tauri/resources/vision/chessq-lite-v4.safetensors`
+  3. the repository copy `apps/ec-gpui/resources/vision/chessq-lite-v4.safetensors`
      **only in debug builds** (`cfg(debug_assertions)`); release builds never
      use repository paths.
      Nothing is downloaded automatically. When recognition is requested and the
@@ -635,7 +635,7 @@ the archive confirmed:
   deb contains only `/usr/lib/ec-gpui/...`;
 - `usr/share/applications/ec-gpui.desktop` with `Exec=ec-gpui %U`,
   `MimeType=application/x-chess-pgn;x-scheme-handler/encroissant-preview`;
-- hicolor icons from `src-tauri/icons`.
+- hicolor icons from `apps/ec-gpui/assets/app-icons`.
 
 `cargo-packager` has no `--dry-run` flag; the deb package run was the config
 parse/validation. The existing `apps/ec-gpui/target/release/ec-gpui` file on

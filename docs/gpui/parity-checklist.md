@@ -191,16 +191,9 @@ are listed in
 
 ### (c) What CI lacks
 
-- **`quality/baseline/rust.linux.json` is missing.** `quality/baseline/`
-  contains only `ts.json`; `.github/workflows/test.yml` runs
-  `node scripts/quality/quality.mjs check rust`, which requires the Linux Rust
-  baseline (and `quality/README.md` documents creating it from a Linux run or
-  the CI `quality-measured-rust` artifact).
-- **Quality/coverage/mutation ratchets do not cover `apps/ec-gpui` or the
-  shared crates.** `.github/workflows/test.yml` measures TypeScript and
-  `src-tauri` Rust coverage/quality/mutation only; `.github/workflows/gpui-preview.yml`
-  runs shared-crate and GPUI fmt/clippy/tests but no coverage ratchet, quality
-  baseline or mutation testing for the native code.
+- **Mutation testing of existing code.** The gates in
+  `.github/workflows/gpui-quality.yml` mutation-test only changed code; the rest
+  has to be worked through before the first stable release (TD-3).
 - **GPUI runtime/perf coverage.** `gpui-preview.yml` runs `cargo test` without
   `--include-ignored`, so ignored local-engine (`tests/local_engine.rs`) and
   vision (`diagram.rs`) tests do not run; there is no Linux X11/Wayland smoke

@@ -1,6 +1,5 @@
 name: GPUI quality
-# Quality gates for the native app and the shared crates; see quality/README.md. They are separate
-# from test.yml, which covers the React/Tauri app and goes away with it.
+# Quality gates for the native app and the shared crates; see quality/README.md.
 on:
   workflow_dispatch:
   push:
@@ -9,7 +8,6 @@ on:
       - "apps/ec-gpui/**"
       - "crates/**"
       - "tests/gpui/**"
-      - "src/translation/**"
       - "sound/**"
       - "quality/**"
       - "scripts/quality/**"
@@ -36,6 +34,18 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Setup Node
+        uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610 # v3
+        with:
+          node-version: "24"
+
+      - name: Test quality tooling
+        run: node --test scripts/quality/quality.test.mjs
+
+      - name: Quality gates may only get stricter
+        if: ${{ github.event_name == 'pull_request' }}
+        run: node scripts/quality/quality.mjs guard "$(git merge-base "origin/${{ github.base_ref }}" HEAD)"
+
       - name: Install system dependencies
         run: |
           sudo apt-get update
@@ -60,17 +70,12 @@ jobs:
             ./apps/ec-gpui -> target
             ./crates/ec-db -> target
 
-      - name: Setup Node
-        uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610 # v3
-        with:
-          node-version: "24"
-
       - name: Run tests with coverage
-        run: node scripts/quality/gpui-coverage.mjs
+        run: node scripts/quality/coverage.mjs
 
       - name: Quality ratchet
         id: ratchet
-        run: node scripts/quality/quality.mjs check gpui
+        run: node scripts/quality/quality.mjs check
 
       - name: Upload measured metrics
         if: ${{ !cancelled() && steps.ratchet.outcome != 'skipped' }}
@@ -84,7 +89,7 @@ jobs:
         if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.ratchet.outcome != 'skipped' }}
         run: |
           base="$(git merge-base "origin/${{ github.base_ref }}" HEAD)"
-          node scripts/quality/diff-coverage.mjs --gpui "$base" coverage/gpui/*.lcov
+          node scripts/quality/diff-coverage.mjs "$base" coverage/rust/*.lcov
 
   gpui-mutants:
     if: ${{ github.event_name == 'pull_request' }}
@@ -155,7 +160,7 @@ jobs:
         env:
           MUTATION_SHARD: ${{ matrix.shard }}
           MUTATION_RESULT: mutation-${{ matrix.name }}.json
-        run: node scripts/quality/mutation.mjs gpui "${{ steps.changes.outputs.base }}" ${{ matrix.crates }}
+        run: node scripts/quality/mutation.mjs changed "${{ steps.changes.outputs.base }}" ${{ matrix.crates }}
 
       - name: Upload result
         if: ${{ !cancelled() && steps.changes.outputs.rust == 'true' }}

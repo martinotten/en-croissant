@@ -8,11 +8,6 @@ on:
       - 'apps/ec-gpui/**'
       - 'crates/**'
       - 'tests/gpui/**'
-      - 'scripts/gpui/**'
-      - 'src/domain/**'
-      - 'src/translation/**'
-      - 'public/pieces/cburnett.css'
-      - 'public/pieces/staunty.css'
       - 'sound/**'
       - '.github/workflows/gpui-preview.yml'
   pull_request:
@@ -20,11 +15,6 @@ on:
       - 'apps/ec-gpui/**'
       - 'crates/**'
       - 'tests/gpui/**'
-      - 'scripts/gpui/**'
-      - 'src/domain/**'
-      - 'src/translation/**'
-      - 'public/pieces/cburnett.css'
-      - 'public/pieces/staunty.css'
       - 'sound/**'
       - '.github/workflows/gpui-preview.yml'
 
@@ -32,26 +22,6 @@ permissions:
   contents: read
 
 jobs:
-  fixtures:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm dlx tsx@4.21.0 scripts/gpui/export-pgn-fixtures.ts
-      - run: pnpm dlx tsx@4.21.0 scripts/gpui/export-pgn-corpus.ts
-      - run: git diff --exit-code -- tests/gpui/fixtures/pgn
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Compare both PGN parsers on 20,000 games
-        env:
-          EC_PGN_CORPUS: ${{ runner.temp }}/corpus.jsonl
-        run: |
-          pnpm dlx tsx@4.21.0 scripts/gpui/export-pgn-corpus.ts --games 20000 --seed 1 --out "$EC_PGN_CORPUS"
-          cargo test --locked --release --manifest-path crates/ec-domain/Cargo.toml --test corpus
   preview:
     strategy:
       fail-fast: false

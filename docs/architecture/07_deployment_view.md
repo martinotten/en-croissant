@@ -9,7 +9,7 @@ only when the user asks.
 
 ```mermaid
 flowchart LR
-  dev["Developer machine / git worktrees"] --> ci["GitHub Actions: test.yml, gpui-preview.yml, gpui-release.yml"]
+  dev["Developer machine / git worktrees"] --> ci["GitHub Actions: gpui-quality.yml, gpui-preview.yml, gpui-release.yml"]
   ci --> releases["GitHub Releases (draft preview gpui-v* / manual stable tempozug-v*)"]
   releases --> desktop["User desktop: installed ec-gpui app"]
   desktop --> profile["Profile directory (ec-gpui-preview / tempozug)"]
@@ -22,9 +22,7 @@ flowchart LR
 0.11.8 on GitHub-hosted macOS, Linux and Windows runners. Publishing is a
 separate manual or tag-driven step; users install the artifacts and run the app
 standalone, with optional outbound HTTPS to Lichess, Chess.com, chessdb.cn,
-encroissant.org and GitHub. The existing Tauri app is released separately by
-`.github/workflows/release.yml` on `v*` tags and is not affected by GPUI
-packaging.
+encroissant.org and GitHub. The former Tauri app is released upstream only.
 
 **Quality and performance features.** Builds are reproducible per target with
 `--locked` and pinned Git revisions. Each release target receives a matching
@@ -107,8 +105,8 @@ the packaged sound directory and AIX extension:
    `/usr/lib/en-croissant`, `/usr/lib64/en-croissant`,
    `/usr/share/en-croissant`, `/usr/libexec/en-croissant` and
    `/libexec/en-croissant`.
-6. Repository paths for local builds (repo-root `sound/`, repo-root and
-   `src-tauri/resources` `aixchess.duckdb_extension`).
+6. Repository paths for local builds (repo-root `sound/`, repo-root
+   `aixchess.duckdb_extension`).
 
 The optional ChessQ vision model resolves separately in
 [`apps/ec-gpui/src/vision_model.rs`](../../apps/ec-gpui/src/vision_model.rs):
@@ -191,7 +189,7 @@ database → Open database** opens external files read-only.
 
 | Target                     | Default (first stable releases, ADR-010)                         | With repository secrets                                                                                                                                 |
 | -------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| macOS `.app` / `.dmg`      | Ad-hoc signed with `src-tauri/Entitlements.plist`, not notarised | Certificate imported into a temporary keychain; `APPLE_SIGNING_IDENTITY` replaces `"-"`; notarisation via `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` |
+| macOS `.app` / `.dmg`      | Ad-hoc signed with `apps/ec-gpui/Entitlements.plist`, not notarised | Certificate imported into a temporary keychain; `APPLE_SIGNING_IDENTITY` replaces `"-"`; notarisation via `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` |
 | Windows NSIS               | Unsigned                                                         | Optional PFX imported into `Cert:\CurrentUser\My`; `signtool.exe` via certificate thumbprint                                                            |
 | Linux `.deb` / `.AppImage` | Unsigned                                                         | Unsigned (no Linux signing configured)                                                                                                                  |
 

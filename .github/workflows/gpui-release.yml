@@ -2,14 +2,14 @@ name: GPUI release
 # Preview releases are built from gpui-v* tags (unchanged). Stable
 # (Tempozug) installers are manual-only: dispatch this workflow with
 # channel=stable and create the tempozug-v* tag for a stable release; do not
-# add an automatic tag trigger yet. Tauri's release.yml still owns v* tags and
-# its updater feed/keys. The stable guard refuses STABLE_IDENTITY_PENDING=true
+# add an automatic tag trigger yet. v* tags belong to upstream. The stable guard
+# refuses STABLE_IDENTITY_PENDING=true
 # or any reintroduced placeholder (see docs/gpui/packaging.md#default-switch).
 on:
   workflow_dispatch:
     inputs:
       channel:
-        description: "Package channel (stable is manual-only; Tauri owns v* tags)"
+        description: "Package channel (stable is manual-only)"
         required: true
         default: preview
         type: choice

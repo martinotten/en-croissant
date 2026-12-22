@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Quality ratchet. Usage:
-//   node scripts/quality/quality.mjs check  <ts|rust|gpui>   measure and compare with the baseline
-//   node scripts/quality/quality.mjs update <ts|rust|gpui> [--from <measured.json>]
-//                                                       tighten the baseline (refuses on any regression)
-//   node scripts/quality/quality.mjs guard  <base-sha>  fail if baseline or gate config got looser than at <base-sha>
+// Quality ratchet for the native app and the shared crates. Usage:
+//   node scripts/quality/quality.mjs check             measure and compare with the baseline
+//   node scripts/quality/quality.mjs update [<measured.json>]
+//                                                      tighten the baseline (refuses on any regression)
+//   node scripts/quality/quality.mjs guard <base-sha>  fail if baseline or gate config got looser than at <base-sha>
 // See quality/README.md.
 import { execFileSync } from "node:child_process";
 import {
@@ -14,26 +14,23 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { AREAS, collectGpui, collectRust, collectTs } from "./metrics.mjs";
+import { collect } from "./metrics.mjs";
 import {
   applyRenames,
   compare,
   loosenedBaseline,
   loosenedClippyToml,
   loosenedConfig,
-  loosenedOxlint,
   parseSimpleToml,
   sortDeep,
   tighten,
 } from "./ratchet.mjs";
 
 const CONFIG = "quality/config.json";
-const OXLINT = "quality/oxlintrc.json";
-const CLIPPY = ["src-tauri/clippy.toml", "quality/clippy.toml"];
-// Rust compiles per-OS code (#[cfg(target_os)]) and measures coverage per OS, so its baseline is
-// kept per platform; CI checks the linux one. TypeScript is the same everywhere.
-const baselinePath = (area, platform = process.platform) =>
-  area === "ts" ? "quality/baseline/ts.json" : `quality/baseline/${area}.${platform}.json`;
+const CLIPPY = "quality/clippy.toml";
+// Rust compiles per-OS code (#[cfg(target_os)]) and measures coverage per OS, so the baseline is
+// kept per platform; CI checks the linux one.
+const baselinePath = (platform = process.platform) => `quality/baseline/gpui.${platform}.json`;
 const MEASURED_DIR = "reports/quality";
 
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
@@ -47,20 +44,14 @@ function report(lines) {
 
 const fmt = (i) => `  ${i.metric}  ${i.file}  ${i.rule}: baseline ${i.baseline}, now ${i.measured}`;
 
-function measure(area) {
-  const config = readJson(CONFIG);
-  if (area === "ts") return collectTs(config);
-  if (area === "rust") return collectRust(config);
-  if (area === "gpui") return collectGpui(config);
-  throw new Error(`unknown area "${area}", expected one of ${AREAS.join(", ")}`);
-}
+const measure = () => collect(readJson(CONFIG));
 
 // Kept as a CI artifact, so a baseline for a platform can be created from a real run there
-// (`update <area> --from <file>`; update still refuses anything looser than an existing baseline).
-function saveMeasured(area, values) {
+// (`update <file>`; update still refuses anything looser than an existing baseline).
+function saveMeasured(values) {
   mkdirSync(MEASURED_DIR, { recursive: true });
-  const file = `${MEASURED_DIR}/${area}.${process.platform}.json`;
-  const measured = { area, platform: process.platform, values: sortDeep(values) };
+  const measured = { platform: process.platform, values: sortDeep(values) };
+  const file = `${MEASURED_DIR}/gpui.${process.platform}.json`;
   writeFileSync(file, `${JSON.stringify(measured, null, 2)}\n`);
 }
 
@@ -72,20 +63,20 @@ function loadBaseline(path) {
   return since ? applyRenames(values, renamesSince(since, null)) : values;
 }
 
-function check(area) {
-  const { values, justified } = measure(area);
-  saveMeasured(area, values);
-  const path = baselinePath(area);
+function check() {
+  const { values, justified } = measure();
+  saveMeasured(values);
+  const path = baselinePath();
   if (!existsSync(path))
-    throw new Error(`${path} missing; create it with: quality.mjs update ${area}`);
+    throw new Error(`${path} missing; create it with: quality.mjs update`);
   const { regressions, stale } = compare(values, loadBaseline(path));
-  const out = [`### Quality ratchet (${area})`];
+  const out = ["### Quality ratchet"];
   if (regressions.length)
     out.push("", `${regressions.length} regression(s), fix the code:`, ...regressions.map(fmt));
   if (stale.length)
     out.push(
       "",
-      `${stale.length} improvement(s) not yet locked in. Run \`pnpm quality:update:${area}\` and commit ${path}:`,
+      `${stale.length} improvement(s) not yet locked in. Run \`node scripts/quality/quality.mjs update\` and commit ${path}:`,
       ...stale.map(fmt),
     );
   if (justified.length)
@@ -95,12 +86,10 @@ function check(area) {
   return regressions.length || stale.length ? 1 : 0;
 }
 
-function update(area, from) {
-  const measured = from ? readJson(from) : { ...measure(area), platform: process.platform };
-  if (measured.area && measured.area !== area)
-    throw new Error(`${from} holds "${measured.area}" metrics`);
+function update(from) {
+  const measured = from ? readJson(from) : { ...measure(), platform: process.platform };
   const { values } = measured;
-  const path = baselinePath(area, measured.platform);
+  const path = baselinePath(measured.platform);
   const old = existsSync(path) ? loadBaseline(path) : null;
   if (old) {
     const { regressions } = compare(values, old);
@@ -111,7 +100,7 @@ function update(area, from) {
   }
   mkdirSync("quality/baseline", { recursive: true });
   const next = old ? tighten(values, old) : sortDeep(values);
-  writeFileSync(path, `${JSON.stringify({ area, values: next }, null, 2)}\n`);
+  writeFileSync(path, `${JSON.stringify({ values: next }, null, 2)}\n`);
   console.log(`wrote ${path}`);
   return 0;
 }
@@ -146,7 +135,7 @@ function baselineFiles(sha) {
   const now = existsSync("quality/baseline")
     ? readdirSync("quality/baseline").map((f) => `quality/baseline/${f}`)
     : [];
-  return [...new Set([...atSha, ...now])].filter((f) => f.endsWith(".json"));
+  return [...new Set([...atSha, ...now])].filter((f) => /\/gpui\.\w+\.json$/.test(f));
 }
 
 // [path, (before, after) => descriptions of what got looser]
@@ -158,11 +147,7 @@ function guardedFiles(sha, renames) {
   return [
     ...baselineFiles(sha).map((path) => [path, baseline]),
     [CONFIG, (b, a) => loosenedConfig(JSON.parse(b), JSON.parse(a)).map(describe)],
-    [OXLINT, (b, a) => loosenedOxlint(JSON.parse(b), JSON.parse(a)).map(describe)],
-    ...CLIPPY.map((path) => [
-      path,
-      (b, a) => loosenedClippyToml(parseSimpleToml(b), parseSimpleToml(a)).map(describe),
-    ]),
+    [CLIPPY, (b, a) => loosenedClippyToml(parseSimpleToml(b), parseSimpleToml(a)).map(describe)],
   ];
 }
 
@@ -185,14 +170,14 @@ function guard(sha) {
   return problems.length ? 1 : 0;
 }
 
-const [cmd, arg, flag, flagValue] = process.argv.slice(2);
+const [cmd, arg] = process.argv.slice(2);
 const commands = { check, update, guard };
 if (!commands[cmd]) {
-  console.error("usage: quality.mjs check|update <ts|rust|gpui> | guard <base-sha>");
+  console.error("usage: quality.mjs check | update [<measured.json>] | guard <base-sha>");
   process.exit(2);
 }
 try {
-  process.exitCode = commands[cmd](arg, flag === "--from" ? flagValue : undefined);
+  process.exitCode = commands[cmd](arg);
 } catch (e) {
   console.error(e.message);
   process.exitCode = 1;

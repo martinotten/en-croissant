@@ -170,7 +170,6 @@ pub(crate) fn candidates(
             ResourceKind::Sound => push(repo.join(SOUND_DIR)),
             ResourceKind::Aix => {
                 push(repo.join(AIX_EXTENSION));
-                push(repo.join("src-tauri/resources").join(AIX_EXTENSION));
             }
         }
     }
@@ -267,7 +266,6 @@ mod tests {
                     "/Applications/En Croissant Preview.app/Contents/Resources/aixchess.duckdb_extension"
                 ),
                 PathBuf::from("/repo/aixchess.duckdb_extension"),
-                PathBuf::from("/repo/src-tauri/resources/aixchess.duckdb_extension"),
             ]
         );
 
@@ -331,7 +329,6 @@ mod tests {
                 PathBuf::from("/usr/libexec/en-croissant/aixchess.duckdb_extension"),
                 PathBuf::from("/libexec/en-croissant/aixchess.duckdb_extension"),
                 PathBuf::from("/repo/aixchess.duckdb_extension"),
-                PathBuf::from("/repo/src-tauri/resources/aixchess.duckdb_extension"),
             ]
         );
     }
