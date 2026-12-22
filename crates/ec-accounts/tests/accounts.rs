@@ -583,7 +583,7 @@ async fn chesscom_account_adapter_returns_typed_not_found_and_invalid_dto_result
 }
 
 fn test_download_headers() -> impl Fn(HttpHeaders) -> HttpHeaders + Send + Sync + 'static {
-    |_| HttpHeaders::new().with("User-Agent", "tempozug-test")
+    |_| HttpHeaders::new().with("User-Agent", "kingfisher-chess-test")
 }
 
 #[tokio::test]
@@ -599,7 +599,10 @@ async fn chesscom_download_adapter_loads_archives_list() {
     let requests = http.requests();
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].url, url);
-    assert_eq!(requests[0].headers.get("User-Agent"), Some("tempozug-test"));
+    assert_eq!(
+        requests[0].headers.get("User-Agent"),
+        Some("kingfisher-chess-test")
+    );
 }
 
 #[tokio::test]
@@ -627,7 +630,7 @@ async fn chesscom_download_adapter_returns_games_of_an_archive() {
     assert_eq!(http.requests()[0].url, "https://archive");
     assert_eq!(
         http.requests()[0].headers.get("User-Agent"),
-        Some("tempozug-test")
+        Some("kingfisher-chess-test")
     );
 }
 

@@ -10,7 +10,7 @@
 //! Resolution order: `EC_VISION_MODEL` override, then the profile model, then
 //! (debug builds only) the repository development copy. Release builds never
 //! use repository paths. The URL is pinned to the upstream commit currently;
-//! it can later move to a Tempozug release asset without changing the file
+//! it can later move to a Kingfisher release asset without changing the file
 //! name, size or checksum checks.
 
 use ec_accounts::{
