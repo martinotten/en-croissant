@@ -20,6 +20,7 @@ tests or workflow that enforce the decision.
 | [ADR-012](#adr-012-never-start-engines-or-download-without-explicit-user-action) | Never start engines or download without explicit user action; network kill switch | Accepted |
 | [ADR-013](#adr-013-non-commercial-asset-licensing-keep-all-piece-sets-default-cburnett-vision-model-as-optional-download) | Non-commercial asset licensing: keep all piece sets, default Cburnett, vision model as optional download | Accepted (2026-12-21) |
 | [ADR-014](#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant) | Remove Tauri import; no automatic migration from En Croissant; keep preview→stable copy | Accepted (2026-12-21) |
+| [ADR-015](#adr-015-never-lose-pgn-content-silently) | Never lose PGN content silently: refuse null moves, ask before a save deletes unsupported text | Accepted (2026-12-22) |
 
 ## ADR-001: Native GPUI executable next to the Tauri app
 
@@ -373,3 +374,29 @@ an exporter snapshot or imports any Tauri state. Related architecture,
 requirements, parity checklist and packaging documentation mark the removed
 epic/features/risks accordingly; the real-Tauri-profile migration rehearsal
 gate is dropped.
+
+## ADR-015: Never lose PGN content silently
+
+**Status:** Accepted (2026-12-22).
+
+**Context.** In-place saves (ADR-005) rewrite a game from its parsed tree. The
+save check compared that tree only with its own export, so anything lost while
+parsing went unnoticed. A variation repeating the main-line move even became
+the main line.
+
+**Decision.**
+- The parser never merges moves. Only playing a move on the board reuses an
+  existing one.
+- Games with null moves (`--`, `Z0`) are refused with a clear message, because
+  the tree cannot represent them. Skipping them, as React does, would delete
+  the rest of the line on the next save. Supporting them is a possible later
+  feature.
+- `;` comments are kept and written as `{}` comments.
+- `ec_domain::unsupported_content` lists what parsing drops (`%` lines, NAGs
+  above 255, unknown tokens). Saving such a game asks first; auto-save pauses
+  with its usual notice. Accepting still refuses externally changed files.
+- The parser is compared with React's on a large corpus
+  ([pgn-fixtures.md](../gpui/pgn-fixtures.md#parser-corpus)).
+
+**Consequences.** Annotated files that use null moves can't be opened in the
+native app yet. Users see one extra question per game with unsupported content.

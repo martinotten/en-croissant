@@ -16,6 +16,38 @@ tokenizer that mirrors the Rust `lex_pgn` token contract for the curated
 fixture corpus. Rust parity is compared against the fixture's `pgn` input and
 expected snapshots, not against the TS tokenizer.
 
+## Parser corpus
+
+The fixtures above are hand-picked. `scripts/gpui/export-pgn-corpus.ts` covers
+the cases nobody thought of: it writes many games together with the tree
+React's parser builds, and
+[`crates/ec-domain/tests/corpus.rs`](../../crates/ec-domain/tests/corpus.rs)
+compares every move, position, NAG, comment and variation with the native
+parser. It also saves, reopens and edits each game, and fails if a move
+changes place. Games come from the real opening lines in `crates/ec-db/data`,
+all Chess960 setups and a few special positions, continued with random legal
+moves, nested variations and annotations.
+
+- `tests/gpui/fixtures/pgn/corpus.jsonl` holds 250 games and always runs with
+  `cargo test`. Regenerate it with `pnpm dlx tsx@4.21.0
+  scripts/gpui/export-pgn-corpus.ts`.
+- CI additionally compares 20,000 generated games.
+- To compare your own files:
+
+```bash
+pnpm dlx tsx@4.21.0 scripts/gpui/export-pgn-corpus.ts --pgn games.pgn --out /tmp/mine.jsonl
+EC_PGN_CORPUS=/tmp/mine.jsonl cargo test --release --manifest-path crates/ec-domain/Cargo.toml --test corpus
+```
+
+Deliberate differences from React:
+
+- Games with illegal or null moves are refused; React skips those moves.
+- `;` comments are kept; the shipping lexer drops them.
+- React loses an alternative to a variation's first move, such as `1... e6` in
+  `(1... c5 (1... e6))`. The native parser keeps it, and the exporter rewrites
+  it as two variations so that React builds the full tree.
+- Comments of a variation without moves stay on the preceding move.
+
 ## Fixture schema
 
 Top-level file (`schemaVersion: 1`):

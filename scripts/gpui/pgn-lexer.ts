@@ -5,9 +5,10 @@ import type { PgnToken } from "../../src/domain/pgn/types.ts";
  *
  * The shipping app gets tokens from the Rust command `lex_pgn` (pgn-reader).
  * The exporter runs under plain Node/tsx, so this module mirrors the token
- * stream that `src-tauri/src/lexer.rs` emits for the curated, valid PGN subset
- * used by the fixtures: headers, comments, parentheses, SAN tokens, NAGs and
- * outcomes. It is an exporter dependency only; Rust parity is asserted against
+ * stream that `src-tauri/src/lexer.rs` emits for the fixtures and the generated
+ * corpus: headers, comments, parentheses, SAN tokens, NAGs and outcomes. Two
+ * differences are deliberate: `;` comments are kept (the native app keeps them,
+ * pgn-reader skips them) and unknown tokens are ignored. It is an exporter dependency only; Rust parity is asserted against
  * the parsed tree/metadata/PGN contracts, not against this tokenizer.
  */
 export function lexPgnForFixtures(pgn: string): PgnToken[] {
@@ -51,15 +52,11 @@ export function lexPgnForFixtures(pgn: string): PgnToken[] {
         }
 
         if (c === "{") {
-            let depth = 1;
-            let j = i + 1;
-            while (j < n && depth > 0) {
-                if (pgn[j] === "{") depth++;
-                else if (pgn[j] === "}") depth--;
-                j++;
-            }
-            tokens.push({ type: "Comment", value: pgn.slice(i + 1, Math.max(i + 1, j - 1)) });
-            i = j;
+            // Brace comments do not nest: the first closing brace ends them.
+            const close = pgn.indexOf("}", i);
+            const end = close === -1 ? n : close;
+            tokens.push({ type: "Comment", value: pgn.slice(i + 1, end) });
+            i = end + 1;
             continue;
         }
 
@@ -76,7 +73,7 @@ export function lexPgnForFixtures(pgn: string): PgnToken[] {
         }
 
         let j = i;
-        while (j < n && !/[\s(){}[\]]/.test(pgn[j])) j++;
+        while (j < n && !/[\s(){}[\];]/.test(pgn[j])) j++;
         if (j === i) {
             i++;
             continue;
@@ -85,17 +82,32 @@ export function lexPgnForFixtures(pgn: string): PgnToken[] {
         const token = pgn.slice(i, j);
         i = j;
 
-        if (/^(1-0|0-1|1\/2-1\/2|\*)$/.test(token)) {
-            tokens.push({ type: "Outcome", value: token });
-        } else if (/^\d+\.{1,3}$/.test(token)) {
-            // Move number ('1.', '1...') is not part of the domain token stream.
-        } else if (/^\$\d+$/.test(token)) {
-            tokens.push({ type: "Nag", value: token });
-        } else if (/^[A-Za-z]/.test(token)) {
-            tokens.push({ type: "San", value: token });
-        }
-        // Any other punctuation is ignored; curated fixtures avoid ambiguous tokens.
+        tokens.push(...lexWord(token));
     }
 
+    return tokens;
+}
+
+const SUFFIX_NAGS: Record<string, string> = {
+    "!": "$1",
+    "?": "$2",
+    "!!": "$3",
+    "??": "$4",
+    "!?": "$5",
+    "?!": "$6",
+};
+
+/** Tokens of one word such as `12.Nf3!?$14`, `1...`, `0-1` or `$3`. */
+function lexWord(word: string): PgnToken[] {
+    if (/^(1-0|0-1|1\/2-1\/2|\*)$/.test(word)) return [{ type: "Outcome", value: word }];
+    const match = /^(?:\d+\.*(?=[A-Za-z$]|$))?([A-Za-z0][^!?$]*)?([!?]{1,2})?((?:\$\d+)*)$/.exec(
+        word,
+    );
+    if (!match) return [];
+    const [, san, suffix, nags] = match;
+    const tokens: PgnToken[] = [];
+    if (san) tokens.push({ type: "San", value: san });
+    if (suffix) tokens.push({ type: "Nag", value: SUFFIX_NAGS[suffix] });
+    for (const nag of nags.match(/\$\d+/g) ?? []) tokens.push({ type: "Nag", value: nag });
     return tokens;
 }

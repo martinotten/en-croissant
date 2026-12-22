@@ -21,6 +21,7 @@ pub mod eval_arrows;
 pub mod lan;
 pub mod material;
 pub mod report;
+mod source;
 
 pub use analysis::{
     annotation_nag, get_accuracy, get_annotation, get_cp_loss, get_win_chance, normalize_score,
@@ -41,6 +42,7 @@ pub use report::{
     PhaseMarker, TerminalKind, ADVANTAGE_ANNOTATIONS, ANNOTATION_INFO, BASIC_ANNOTATIONS,
     ENDGAME_LABEL_KEY, EXTRA_ANNOTATIONS, INITIAL_SCORE, MIDDLEGAME_LABEL_KEY,
 };
+pub use source::unsupported_content;
 
 /// Standard initial position FEN.
 pub const INITIAL_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -52,6 +54,9 @@ pub enum TreeError {
     InvalidFen(String),
     /// A move was syntactically invalid or illegal in the current position.
     IllegalMove(String),
+    /// The game contains a null move (`--` or `Z0`), which the move tree
+    /// cannot represent. The game is refused instead of dropping moves.
+    NullMove,
     /// The PGN could not be read.
     Pgn(String),
     /// A comment contained a closing brace, which cannot be represented in PGN.
@@ -67,6 +72,10 @@ impl fmt::Display for TreeError {
         match self {
             TreeError::InvalidFen(fen) => write!(f, "invalid FEN: {fen}"),
             TreeError::IllegalMove(mv) => write!(f, "illegal move: {mv}"),
+            TreeError::NullMove => write!(
+                f,
+                "this game contains a null move (--), which is not supported yet"
+            ),
             TreeError::Pgn(message) => write!(f, "invalid PGN: {message}"),
             TreeError::InvalidComment(comment) => {
                 write!(f, "invalid comment: {comment}")
@@ -185,8 +194,7 @@ impl Tree {
     /// FEN headers, castling, promotions and custom starting positions.
     pub fn parse(pgn: &str) -> Result<Self, TreeError> {
         // pgn-reader needs a token terminator after a trailing NAG/header.
-        let mut input = String::with_capacity(pgn.len() + 1);
-        input.push_str(pgn);
+        let mut input = source::brace_line_comments(pgn);
         input.push('\n');
         let mut reader = ReaderBuilder::new(Cursor::new(input.as_bytes()))
             .set_supported_tag_line_length(1 << 20)
@@ -212,7 +220,7 @@ impl Tree {
             .expect("tree nodes always contain a valid position");
         pos.legal_moves()
             .iter()
-            .map(|m| UciMove::from_standard(*m).to_string())
+            .map(|m| uci_in_position(&pos, *m))
             .collect()
     }
 
@@ -779,7 +787,21 @@ impl Tree {
         {
             return Ok(existing);
         }
+        self.append_move(parent, mv, san, pos)
+    }
 
+    /// Appends a child even if a sibling already plays the same move.
+    ///
+    /// The PGN reader uses this instead of [`Tree::add_move`]: a variation may
+    /// legally repeat the main-line move, and merging both would let the
+    /// variation's continuation replace the main line on the next save.
+    fn append_move(
+        &mut self,
+        parent: usize,
+        mv: Move,
+        san: String,
+        pos: &Chess,
+    ) -> Result<usize, TreeError> {
         let next = pos
             .clone()
             .play(mv)
@@ -923,9 +945,18 @@ fn push_token(out: &mut String, token: &str) {
 
 pub(crate) fn position_from_fen(fen: &str) -> Result<Chess, TreeError> {
     let parsed = Fen::from_str(fen.trim()).map_err(|_| TreeError::InvalidFen(fen.to_string()))?;
+    let castling_mode = CastlingMode::detect(parsed.as_setup());
     parsed
-        .into_position::<Chess>(CastlingMode::Standard)
+        .into_position::<Chess>(castling_mode)
         .map_err(|_| TreeError::InvalidFen(fen.to_string()))
+}
+
+/// UCI notation of `mv` played in `pos`. Chess960 castling is written as
+/// "king takes own rook", because the king's target square alone can also be
+/// an ordinary king move there.
+pub(crate) fn uci_in_position(pos: &Chess, mv: Move) -> String {
+    let mode = pos.castles().mode();
+    UciMove::from_move(mv, mode).to_string()
 }
 
 fn parse_move(pos: &Chess, input: &str) -> Result<Move, TreeError> {
@@ -993,6 +1024,9 @@ impl ParseState {
             .last()
             .expect("parser always has a mainline context")
             .current;
+        if san_plus.san == shakmaty::san::San::Null {
+            return Err(TreeError::NullMove);
+        }
         let pos = position_from_fen(&self.tree.nodes[current].fen)?;
         let mv = san_plus
             .san
@@ -1002,7 +1036,7 @@ impl ParseState {
             return Err(TreeError::IllegalMove(san_plus.to_string()));
         }
         let canonical = SanPlus::from_move(pos.clone(), mv).to_string();
-        let child = self.tree.add_move(current, mv, canonical, &pos)?;
+        let child = self.tree.append_move(current, mv, canonical, &pos)?;
 
         let ctx = self.stack.last_mut().expect("context");
         ctx.current = child;
@@ -1143,7 +1177,13 @@ impl Visitor for PgnVisitor {
 
     fn end_variation(&mut self, movetext: &mut Self::Movetext) -> ControlFlow<Self::Output> {
         if movetext.stack.len() > 1 {
-            movetext.stack.pop();
+            if let Some(closed) = movetext.stack.pop() {
+                // A variation without moves has no node of its own: keep its
+                // comments on the move it follows.
+                for comment in closed.pending_comments {
+                    movetext.push_comment(comment);
+                }
+            }
         }
         ControlFlow::Continue(())
     }
@@ -2027,5 +2067,61 @@ mod tests {
 
         let err = Tree::from_fen("not a fen").unwrap_err();
         assert!(matches!(err, TreeError::InvalidFen(_)));
+    }
+
+    #[test]
+    fn variation_repeating_the_main_move_never_becomes_the_main_line() {
+        let pgn = "1. e4 e5 (1... e5 {see game 2} 2. d4 exd4) 2. Nf3 Nc6 *";
+        assert_eq!(Tree::parse(pgn).unwrap().to_pgn(), pgn);
+        let pgn = "1. e4 (1. e4 c5 2. Nf3) 1... e5 2. Nc3 *";
+        let mut tree = Tree::parse(pgn).unwrap();
+        for san in ["e4", "e5", "Nc3"] {
+            tree.forward();
+            assert_eq!(tree.nodes()[tree.current()].san, san);
+        }
+        // Playing an existing move still selects it instead of duplicating.
+        tree.select(0);
+        let count = tree.nodes().len();
+        tree.play("e4").unwrap();
+        assert_eq!(tree.nodes().len(), count);
+        assert_eq!(tree.current(), tree.nodes()[0].children[0]);
+    }
+
+    #[test]
+    fn chess960_games_open_castle_and_round_trip() {
+        let fen = "bqnbrkrn/pppppppp/8/8/8/8/PPPPPPPP/BQNBRKRN w KQkq - 0 1";
+        let pgn = format!(
+            "[Variant \"Chess960\"]\n[SetUp \"1\"]\n[FEN \"{fen}\"]\n\n1. Ng3 Ng6 2. O-O O-O *"
+        );
+        let tree = Tree::parse(&pgn).unwrap();
+        assert_eq!(tree.to_pgn(), pgn);
+
+        // King b1, rook a1: c1 is both a plain king move and the castling
+        // target, so castling must be spelled as king takes rook.
+        let mut tree = Tree::from_fen("1k6/8/8/8/8/8/8/RK6 w Q - 0 1").unwrap();
+        let moves = tree.legal_moves();
+        let unique: std::collections::HashSet<_> = moves.iter().collect();
+        assert_eq!(unique.len(), moves.len(), "{moves:?}");
+        assert!(has_move(&tree, "b1a1") && has_move(&tree, "b1c1"));
+        tree.play("b1a1").unwrap();
+        assert_eq!(tree.nodes()[tree.current()].san, "O-O-O");
+        assert_eq!(
+            move_uci("1k6/8/8/8/8/8/8/RK6 w Q - 0 1", "O-O-O").as_deref(),
+            Some("b1a1")
+        );
+    }
+
+    #[test]
+    fn null_moves_are_refused_with_a_clear_reason() {
+        for pgn in ["1. e4 -- 2. d4 *", "1. e4 Z0 2. d4 *"] {
+            assert_eq!(Tree::parse(pgn), Err(TreeError::NullMove));
+        }
+        assert!(TreeError::NullMove.to_string().contains("null move"));
+    }
+
+    #[test]
+    fn comments_of_a_variation_without_moves_are_kept() {
+        let tree = Tree::parse("1. e4 e5 ({only a remark}) 2. Nf3 *").unwrap();
+        assert_eq!(tree.to_pgn(), "1. e4 e5 {only a remark} 2. Nf3 *");
     }
 }
