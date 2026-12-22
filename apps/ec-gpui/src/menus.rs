@@ -921,16 +921,23 @@ mod tests {
 
     #[test]
     fn menu_shortcut_labels_follow_the_platform_and_preferences() {
+        // Default bindings are fixed at compile time, whatever OS is passed in.
+        let modifier = if cfg!(target_os = "macos") {
+            "Cmd"
+        } else {
+            "Ctrl"
+        };
+        let (new_tab, open) = (format!("{modifier}+T"), format!("{modifier}+O"));
         let mut prefs = Preferences::default();
         let linux = OperatingSystem::Linux;
         let groups = menu_groups(&prefs, linux);
         assert_eq!(
             menu_shortcut_label(&groups[0].items[0], &prefs, linux).as_deref(),
-            Some("Ctrl+T")
+            Some(new_tab.as_str())
         );
         assert_eq!(
             menu_shortcut_label(&groups[0].items[1], &prefs, linux).as_deref(),
-            Some("Ctrl+O")
+            Some(open.as_str())
         );
         assert_eq!(
             menu_shortcut_label(&groups[1].items[2], &prefs, linux).as_deref(),
@@ -951,11 +958,7 @@ mod tests {
         let groups = menu_groups(&default_prefs, mac);
         assert_eq!(
             menu_shortcut_label(&groups[1].items[0], &default_prefs, mac).as_deref(),
-            Some(if cfg!(target_os = "macos") {
-                "Cmd+T"
-            } else {
-                "Ctrl+T"
-            })
+            Some(new_tab.as_str())
         );
         assert_eq!(
             menu_shortcut_label(&groups[3].items[3], &default_prefs, mac).as_deref(),

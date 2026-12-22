@@ -679,7 +679,7 @@ async fn local_account_files_resolve_clear_and_append() {
     let files = LocalAccountFiles::new("/databases");
     assert_eq!(
         files.path_for("lichess.pgn").await.unwrap(),
-        "/databases/lichess.pgn"
+        format!("/databases{}lichess.pgn", std::path::MAIN_SEPARATOR)
     );
 
     let dir = tempfile::tempdir().unwrap();
@@ -730,7 +730,7 @@ async fn file_lichess_download_port_resolves_path_and_passes_token() {
     let resolver = LocalAccountFiles::new("/databases");
     assert_eq!(
         resolver.path_for("alice_lichess.pgn").await.unwrap(),
-        "/databases/alice_lichess.pgn"
+        format!("/databases{}alice_lichess.pgn", std::path::MAIN_SEPARATOR)
     );
 
     let dir = tempfile::tempdir().unwrap();

@@ -13,8 +13,8 @@ fn annotated_file(dir: &Path) -> PathBuf {
 
 #[gpui::test]
 fn analysis_gate_edit_save_reopen_undo_redo_and_failures(cx: &mut TestAppContext) {
-    let profile = tempfile::tempdir().unwrap();
-    let scratch = tempfile::tempdir().unwrap();
+    let profile = crate::canonical_tempdir().unwrap();
+    let scratch = crate::canonical_tempdir().unwrap();
     let path = annotated_file(scratch.path());
     let (workspace, cx) = open_workspace(cx, profile.path(), PanelTab::Annotate);
     workspace.update(cx, |view, cx| view.load_game(Some(path.clone()), 0, cx));
@@ -151,7 +151,7 @@ fn analysis_gate_edit_save_reopen_undo_redo_and_failures(cx: &mut TestAppContext
     let saved_pgn = workspace.read_with(cx, |view, cx| view.tree(cx).to_pgn());
 
     // Reopen the file in a fresh profile: no variations or annotations lost.
-    let reopened_profile = tempfile::tempdir().unwrap();
+    let reopened_profile = crate::canonical_tempdir().unwrap();
     let (reopened, cx) = open_workspace(cx, reopened_profile.path(), PanelTab::Annotate);
     reopened.update(cx, |view, cx| view.load_game(Some(path.clone()), 0, cx));
     wait_until(cx, &reopened, |view, cx| {
@@ -256,8 +256,8 @@ done
 
 #[gpui::test]
 fn two_tabs_analyse_independently(cx: &mut TestAppContext) {
-    let profile = tempfile::tempdir().unwrap();
-    let scratch = tempfile::tempdir().unwrap();
+    let profile = crate::canonical_tempdir().unwrap();
+    let scratch = crate::canonical_tempdir().unwrap();
     let engine = scripted_engine(scratch.path());
     let game_a = scratch.path().join("a.pgn");
     let game_b = scratch.path().join("b.pgn");
@@ -392,8 +392,8 @@ fn two_tabs_analyse_independently(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn auto_save_debounce_pauses_on_external_change_and_overwrites_on_click(cx: &mut TestAppContext) {
-    let profile = tempfile::tempdir().unwrap();
-    let scratch = tempfile::tempdir().unwrap();
+    let profile = crate::canonical_tempdir().unwrap();
+    let scratch = crate::canonical_tempdir().unwrap();
     let path = scratch.path().join("auto-save.pgn");
     let original =
         "[Event \"Auto Save\"]\n[White \"Alice\"]\n[Black \"Bob\"]\n[Result \"*\"]\n\n1. e4 *\n";

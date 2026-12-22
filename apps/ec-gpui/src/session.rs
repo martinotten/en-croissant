@@ -494,7 +494,7 @@ mod tests {
 
     #[test]
     fn stale_session_snapshot_never_overwrites_a_newer_one() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = crate::canonical_tempdir().expect("tempdir");
         let newer = SavedTabs {
             active: Some("newer".into()),
             ..SavedTabs::default()
@@ -529,8 +529,8 @@ mod tests {
     fn session_round_trip_restores_tabs_trees_dirty_active_orientation_and_panel(
         cx: &mut TestAppContext,
     ) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let file = docs.path().join("games.pgn");
         std::fs::write(
             &file,
@@ -632,8 +632,8 @@ mod tests {
 
     #[gpui::test]
     fn session_restores_missing_origin_as_unsaved_and_keeps_tree(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let file = docs.path().join("gone.pgn");
         std::fs::write(&file, "[White \"Alice\"]\n\n1. e4 e5 *").unwrap();
         cx.update(bind_keys);
@@ -671,7 +671,7 @@ mod tests {
 
     #[gpui::test]
     fn corrupt_tabs_json_is_moved_aside_and_reported(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
         cx.update(bind_keys);
         std::fs::write(profile.path().join("tabs.json"), "{ not valid json").unwrap();
         let profile_dir = profile.path().to_path_buf();
@@ -714,7 +714,7 @@ mod tests {
 
     #[gpui::test]
     fn session_debounces_tab_changes_to_disk(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
         cx.update(bind_keys);
         let profile_dir = profile.path().to_path_buf();
         let (workspace, cx) = cx.add_window_view(move |window, cx| {
@@ -767,8 +767,8 @@ mod tests {
     fn restored_fingerprint_blocks_silent_overwrite_and_allows_unchanged_save(
         cx: &mut TestAppContext,
     ) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let file = make_pgn_file(
             docs.path(),
             "game.pgn",
@@ -842,8 +842,8 @@ mod tests {
     #[gpui::test]
     fn old_tabs_without_fingerprint_are_safe_and_reload_clean_tabs(cx: &mut TestAppContext) {
         // Dirty old tab without a fingerprint: unknown baseline -> conflict.
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let file = make_pgn_file(docs.path(), "dirty.pgn", "[White \"Bob\"]\n\n1. d4 *\n");
         let stored = SavedTabs {
             version: 1,
@@ -887,8 +887,8 @@ mod tests {
 
         // Clean old tab without a fingerprint: take a fresh baseline and
         // reload the tree from the file when it differs.
-        let profile2 = tempfile::tempdir().unwrap();
-        let docs2 = tempfile::tempdir().unwrap();
+        let profile2 = crate::canonical_tempdir().unwrap();
+        let docs2 = crate::canonical_tempdir().unwrap();
         let file2 = make_pgn_file(docs2.path(), "clean.pgn", "[White \"Bob\"]\n\n1. d4 d5 *\n");
         let stored2 = SavedTabs {
             version: 1,
@@ -935,7 +935,7 @@ mod tests {
 
     #[gpui::test]
     fn session_round_trips_new_tab_and_loads_legacy_file(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
         cx.update(bind_keys);
         let (workspace, cx1) = open_profile_workspace(cx, profile.path().to_path_buf());
         cx1.run_until_parked();
@@ -963,7 +963,7 @@ mod tests {
 
         // Legacy version-1 tabs.json without `panel`, `fingerprint` or new-tab
         // fields still loads as an analysis tab.
-        let legacy_profile = tempfile::tempdir().unwrap();
+        let legacy_profile = crate::canonical_tempdir().unwrap();
         let legacy_json = r#"{
             "version": 1,
             "tabs": [{
@@ -1019,7 +1019,7 @@ mod tests {
     fn unreadable_tabs_are_backed_up_and_reported(cx: &mut TestAppContext) {
         let unreadable = "1. e4 Ke5 *";
         for readable in [Some("1. d4 *"), None] {
-            let profile = tempfile::tempdir().unwrap();
+            let profile = crate::canonical_tempdir().unwrap();
             let mut tabs = vec![saved_analysis_tab("broken", unreadable)];
             tabs.extend(readable.map(|pgn| saved_analysis_tab("fine", pgn)));
             let store = SavedTabs {
@@ -1046,7 +1046,7 @@ mod tests {
 
     #[gpui::test]
     fn unreadable_tabs_without_a_backup_block_session_writes(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
         let (workspace, cx) = open_profile_workspace(cx, profile.path().to_path_buf());
         cx.run_until_parked();
         let kept = profile.path().join("tabs.json");
@@ -1066,7 +1066,7 @@ mod tests {
 
     #[gpui::test]
     fn database_origin_survives_a_restart(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
         let database = make_pgn_file(profile.path(), "library.duckdb", "placeholder");
         let origin = crate::document::DatabaseOrigin {
             path: database.clone(),

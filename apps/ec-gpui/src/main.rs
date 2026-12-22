@@ -1976,6 +1976,14 @@ fn main() {
 #[cfg(test)]
 mod acceptance;
 
+/// Temporary directory under its real path. Opened files report canonical
+/// paths, which differ from the default on macOS (`/var` links to
+/// `/private/var`), so tests comparing paths have to start from this one.
+#[cfg(test)]
+pub(crate) fn canonical_tempdir() -> std::io::Result<tempfile::TempDir> {
+    tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir())?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2125,7 +2133,7 @@ mod tests {
 
         // Untitled tab: Ctrl/Cmd+S prompts Save As, then subsequent saves
         // write into that file in place and clear the dirty flag.
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::canonical_tempdir().unwrap();
         let path = dir.path().join("new.pgn");
         cx.simulate_keystrokes(shortcut!("s"));
         cx.simulate_new_path_selection(|_| Some(path.clone()));
@@ -2192,7 +2200,7 @@ mod tests {
     #[gpui::test]
     fn save_in_place_keeps_other_games_and_save_as_never_clobbers(cx: &mut gpui::TestAppContext) {
         let (workspace, cx) = open_test_workspace(cx);
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::canonical_tempdir().unwrap();
         let path = dir.path().join("multi.pgn");
         let first = "[Event \"One\"]\r\n[White \"A\"]\r\n[Result \"*\"]\r\n\r\n1. e4 {keep\r\ncomment} e5 *\r\n\r\n";
         let second =
@@ -2259,7 +2267,7 @@ mod tests {
     #[gpui::test]
     fn external_change_shows_conflict_dialog_and_overwrite_proceeds(cx: &mut gpui::TestAppContext) {
         let (workspace, cx) = open_test_workspace(cx);
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::canonical_tempdir().unwrap();
         let path = dir.path().join("game.pgn");
         std::fs::write(&path, "[White \"Alice\"]\n[Black \"Bob\"]\n\n1. e4 e5 *\n").unwrap();
         workspace.update(cx, |view, cx| view.load_game(Some(path.clone()), 0, cx));
@@ -2330,7 +2338,7 @@ mod tests {
     #[gpui::test]
     fn read_only_file_is_refused_and_offers_save_as(cx: &mut gpui::TestAppContext) {
         let (workspace, cx) = open_test_workspace(cx);
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::canonical_tempdir().unwrap();
         let path = dir.path().join("readonly.pgn");
         std::fs::write(&path, "[White \"Alice\"]\n\n1. e4 *\n").unwrap();
         workspace.update(cx, |view, cx| view.load_game(Some(path.clone()), 0, cx));
@@ -2373,7 +2381,7 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) {
         let (workspace, cx) = open_test_workspace(cx);
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::canonical_tempdir().unwrap();
         let path = dir.path().join("latin1.pgn");
         let mut original =
             b"[Event \"M\xfcller\"]\r\n[White \"A\"]\r\n\r\n1. e4 *\r\n\r\n".to_vec();
@@ -2443,7 +2451,7 @@ mod tests {
         workspace.update(cx, |view, cx| {
             let tree = view.tree(cx);
             assert_eq!(tree.nodes()[1].children[0], tree.current());
-            let dir = tempfile::tempdir().unwrap();
+            let dir = crate::canonical_tempdir().unwrap();
             let path = dir.path().join("tab.pgn");
             save::save_as(&path, tree).unwrap();
             let reopened = Collection::open(path).unwrap().parse(0).unwrap();
@@ -2946,7 +2954,7 @@ mod tests {
 
     #[gpui::test]
     fn launch_actions_open_pgn_files_and_report_bad_links(cx: &mut gpui::TestAppContext) {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::canonical_tempdir().unwrap();
         let pgn = dir.path().join("cli game.pgn");
         std::fs::write(&pgn, "[Event \"CLI\"]\n\n1. d4 d5 *").unwrap();
         let (workspace, cx) = cx.add_window_view(|window, cx| {
@@ -3148,7 +3156,7 @@ mod tests {
     #[gpui::test]
     fn drag_and_drop_opens_pgn_files_and_ignores_other_paths(cx: &mut gpui::TestAppContext) {
         cx.update(bind_keys);
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::canonical_tempdir().unwrap();
         let pgn = dir.path().join("dropped.pgn");
         std::fs::write(&pgn, "[White \"Alice\"]\n[Black \"Bob\"]\n\n1. d4 d5 *").unwrap();
         let txt = dir.path().join("notes.txt");
@@ -3187,7 +3195,7 @@ mod tests {
 
     #[gpui::test]
     fn window_state_attaches_and_records_bounds(cx: &mut gpui::TestAppContext) {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::canonical_tempdir().unwrap();
         let profile = dir.path().to_path_buf();
         cx.update(bind_keys);
         let (workspace, cx) = cx.add_window_view(move |window, cx| {

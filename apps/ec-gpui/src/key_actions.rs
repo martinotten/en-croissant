@@ -667,7 +667,7 @@ mod tests {
         });
 
         // Report shortcut f12 and copy PGN.
-        cx.simulate_keystrokes("ctrl-k");
+        cx.simulate_keystrokes(shortcut!("k"));
         cx.run_until_parked();
         let clipboard = cx
             .read_from_clipboard()
@@ -701,7 +701,7 @@ mod tests {
             assert!(view.documents[view.game].read(cx).flipped)
         });
         let before_tabs = workspace.read_with(cx, |view, _| view.documents.len());
-        cx.simulate_keystrokes("ctrl-t");
+        cx.simulate_keystrokes(shortcut!("t"));
         cx.run_until_parked();
         workspace.update(cx, |view, _| {
             assert_eq!(view.documents.len(), before_tabs + 1)
@@ -757,7 +757,7 @@ mod tests {
         });
 
         // Shift+Right jumps to the next branching point, Shift+Left back.
-        cx.simulate_keystrokes("ctrl-n");
+        cx.simulate_keystrokes(shortcut!("n"));
         cx.run_until_parked();
         workspace.update(cx, |view, cx| {
             for mv in ["e4", "e5", "Nf3", "Nc6"] {

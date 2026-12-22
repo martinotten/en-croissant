@@ -3348,8 +3348,8 @@ mod tests {
 
     #[gpui::test]
     fn deck_builds_grades_and_persists_across_correct_and_incorrect(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let pgn = create_repertoire(
             docs.path(),
             "repertoire",
@@ -3472,8 +3472,8 @@ mod tests {
 
     #[gpui::test]
     fn existing_practice_deck_and_settings_load(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let pgn = create_repertoire(
             docs.path(),
             "imported",
@@ -3530,8 +3530,8 @@ mod tests {
 
     #[gpui::test]
     fn build_view_presets_mark_start_and_before_start_paper(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let preset_pgn = create_repertoire(
             docs.path(),
             "build-presets",
@@ -3616,8 +3616,8 @@ mod tests {
 
     #[gpui::test]
     fn build_rows_rare_toggle_gaps_and_move_clicks(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let pgn = create_repertoire(
             docs.path(),
             "build-rows",
@@ -3739,8 +3739,8 @@ mod tests {
 
     #[gpui::test]
     fn build_response_rows_and_no_moves_state(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let pgn = create_repertoire(
             docs.path(),
             "build-responses",

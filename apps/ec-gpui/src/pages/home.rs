@@ -555,8 +555,8 @@ mod tests {
 
     #[gpui::test]
     fn home_cards_recent_files_and_pruning(cx: &mut gpui::TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         files::set_document_dir(profile.path(), docs.path()).unwrap();
         let existing = docs.path().join("Club Night.pgn");
         std::fs::write(&existing, "[White \"Alice\"]\n[Black \"Bob\"]\n\n1. e4 *").unwrap();
@@ -599,8 +599,8 @@ mod tests {
 
     #[gpui::test]
     fn home_creates_repertoire_file_and_opens_practice(cx: &mut gpui::TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         files::set_document_dir(profile.path(), docs.path()).unwrap();
         cx.update(bind_keys);
         let profile_dir = profile.path().to_path_buf();
@@ -660,8 +660,8 @@ mod tests {
         assert_eq!(relative_age(60 * 86_400), "2mo ago");
         assert_eq!(relative_age(730 * 86_400), "2y ago");
 
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let pgn = docs.path().join("Repertoire.pgn");
         std::fs::write(&pgn, "[Event \"R\"]\n\n1. e4 *").unwrap();
         std::fs::write(
@@ -699,8 +699,8 @@ mod tests {
     }
     #[gpui::test]
     fn home_cards_are_aligned_in_light_theme(cx: &mut gpui::TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         files::set_document_dir(profile.path(), docs.path()).unwrap();
         cx.update(bind_keys);
         let profile_dir = profile.path().to_path_buf();

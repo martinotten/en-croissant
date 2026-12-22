@@ -1367,7 +1367,7 @@ mod tests {
         workspace.update(cx, |view, _| assert!(!view.preferences.show_sidebar));
         assert!(cx.debug_bounds("sidebar-home").is_none());
         // The old default binding is replaced by the configured one.
-        cx.simulate_keystrokes("ctrl-shift-b");
+        cx.simulate_keystrokes(shortcut!("shift-b"));
         cx.run_until_parked();
         workspace.update(cx, |view, _| assert!(!view.preferences.show_sidebar));
         cx.simulate_keystrokes("ctrl-alt-b");
@@ -1375,7 +1375,7 @@ mod tests {
         workspace.update(cx, |view, _| assert!(view.preferences.show_sidebar));
 
         // Focus a text field: global shortcuts must not fire while typing.
-        cx.simulate_keystrokes("ctrl-,");
+        cx.simulate_keystrokes(shortcut!(","));
         cx.run_until_parked();
         let search = cx.debug_bounds("settings-search").unwrap().center();
         cx.simulate_click(search, Default::default());
@@ -1422,7 +1422,7 @@ mod tests {
         cx.run_until_parked();
         workspace.update(cx, |view, _| assert!(!view.preferences.show_sidebar));
         // The old default no longer toggles after the refresh.
-        cx.simulate_keystrokes("ctrl-shift-b");
+        cx.simulate_keystrokes(shortcut!("shift-b"));
         cx.run_until_parked();
         workspace.update(cx, |view, _| assert!(!view.preferences.show_sidebar));
         // Scoped text-input bindings still work after clear+reinit.
@@ -1441,7 +1441,7 @@ mod tests {
         cx.simulate_keystrokes("ctrl-alt-b");
         cx.run_until_parked();
         workspace.update(cx, |view, _| assert!(!view.preferences.show_sidebar));
-        cx.simulate_keystrokes("ctrl-shift-b");
+        cx.simulate_keystrokes(shortcut!("shift-b"));
         cx.run_until_parked();
         workspace.update(cx, |view, _| assert!(view.preferences.show_sidebar));
     }
