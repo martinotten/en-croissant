@@ -30,8 +30,7 @@ repo `martinotten/kingfisher-chess`, tag prefix `kingfisher-chess-v*`) filled in
 `scripts/gpui/configure-packager.mjs`, and never Tauri's identity, so it can
 coexist with an installed Tauri app and preview. The guards now pass and still
 refuse `STABLE_IDENTITY_PENDING = true` or reintroduced placeholders; remaining
-user actions (GitHub repo rename, Lichess sign-in check)
-are listed in
+user actions (Lichess sign-in check) are listed in
 [`docs/gpui/packaging.md#when-the-final-stable-name-is-chosen`](./packaging.md#when-the-final-stable-name-is-chosen).
 
 ### (a) Remaining functional gaps, ranked by user impact

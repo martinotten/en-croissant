@@ -48,8 +48,7 @@
   merged into `master` locally and the stream branches are fast-forwarded to
   `master` afterwards.
 - **User-only gates and decisions.** Checking the Lichess
-  sign-in with client id `io.github.martinotten.kingfisher-chess`, renaming the GitHub repository
-  `martinotten/en-croissant` → `martinotten/kingfisher-chess`, signing secrets, installed-build checks on real
+  sign-in with client id `io.github.martinotten.kingfisher-chess`, signing secrets, installed-build checks on real
   hardware and performance runs require the maintainer
   ([packaging](../gpui/packaging.md#when-the-final-stable-name-is-chosen),
   [parity checklist](../gpui/parity-checklist.md#default-switch-readiness)).

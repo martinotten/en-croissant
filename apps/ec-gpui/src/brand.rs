@@ -59,11 +59,11 @@ mod identity {
     pub const FILE_ASSOCIATION_NAME: &str = "PGN chess game";
     pub const FILE_ASSOCIATION_DESCRIPTION: &str = "Portable Game Notation chess game";
     pub const PACKAGE_NAME: &str = "en-croissant-preview";
-    pub const RELEASES_REPO: &str = "martinotten/en-croissant";
+    pub const RELEASES_REPO: &str = "martinotten/kingfisher-chess";
     pub const RELEASES_ENDPOINT: &str =
-        "https://api.github.com/repos/martinotten/en-croissant/releases?per_page=30";
-    pub const RELEASES_BASE_URL: &str = "https://github.com/martinotten/en-croissant/releases";
-    pub const PROJECT_REPO_URL: &str = "https://github.com/martinotten/en-croissant";
+        "https://api.github.com/repos/martinotten/kingfisher-chess/releases?per_page=30";
+    pub const RELEASES_BASE_URL: &str = "https://github.com/martinotten/kingfisher-chess/releases";
+    pub const PROJECT_REPO_URL: &str = "https://github.com/martinotten/kingfisher-chess";
     pub const DOCUMENTS_FOLDER_NAME: &str = "EnCroissant";
     pub const WELCOME_TITLE: &str = "Welcome to En Croissant";
     pub const MENU_ABOUT_LABEL: &str = "About En Croissant";
@@ -90,7 +90,7 @@ mod identity {
 // `En Croissant`, `encroissant` scheme or `en-croissant` profile dir.
 // The visible name is "Kingfisher"; technical identifiers use
 // "kingfisher-chess" because other software already uses the bare name.
-// Remaining non-code user actions (rename the GitHub repo, signing,
+// Remaining non-code user actions (Lichess sign-in check, signing,
 // tag/release handover) are tracked in
 // docs/gpui/packaging.md#when-the-final-stable-name-is-chosen.
 pub mod stable_identity {
@@ -367,14 +367,14 @@ mod tests {
                 FILE_ASSOCIATION_DESCRIPTION,
                 "Portable Game Notation chess game"
             );
-            assert_eq!(RELEASES_REPO, "martinotten/en-croissant");
+            assert_eq!(RELEASES_REPO, "martinotten/kingfisher-chess");
             assert_eq!(
                 RELEASES_ENDPOINT,
-                "https://api.github.com/repos/martinotten/en-croissant/releases?per_page=30"
+                "https://api.github.com/repos/martinotten/kingfisher-chess/releases?per_page=30"
             );
             assert_eq!(
                 RELEASES_BASE_URL,
-                "https://github.com/martinotten/en-croissant/releases"
+                "https://github.com/martinotten/kingfisher-chess/releases"
             );
             assert_eq!(
                 NO_RELEASE_MESSAGE,

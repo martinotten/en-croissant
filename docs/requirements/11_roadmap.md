@@ -69,7 +69,7 @@ and [packaging](../gpui/packaging.md#default-switch)):
   (decision 2026-12-21, ADR-014); Tauri users add databases manually.
 - **Quality baseline:** add the missing `quality/baseline/rust.linux.json`.
 - **Maintainer actions:** check the Lichess sign-in with client id
-  `io.github.martinotten.kingfisher-chess` and rename the GitHub repository to `martinotten/kingfisher-chess`.
+  `io.github.martinotten.kingfisher-chess` .
 - **Known functional gaps** listed in the parity checklist must be closed or
   explicitly waived (for example spell-check has no GPUI 0.3 API, restored Play
   tabs are reviewable snapshots only, no PGN token-lexer parity).

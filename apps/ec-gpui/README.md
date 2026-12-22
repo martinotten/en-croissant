@@ -1,4 +1,4 @@
-# En Croissant · native preview / Kingfisher stable
+# Kingfisher app
 
 This is a single-window analysis app. Preview builds keep the `En Croissant
 Preview` identity and `ec-gpui-preview` profile; the stable channel
@@ -6,9 +6,8 @@ Preview` identity and `ec-gpui-preview` profile; the stable channel
 identity (`io.github.martinotten.kingfisher-chess`, `kingfisher-chess://`, profile `kingfisher-chess`, package
 `kingfisher-chess`, release repo `martinotten/kingfisher-chess`, tag prefix `kingfisher-chess-v*`);
 see [packaging docs](../../docs/gpui/packaging.md#when-the-final-stable-name-is-chosen).
-Tauri remains the release app until the default-switch gates in
-[`docs/gpui/packaging.md`](../../docs/gpui/packaging.md#default-switch) are
-green. UTF-8 and legacy Windows-1252/Latin-1 PGNs are supported. Auto-save is on by
+The first stable release waits for the gates in
+[`docs/gpui/packaging.md`](../../docs/gpui/packaging.md#default-switch). UTF-8 and legacy Windows-1252/Latin-1 PGNs are supported. Auto-save is on by
 default for analysis tabs with a PGN file or database origin: changes are saved
 in place after a short debounce and flushed on tab close, game switch and quit;
 failures pause auto-save for that tab with a non-modal notice offering Save As…

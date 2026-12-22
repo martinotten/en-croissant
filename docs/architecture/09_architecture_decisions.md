@@ -466,7 +466,8 @@ update path. Other software already uses the bare name `kingfisher`, for example
 
 **Consequences.** Local stable builds that used the `tempozug` profile or the
 `Documents/Tempozug` folder start with a new profile; those folders are left
-untouched. Stable update checks find nothing until the GitHub repository is
-renamed to `martinotten/kingfisher-chess`. Renaming again after a stable release
+untouched. The GitHub repository was renamed to
+`martinotten/kingfisher-chess` on 2026-12-22, and both channels use it for update
+checks. Renaming again after a stable release
 would need a profile migration. Users sign in to Lichess once more; until then a
 linked account works as a public account.

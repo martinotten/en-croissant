@@ -961,9 +961,9 @@ are enablers/checks rather than end-user capabilities.
 **Status:** Gap (open; user actions).
 
 - **STORY R.6.1:** As the product owner I want the Lichess sign-in checked with
-  client id `io.github.martinotten.kingfisher-chess` and the GitHub repository renamed from
-  `martinotten/en-croissant` to `martinotten/kingfisher-chess`, so that stable releases,
-  links and OAuth work under their final identity.
+  client id `io.github.martinotten.kingfisher-chess` so that OAuth works under its
+  final identity. The GitHub repository was renamed to
+  `martinotten/kingfisher-chess` on 2026-12-22.
 
 ### FEATURE R.7: First stable release packaging (ad-hoc/unsigned)
 

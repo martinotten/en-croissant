@@ -180,7 +180,7 @@ identity is in
 | Profile directory    | `ec-gpui-preview`                                    | `kingfisher-chess`                                     |
 | Package / installer  | `en-croissant-preview`                               | `kingfisher-chess`                                     |
 | Documents folder     | `EnCroissant`                                        | `Kingfisher`                                           |
-| Release repo / tags  | `martinotten/en-croissant` / `gpui-v*`               | `martinotten/kingfisher-chess` / `kingfisher-chess-v*` |
+| Release repo / tags  | `martinotten/kingfisher-chess` / `gpui-v*`                | `martinotten/kingfisher-chess` / `kingfisher-chess-v*` |
 
 Shared network values are identical for both channels: User-Agent token
 `Kingfisher`, repo URL `https://github.com/martinotten/kingfisher-chess`, Lichess OAuth

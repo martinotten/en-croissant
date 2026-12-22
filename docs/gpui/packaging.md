@@ -18,7 +18,7 @@ it installs alongside Tauri and preview; it never reuses Tauri's
 | URL scheme           | `encroissant://`                           | `encroissant-preview://` (+ legacy `encroissant://`)    | `kingfisher-chess://`                                                                        |
 | Profile directory    | Tauri app data dir (`org.encroissant.app`) | `ec-gpui-preview` in the OS config dir                  | `kingfisher-chess` in the OS config dir                                                      |
 | Release tag prefix   | `v*` (Tauri `release.yml`)                 | `gpui-v*`                                               | `kingfisher-chess-v*`                                                                        |
-| Release repo         | current Tauri repo                         | `martinotten/en-croissant` (unchanged until rename)     | `martinotten/kingfisher-chess` (pending GitHub rename)                                       |
+| Release repo         | current Tauri repo                         | `martinotten/kingfisher-chess`     | `martinotten/kingfisher-chess`                                       |
 | Update feed          | Tauri updater feed                         | none (`Check for updates` opens `gpui-v*` release page) | none (`Check for updates` opens `kingfisher-chess-v*` release page; in-app updater deferred) |
 
 Nothing in the GPUI app touches Tauri's profile, URL scheme, updater key or
@@ -29,9 +29,8 @@ name, release repo/endpoints, documents folder, and channel-specific
 user-facing strings); shared network identity/User-Agent/OAuth values live in
 `crates/ec-accounts/src/brand.rs`. The stable mirror in
 `scripts/gpui/configure-packager.mjs` matches `brand.rs` exactly. The committed
-`Packager.toml` remains preview. Preview release-repo values stay
-`martinotten/en-croissant` on purpose while the GitHub rename is pending
-(GitHub redirects old URLs; preview values can be updated after the rename).
+`Packager.toml` remains preview. Both channels use the release repo
+`martinotten/kingfisher-chess` (renamed from `martinotten/en-croissant` on 2026-12-22).
 
 ## Rebrand
 
@@ -74,9 +73,7 @@ The GPUI app's product identity lives in one Rust inventory:
 - The En Croissant (Tauri) importer, exporter snapshot/folder import, welcome
   Tauri detection and GPUI profile export were removed by decision 2026-12-21
   (ADR-014); existing preview profile JSON stores stay compatible
-  (`existing_preview_*` tests). Preview's release-repo values remain
-  `martinotten/en-croissant` until the user renames the GitHub repository;
-  GitHub redirects make them safe to update after the rename.
+  (`existing_preview_*` tests).
 
 ### When the final stable name is chosen
 
@@ -96,7 +93,7 @@ name `kingfisher-chess` (see
 | Package / deb / installer | `kingfisher-chess`                                                           | `en-croissant-preview`                                                           |
 | Documents folder          | `Kingfisher`                                                                 | `EnCroissant`                                                                    |
 | File association          | `Kingfisher PGN chess game` / `Kingfisher Portable Game Notation chess game` | `PGN chess game` / `Portable Game Notation chess game`                           |
-| Release repo / endpoints  | `martinotten/kingfisher-chess`                                               | `martinotten/en-croissant` (leave until rename; redirects work)                  |
+| Release repo / endpoints  | `martinotten/kingfisher-chess`                                               | `martinotten/kingfisher-chess`                  |
 | Release tag prefix        | `kingfisher-chess-v*`                                                        | `gpui-v*`                                                                        |
 | User-Agent token / repo   | `Kingfisher` / `https://github.com/martinotten/kingfisher-chess`             | same shared ec-accounts values                                                   |
 | Keyring service           | `io.github.martinotten.kingfisher-chess.accounts`                            | same shared ec-accounts value                                                                        |
@@ -106,11 +103,8 @@ Remaining **user actions** outside this code change:
 
 1. **Try the Lichess sign-in** with the client id `io.github.martinotten.kingfisher-chess`. No
    domain is needed: the bundle id uses the GitHub account's namespace.
-2. **Rename the GitHub repository** from `martinotten/en-croissant` to
-   `martinotten/kingfisher-chess`. Stable release repo/endpoints already point at
-   `martinotten/kingfisher-chess`; preview values deliberately stay
-   `martinotten/en-croissant` and can be updated after the rename (GitHub
-   redirects old release/repo URLs).
+2. **GitHub repository (done 2026-12-22):** renamed from `martinotten/en-croissant` to
+   `martinotten/kingfisher-chess`; both channels point at the new name.
 3. **Trademark question**: handled by the maintainer outside this repository;
    this documentation/code does not clear legal trademark availability.
 4. **Signing / notarisation — deferred to a later version (2026-12-21).**
@@ -259,8 +253,8 @@ created and no update signing key is used.
 There is **no in-app updater** and no GPUI update feed of its own. Help →
 Check for updates (`apps/ec-gpui/src/updates.rs`) only runs when the user asks
 and network access is enabled. It reads the public GitHub releases list of the
-configured `brand::RELEASES_REPO`/endpoints (`martinotten/en-croissant` for
-preview; `martinotten/kingfisher-chess` for stable Kingfisher), picks the newest
+configured `brand::RELEASES_REPO`/endpoints (`martinotten/kingfisher-chess`
+for both channels), picks the newest
 published release matching the channel tag prefix (`gpui-v*` for preview;
 `kingfisher-chess-v*` only for stable, see [Default switch](#default-switch)) and
 offers to open its release page. It never downloads or installs anything.
@@ -465,9 +459,8 @@ stable release and never uses Tauri's updater keys/feed.
       update-channel tag matching (`gpui-v*` preview vs `kingfisher-chess-v*` stable only).
 - [x] Stable packaging guards pass with the final identity and still reject
       `STABLE_IDENTITY_PENDING = true` or placeholders.
-- [ ] Rename GitHub repo `martinotten/en-croissant` →
-      `martinotten/kingfisher-chess` (preview values can follow after redirects) and
-      try the Lichess sign-in.
+- [x] GitHub repo renamed to `martinotten/kingfisher-chess` (2026-12-22).
+- [ ] Try the Lichess sign-in.
 - [ ] Installed-build rehearsal, performance gates (60 Hz frame pacing
       deferred), and stable draft release
       (`kingfisher-chess-v*` tag, manual `workflow_dispatch` `channel: stable`; no
@@ -503,9 +496,7 @@ below are green.
    `node scripts/gpui/configure-packager.mjs --channel stable`.
 4. Complete the remaining Kingfisher user actions in
    [When the final stable name is chosen](#when-the-final-stable-name-is-chosen):
-   try the Lichess sign-in with client id `io.github.martinotten.kingfisher-chess` and rename
-   GitHub `martinotten/en-croissant` → `martinotten/kingfisher-chess` (preview values
-   stay old until then; redirects work). Signing
+   try the Lichess sign-in with client id `io.github.martinotten.kingfisher-chess`. Signing
    secrets/certificates are deferred to a later version.
 
 ### 2. Build, tag and flip the release path
@@ -534,9 +525,6 @@ below are green.
    (change the channel/tag trigger/default to stable for `kingfisher-chess-v*`, keeping
    preview on manual `channel: preview` or `gpui-v*`) and continue building
    preview from the same commit for rollback.
-5. Preview release-repo values stay `martinotten/en-croissant` until the user
-   renames the GitHub repo; after the rename update preview's `RELEASES_REPO`,
-   endpoints, `PROJECT_REPO_URL` (and docs) if desired — old URLs redirect.
 
 ### 3. How users upgrade
 

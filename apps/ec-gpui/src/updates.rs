@@ -697,7 +697,7 @@ mod tests {
         if cfg!(gpui_channel_stable) {
             assert!(RELEASES_ENDPOINT.contains("martinotten/kingfisher-chess"));
         } else {
-            assert!(RELEASES_ENDPOINT.contains("martinotten/en-croissant"));
+            assert!(RELEASES_ENDPOINT.contains("martinotten/kingfisher-chess"));
         }
         assert!(!RELEASES_ENDPOINT.contains("franciscoBSalgueiro"));
     }
