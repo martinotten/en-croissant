@@ -317,8 +317,8 @@ Only one migration remains, and it never reads the Tauri profile.
 ## Internationalisation
 
 - **Shared catalogs.** [`ec-i18n`](../../crates/ec-i18n/src/lib.rs) embeds the
-  16 React catalogs from `src/translation/*.json` verbatim: `en-US`, `en-GB`,
-  `de-DE`, `fr-FR`, `es-ES`, `it-IT`, `pt-PT`, `pl-PL`, `ru-RU`, `uk-UA`,
+  17 catalogs from `src/translation/*.json` verbatim: `en-US`, `en-GB`,
+  `de-DE`, `fr-FR`, `es-ES`, `it-IT`, `pt-PT`, `pl-PL`, `cs-CZ`, `ru-RU`, `uk-UA`,
   `be-BY`, `nb-NO`, `tr-TR`, `ko-KR`, `zh-CN`, `zh-TW`. Lookup accepts React
   keys (`Settings.Appearance.Theme`) and English source strings; missing keys
   or locales fall back to English (`en-US`). `LANGUAGES` fixes the Settings

@@ -1880,8 +1880,8 @@ mod tests {
 
         preferences = Preferences::default();
         for locale in [
-            "en", "en-US", "en-GB", "de_AT", "FR-ca", "es-ES", "it-IT", "pt-PT", "pl-PL", "ru-RU",
-            "uk-UA", "be-BY", "nb-NO", "tr-TR", "ko-KR", "zh-CN", "zh-TW",
+            "en", "en-US", "en-GB", "de_AT", "FR-ca", "es-ES", "it-IT", "pt-PT", "pl-PL", "cs-CZ",
+            "ru-RU", "uk-UA", "be-BY", "nb-NO", "tr-TR", "ko-KR", "zh-CN", "zh-TW",
         ] {
             preferences.locale = locale.to_string();
             preferences.validate().unwrap();

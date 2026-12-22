@@ -204,8 +204,8 @@ Epic [5](04_product-backlog.md#epic-5-play-against-engines), Epic
 **Scenario.** A user selects any supported interface language or an existing
 preview profile has a stored locale; a key is missing from a catalog or a
 GPUI-only string is not translated.
-**Measure.** All **16** locales embedded verbatim from `src/translation/*.json`
-(en, en-GB, de, fr, es-ES, it-IT, pt-PT, pl-PL, ru-RU, uk-UA, be-BY, nb-NO,
+**Measure.** All **17** locales embedded verbatim from `src/translation/*.json`
+(en, en-GB, de, fr, es-ES, it-IT, pt-PT, pl-PL, cs-CZ, ru-RU, uk-UA, be-BY, nb-NO,
 tr-TR, ko-KR, zh-CN, zh-TW) are listed and usable; locale tags such as `de-AT`
 or `fr_FR` canonicalise; missing keys and unknown locales fall back to English
 without empty strings; GPUI-only strings use `fallback_pairs()` for en/de/fr

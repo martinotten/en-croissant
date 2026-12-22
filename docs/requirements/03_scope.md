@@ -41,7 +41,7 @@ it is then removed, with no return to Tauri.
 | Lichess/Chess.com accounts, token/OAuth sign-in, imports, FIDE profile                                                     | [Epic 7](04_product-backlog.md#epic-7-online-accounts-and-imports)               |
 | Engine library, download catalogs, packaged AIX/sound resources, optional verified vision-model download                   | [Epic 8](04_product-backlog.md#epic-8-engine-and-resource-management)            |
 | First-run welcome (language/theme + Start fresh), preview→stable profile copy; Tauri import removed by decision 2026-12-21 | [Epic 9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri)         |
-| Shell, menus, shortcuts, window/launch/single instance, settings, 16 locales, accessibility                                | [Epic 10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation) |
+| Shell, menus, shortcuts, window/launch/single instance, settings, 17 locales, accessibility                                | [Epic 10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation) |
 
 ## Context Diagram
 
