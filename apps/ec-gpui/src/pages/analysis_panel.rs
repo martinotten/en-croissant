@@ -1682,8 +1682,7 @@ impl Workspace {
             });
         });
         if !last_san.is_empty() {
-            let (capture, check) = crate::sound::san_cue(&last_san);
-            self.sound.play(capture, check);
+            self.sound.play(ec_sound::MoveCue::from_san(&last_san));
         }
         self.refresh(true, cx);
     }

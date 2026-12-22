@@ -1503,8 +1503,7 @@ impl PlayTab {
 
     fn play_new_moves(&self, old_len: usize) {
         for game_move in self.moves.iter().skip(old_len) {
-            let (capture, check) = crate::sound::san_cue(&game_move.san);
-            self.sound.play(capture, check);
+            self.sound.play(ec_sound::MoveCue::from_san(&game_move.san));
         }
     }
 

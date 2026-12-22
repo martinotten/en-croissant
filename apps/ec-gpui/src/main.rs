@@ -718,8 +718,7 @@ impl Workspace {
         if san.is_empty() {
             return;
         }
-        let (capture, check) = sound::san_cue(san);
-        self.sound.play(capture, check);
+        self.sound.play(ec_sound::MoveCue::from_san(san));
     }
 
     pub(crate) fn set_sound_collection(&mut self, collection: &str, cx: &mut Context<Self>) {
@@ -731,7 +730,7 @@ impl Workspace {
         }
         self.preferences.sound_collection = collection.to_string();
         self.sound.set_collection(collection);
-        self.sound.play(false, false);
+        self.sound.play(ec_sound::MoveCue::default());
         self.persist(cx);
     }
 
@@ -742,7 +741,7 @@ impl Workspace {
         let volume = volume.clamp(0.0, 1.0);
         self.preferences.sound_volume = volume;
         self.sound.set_volume(volume);
-        self.sound.play(false, false);
+        self.sound.play(ec_sound::MoveCue::default());
         self.persist(cx);
     }
 
@@ -1147,8 +1146,7 @@ impl Workspace {
                     }
                 };
                 if !cue.is_empty() {
-                    let (capture, check) = sound::san_cue(&cue);
-                    self.sound.play(capture, check);
+                    self.sound.play(ec_sound::MoveCue::from_san(&cue));
                 }
                 if let Some((from, to, piece, revision, node, fen)) = moved {
                     let duration_ms =
@@ -1679,14 +1677,14 @@ impl Workspace {
                 if tree.current() != before {
                     tree.nodes()
                         .get(tree.current())
-                        .map(|node| sound::san_cue(&node.san))
+                        .map(|node| ec_sound::MoveCue::from_san(&node.san))
                 } else {
                     None
                 }
             }
         };
-        if let Some((capture, check)) = cue {
-            self.sound.play(capture, check);
+        if let Some(cue) = cue {
+            self.sound.play(cue);
         }
     }
     fn go_start(&mut self, _: &GoStart, window: &mut Window, cx: &mut Context<Self>) {

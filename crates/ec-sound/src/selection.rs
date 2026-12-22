@@ -5,12 +5,56 @@
 
 use std::path::Path;
 
-/// The move sound kinds shipped in each collection directory.
+/// The move sound kinds a collection directory can contain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SoundKind {
     Move,
     Capture,
     Check,
+    Castles,
+    Checkmate,
+}
+
+/// What a move sounds like, read from its SAN.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MoveCue {
+    pub capture: bool,
+    /// Check or checkmate.
+    pub check: bool,
+    pub castles: bool,
+    pub checkmate: bool,
+}
+
+impl MoveCue {
+    pub fn from_san(san: &str) -> Self {
+        let checkmate = san.contains('#');
+        Self {
+            capture: san.contains('x'),
+            check: checkmate || san.contains('+'),
+            castles: san.starts_with("O-O"),
+            checkmate,
+        }
+    }
+
+    /// Sounds to try, best match first. Most collections have no `Castles`
+    /// or `Checkmate` file, and `standard` has no `Check` file either.
+    fn candidates(self) -> Vec<SoundKind> {
+        let mut kinds = Vec::with_capacity(3);
+        if self.checkmate {
+            kinds.push(SoundKind::Checkmate);
+        } else if self.castles {
+            kinds.push(SoundKind::Castles);
+        }
+        if self.check {
+            kinds.push(SoundKind::Check);
+        }
+        kinds.push(if self.capture {
+            SoundKind::Capture
+        } else {
+            SoundKind::Move
+        });
+        kinds
+    }
 }
 
 impl SoundKind {
@@ -20,6 +64,8 @@ impl SoundKind {
             SoundKind::Move => "Move.mp3",
             SoundKind::Capture => "Capture.mp3",
             SoundKind::Check => "Check.mp3",
+            SoundKind::Castles => "Castles.mp3",
+            SoundKind::Checkmate => "Checkmate.mp3",
         }
     }
 
@@ -29,6 +75,8 @@ impl SoundKind {
             SoundKind::Move => "Move",
             SoundKind::Capture => "Capture",
             SoundKind::Check => "Check",
+            SoundKind::Castles => "Castles",
+            SoundKind::Checkmate => "Checkmate",
         }
     }
 }
@@ -84,50 +132,12 @@ pub fn collections() -> &'static [SoundCollection] {
     COLLECTIONS
 }
 
-/// Pure selection logic matching `playSound(capture, check)` in the shipping
-/// app:
-///
-/// 1. `capture` selects `Capture`, otherwise `Move`.
-/// 2. For any collection other than `standard`, `check` overrides that with
-///    `Check` (even when the move was also a capture).
-pub fn select_kind(collection: &str, capture: bool, check: bool) -> SoundKind {
-    let mut kind = if capture {
-        SoundKind::Capture
-    } else {
-        SoundKind::Move
-    };
-    if collection != "standard" && check {
-        kind = SoundKind::Check;
-    }
-    kind
-}
-
-/// Resolves the sound that can actually be played from `sound_dir`.
-///
-/// If `Check` was selected but that collection has no `Check.mp3`, falls back
-/// to `Capture` for a capture and `Move` otherwise, matching the task's
-/// missing-file fallback. Returns `None` when no candidate file exists.
-pub fn resolve_kind(
-    sound_dir: &Path,
-    collection: &str,
-    capture: bool,
-    check: bool,
-) -> Option<SoundKind> {
-    let requested = select_kind(collection, capture, check);
-    if sound_file(sound_dir, collection, requested).is_file() {
-        return Some(requested);
-    }
-    if requested == SoundKind::Check {
-        let fallback = if capture {
-            SoundKind::Capture
-        } else {
-            SoundKind::Move
-        };
-        if sound_file(sound_dir, collection, fallback).is_file() {
-            return Some(fallback);
-        }
-    }
-    None
+/// Resolves the sound that can actually be played from `sound_dir`: the best
+/// matching kind whose file exists in the collection, or `None`.
+pub fn resolve_kind(sound_dir: &Path, collection: &str, cue: MoveCue) -> Option<SoundKind> {
+    cue.candidates()
+        .into_iter()
+        .find(|kind| sound_file(sound_dir, collection, *kind).is_file())
 }
 
 pub(crate) fn sound_file(

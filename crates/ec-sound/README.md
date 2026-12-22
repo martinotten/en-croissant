@@ -11,11 +11,11 @@ a port of `src/utils/sound.ts` and
 - **Collections** are the directories under repo-root `sound/`:
   `futuristic`, `lisp`, `nes`, `piano`, `robot`, `sfx`, `standard`,
   `woodland`. Every collection ships `Move.mp3` and `Capture.mp3`; all except
-  `standard` ship `Check.mp3` (`lisp` also has an unused `Castles.mp3`).
-- **Selection**: `capture` selects `Capture`, otherwise `Move`. If the
-  collection is not `standard` and `check` is set, `Check` overrides both.
-  If `Check.mp3` is missing for a collection, playback falls back to
-  `Capture` for a capture and `Move` otherwise.
+  `standard` ship `Check.mp3` and `lisp` also has `Castles.mp3`.
+- **Selection**: `MoveCue::from_san` reads a move's SAN. The first file that
+  exists wins: `Checkmate` (mate) or `Castles` (castling), then `Check`
+  (check or mate), then `Capture` for a capture and `Move` otherwise. No
+  bundled collection has a `Checkmate.mp3` yet.
 - **Throttle**: at most one sound per 75 ms, using an injected `SoundClock`
   (`SystemClock` in production, `ManualClock` in tests). As in the shipping
   app, the throttle is consumed when a move happens even if the file cannot
@@ -34,7 +34,7 @@ a port of `src/utils/sound.ts` and
 
 ```rust
 use std::sync::Arc;
-use ec_sound::{resolve_sound_dir, SoundPlayer};
+use ec_sound::{resolve_sound_dir, MoveCue, SoundPlayer};
 
 let dir = resolve_sound_dir().expect("bundled sound/ directory");
 let player = Arc::new(SoundPlayer::new(dir));
@@ -44,7 +44,7 @@ player.set_collection("piano");
 player.set_volume(0.8);
 
 // On a board/puzzle move:
-player.play(/* capture */ false, /* check */ false);
+player.play(MoveCue::from_san("Nf3"));
 
 // Settings dropdown and preview (matches SoundSelect / VolumeSlider):
 let options = ec_sound::collections();
@@ -58,7 +58,7 @@ Main exports:
 - `SoundPlayer::with_parts(sound_dir, sink, clock)` — inject a `SoundSink`
   and `SoundClock` (tests/deterministic embedders).
 - `SoundPlayer::{collection, volume, set_collection, set_volume, play}`.
-  `play(capture, check) -> bool` returns whether a decoded clip was dispatched
+  `play(cue) -> bool` returns whether a decoded clip was dispatched
   to the sink; it never blocks on playback, decodes the first time a clip is
   used, and never panics or surfaces errors.
 - `resolve_sound_dir() -> Option<PathBuf>` — lookup order:
@@ -67,9 +67,9 @@ Main exports:
   3. `../Resources/sound` relative to the executable on macOS,
   4. repo-root `sound/` (`CARGO_MANIFEST_DIR/../../sound`) for local builds.
 - `collections() -> &'static [SoundCollection]` / `COLLECTIONS`.
-- `select_kind(collection, capture, check) -> SoundKind` — pure React logic.
-- `resolve_kind(sound_dir, collection, capture, check) -> Option<SoundKind>`
-  — selection plus missing-`Check.mp3` fallback.
+- `MoveCue::from_san(san)` — capture, check, castling and mate of a move.
+- `resolve_kind(sound_dir, collection, cue) -> Option<SoundKind>` — best
+  matching sound whose file exists.
 - `decode_mp3(path) -> Result<DecodedAudio, String>` — decode-only, opens no
   audio device.
 - `SoundSink`, `PlayRequest`, `RodioSink`, `SoundClock`, `SystemClock`,
@@ -122,7 +122,7 @@ NUM_JOBS=1 RUSTC_WRAPPER=/tmp/opencode/link.py \
 
 Coverage includes:
 
-- selection table across all collections × capture/check,
+- selection table across all collections, including castling and mate,
 - React label/order and bundled `Move`/`Capture`/`Check` file presence,
 - 75 ms throttle with `ManualClock` (no sleeps),
 - missing-`Check.mp3` fallback for moves and captures,

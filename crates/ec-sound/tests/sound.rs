@@ -1,5 +1,5 @@
 use ec_sound::{
-    collections, decode_mp3, resolve_kind, select_kind, ManualClock, PlayRequest, SoundClock,
+    collections, decode_mp3, resolve_kind, ManualClock, MoveCue, PlayRequest, SoundClock,
     SoundKind, SoundPlayer, SoundSink,
 };
 use std::{
@@ -80,36 +80,56 @@ fn player(tmp: &TestTempDir) -> (Arc<SoundPlayer>, Arc<RecordingSink>, Arc<Manua
     (player, sink, clock)
 }
 
-#[test]
-fn selection_table_matches_shipping_app() {
-    let expected_standard = [
-        (false, false, SoundKind::Move),
-        (true, false, SoundKind::Capture),
-        (false, true, SoundKind::Move),
-        (true, true, SoundKind::Capture),
-    ];
-    let expected_themed = [
-        (false, false, SoundKind::Move),
-        (true, false, SoundKind::Capture),
-        (false, true, SoundKind::Check),
-        (true, true, SoundKind::Check),
-    ];
+fn cue(san: &str) -> MoveCue {
+    MoveCue::from_san(san)
+}
 
+#[test]
+fn bundled_collections_play_the_best_available_sound() {
+    use SoundKind::{Capture, Castles, Check, Move};
+    // (SAN, standard, lisp, every other collection)
+    let table = [
+        ("e4", Move, Move, Move),
+        ("exd5", Capture, Capture, Capture),
+        ("Qh5+", Move, Check, Check),
+        ("Qxd7+", Capture, Check, Check),
+        ("Qh5#", Move, Check, Check),
+        ("Qxf7#", Capture, Check, Check),
+        ("O-O", Move, Castles, Move),
+        ("O-O-O+", Move, Castles, Check),
+        ("O-O#", Move, Check, Check),
+    ];
+    let root = bundled_sound_dir();
     for collection in collections() {
-        let table = if collection.id == "standard" {
-            expected_standard
-        } else {
-            expected_themed
-        };
-        for (capture, check, expected) in table {
+        for (san, standard, lisp, other) in table {
+            let expected = match collection.id {
+                "standard" => standard,
+                "lisp" => lisp,
+                _ => other,
+            };
             assert_eq!(
-                select_kind(collection.id, capture, check),
-                expected,
-                "collection={} capture={capture} check={check}",
+                resolve_kind(&root, collection.id, cue(san)),
+                Some(expected),
+                "collection={} san={san}",
                 collection.id
             );
         }
     }
+}
+
+#[test]
+fn checkmate_file_wins_when_a_collection_has_one() {
+    let tmp = TestTempDir::new();
+    tmp.copy_file("themed", "standard", "Move.mp3");
+    fs::copy(
+        tmp.path().join("themed/Move.mp3"),
+        tmp.path().join("themed/Checkmate.mp3"),
+    )
+    .unwrap();
+    assert_eq!(
+        resolve_kind(tmp.path(), "themed", cue("Qh5#")),
+        Some(SoundKind::Checkmate)
+    );
 }
 
 #[test]
@@ -166,15 +186,15 @@ fn resolve_kind_uses_bundled_files() {
             SoundKind::Check
         };
         assert_eq!(
-            resolve_kind(&root, collection.id, false, true),
+            resolve_kind(&root, collection.id, cue("Qh5+")),
             Some(check_expected)
         );
         assert_eq!(
-            resolve_kind(&root, collection.id, true, false),
+            resolve_kind(&root, collection.id, cue("exd5")),
             Some(SoundKind::Capture)
         );
         assert_eq!(
-            resolve_kind(&root, collection.id, false, false),
+            resolve_kind(&root, collection.id, cue("e4")),
             Some(SoundKind::Move)
         );
     }
@@ -187,21 +207,21 @@ fn resolve_kind_falls_back_when_check_file_is_missing() {
     tmp.copy_file("themed", "standard", "Capture.mp3");
 
     assert_eq!(
-        resolve_kind(tmp.path(), "themed", false, true),
+        resolve_kind(tmp.path(), "themed", cue("Qh5+")),
         Some(SoundKind::Move)
     );
     assert_eq!(
-        resolve_kind(tmp.path(), "themed", true, true),
+        resolve_kind(tmp.path(), "themed", cue("Qxd7+")),
         Some(SoundKind::Capture)
     );
 
     tmp.copy_file("themed", "futuristic", "Check.mp3");
     assert_eq!(
-        resolve_kind(tmp.path(), "themed", false, true),
+        resolve_kind(tmp.path(), "themed", cue("Qh5+")),
         Some(SoundKind::Check)
     );
     assert_eq!(
-        resolve_kind(tmp.path(), "themed", true, true),
+        resolve_kind(tmp.path(), "themed", cue("Qxd7+")),
         Some(SoundKind::Check)
     );
 }
@@ -234,19 +254,19 @@ fn throttle_allows_at_most_one_sound_per_75ms() {
     tmp.copy_file("standard", "standard", "Move.mp3");
     let (player, sink, clock) = player(&tmp);
 
-    assert!(player.play(false, false));
+    assert!(player.play(cue("e4")));
     assert_eq!(sink.requests().len(), 1);
 
     clock.advance(Duration::from_millis(74));
-    assert!(!player.play(false, false));
+    assert!(!player.play(cue("e4")));
     assert_eq!(sink.requests().len(), 1);
 
     clock.advance(Duration::from_millis(1));
-    assert!(player.play(false, false));
+    assert!(player.play(cue("e4")));
     assert_eq!(sink.requests().len(), 2);
 
     clock.advance(Duration::from_millis(10));
-    assert!(!player.play(false, false));
+    assert!(!player.play(cue("e4")));
     assert_eq!(sink.requests().len(), 2);
 }
 
@@ -258,14 +278,14 @@ fn missing_file_fallback_dispatches_fallback_kind() {
     let (player, sink, clock) = player(&tmp);
     player.set_collection("themed");
 
-    assert!(player.play(false, true));
+    assert!(player.play(cue("Qh5+")));
     let requests = sink.requests();
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].collection, "themed");
     assert_eq!(requests[0].kind, SoundKind::Move);
 
     clock.advance(Duration::from_millis(75));
-    assert!(player.play(true, true));
+    assert!(player.play(cue("Qxd7+")));
     let requests = sink.requests();
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[1].kind, SoundKind::Capture);
@@ -275,18 +295,18 @@ fn missing_file_fallback_dispatches_fallback_kind() {
 fn absent_sound_is_silent_and_consumes_throttle() {
     let tmp = TestTempDir::new();
     let (player, sink, clock) = player(&tmp);
-    assert!(!player.play(false, false));
+    assert!(!player.play(cue("e4")));
     assert!(sink.requests().is_empty());
 
     // Even once a file appears the throttle window from the failed attempt
     // still applies, matching the shipping app.
     tmp.copy_file("standard", "standard", "Move.mp3");
     clock.advance(Duration::from_millis(10));
-    assert!(!player.play(false, false));
+    assert!(!player.play(cue("e4")));
     assert!(sink.requests().is_empty());
 
     clock.advance(Duration::from_millis(65));
-    assert!(player.play(false, false));
+    assert!(player.play(cue("e4")));
     assert_eq!(sink.requests().len(), 1);
 }
 
@@ -298,17 +318,17 @@ fn audio_is_decoded_once_per_collection_and_kind() {
     let (player, sink, clock) = player(&tmp);
     player.set_collection("themed");
 
-    assert!(player.play(false, false));
+    assert!(player.play(cue("e4")));
     clock.advance(Duration::from_millis(75));
-    assert!(player.play(false, false));
+    assert!(player.play(cue("e4")));
 
     // Check missing -> Move fallback reuses the cached Move decode.
     clock.advance(Duration::from_millis(75));
-    assert!(player.play(false, true));
+    assert!(player.play(cue("Qh5+")));
 
     // Capture decodes independently.
     clock.advance(Duration::from_millis(75));
-    assert!(player.play(true, false));
+    assert!(player.play(cue("exd5")));
 
     let requests = sink.requests();
     assert_eq!(requests.len(), 4);
@@ -323,7 +343,7 @@ fn volume_is_passed_to_sink() {
     tmp.copy_file("standard", "standard", "Move.mp3");
     let (player, sink, _) = player(&tmp);
     player.set_volume(0.35);
-    assert!(player.play(false, false));
+    assert!(player.play(cue("e4")));
     let requests = sink.requests();
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].collection, "standard");
