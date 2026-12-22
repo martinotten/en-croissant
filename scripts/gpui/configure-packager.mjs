@@ -13,7 +13,7 @@
 //   WINDOWS_CERTIFICATE_THUMBPRINT or IMPORTED_WINDOWS_CERTIFICATE_THUMBPRINT
 //   WINDOWS_TIMESTAMP_URL (defaults to http://timestamp.digicert.com)
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -81,7 +81,7 @@ function replaceFieldInSection(header, label, pattern, replacement) {
 }
 
 // Stable identity mirrors apps/ec-gpui/src/brand.rs stable_identity block
-// (Tempozug, decided 2026-12-20). The committed Packager.toml keeps preview
+// (Kingfisher, decided 2026-12-22). The committed Packager.toml keeps preview
 // values; --channel stable is still refused if STABLE_IDENTITY_PENDING is
 // true or any stable placeholder/identity regression is reintroduced.
 const identities = {
@@ -93,15 +93,31 @@ const identities = {
     deepLinkScheme: "encroissant-preview",
     deepLinkName: "En Croissant Preview link",
     debPackageName: "en-croissant-preview",
+    publisher: "Francisco Salgueiro",
+    iconDir: "assets/app-icons",
+    icons: ["32x32.png", "128x128.png", "128x128@2x.png", "icon.icns", "icon.ico"],
   },
   stable: {
-    productName: "Tempozug",
-    identifier: "app.tempozug.desktop",
-    fileAssociationDescription: "Tempozug Portable Game Notation chess game",
-    fileAssociationName: "Tempozug PGN chess game",
-    deepLinkScheme: "tempozug",
-    deepLinkName: "Tempozug link",
-    debPackageName: "tempozug",
+    productName: "Kingfisher",
+    identifier: "io.github.martinotten.kingfisher-chess",
+    fileAssociationDescription: "Kingfisher Portable Game Notation chess game",
+    fileAssociationName: "Kingfisher PGN chess game",
+    deepLinkScheme: "kingfisher-chess",
+    deepLinkName: "Kingfisher link",
+    debPackageName: "kingfisher-chess",
+    // The fork's maintainer ships the stable packages; `authors` in
+    // Packager.toml keeps crediting upstream.
+    publisher: "Martin Otten",
+    iconDir: "assets/app-icons/kingfisher",
+    icons: [
+      "32x32.png",
+      "64x64.png",
+      "128x128.png",
+      "256x256.png",
+      "512x512.png",
+      "icon.icns",
+      "icon.ico",
+    ],
   },
 };
 
@@ -115,7 +131,7 @@ if (channel === "stable") {
   if (pending || brandPlaceholder || placeholder) {
     throw new Error(
       "Stable packaging is blocked: STABLE_IDENTITY_PENDING is true or stable identity placeholders were reintroduced in apps/ec-gpui/src/brand.rs or scripts/gpui/configure-packager.mjs. " +
-        "Restore the Tempozug identity in apps/ec-gpui/src/brand.rs, crates/ec-accounts/src/brand.rs, " +
+        "Restore the Kingfisher identity in apps/ec-gpui/src/brand.rs, crates/ec-accounts/src/brand.rs, " +
         "scripts/gpui/configure-packager.mjs and docs/gpui/packaging.md#when-the-final-stable-name-is-chosen, and set STABLE_IDENTITY_PENDING = false. " +
         "Local dev builds with EC_GPUI_CHANNEL=stable are still allowed.",
     );
@@ -133,6 +149,22 @@ if (channel !== null) {
     "identifier",
     /^identifier\s*=\s*"[^"\n]*"$/m,
     `identifier = ${JSON.stringify(identity.identifier)}`,
+  );
+  replaceRequired(
+    "publisher",
+    /^publisher\s*=\s*"[^"\n]*"$/m,
+    `publisher = ${JSON.stringify(identity.publisher)}`,
+  );
+  const icons = identity.icons.map((name) => `${identity.iconDir}/${name}`);
+  for (const icon of icons) {
+    if (!existsSync(join(dirname(configPath), icon))) {
+      throw new Error(`Missing app icon ${icon} for the ${channel} channel`);
+    }
+  }
+  replaceRequired(
+    "icons",
+    /^icons\s*=\s*\[[^\]]*\]$/m,
+    `icons = [\n${icons.map((icon) => `  ${JSON.stringify(icon)},\n`).join("")}]`,
   );
   replaceFieldInSection(
     "[[file-associations]]",
