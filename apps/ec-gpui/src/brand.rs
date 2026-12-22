@@ -184,8 +184,6 @@ pub const DOCS_URL: &str = "https://encroissant.org/docs/";
 pub const LEGACY_SLUG: &str = "en-croissant";
 /// Welcome screen short introduction.
 pub const WELCOME_INTRO: &str = "Choose your language and theme to get started.";
-/// Databases-page help note: where the Tauri app stored databases/puzzles.
-pub const TAURI_DATABASES_HELP: &str = "En Croissant (Tauri) stored databases in the app-data folder for org.encroissant.app, in the db/ and puzzles/ subfolders: macOS ~/Library/Application Support/org.encroissant.app, Windows %APPDATA%\\org.encroissant.app, Linux ~/.local/share/org.encroissant.app. Use Add database → Open database to open a db/ database file; files outside this app's profile are opened read-only.";
 
 #[cfg(test)]
 mod tests {
@@ -427,7 +425,10 @@ mod tests {
             "https://github.com/martinotten/kingfisher-chess"
         );
         assert_eq!(LICHESS_CLIENT_ID, "io.github.martinotten.kingfisher-chess");
-        assert_eq!(KEYRING_SERVICE, "org.encroissant.accounts");
+        assert_eq!(
+            KEYRING_SERVICE,
+            "io.github.martinotten.kingfisher-chess.accounts"
+        );
         assert_eq!(UPSTREAM_NAME, "En Croissant");
         assert_eq!(UPSTREAM_AUTHOR, "Francisco Salgueiro");
         assert_eq!(

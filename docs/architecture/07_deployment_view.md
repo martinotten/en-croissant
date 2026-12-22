@@ -15,7 +15,7 @@ flowchart LR
   desktop --> profile["Profile directory (ec-gpui-preview / kingfisher-chess)"]
   desktop --> documents["Documents folder (EnCroissant / Kingfisher)"]
   desktop --> engines["External UCI engines"]
-  desktop --> keychain["OS keychain (org.encroissant.accounts)"]
+  desktop --> keychain["OS keychain (io.github.martinotten.kingfisher-chess.accounts)"]
 ```
 
 **Motivation.** The app ships as native installers built by `cargo-packager`
@@ -181,9 +181,7 @@ place; preview stays untouched as backup. The Tauri profile is never read or
 written, and there is no automatic import from En Croissant (Tauri) (removed
 by decision 2026-12-21, [ADR-014](09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)).
 Tauri users install Kingfisher alongside Tauri, start fresh from the
-language/theme welcome screen, and add databases manually; the Databases page
-help note lists `org.encroissant.app`'s `db/` and `puzzles/` paths and **Add
-database → Open database** opens external files read-only.
+language/theme welcome screen, and add PGN databases with **Add database**.
 
 ### Signing, Updates and Channels
 

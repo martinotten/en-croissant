@@ -93,12 +93,11 @@
 - **Compatibility with existing profile formats and PGN.** En Croissant
   (Tauri) import/export was removed by decision 2026-12-21
   ([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant));
-  the Tauri profile is never read or written and users add old databases
-  manually via the Databases help note/Open database. Existing preview profile
+  the Tauri profile is never read or written and users load their games as PGN
+  databases. Existing preview profile
   JSON stays loadable: `preferences.json` (including play preference types),
   `tabs.json` v1/v2 and layout, `databases.json`, `puzzles.json`, and
-  `practice/` stores, while the keychain service `org.encroissant.accounts`
-  and upstream catalog hosts are kept for now
+  `practice/` stores, while upstream catalog hosts are kept for now
   ([ADR-006](../architecture/09_architecture_decisions.md),
   [ADR-008](../architecture/09_architecture_decisions.md)). PGN round-trip
   parity is checked against fixtures exported from the TypeScript

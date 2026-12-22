@@ -58,10 +58,9 @@ The GPUI app's product identity lives in one Rust inventory:
 - `crates/ec-accounts/src/brand.rs` holds the UI-free network/service identity:
   `HTTP_USER_AGENT_TOKEN = "Kingfisher"`, `HTTP_REPO_URL =
   "https://github.com/martinotten/kingfisher-chess"`, `LICHESS_OAUTH_CLIENT_ID =
-  "io.github.martinotten.kingfisher-chess"`. `KEYRING_SERVICE_NAME` stays
-  `org.encroissant.accounts` and all catalog hosts/URLs stay unchanged so saved
-  logins and upstream-hosted catalog downloads keep working; the keychain
-  rename is a later explicit migration.
+  "io.github.martinotten.kingfisher-chess"`. `KEYRING_SERVICE_NAME` is
+  `io.github.martinotten.kingfisher-chess.accounts` for both channels. All catalog
+  hosts/URLs stay unchanged so upstream-hosted catalog downloads keep working.
 - `apps/ec-gpui/Packager.toml` mirrors the preview `DISPLAY_NAME`/`BUNDLE_ID`
   and primary deep-link scheme in `product-name`, `identifier`,
   `[[deep-link-protocols]]`, file-association names/description and deb
@@ -100,7 +99,7 @@ name `kingfisher-chess` (see
 | Release repo / endpoints  | `martinotten/kingfisher-chess`                                               | `martinotten/en-croissant` (leave until rename; redirects work)                  |
 | Release tag prefix        | `kingfisher-chess-v*`                                                        | `gpui-v*`                                                                        |
 | User-Agent token / repo   | `Kingfisher` / `https://github.com/martinotten/kingfisher-chess`             | same shared ec-accounts values                                                   |
-| Keyring service           | kept `org.encroissant.accounts` (later migration)                            | unchanged                                                                        |
+| Keyring service           | `io.github.martinotten.kingfisher-chess.accounts`                            | same shared ec-accounts value                                                                        |
 | Catalog hosts/endpoints   | kept `www.encroissant.org` etc.                                              | unchanged                                                                        |
 
 Remaining **user actions** outside this code change:
@@ -125,10 +124,10 @@ Remaining **user actions** outside this code change:
    still manual-only (`workflow_dispatch` `channel: stable`); there is no
    automatic `kingfisher-chess-v*`/`v*` push trigger yet because the perf and
    installed-build gates are not green.
-6. **Keychain rename (later migration):** `KEYRING_SERVICE_NAME` remains
-   `org.encroissant.accounts`; when renamed, ship a credential migration that
-   reads the old service once and verifies new writes before deleting old
-   entries. Catalog host/URL values intentionally remain upstream.
+6. **Keychain (done 2026-12-22):** the service was renamed from
+   `org.encroissant.accounts` without a credential migration
+   ([ADR-017](../architecture/09_architecture_decisions.md#adr-017-rename-the-stable-channel-to-kingfisher)).
+   Users sign in once more. Catalog host/URL values intentionally remain upstream.
 
 Stable packages also replace the app icons and the publisher:
 `configure-packager.mjs --channel stable` points to
@@ -167,7 +166,7 @@ the new location (never fall back forever to the old name).
 | Value                    | Current value                                                                                                         | One-time migration requirements                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Profile directory        | preview `ec-gpui-preview`; stable `kingfisher-chess` (`PROFILE_DIR_NAME`)                                             | On first stable launch, if the stable `kingfisher-chess` profile is missing/empty and the preview directory exists, the known stores (`preferences.json`, `window.json`, `engines.json`, `tabs.json`, `puzzles.json`, `databases.json`, `directories.json`, `accounts.json`, `practice/`) are staged, fsynced, verified (JSON parse + size/hash) and atomically renamed into `kingfisher-chess`, with a `profile_migration.json` marker (source + time); preview stays untouched as backup and errors fall back to the welcome screen. Never read the Tauri profile automatically. |
-| Keyring service          | kept `org.encroissant.accounts` (`KEYRING_SERVICE`) for Kingfisher too                                                | Saved logins keep working. A keychain rename is a later migration: on first credential-store use, if a new service has no token, look up the old service once, write/verify the new entry, and delete the old only after success. Never log or write tokens to plain files.                                                                                                                                                                                                                                                                                                        |
+| Keyring service          | `io.github.martinotten.kingfisher-chess.accounts` (`KEYRING_SERVICE`)                                                | Renamed before the first stable release without a migration (ADR-017). After a stable release, a further rename needs one: on first credential-store use, if a new service has no token, look up the old service once, write/verify the new entry, and delete the old only after success. Never log or write tokens to plain files.                                                                                                                                                                                                                                                                                                        |
 | Default documents folder | preview `Documents/EnCroissant`; stable `Documents/Kingfisher` (fallback `$HOME/Kingfisher`, `DOCUMENTS_FOLDER_NAME`) | Stable starts with its own `Kingfisher` folder and leaves preview/Tauri folders untouched; if a custom `document-dir` is saved it stays as-is.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Deep-link schemes        | preview `encroissant-preview://` (plus legacy `encroissant://`); stable `kingfisher-chess://`                         | Stable registers/parses only its own `kingfisher-chess://` scheme (never Tauri's `encroissant://` or preview's schemes, so the apps coexist without protocol-handler conflicts). Preview remains unchanged.                                                                                                                                                                                                                                                                                                                                                                        |
 
@@ -434,13 +433,11 @@ will not read or write Tauri's profile. On a first launch with no
 selection and **Start fresh** only; there is no Tauri detection or automatic
 import (decision 2026-12-21). The marker is `first_run_done` in the GPUI
 profile, and a seeded `preferences.json` or `EC_GPUI_PERF` perf run skips the
-welcome. Users coming from Tauri add their databases manually: the Databases
-page help note points to the Tauri app-data folder for `org.encroissant.app`
-(`db/` and `puzzles/` subfolders; per-OS paths shown in the note), and **Add
+welcome. Users load their games as PGN databases, and **Add
 database → Open database** opens an external database read-only and remembers
-its path (there is no copy-into-library option). OAuth tokens in both shells
-use the keyring service `brand::KEYRING_SERVICE` (currently
-`org.encroissant.accounts`, defined in `crates/ec-accounts/src/brand.rs`), which
+its path (there is no copy-into-library option). OAuth tokens use
+the keyring service `brand::KEYRING_SERVICE`
+(`io.github.martinotten.kingfisher-chess.accounts`, defined in `crates/ec-accounts/src/brand.rs`), which
 is also independent of the bundle identifier.
 
 ### Decision
@@ -475,8 +472,7 @@ stable release and never uses Tauri's updater keys/feed.
       deferred), and stable draft release
       (`kingfisher-chess-v*` tag, manual `workflow_dispatch` `channel: stable`; no
       automatic tag trigger yet).
-- [ ] Later: in-app updater download/install/rollback and keychain service
-      rename migration (`org.encroissant.accounts` stays for now).
+- [ ] Later: in-app updater download/install/rollback.
 
 ## Default switch
 
@@ -555,12 +551,8 @@ below are green.
 - **Tauri users:** install Kingfisher alongside Tauri (separate bundle id,
   scheme, profile and package names, so no collision). Nothing is migrated
   automatically from the Tauri profile and the welcome screen has no import
-  button; start fresh with language/theme, then add databases manually. The
-  Databases page help note lists the Tauri app-data `org.encroissant.app`
-  paths and its `db/` and `puzzles/` subfolders (macOS
-  `~/Library/Application Support/org.encroissant.app`, Windows
-  `%APPDATA%\org.encroissant.app`, Linux
-  `~/.local/share/org.encroissant.app`), and **Add database → Open database**
+  button; start fresh with language/theme, then load PGN databases.
+  **Add database → Open database**
   opens an external database read-only and remembers it in `databases.json`.
   The Tauri profile stays intact for rollback.
 - **Fresh users:** empty `kingfisher-chess` profile shows welcome with language/theme

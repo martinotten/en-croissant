@@ -149,8 +149,7 @@ keeps `org.encroissant.app`/`encroissant://`/`v*` and its updater feed/keys.
 The first stable launch copies the preview profile via a staged, fsynced,
 JSON/size/hash-verified atomic copy with `profile_migration.json`, leaving
 preview untouched as backup; the Tauri profile is never read or written and
-there is no Tauri import (users add databases manually, guided by the
-Databases help note and read-only Open database); installed coexistence and
+there is no Tauri import (users load their games as PGN databases); installed coexistence and
 rollback rehearsals are open (R.2).
 **Links.** Epic [9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri),
 Epic [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation);
@@ -352,7 +351,7 @@ scope [IF-5](03_scope.md#interfaces)–[IF-13](03_scope.md#interfaces);
 **Scenario.** A user signs in to Lichess/Chess.com or stores a personal token;
 the OS credential store is unavailable; the user signs out.
 **Measure.** Tokens are stored only through `KeyringCredentialStore` under
-service `org.encroissant.accounts` (kept for now, [ADR-008](../architecture/09_architecture_decisions.md));
+service `io.github.martinotten.kingfisher-chess.accounts` ([ADR-017](../architecture/09_architecture_decisions.md));
 if the OS keychain is unavailable the UI explains the fix and never falls back
 to plaintext; `accounts.json` contains token-free sessions
 (`access_token` skipped by serde); sign-out deletes the credential from the

@@ -32,7 +32,6 @@ timeline
         In-app updater : Download install and rollback
         Signing and notarisation : Apple and Windows certificates
         60 Hz frame pacing : Judge or fix GPUI 0.3 pacing
-        Keychain rename : Migrate org.encroissant.accounts
 ```
 
 ## Completed phases
@@ -46,7 +45,7 @@ timeline
 | **Parity rounds 7–11**                   | In-place Edit Position, cloud engines/ChessDB, report WDL, Mosaic layouts, restorable Play snapshots, rich comments, keyboard focus/focus rings, parity checklist refresh      | Closed or documented in the [parity checklist](../gpui/parity-checklist.md#a-remaining-functional-gaps-ranked-by-user-impact); remaining gaps are listed there (for example spell-check, PGN token lexer, live Play restore).                                                                                                                         |
 | **Identity and licensing**               | Stable channel Kingfisher identity (`brand::stable_identity`, packaging guard), preview/stable switch, 3D board mode removed from both apps                                    | Decided 2026-12-20 (`04a4659a`, `302ff486`), renamed to Kingfisher on 2026-12-22 (ADR-017); switch-over checklist open items are the maintainer actions below.                                                                                                                                                                                        |
 | **Gate decisions**                       | Signing/notarisation and the 60 Hz frame-pacing criterion deferred to a later version                                                                                          | Decided 2026-12-21 (`09216c11`, ADR-010, ADR-009); first stable versions ship ad-hoc/unsigned and say so in the release notes.                                                                                                                                                                                                                        |
-| **Tauri import removed**                 | En Croissant (Tauri) import wizard/export/GUI, welcome detection, `ec-migration` removed; preview→stable profile copy kept; Databases help note lists old Tauri app-data paths | Decided 2026-12-21 (ADR-014); users add databases manually, and practice deck progress/open tabs of exporter users are not carried over.                                                                                                                                                                                                              |
+| **Tauri import removed**                 | En Croissant (Tauri) import wizard/export/GUI, welcome detection, `ec-migration` removed; preview→stable profile copy kept; no migration hint in the app since 2026-12-22 | Decided 2026-12-21 (ADR-014); users add databases manually, and practice deck progress/open tabs of exporter users are not carried over.                                                                                                                                                                                                              |
 
 ## Current: release-readiness gates
 
@@ -102,7 +101,5 @@ and [packaging](../gpui/packaging.md#default-switch)):
 - Code signing and notarisation for macOS and Windows.
 - 60 Hz frame-pacing judgement or fix (for example baseline-relative
   allowance, GPUI pacing patch or native 60 Hz monitor).
-- Keychain service rename from `org.encroissant.accounts` with a one-time
-  credential migration.
 - Extend quality, coverage and mutation ratchets to `apps/ec-gpui` and the
   shared crates; close remaining parity gaps that were waived.

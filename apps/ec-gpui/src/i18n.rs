@@ -1475,7 +1475,7 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Basiert auf {name} von {author}",
             "Basé sur {name} par {author}",
         ),
-        // First-run welcome text and Databases help note (no Tauri import).
+        // First-run welcome text (no Tauri import).
         (
             "Choose your language and theme to get started.",
             "Wähle Sprache und Design, um zu beginnen.",
@@ -1485,11 +1485,6 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Use a clean profile.",
             "Sauberes Profil verwenden.",
             "Utiliser un profil vierge.",
-        ),
-        (
-            "En Croissant (Tauri) stored databases in the app-data folder for org.encroissant.app, in the db/ and puzzles/ subfolders: macOS ~/Library/Application Support/org.encroissant.app, Windows %APPDATA%\\org.encroissant.app, Linux ~/.local/share/org.encroissant.app. Use Add database → Open database to open a db/ database file; files outside this app's profile are opened read-only.",
-            "En Croissant (Tauri) speicherte Datenbanken im App-Datenordner für org.encroissant.app in den Unterordnern db/ und puzzles/: macOS ~/Library/Application Support/org.encroissant.app, Windows %APPDATA%\\org.encroissant.app, Linux ~/.local/share/org.encroissant.app. Öffne eine Datenbankdatei aus db/ über Datenbank hinzufügen → Datenbank öffnen; Dateien außerhalb des Profils dieser App werden schreibgeschützt geöffnet.",
-            "En Croissant (Tauri) stockait les bases de données dans le dossier de données d’application pour org.encroissant.app, dans les sous-dossiers db/ et puzzles/ : macOS ~/Library/Application Support/org.encroissant.app, Windows %APPDATA%\\org.encroissant.app, Linux ~/.local/share/org.encroissant.app. Utilisez Ajouter une base de données → Ouvrir une base de données pour ouvrir un fichier de db/ ; les fichiers situés hors du profil de cette application sont ouverts en lecture seule.",
         ),
     ]
 }
@@ -2053,7 +2048,7 @@ const EN: &[(&str, &str)] = &[
     ("databases.read_only_1", "Read-only:"),
     (
         "databases.opened_outside_the_gpui_profile_writing_to_share",
-        "opened outside the GPUI profile. Writing to shared libraries is disabled until the migration gate.",
+        "opened from outside this app's profile. The file is not modified.",
     ),
     ("databases.merge_players", "Merge Players"),
     ("databases.batch_delete", "Batch Delete"),
@@ -3011,7 +3006,7 @@ const DE: &[(&str, &str)] = &[
     ("databases.read_only_1", "Schreibgeschützt:"),
     (
         "databases.opened_outside_the_gpui_profile_writing_to_share",
-        "außerhalb des GPUI-Profils geöffnet. Schreibzugriffe auf gemeinsame Bibliotheken sind bis zum Migrations-Gate deaktiviert.",
+        "von außerhalb des Profils dieser App geöffnet. Die Datei wird nicht verändert.",
     ),
     ("databases.merge_players", "Spieler zusammenführen"),
     ("databases.batch_delete", "Stapellöschung"),
@@ -4059,7 +4054,7 @@ const FR: &[(&str, &str)] = &[
     ("databases.read_only_1", "Lecture seule :"),
     (
         "databases.opened_outside_the_gpui_profile_writing_to_share",
-        "ouverte hors du profil GPUI. L’écriture dans les bibliothèques partagées est désactivée jusqu’à la validation de la migration.",
+        "ouverte depuis l’extérieur du profil de cette application. Le fichier n’est pas modifié.",
     ),
     ("databases.merge_players", "Fusionner les joueurs"),
     ("databases.batch_delete", "Suppression par lot"),

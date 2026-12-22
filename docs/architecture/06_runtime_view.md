@@ -403,7 +403,7 @@ sequenceDiagram
 - OAuth uses authorization code + PKCE with a loopback listener and CSRF state
   check; dropping or cancelling `PendingLichessAuth` aborts the callback
   server. Tokens are stored only in the OS keychain service
-  `org.encroissant.accounts` (ADR-008) and are redacted from Debug/session
+  `io.github.martinotten.kingfisher-chess.accounts` (ADR-017) and are redacted from Debug/session
   state; `accounts.json` stores only non-secret session metadata.
 - Manual personal-access-token sign-in takes the same keyring path. Public
   downloads for an account without a stored token fall back to unauthenticated

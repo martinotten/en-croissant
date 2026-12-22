@@ -268,7 +268,9 @@ mod tests {
     #[test]
     #[ignore = "requires an unlocked OS credential store (Keychain/Credential Manager/Secret Service)"]
     fn keyring_store_roundtrip() {
-        let store = KeyringCredentialStore::with_service("org.encroissant.accounts.test");
+        let store = KeyringCredentialStore::with_service(
+            "io.github.martinotten.kingfisher-chess.accounts.test",
+        );
         let token = AccessToken::new("ec-accounts-keyring-test-token");
         store
             .set_token(AccountProvider::Lichess, "roundtrip", &token)

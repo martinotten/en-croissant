@@ -13,7 +13,7 @@ tests or workflow that enforce the decision.
 | [ADR-005](#adr-005-safe-saving-rule)                                                                                      | Safe saving rule: atomic in-place Ctrl/Cmd+S and auto-save, no-clobber Save As, auto-save on by default        | Accepted                        |
 | [ADR-006](#adr-006-separate-identity-per-channel-stable-name-tempozug)                                                    | Separate identity per channel; stable name Tempozug; preview→stable profile migration; Tauri profile read-only | Name superseded by ADR-017      |
 | [ADR-007](#adr-007-remove-3d-board-mode)                                                                                  | Remove 3D board mode (non-free piece set)                                                                      | Accepted                        |
-| [ADR-008](#adr-008-keep-upstream-catalog-hosts-and-keychain-service-name-for-now)                                         | Keep upstream catalog hosts and the keychain service name for now                                              | Accepted, later migration       |
+| [ADR-008](#adr-008-keep-upstream-catalog-hosts-and-keychain-service-name-for-now)                                         | Keep upstream catalog hosts and the keychain service name for now                                              | Accepted; keychain part superseded by ADR-017       |
 | [ADR-009](#adr-009-performance-gate-definition-defer-judging-60-hz-frame-pacing)                                          | Define the performance gate; defer judging GPUI 60 Hz frame pacing                                             | Accepted (2026-12-21)           |
 | [ADR-010](#adr-010-first-stable-releases-ad-hocunsigned-check-opens-release-page)                                         | First stable releases ad-hoc/unsigned; update check opens the release page (no in-app updater yet)             | Accepted (2026-12-21)           |
 | [ADR-011](#adr-011-session-persistence-off-the-main-thread-with-sequence-ordered-writes)                                  | Session persistence off the main thread with sequence-ordered writes                                           | Accepted                        |
@@ -181,7 +181,9 @@ their NOTICE/licence records.
 
 ## ADR-008: Keep upstream catalog hosts and keychain service name for now
 
-**Status:** Accepted; rename deferred to a later migration.
+**Status:** Accepted for the catalog hosts. The keychain part is superseded by
+[ADR-017](#adr-017-rename-the-stable-channel-to-kingfisher) (2026-12-22): the
+service was renamed without a credential migration.
 
 **Context.** Existing saved logins and catalog downloads must keep working
 across the fork and the Kingfisher rename. Changing credential service or download
@@ -380,6 +382,10 @@ requirements, parity checklist and packaging documentation mark the removed
 epic/features/risks accordingly; the real-Tauri-profile migration rehearsal
 gate is dropped.
 
+**Amendment (2026-12-22).** The help note on the Databases page is removed in all
+languages. The app gives no migration support or hints for the Tauri app; users
+load their games as PGN databases.
+
 ## ADR-015: Never lose PGN content silently
 
 **Status:** Accepted (2026-12-22).
@@ -452,11 +458,15 @@ update path. Other software already uses the bare name `kingfisher`, for example
 - Stable packages use the Kingfisher app icons and name the fork's maintainer as
   publisher. Upstream stays the author, and the About attribution, licence and
   upstream links are unchanged.
-- The preview channel, keyring service and catalog hosts don't change
+- The keyring service of both channels is `io.github.martinotten.kingfisher-chess.accounts`,
+  because the OS shows this name in its keychain prompt. Entries under the former
+  name `org.encroissant.accounts` are neither read, copied nor deleted.
+- The preview channel and catalog hosts don't change
   ([ADR-008](#adr-008-keep-upstream-catalog-hosts-and-keychain-service-name-for-now)).
 
 **Consequences.** Local stable builds that used the `tempozug` profile or the
 `Documents/Tempozug` folder start with a new profile; those folders are left
 untouched. Stable update checks find nothing until the GitHub repository is
 renamed to `martinotten/kingfisher-chess`. Renaming again after a stable release
-would need a profile migration.
+would need a profile migration. Users sign in to Lichess once more; until then a
+linked account works as a public account.

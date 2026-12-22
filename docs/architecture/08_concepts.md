@@ -184,8 +184,8 @@ identity is in
 
 Shared network values are identical for both channels: User-Agent token
 `Kingfisher`, repo URL `https://github.com/martinotten/kingfisher-chess`, Lichess OAuth
-client id `io.github.martinotten.kingfisher-chess`; the keyring service stays
-`org.encroissant.accounts` and catalog hosts stay upstream
+client id `io.github.martinotten.kingfisher-chess`; the keyring service is
+`io.github.martinotten.kingfisher-chess.accounts`; catalog hosts stay upstream
 (`www.encroissant.org`, `db.encroissant.org`).
 
 - **Profile resolution.** The profile directory is the channel-specific folder
@@ -225,11 +225,9 @@ Only one migration remains, and it never reads the Tauri profile.
 - **Tauri import removed (decision 2026-12-21, [ADR-014](09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)).**
   `ec-migration`, the import wizard/Settings Import/Help Import, welcome Tauri
   detection, exporter snapshot/folder import and GPUI profile export were
-  removed. There is no return to Tauri. Users coming from Tauri add their
-  databases manually: the Databases page help note lists the Tauri app-data
-  paths (`org.encroissant.app`, `db/` and `puzzles/` subfolders, per-OS
-  paths), and **Add database → Open database** opens an external database
-  read-only and remembers it in `databases.json` (no copy-to-library option).
+  removed. There is no return to Tauri. Users load their
+  games as PGN databases; the app shows no migration hint.
+  **Add database → Open database** opens an external database read-only and remembers it in `databases.json` (no copy-to-library option).
 
 ## Error Handling and User Feedback
 
@@ -265,7 +263,7 @@ Only one migration remains, and it never reads the Tauri profile.
 ## Security and Privacy
 
 - **Credentials.** Account tokens live only in the OS credential store through
-  the `keyring` crate with service `org.encroissant.accounts`
+  the `keyring` crate with service `io.github.martinotten.kingfisher-chess.accounts`
   ([`crates/ec-accounts/src/credentials.rs`](../../crates/ec-accounts/src/credentials.rs)).
   If no keychain/Secret Service is available, public features still work and
   sign-in explains what is missing; tokens are never written to plain files.

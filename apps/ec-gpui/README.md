@@ -23,9 +23,7 @@ separate preview profile (`ec-gpui-preview` in the OS config directory, or
 and restored on startup. On a first launch with no `preferences.json`, a
 welcome screen offers language and theme selection plus **Start fresh** only.
 There is no automatic import from En Croissant (Tauri) (removed by decision
-2026-12-21): users coming from Tauri add their databases manually, guided by
-the help note on the Databases page (Tauri app-data folder for
-`org.encroissant.app`, `db/` and `puzzles/` subfolders with per-OS paths).
+2026-12-21): users load their games as PGN databases.
 Preview→stable profile copy is handled by `profile_migration.rs`. Saved
 engines are never started automatically. There is no in-app update feed.
 

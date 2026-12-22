@@ -208,8 +208,7 @@ and profile store loading/writing in [`preferences.rs`](../../apps/ec-gpui/src/p
 [`session_store.rs`](../../apps/ec-gpui/src/session_store.rs) and
 [`profile_files.rs`](../../apps/ec-gpui/src/profile_files.rs). Tauri import
 was removed by decision 2026-12-21 ([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant));
-the Databases page help note lists old Tauri app-data `db/` and `puzzles/`
-paths for manual read-only opening.
+users load their games as PGN databases.
 
 Links: Epic [9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri),
 Epic [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation).

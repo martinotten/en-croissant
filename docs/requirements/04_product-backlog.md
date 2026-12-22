@@ -694,7 +694,7 @@ executes without my explicit action.
 
 ## Epic 9: Migration from En Croissant (Tauri)
 
-**Decision 2026-12-21 ([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)):** Tauri import/export is removed; there is no return to Tauri and nothing is migrated automatically from En Croissant (Tauri). Users add their databases manually using the Databases page help note (Tauri app-data `org.encroissant.app` `db/` and `puzzles/` paths) and **Add database → Open database** (read-only). The only remaining migration is the preview→stable profile copy.
+**Decision 2026-12-21 ([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)):** Tauri import/export is removed; there is no return to Tauri and nothing is migrated automatically from En Croissant (Tauri). Users load their games as PGN databases; the app shows no migration hint. The only remaining migration is the preview→stable profile copy.
 
 ### FEATURE 9.1: First-run welcome (Tauri detection removed)
 
@@ -721,7 +721,7 @@ executes without my explicit action.
 - **STORY 9.2.2 / GAP 9.2.3 (removed):** skipped/unsupported reporting, Retry
   skipped and the manual-folder WebView-storage gap no longer exist. Old Tauri
   databases are ordinary files users open with Add database → Open database
-  (read-only; no copy-into-library option), guided by the Databases help note.
+  (read-only; no copy-into-library option).
 
 ### FEATURE 9.3: Tabs, layout, explorer options and remote engines migration
 
@@ -1002,9 +1002,6 @@ are enablers/checks rather than end-user capabilities.
 **Status:** Deferred.
 
 - **STORY R.9.1:** In-app updater download/install/rollback, 60 Hz frame-pacing
-  judgement, code signing/notarisation, and the keychain service rename (with
-  a one-time credential migration that reads the old service once, verifies new
-  writes and deletes old entries only after success) are deferred to later
-  versions ([ADR-008](../architecture/09_architecture_decisions.md),
-  [ADR-009](../architecture/09_architecture_decisions.md),
+  judgement, and code signing/notarisation are deferred to later
+  versions ([ADR-009](../architecture/09_architecture_decisions.md),
   [ADR-010](../architecture/09_architecture_decisions.md)).
