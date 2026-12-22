@@ -1,0 +1,77 @@
+{
+  "area": "rust",
+  "values": {
+    "clippy": {
+      "src-tauri/build.rs": {
+        "clippy::expect_used": 3
+      },
+      "src-tauri/src/chess/analysis.rs": {
+        "clippy::excessive_nesting": 3,
+        "clippy::too_many_arguments": 2,
+        "clippy::too_many_lines": 1
+      },
+      "src-tauri/src/chess/commands.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::excessive_nesting": 3,
+        "clippy::redundant_clone": 1,
+        "clippy::too_many_lines": 3
+      },
+      "src-tauri/src/db/collection.rs": {
+        "clippy::too_many_arguments": 1
+      },
+      "src-tauri/src/db/commands.rs": {
+        "clippy::too_many_arguments": 1
+      },
+      "src-tauri/src/engine/process.rs": {
+        "clippy::excessive_nesting": 1
+      },
+      "src-tauri/src/fs.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::excessive_nesting": 1,
+        "clippy::too_many_arguments": 1,
+        "clippy::unwrap_used": 1
+      },
+      "src-tauri/src/game/commands.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::too_many_lines": 1
+      },
+      "src-tauri/src/main.rs": {
+        "clippy::expect_used": 5,
+        "clippy::needless_bool": 1,
+        "clippy::too_many_lines": 2,
+        "clippy::unwrap_used": 1
+      },
+      "src-tauri/src/oauth.rs": {
+        "clippy::expect_used": 1,
+        "clippy::unwrap_used": 7
+      },
+      "src-tauri/src/progress.rs": {
+        "clippy::needless_pass_by_value": 4,
+        "clippy::too_many_arguments": 1
+      },
+      "src-tauri/src/puzzle.rs": {
+        "clippy::needless_pass_by_value": 4
+      },
+      "src-tauri/src/sound.rs": {
+        "clippy::excessive_nesting": 1,
+        "clippy::expect_used": 2,
+        "clippy::indexing_slicing": 1,
+        "clippy::needless_pass_by_value": 1,
+        "clippy::too_many_lines": 1,
+        "clippy::unwrap_used": 1
+      }
+    },
+    "coverage-rust": {
+      "*": {
+        "functions": 75.17,
+        "lines": 82.03,
+        "regions": 82.71
+      }
+    },
+    "rust-suppressions": {
+      "src-tauri/src/engine/process.rs": {
+        "unjustified": 1
+      }
+    }
+  }
+}
