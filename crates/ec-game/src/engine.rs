@@ -76,7 +76,7 @@ impl UciEngine {
             tokio::spawn(async move {
                 let mut stderr_reader = BufReader::new(stderr).lines();
                 while let Ok(Some(line)) = stderr_reader.next_line().await {
-                    error!("Engine stderr: {}", line);
+                    info!("Engine stderr: {}", line);
                 }
             });
         }
