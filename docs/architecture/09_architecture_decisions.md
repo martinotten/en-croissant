@@ -11,7 +11,7 @@ tests or workflow that enforce the decision.
 | [ADR-003](#adr-003-ui-framework-free-shared-crates-as-path-dependencies)                                                  | UI-framework-free shared crates as path dependencies (no root workspace)                                       | Accepted                        |
 | [ADR-004](#adr-004-service-owned-tokio-runtimes-and-http-via-run_in_tokio)                                                | Service-owned Tokio runtimes; HTTP always via `run_in_tokio`; UI state only on the GPUI foreground thread      | Accepted                        |
 | [ADR-005](#adr-005-safe-saving-rule)                                                                                      | Safe saving rule: atomic in-place Ctrl/Cmd+S and auto-save, no-clobber Save As, auto-save on by default        | Accepted                        |
-| [ADR-006](#adr-006-separate-identity-per-channel-stable-name-tempozug)                                                    | Separate identity per channel; stable name Tempozug; preview→stable profile migration; Tauri profile read-only | Accepted (2026-12-20)           |
+| [ADR-006](#adr-006-separate-identity-per-channel-stable-name-tempozug)                                                    | Separate identity per channel; stable name Tempozug; preview→stable profile migration; Tauri profile read-only | Name superseded by ADR-017      |
 | [ADR-007](#adr-007-remove-3d-board-mode)                                                                                  | Remove 3D board mode (non-free piece set)                                                                      | Accepted                        |
 | [ADR-008](#adr-008-keep-upstream-catalog-hosts-and-keychain-service-name-for-now)                                         | Keep upstream catalog hosts and the keychain service name for now                                              | Accepted, later migration       |
 | [ADR-009](#adr-009-performance-gate-definition-defer-judging-60-hz-frame-pacing)                                          | Define the performance gate; defer judging GPUI 60 Hz frame pacing                                             | Accepted (2026-12-21)           |
@@ -22,6 +22,7 @@ tests or workflow that enforce the decision.
 | [ADR-014](#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)                                          | Remove Tauri import; no automatic migration from En Croissant; keep preview→stable copy                        | Accepted (2026-12-21)           |
 | [ADR-015](#adr-015-never-lose-pgn-content-silently)                                                                       | Never lose PGN content silently: refuse null moves, ask before a save deletes unsupported text                 | Accepted (2026-12-22)           |
 | [ADR-016](#adr-016-remove-the-reacttauri-app-before-the-release-gates-pass) | Remove the React/Tauri app before the release gates pass; upstream is the behaviour reference | Accepted (2026-12-22) |
+| [ADR-017](#adr-017-rename-the-stable-channel-to-kingfisher) | Rename the stable channel from Tempozug to Kingfisher; technical name `kingfisher-chess` | Accepted (2026-12-22) |
 
 ## ADR-001: Native GPUI executable next to the Tauri app
 
@@ -135,7 +136,9 @@ byte ranges and no-clobber Save As.
 
 ## ADR-006: Separate identity per channel; stable name Tempozug
 
-**Status:** Accepted (decided 2026-12-20).
+**Status:** Accepted (decided 2026-12-20). Name and identity values superseded by
+[ADR-017](#adr-017-rename-the-stable-channel-to-kingfisher); the separation of
+channels stays.
 
 **Context.** The native app must install and run alongside the Tauri app and
 the preview channel without sharing profiles, schemes or installers. The stable
@@ -181,14 +184,14 @@ their NOTICE/licence records.
 **Status:** Accepted; rename deferred to a later migration.
 
 **Context.** Existing saved logins and catalog downloads must keep working
-across the fork and the Tempozug rename. Changing credential service or download
+across the fork and the Kingfisher rename. Changing credential service or download
 hosts would strand saved tokens or break downloads.
 
 **Decision.** Keep `KEYRING_SERVICE_NAME = "org.encroissant.accounts"` and the
 upstream catalog hosts/URLs (`www.encroissant.org`, `db.encroissant.org`) in
 [`crates/ec-accounts/src/brand.rs`](../../crates/ec-accounts/src/brand.rs),
 while updating non-persisted metadata (User-Agent token/repo, OAuth client id)
-to Tempozug values.
+to Kingfisher values.
 
 **Consequences.** Existing tokens remain readable and hosted catalogs keep
 working. A keychain rename later requires a one-time credential migration
@@ -278,7 +281,7 @@ Nothing downloads without explicit user action
 Network access (`preferences.network_enabled`) is the kill switch checked
 before explorer, tablebase, cloud, ChessDB, catalog and update requests; when
 it is off those features refuse or cancel requests. The app identifies itself
-with `User-Agent: Tempozug/<version> (https://github.com/martinotten/tempozug)`
+with `User-Agent: Kingfisher/<version> (https://github.com/martinotten/kingfisher-chess)`
 and has no telemetry client.
 
 **Consequences.** Some workflows need an explicit start/download click (mirroring
@@ -321,7 +324,7 @@ and [RISK-12](../requirements/12_risks-assumptions.md).
   atomically rename without overwriting an existing model; mismatches delete
   the temp file. The pinned URL is
   `https://raw.githubusercontent.com/franciscoBSalgueiro/en-croissant/dcfd4fcc5e52e434007656e1c4e56f6a3fcda2ac/src-tauri/resources/vision/chessq-lite-v4.safetensors`
-  and can later move to a Tempozug release asset with the same checksum.
+  and can later move to a Kingfisher release asset with the same checksum.
 - Update requirements and architecture docs so IF-14, Feature 8.3, QR-22 and
   RISK-12 reflect this accepted resolution; the app remains GPL-3.0 with the
   recorded upstream attribution.
@@ -429,3 +432,31 @@ spaced-repetition fixtures generated from the TypeScript code stay as
 regression tests but can only be regenerated from an older commit; the live
 comparison of 20,000 generated games with React's parser is gone
 ([pgn-fixtures.md](../gpui/pgn-fixtures.md)).
+
+## ADR-017: Rename the stable channel to Kingfisher
+
+**Status:** Accepted (2026-12-22). Supersedes the name and identity values of
+[ADR-006](#adr-006-separate-identity-per-channel-stable-name-tempozug).
+
+**Context.** The maintainer prefers the name Kingfisher. No stable release was
+published under the name Tempozug, so the identity can still change without an
+update path. Other software already uses the bare name `kingfisher`, for example
+[MongoDB's secret scanner](https://mongodb.github.io/kingfisher/).
+
+**Decision.**
+
+- Visible name, documents folder and User-Agent token: `Kingfisher`.
+- Technical name: `kingfisher-chess` for the profile, package, `kingfisher-chess://`
+  scheme, release repository and `kingfisher-chess-v*` tags. Bundle id and Lichess
+  client id: `io.github.martinotten.kingfisher-chess`, which needs no domain.
+- Stable packages use the Kingfisher app icons and name the fork's maintainer as
+  publisher. Upstream stays the author, and the About attribution, licence and
+  upstream links are unchanged.
+- The preview channel, keyring service and catalog hosts don't change
+  ([ADR-008](#adr-008-keep-upstream-catalog-hosts-and-keychain-service-name-for-now)).
+
+**Consequences.** Local stable builds that used the `tempozug` profile or the
+`Documents/Tempozug` folder start with a new profile; those folders are left
+untouched. Stable update checks find nothing until the GitHub repository is
+renamed to `martinotten/kingfisher-chess`. Renaming again after a stable release
+would need a profile migration.

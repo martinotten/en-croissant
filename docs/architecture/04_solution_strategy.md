@@ -50,8 +50,8 @@ fallback window. Details are in [Section 5](05_building_block_view.md) and
   [Section 11](11_technical_risks.md).
 - **Separate identities per channel.** Preview keeps
   `org.encroissant.preview` / `encroissant-preview://` / profile
-  `ec-gpui-preview`; stable is Tempozug with `app.tempozug.desktop`,
-  `tempozug://`, profile `tempozug`, package `tempozug` and `tempozug-v*`
+  `ec-gpui-preview`; stable is Kingfisher with `io.github.martinotten.kingfisher-chess`,
+  `kingfisher-chess://`, profile `kingfisher-chess`, package `kingfisher-chess` and `kingfisher-chess-v*`
   releases. This lets Tauri, preview and stable coexist and makes rollback
   possible without touching the old profile (ADR-006, ADR-008).
 - **Manual stable releases and simple updates.** Stable packaging is

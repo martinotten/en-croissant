@@ -9,23 +9,23 @@ runbook is in [packaging](../gpui/packaging.md#default-switch).
 
 ```mermaid
 timeline
-    title En Croissant to Tempozug roadmap
+    title En Croissant to Kingfisher roadmap
     section Completed
         2026-12-19 : Ratcheting quality gates
         2026-12-20 : Phase 0 baseline
         2026-12-20 : Phase 1 board and service boundary
         2026-12-20 : Phase 2 analysis end to end
         2026-12-20 : Phase 3 remaining workflows
-        2026-12-20 : Parity rounds 7 to 11 and Tempozug identity
+        2026-12-20 : Parity rounds 7 to 11 and separate stable identity
         2026-12-21 : Signing and 60 Hz pacing deferred
         2026-12-21 : Tauri import removed (ADR-014)
     section Current
         Release readiness : Performance suite x10 on fixed Mac hardware
         Release readiness : Installed-build and preview-profile copy gates
-        Release readiness : Maintainer actions for domain OAuth rename and trademark
+        Release readiness : Maintainer actions for OAuth check and repository rename
     section Next
-        First Tempozug stable release : Manual workflow_dispatch channel stable
-        First Tempozug stable release : Ad-hoc signed or unsigned installers
+        First Kingfisher stable release : Manual workflow_dispatch channel stable
+        First Kingfisher stable release : Ad-hoc signed or unsigned installers
         Default switch : As soon as parity is reached and gates are green
         Remove React and Tauri : Together with the default switch, no fallback window
     section Later
@@ -44,13 +44,13 @@ timeline
 | **Phase 2 — analysis end to end**        | Tabs, split layouts, editing, rich comments, reports, safe saving and auto-save, settings, i18n, accessibility roles, image import/export, welcome                             | All phase 2 features implemented; the phase 2 gate is **not passed**: installed-build checks, real IME, screen-reader checks (VoiceOver, Narrator, Orca) and keyboard-only play on installed builds are still open (see [`docs/gpui/README.md`](../gpui/README.md)).                                                                                  |
 | **Phase 3 — remaining workflows**        | Databases, Play, puzzles and practice, accounts and imports, with GPUI acceptance scenarios                                                                                    | Implemented with unit tests and acceptance scenarios (`dd7c3548`, `acceptance::*`); installed-platform verification remains open per workflow.                                                                                                                                                                                                        |
 | **Parity rounds 7–11**                   | In-place Edit Position, cloud engines/ChessDB, report WDL, Mosaic layouts, restorable Play snapshots, rich comments, keyboard focus/focus rings, parity checklist refresh      | Closed or documented in the [parity checklist](../gpui/parity-checklist.md#a-remaining-functional-gaps-ranked-by-user-impact); remaining gaps are listed there (for example spell-check, PGN token lexer, live Play restore).                                                                                                                         |
-| **Identity and licensing**               | Stable channel Tempozug identity (`brand::stable_identity`, packaging guard), preview/stable switch, 3D board mode removed from both apps                                      | Decided 2026-12-20 (`04a4659a`, `302ff486`); switch-over checklist open items are the maintainer actions below.                                                                                                                                                                                                                                       |
+| **Identity and licensing**               | Stable channel Kingfisher identity (`brand::stable_identity`, packaging guard), preview/stable switch, 3D board mode removed from both apps                                    | Decided 2026-12-20 (`04a4659a`, `302ff486`), renamed to Kingfisher on 2026-12-22 (ADR-017); switch-over checklist open items are the maintainer actions below.                                                                                                                                                                                        |
 | **Gate decisions**                       | Signing/notarisation and the 60 Hz frame-pacing criterion deferred to a later version                                                                                          | Decided 2026-12-21 (`09216c11`, ADR-010, ADR-009); first stable versions ship ad-hoc/unsigned and say so in the release notes.                                                                                                                                                                                                                        |
 | **Tauri import removed**                 | En Croissant (Tauri) import wizard/export/GUI, welcome detection, `ec-migration` removed; preview→stable profile copy kept; Databases help note lists old Tauri app-data paths | Decided 2026-12-21 (ADR-014); users add databases manually, and practice deck progress/open tabs of exporter users are not carried over.                                                                                                                                                                                                              |
 
 ## Current: release-readiness gates
 
-Open before Tempozug becomes the default (details in
+Open before Kingfisher becomes the default (details in
 [default-switch readiness](../gpui/parity-checklist.md#default-switch-readiness)
 and [packaging](../gpui/packaging.md#default-switch)):
 
@@ -69,27 +69,26 @@ and [packaging](../gpui/packaging.md#default-switch)):
   Tauri-profile import rehearsal gate was removed with the Tauri import
   (decision 2026-12-21, ADR-014); Tauri users add databases manually.
 - **Quality baseline:** add the missing `quality/baseline/rust.linux.json`.
-- **Maintainer actions:** register `tempozug.app` and Lichess OAuth client
-  `app.tempozug.desktop`, complete the TMview trademark check for "Tempozug",
-  and rename the GitHub repository to `martinotten/tempozug`.
+- **Maintainer actions:** check the Lichess sign-in with client id
+  `io.github.martinotten.kingfisher-chess` and rename the GitHub repository to `martinotten/kingfisher-chess`.
 - **Known functional gaps** listed in the parity checklist must be closed or
   explicitly waived (for example spell-check has no GPUI 0.3 API, restored Play
   tabs are reviewable snapshots only, no PGN token-lexer parity).
 
 ## Next: first stable release, default switch and React/Tauri removal
 
-1. **First Tempozug stable release:** run `.github/workflows/gpui-release.yml`
-   manually with `channel: stable` and create a `tempozug-v*` tag (for example
-   `tempozug-v0.1.0`). The artifacts are ad-hoc signed (macOS, not notarised)
+1. **First Kingfisher stable release:** run `.github/workflows/gpui-release.yml`
+   manually with `channel: stable` and create a `kingfisher-chess-v*` tag (for example
+   `kingfisher-chess-v0.1.0`). The artifacts are ad-hoc signed (macOS, not notarised)
    and unsigned (Windows, Linux); the release notes state this. Check for
    updates opens the release page only. Publishing drafts is manual.
 2. **Default switch:** after the gates and maintainer actions are green, flip
-   the default release path in `gpui-release.yml` to stable (`tempozug-v*`),
+   the default release path in `gpui-release.yml` to stable (`kingfisher-chess-v*`),
    while preview stays buildable from the same commit for rollback and
    `EC_GPUI_CHANNEL` still defaults to `preview` locally until then.
 3. **No Tauri fallback window (decided 2026-12-21):** there is no planned
    return to Tauri. Rollback after the switch means going back to an earlier
-   Tempozug or preview build; Tempozug still never touches Tauri's profile,
+   Kingfisher or preview build; Kingfisher still never touches Tauri's profile,
    URL scheme or updater feed/keys
    ([packaging](../gpui/packaging.md#default-switch)).
 4. **Remove React/Tauri together with the default switch**, after a final

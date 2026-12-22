@@ -19,7 +19,7 @@ maintainability/separability.** Known open gates are tracked as R.1–R.9 in
 
 ### QR-1: Workflow parity before the default switch
 
-**Scenario.** Before Tempozug becomes the default, the product owner reviews
+**Scenario.** Before Kingfisher becomes the default, the product owner reviews
 every workflow row in the [parity checklist](../gpui/parity-checklist.md#routes-and-user-workflows)
 (Routes 1–17, BoardsPage behaviors, 37 keymap actions, Tauri command/event
 groups).
@@ -139,11 +139,11 @@ Epic [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation)
 ### QR-8: Coexistence with Tauri and preview; upgrade and rollback
 
 **Scenario.** A user has the shipping En Croissant (Tauri) app and/or the GPUI
-preview installed and installs stable **Tempozug**; later they roll back to
-preview or an earlier Tempozug build while the Tauri app remains unaffected.
-**Measure.** Stable uses distinct bundle id `app.tempozug.desktop`, scheme
-`tempozug://` only, profile `tempozug`, package `tempozug`, repo
-`martinotten/tempozug` and tags `tempozug-v*`; preview keeps
+preview installed and installs stable **Kingfisher**; later they roll back to
+preview or an earlier Kingfisher build while the Tauri app remains unaffected.
+**Measure.** Stable uses distinct bundle id `io.github.martinotten.kingfisher-chess`, scheme
+`kingfisher-chess://` only, profile `kingfisher-chess`, package `kingfisher-chess`, repo
+`martinotten/kingfisher-chess` and tags `kingfisher-chess-v*`; preview keeps
 `org.encroissant.preview`/`ec-gpui-preview`/`encroissant-preview://`; Tauri
 keeps `org.encroissant.app`/`encroissant://`/`v*` and its updater feed/keys.
 The first stable launch copies the preview profile via a staged, fsynced,
@@ -162,9 +162,9 @@ scope [IF-13](03_scope.md#interfaces); [ADR-006](../architecture/09_architecture
 **Scenario.** The app calls Lichess, Chess.com, chessdb.cn, FIDE, the
 encroissant.org catalogs or GitHub releases.
 **Measure.** Every request uses the identifiable User-Agent
-`Tempozug/<version> (https://github.com/martinotten/tempozug)` and
+`Kingfisher/<version> (https://github.com/martinotten/kingfisher-chess)` and
 `run_in_tokio` HTTP transport; Lichess OAuth uses PKCE client
-`app.tempozug.desktop`; explorer requests debounce (50 ms), cache and drop
+`io.github.martinotten.kingfisher-chess`; explorer requests debounce (50 ms), cache and drop
 stale responses; rate-limit (with `Retry-After`), 401 and network errors show
 React-style feedback; Lichess explorer requires an available token; upstream
 catalog hosts remain unchanged ([ADR-008](../architecture/09_architecture_decisions.md));
@@ -224,7 +224,7 @@ shortcuts, or restarts with a saved window position on a changed display.
 **Measure.** Window state persists in `window.json` and clamps to a visible
 display; a second launch forwards arguments over the loopback socket with a
 random token file (mode 0600/0700 on Unix, validated size/argument/cwd limits,
-no shell) and exits; CLI/`file://` and `tempozug://import?url=…` /
+no shell) and exits; CLI/`file://` and `kingfisher-chess://import?url=…` /
 `encroissant-preview://import` links parse strictly and reject unsupported
 hosts/schemes; all 37 Tauri keymap actions are mapped, editable with conflict
 validation and applied live, with text inputs suppressing global shortcuts;
@@ -284,7 +284,7 @@ quit; profile writes are chained so they land in order.
 
 ### QR-15: Preview→stable profile migration safety and rollback
 
-**Scenario.** An existing preview user upgrades to stable Tempozug; the
+**Scenario.** An existing preview user upgrades to stable Kingfisher; the
 preview profile is missing, partial, has legacy JSON or an interrupted copy
 happens. En Croissant (Tauri) import/export was removed by decision 2026-12-21
 (ADR-014).
@@ -358,7 +358,7 @@ to plaintext; `accounts.json` contains token-free sessions
 (`access_token` skipped by serde); sign-out deletes the credential from the
 store and removes the account; profile stores stay token-free and no migration
 snapshot/export exists to carry credentials; public accounts work without a
-keychain; the Lichess OAuth client id is `app.tempozug.desktop`.
+keychain; the Lichess OAuth client id is `io.github.martinotten.kingfisher-chess`.
 **Links.** Epic [7](04_product-backlog.md#epic-7-online-accounts-and-imports);
 scope [IF-5](03_scope.md#interfaces), [IF-11](03_scope.md#interfaces).
 
@@ -439,7 +439,7 @@ written beside the installed model. References: Tabler icons MIT
 Staunton 3D set is removed from both apps and stale preferences normalise to
 licensed 2D defaults ([ADR-007](../architecture/09_architecture_decisions.md));
 the project stays GPL-3.0 with upstream credit "Based on En Croissant by
-Francisco Salgueiro" in About/attribution; TMview trademark clearance for the
-Tempozug name is an open user action (R.6).
+Francisco Salgueiro" in About/attribution; the trademark question for
+the Kingfisher name is handled by the maintainer outside this repository.
 **Links.** Scope [IF-14](03_scope.md#interfaces); Epic [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation);
 [`README.md`](../../README.md); [`docs/requirements/09_assets.md`](09_assets.md).

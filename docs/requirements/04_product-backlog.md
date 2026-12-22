@@ -743,9 +743,9 @@ executes without my explicit action.
 - **STORY 9.4.1 (removed):** The GPUI profile export (`build_migration_export`,
   Settings → Privacy → Data export) only served the migration workflow and was
   removed with the Tauri import.
-- **STORY 9.4.2:** As a preview user upgrading to stable **Tempozug** I want
+- **STORY 9.4.2:** As a preview user upgrading to stable **Kingfisher** I want
   the first stable launch to copy the known preview stores from
-  `ec-gpui-preview` into `tempozug` via a private staging directory, fsync,
+  `ec-gpui-preview` into `kingfisher-chess` via a private staging directory, fsync,
   JSON/size/hash verification and atomic rename with a `profile_migration.json`
   marker, leaving preview untouched as backup and falling back to the welcome
   screen on failure, so that my preview data follows me safely.
@@ -793,19 +793,19 @@ it feels like a first-class desktop tool.
   persisted in `window.json` and clamped to a visible display, PGN drag/drop,
   CLI/`file://` launch, a single running instance via a loopback socket with a
   random token file (mode 0600/0700 on Unix, validated sizes, no shell), and
-  channel-specific deep links (`tempozug://import?url=…` stable;
+  channel-specific deep links (`kingfisher-chess://import?url=…` stable;
   `encroissant-preview://` + legacy `encroissant://` preview), so that the app
   behaves like a native desktop program.
   - _Acceptance:_ `window_state::tests::*`, `tests::window_state_attaches_and_records_bounds`,
-    `launch.rs` parsing tests (`encroissant-preview://`/`tempozug://` reject
+    `launch.rs` parsing tests (`encroissant-preview://`/`kingfisher-chess://` reject
     unsupported hosts/schemes), `instance.rs` forwarding tests;
     installed registration is release gate R.2.
 - **STORY 10.2.2:** As a user I want Help → Check for updates to run only on
   request with network enabled, read the channel-specific public GitHub release
-  list (`gpui-v*` preview; `tempozug-v*` only stable, ignoring `v*`/`gpui-v*`)
+  list (`gpui-v*` preview; `kingfisher-chess-v*` only stable, ignoring `v*`/`gpui-v*`)
   and open the release page, so that it never downloads or installs silently.
   - _Acceptance:_ `updates::tests::preview_channel_picks_newest_published_gpui_release`,
-    `stable_channel_reads_tempozug_v_tags_only_from_the_same_release_list`,
+    `stable_channel_reads_kingfisher-chess_v_tags_only_from_the_same_release_list`,
     `update_check_dialog_reports_status_and_respects_network_setting`.
 - **DEFERRED 10.2.3:** In-app updater download/install/rollback is deferred
   until after the first stable release and never reuses Tauri's updater
@@ -881,7 +881,7 @@ it feels like a first-class desktop tool.
 The features below are the open gates from the
 [parity checklist readiness section](../gpui/parity-checklist.md#default-switch-readiness),
 the [default-switch runbook](../gpui/packaging.md#default-switch) and
-[`GPUI-MIGRATION.md`](../../GPUI-MIGRATION.md). They gate making Tempozug the
+[`GPUI-MIGRATION.md`](../../GPUI-MIGRATION.md). They gate making Kingfisher the
 default before or at the first stable release; they rank last only because they
 are enablers/checks rather than end-user capabilities.
 
@@ -912,17 +912,17 @@ are enablers/checks rather than end-user capabilities.
 
 **Status:** Gap (open).
 
-- **STORY R.2.1:** As a migrating user I want stable **Tempozug** verified
+- **STORY R.2.1:** As a migrating user I want stable **Kingfisher** verified
   installed alongside the Tauri app and preview with its own bundle id
-  (`app.tempozug.desktop`), URL scheme (`tempozug://`), profile (`tempozug`)
-  and package (`tempozug`), so that no collision or data overwrite occurs.
+  (`io.github.martinotten.kingfisher-chess`), URL scheme (`kingfisher-chess://`), profile (`kingfisher-chess`)
+  and package (`kingfisher-chess`), so that no collision or data overwrite occurs.
   - _Acceptance:_ exclusive-access profile tests, verified backups and
     old-app reopen/rollback checks; preview profile migration or clean welcome
     screen (no Tauri import/detection) verified on installed builds; release
     repo/tag prefix and update channel constants verified.
 - **STORY R.2.2:** As a desktop user I want installed `.pgn` association
   registration/delivery, `file://`/CLI/single-instance forwarding,
-  `tempozug://import` deep links, native file dialogs/portal, clipboard edge
+  `kingfisher-chess://import` deep links, native file dialogs/portal, clipboard edge
   cases, IME, screen readers, keyboard-only play, focus rings/order, window
   decorations and orphan-engine cleanup on Windows verified across macOS arm64,
   macOS x64, Windows x64, Linux x64 X11 and Linux x64 Wayland, so that the
@@ -960,10 +960,9 @@ are enablers/checks rather than end-user capabilities.
 
 **Status:** Gap (open; user actions).
 
-- **STORY R.6.1:** As the product owner I want `tempozug.app` registered, the
-  Lichess OAuth client `app.tempozug.desktop` configured, the GitHub repository
-  renamed from `martinotten/en-croissant` to `martinotten/tempozug` and a
-  TMview trademark check for "Tempozug" completed, so that stable releases,
+- **STORY R.6.1:** As the product owner I want the Lichess sign-in checked with
+  client id `io.github.martinotten.kingfisher-chess` and the GitHub repository renamed from
+  `martinotten/en-croissant` to `martinotten/kingfisher-chess`, so that stable releases,
   links and OAuth work under their final identity.
 
 ### FEATURE R.7: First stable release packaging (ad-hoc/unsigned)
@@ -971,7 +970,7 @@ are enablers/checks rather than end-user capabilities.
 **Status:** Gap (verification open); signing/notarisation deferred.
 
 - **STORY R.7.1:** As a release owner I want the first stable release cut via
-  manual `workflow_dispatch` (`channel: stable`, tag `tempozug-v*`), with
+  manual `workflow_dispatch` (`channel: stable`, tag `kingfisher-chess-v*`), with
   `configure-packager.mjs --channel stable`, packaged resources per target,
   verified first ad-hoc macOS/Windows installers on real runners (including the
   ad-hoc `codesign --timestamp` caveat) and unsigned status stated in release

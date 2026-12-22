@@ -172,19 +172,19 @@ The native app is compiled for one of two channels via the build-time flag
 identity is in
 [`crates/ec-accounts/src/brand.rs`](../../crates/ec-accounts/src/brand.rs).
 
-| Item                 | Preview (default)                                    | Stable: Tempozug (`EC_GPUI_CHANNEL=stable`) |
-| -------------------- | ---------------------------------------------------- | ------------------------------------------- |
-| Display / short name | `En Croissant Preview` / `En Croissant`              | `Tempozug`                                  |
-| Bundle id            | `org.encroissant.preview`                            | `app.tempozug.desktop`                      |
-| Deep link            | `encroissant-preview://` (+ legacy `encroissant://`) | `tempozug://`                               |
-| Profile directory    | `ec-gpui-preview`                                    | `tempozug`                                  |
-| Package / installer  | `en-croissant-preview`                               | `tempozug`                                  |
-| Documents folder     | `EnCroissant`                                        | `Tempozug`                                  |
-| Release repo / tags  | `martinotten/en-croissant` / `gpui-v*`               | `martinotten/tempozug` / `tempozug-v*`      |
+| Item                 | Preview (default)                                    | Stable: Kingfisher (`EC_GPUI_CHANNEL=stable`)          |
+| -------------------- | ---------------------------------------------------- | ------------------------------------------------------ |
+| Display / short name | `En Croissant Preview` / `En Croissant`              | `Kingfisher`                                           |
+| Bundle id            | `org.encroissant.preview`                            | `io.github.martinotten.kingfisher-chess`               |
+| Deep link            | `encroissant-preview://` (+ legacy `encroissant://`) | `kingfisher-chess://`                                  |
+| Profile directory    | `ec-gpui-preview`                                    | `kingfisher-chess`                                     |
+| Package / installer  | `en-croissant-preview`                               | `kingfisher-chess`                                     |
+| Documents folder     | `EnCroissant`                                        | `Kingfisher`                                           |
+| Release repo / tags  | `martinotten/en-croissant` / `gpui-v*`               | `martinotten/kingfisher-chess` / `kingfisher-chess-v*` |
 
 Shared network values are identical for both channels: User-Agent token
-`Tempozug`, repo URL `https://github.com/martinotten/tempozug`, Lichess OAuth
-client id `app.tempozug.desktop`; the keyring service stays
+`Kingfisher`, repo URL `https://github.com/martinotten/kingfisher-chess`, Lichess OAuth
+client id `io.github.martinotten.kingfisher-chess`; the keyring service stays
 `org.encroissant.accounts` and catalog hosts stay upstream
 (`www.encroissant.org`, `db.encroissant.org`).
 
@@ -197,7 +197,7 @@ client id `app.tempozug.desktop`; the keyring service stays
 - **First run and stable migration.** With no profile marker/preferences the
   welcome screen offers language/theme and **Start fresh** only
   ([`welcome.rs`](../../apps/ec-gpui/src/welcome.rs)). On the first stable launch
-  with a missing/empty `tempozug` profile and an existing `ec-gpui-preview`
+  with a missing/empty `kingfisher-chess` profile and an existing `ec-gpui-preview`
   profile, [`profile_migration.rs`](../../apps/ec-gpui/src/profile_migration.rs)
   copies the known stores into a staging directory, verifies them (JSON parse
   plus size/hash), atomically renames them into place and writes
@@ -216,7 +216,7 @@ Only one migration remains, and it never reads the Tauri profile.
 
 - **Preview → stable.** Handled by
   [`profile_migration.rs`](../../apps/ec-gpui/src/profile_migration.rs) as
-  described above: a missing/empty `tempozug` profile copies the known
+  described above: a missing/empty `kingfisher-chess` profile copies the known
   `ec-gpui-preview` stores through staging, verification, atomic rename and
   `profile_migration.json`, leaving preview untouched. Existing preview profile
   JSON (`preferences.json`, `databases.json`, `puzzles.json`, `practice/*`,
@@ -282,7 +282,7 @@ Only one migration remains, and it never reads the Tauri profile.
   through the same parser as normal CLI arguments; nothing is executed.
 - **Launch and deep-link validation.** [`launch.rs`](../../apps/ec-gpui/src/launch.rs)
   accepts only the build channel's deep-link scheme (`encroissant-preview://`
-  plus legacy `encroissant://` for preview; `tempozug://` for stable) and only
+  plus legacy `encroissant://` for preview; `kingfisher-chess://` for stable) and only
   the `import?url=` host with an `http`/`https` target and bounded length.
   `file://` URLs are decoded only for local paths; remote hosts, malformed
   percent-encoding and NUL bytes are rejected. Invalid URLs become visible
@@ -299,7 +299,7 @@ Only one migration remains, and it never reads the Tauri profile.
   never downloads or installs. There is no telemetry client in the native app
   (the persisted `telemetry_enabled` toggle is not wired).
 - **Identifiable client.** Requests use
-  `User-Agent: Tempozug/<version> (https://github.com/martinotten/tempozug)`
+  `User-Agent: Kingfisher/<version> (https://github.com/martinotten/kingfisher-chess)`
   ([`crates/ec-accounts/src/headers.rs`](../../crates/ec-accounts/src/headers.rs)).
   Debug builds may honour `EC_GPUI_CATALOG_MOCK` for offline captures; release
   builds cannot.
@@ -308,7 +308,7 @@ Only one migration remains, and it never reads the Tauri profile.
   chessdb.cn, the upstream catalog hosts (`www.encroissant.org`,
   `db.encroissant.org`), api.github.com for releases and
   `raw.githubusercontent.com` for the optional ChessQ model download (pinned
-  upstream commit; may move to a Tempozug release asset); FIDE data comes
+  upstream commit; may move to a Kingfisher release asset); FIDE data comes
   through the Lichess API, and `ratings.fide.com` profile pages are only opened
   in the browser
   ([`crates/ec-accounts/src/brand.rs`](../../crates/ec-accounts/src/brand.rs)).
