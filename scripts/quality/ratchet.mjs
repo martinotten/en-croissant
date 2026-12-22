@@ -2,7 +2,7 @@
 // gate configuration) may never be loosened compared with the base commit. Pure functions only.
 import { METRICS } from "./metrics.mjs";
 
-export const COVERAGE_TOLERANCE = 0.1; // percentage points; v8/llvm-cov rounding noise
+export const COVERAGE_TOLERANCE = 0.1; // percentage points; llvm-cov rounding noise
 
 function entries(values) {
   const out = new Map();
@@ -30,7 +30,7 @@ function classify(metric, { now, base, tolerance }) {
 
 // Compare measured values with the committed baseline.
 // regressions: worse than the baseline (fails). stale: better than the baseline (fails until
-// `pnpm quality:update` tightens it, so the gained ground can't be lost again later).
+// `quality.mjs update` tightens it, so the gained ground can't be lost again later).
 export function compare(measured, baseline, tolerance = COVERAGE_TOLERANCE) {
   const now = entries(measured);
   const base = entries(baseline);
@@ -118,20 +118,14 @@ export function loosenedBaseline(before, after, renames = new Map()) {
 const STRICTER = {
   "thresholds.diffCoverage.lines": "higher",
   "thresholds.diffCoverage.branches": "higher",
-  "thresholds.mutation.ts": "higher",
   "thresholds.mutation.rust": "higher",
-  "duplication.window": "lower",
-  "duplication.minChars": "lower",
   "clippy.warn": "superset",
-  tsStrictFlags: "superset",
-  oxlintIgnore: "subset",
 };
 
 const get = (obj, path) => path.split(".").reduce((o, k) => o?.[k], obj);
 
 function weaker(how, before, after) {
   if (how === "superset") return !Array.isArray(after) || before.some((x) => !after.includes(x));
-  if (how === "subset") return !Array.isArray(after) || after.some((x) => !before.includes(x));
   if (typeof after !== "number") return true;
   return how === "higher" ? after < before : after > before;
 }
@@ -147,102 +141,7 @@ export function loosenedConfig(before, after) {
   return out;
 }
 
-// quality/oxlintrc.json: no category or rule may be switched off or made more permissive.
-const OFF = new Set(["off", "allow", 0]);
-const level = (v) => (Array.isArray(v) ? v[0] : v);
-const isOff = (v) => v === undefined || OFF.has(level(v));
-
-function loosenedCategories(before, after) {
-  return Object.entries(before.categories ?? {})
-    .filter(([cat, v]) => !isOff(v) && isOff(after.categories?.[cat]))
-    .map(([cat, v]) => ({
-      setting: `categories.${cat}`,
-      before: v,
-      after: after.categories?.[cat] ?? "removed",
-    }));
-}
-
-// Numeric options such as { max: 10 } may only go down.
-function loosenedOptions(rule, before, after) {
-  const bo = Array.isArray(before) ? (before[1] ?? {}) : {};
-  const ao = Array.isArray(after) ? (after[1] ?? {}) : {};
-  return Object.entries(bo)
-    .filter(([k, bv]) => typeof bv === "number" && !(typeof ao[k] === "number" && ao[k] <= bv))
-    .map(([k, bv]) => ({ setting: `rules.${rule}.${k}`, before: bv, after: ao[k] ?? "removed" }));
-}
-
-function loosenedRules(before, after) {
-  const out = [];
-  for (const [rule, v] of Object.entries(before.rules ?? {})) {
-    if (isOff(v)) continue; // a rule that was off may stay off or be switched on
-    const a = after.rules?.[rule];
-    if (isOff(a)) out.push({ setting: `rules.${rule}`, before: v, after: a ?? "removed" });
-    else out.push(...loosenedOptions(rule, v, a));
-  }
-  return out;
-}
-
-// "glob:rule" for every rule an override switches off, one entry per glob, so narrowing an
-// override's file list is not mistaken for loosening it.
-const overridesOff = (config) =>
-  (config.overrides ?? []).flatMap((o) =>
-    Object.entries(o.rules ?? {})
-      .filter(([, v]) => isOff(v))
-      .flatMap(([r]) => [o.files].flat().map((glob) => `${glob}:${r}`)),
-  );
-
-function loosenedOverrides(before, after) {
-  const old = new Set(overridesOff(before));
-  return overridesOff(after)
-    .filter((k) => !old.has(k))
-    .map((k) => ({ setting: `overrides ${k}`, before: "on", after: "off" }));
-}
-
-// An override may switch a rule on or tighten it, but never set looser numbers than the
-// top-level rule of the same config (whose own numbers are guarded against the base commit).
-function laxOverrideOptions(after) {
-  return (after.overrides ?? []).flatMap((o) =>
-    Object.entries(o.rules ?? {})
-      .filter(([rule, v]) => !isOff(v) && Array.isArray(after.rules?.[rule]))
-      .flatMap(([rule, v]) => loosenedOptions(rule, after.rules[rule], v))
-      .map((l) => ({ ...l, setting: `overrides ${String(o.files)}: ${l.setting}` })),
-  );
-}
-
-// Items of list `key` in `a` that are missing from `b`.
-const missing = (a, b, key) => (a[key] ?? []).filter((x) => !(b[key] ?? []).includes(x));
-
-// No `extends` (its file is not guarded), no plugin dropped, no ignore pattern added.
-function loosenedStructure(before, after) {
-  const ext = missing(after, before, "extends").map((e) => ({
-    setting: `extends ${e}`,
-    before: "none",
-    after: "added",
-  }));
-  const plugins = missing(before, after, "plugins").map((p) => ({
-    setting: `plugins ${p}`,
-    before: "on",
-    after: "removed",
-  }));
-  const ignores = missing(after, before, "ignorePatterns").map((p) => ({
-    setting: `ignorePatterns ${p}`,
-    before: "-",
-    after: "added",
-  }));
-  return [...ext, ...plugins, ...ignores];
-}
-
-export function loosenedOxlint(before, after) {
-  return [
-    ...loosenedStructure(before, after),
-    ...loosenedCategories(before, after),
-    ...loosenedRules(before, after),
-    ...loosenedOverrides(before, after),
-    ...laxOverrideOptions(after),
-  ];
-}
-
-// src-tauri/clippy.toml: numeric thresholds may only go down, boolean settings may not change.
+// quality/clippy.toml: numeric thresholds may only go down, boolean settings may not change.
 export function parseSimpleToml(text) {
   const out = {};
   for (const line of text.split("\n")) {

@@ -102,9 +102,8 @@ lexer API and broad malformed-input fuzzing remain open
   ended in `SIGABRT` this way). Background code therefore propagates `Result`
   values and surfaces them as UI notices instead of panicking. The Rust quality
   ratchet that forbids `unwrap`/`expect`/`panic!`/indexing outside tests
-  currently covers `src-tauri` only, not `apps/ec-gpui` or the shared crates
-  ([`quality/README.md`](../../quality/README.md), TD in
-  [Section 11](11_technical_risks.md)).
+  covers the app and the shared crates
+  ([`quality/README.md`](../../quality/README.md)).
 
 ## Persistence and Data Safety
 
@@ -317,7 +316,7 @@ Only one migration remains, and it never reads the Tauri profile.
 ## Internationalisation
 
 - **Shared catalogs.** [`ec-i18n`](../../crates/ec-i18n/src/lib.rs) embeds the
-  16 React catalogs from `src/translation/*.json` verbatim: `en-US`, `en-GB`,
+  16 catalogs from `crates/ec-i18n/translations/*.json` verbatim: `en-US`, `en-GB`,
   `de-DE`, `fr-FR`, `es-ES`, `it-IT`, `pt-PT`, `pl-PL`, `ru-RU`, `uk-UA`,
   `be-BY`, `nb-NO`, `tr-TR`, `ko-KR`, `zh-CN`, `zh-TW`. Lookup accepts React
   keys (`Settings.Appearance.Theme`) and English source strings; missing keys
@@ -417,11 +416,10 @@ Only one migration remains, and it never reads the Tauri profile.
   takeback/resign/timeout and engine cleanup, puzzles/resume and FSRS parity. They are mapped in
   [`docs/gpui/acceptance.md`](../gpui/acceptance.md) and run with the accepted
   cargo command in that file.
-- **Parity fixtures.** TypeScript PGN snapshots are exported by
-  `scripts/gpui/export-pgn-fixtures.ts` into
+- **Parity fixtures.** PGN snapshots generated from the former React app are kept in
   [`tests/gpui/fixtures/pgn/cases.json`](../../tests/gpui/fixtures/pgn/cases.json)
   and checked by [`tests/parity.rs`](../../apps/ec-gpui/tests/parity.rs).
-  `gpui-preview.yml` regenerates them and fails on diff. Fixture semantics and
+  Fixture semantics and
   remaining comparison limits are in
   [`docs/gpui/pgn-fixtures.md`](../gpui/pgn-fixtures.md).
 - **Local-engine tests.** [`tests/local_engine.rs`](../../apps/ec-gpui/tests/local_engine.rs)
@@ -435,18 +433,15 @@ Only one migration remains, and it never reads the Tauri profile.
   report tooling has its own tests (`test_perf_report.py`).
 - **CI and quality ratchets.** `.github/workflows/gpui-preview.yml` runs
   formatting, clippy and tests for all shared crates and the app, checks that
-  shared crates depend on neither `tauri` nor `gpui`, verifies fixture
-  freshness and compiles the perf scripts. `gpui-release.yml` also tests before
-  packaging the four targets. `.github/workflows/test.yml` enforces the
-  TypeScript/`src-tauri` ratchets documented in
+  shared crates depend on neither `tauri` nor `gpui` and compiles the perf scripts. `gpui-release.yml` also tests before
+  packaging the four targets. `.github/workflows/gpui-quality.yml` enforces the
+  ratchets documented in
   [`quality/README.md`](../../quality/README.md): new code limits (complexity
   ≤ 10, functions ≤ 50 lines, files ≤ 400 lines, no `unwrap`/`expect`/`panic!`
   outside tests), diff coverage ≥ 90 %, mutation score ≥ 95 %, and gates that
-  may only get stricter. Mutation tooling is described in
-  [`MUTATION-TESTING.md`](../../MUTATION-TESTING.md).
-- **Known coverage gaps.** `quality/baseline/rust.linux.json` is missing, and
-  the quality/coverage/mutation ratchets do not yet cover `apps/ec-gpui` or the
-  shared crates; GPUI runtime/perf coverage, installed-app platform checks and
+  may only get stricter.
+- **Known coverage gaps.** Existing code has not been mutation-tested
+  yet (TD-3 in [Section 11](11_technical_risks.md)); GPUI runtime/perf coverage, installed-app platform checks and
   the x10 performance suite remain open gates
   ([parity checklist](../gpui/parity-checklist.md#c-what-ci-lacks)).
 

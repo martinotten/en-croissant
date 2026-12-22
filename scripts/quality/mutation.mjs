@@ -1,16 +1,11 @@
 #!/usr/bin/env node
-// Mutation testing of the changed code only.
-//   node scripts/quality/mutation.mjs ts   <base-sha>   Stryker on changed line ranges of src/**/*.ts(x)
-//   node scripts/quality/mutation.mjs rust <base-sha>   cargo-mutants --in-diff on src-tauri/src
-//   node scripts/quality/mutation.mjs gpui <base-sha> [<crate-dir>...]
-//                                                       cargo-mutants --in-diff on the native app and
-//                                                       the shared crates (default: all of them).
-//                                                       MUTATION_SHARD=k/n runs one part of n;
-//                                                       MUTATION_RESULT=<file> saves the counts
-//                                                       there instead of applying the gate.
-//   node scripts/quality/mutation.mjs combine <file>... applies the gate to saved counts
-// The mutation score (killed / (killed + survived + no coverage)) must reach
-// quality/config.json thresholds.mutation.<area>. See quality/README.md.
+// Mutation testing of the changed code only, with cargo-mutants.
+//   node scripts/quality/mutation.mjs changed <base-sha> [<crate-dir>...]
+//       default: every crate. MUTATION_SHARD=k/n runs one part of n; MUTATION_RESULT=<file> saves
+//       the counts there instead of applying the gate.
+//   node scripts/quality/mutation.mjs combine <file>...
+//       applies the gate to saved counts
+// The score (killed / (killed + survived)) must reach quality/config.json thresholds.mutation.rust.
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   appendFileSync,
@@ -25,28 +20,15 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { changedLines, isSource } from "./diff-coverage.mjs";
-import { gpuiCrates } from "./metrics.mjs";
+import { crates } from "./metrics.mjs";
 
 // Fixed prefixes so diff.noprefix / diff.mnemonicPrefix in the user's git config don't change paths.
 export const DIFF_PREFIX = ["--src-prefix=a/", "--dst-prefix=b/"];
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 });
 
-// Set of line numbers -> contiguous "a-b" ranges.
-export function ranges(lines) {
-  const sorted = [...lines].sort((a, b) => a - b);
-  const out = [];
-  for (const n of sorted) {
-    const last = out.at(-1);
-    if (last && n === last[1] + 1) last[1] = n;
-    else out.push([n, n]);
-  }
-  return out.map(([a, b]) => `${a}-${b}`);
-}
-
-export function score({ killed, survived, noCoverage }) {
-  const total = killed + survived + noCoverage;
+export function score({ killed, survived }) {
+  const total = killed + survived;
   return total ? (100 * killed) / total : 100;
 }
 
@@ -56,66 +38,8 @@ function report(lines) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n`);
 }
 
-function threshold(area) {
-  return JSON.parse(readFileSync("quality/config.json", "utf8")).thresholds.mutation[
-    area === "ts" ? "ts" : "rust"
-  ];
-}
-
-function tsTargets(base) {
-  const diff = git("diff", "-U0", "--no-color", ...DIFF_PREFIX, `${base}...HEAD`, "--", "src");
-  const mutate = [];
-  for (const [file, lines] of changedLines(diff))
-    if (isSource(file) && /\.tsx?$/.test(file))
-      mutate.push(...ranges(lines).map((r) => `${file}:${r}`));
-  return mutate;
-}
-
-const STRYKER_STATUS = {
-  Killed: "killed",
-  Timeout: "killed",
-  Survived: "survived",
-  NoCoverage: "noCoverage",
-};
-
-export function tallyStryker(result) {
-  const counts = { killed: 0, survived: 0, noCoverage: 0 };
-  const survivors = [];
-  for (const [file, { mutants }] of Object.entries(result.files))
-    for (const m of mutants) {
-      const kind = STRYKER_STATUS[m.status];
-      if (kind) counts[kind]++;
-      if (kind && kind !== "killed")
-        survivors.push(`  ${file}:${m.location.start.line} ${m.mutatorName} (${m.status})`);
-    }
-  return { counts, survivors };
-}
-
-function mutateTs(base) {
-  const mutate = tsTargets(base);
-  if (!mutate.length) {
-    report(["### Mutation (ts)", "No changed TypeScript source lines."]);
-    return 0;
-  }
-  const config = {
-    ...JSON.parse(readFileSync("stryker.config.json", "utf8")),
-    mutate,
-    reporters: ["clear-text", "json"],
-    jsonReporter: { fileName: "reports/mutation/diff.json" },
-    thresholds: { high: 100, low: threshold("ts"), break: null },
-    incremental: false,
-  };
-  mkdirSync("reports/mutation", { recursive: true });
-  writeFileSync("reports/mutation/stryker.diff.json", JSON.stringify(config, null, 2));
-  const r = spawnSync("pnpm", ["exec", "stryker", "run", "reports/mutation/stryker.diff.json"], {
-    stdio: "inherit",
-  });
-  if (r.status !== 0) return r.status ?? 1;
-  const { counts, survivors } = tallyStryker(
-    JSON.parse(readFileSync("reports/mutation/diff.json", "utf8")),
-  );
-  return verdict("ts", counts, survivors);
-}
+const threshold = () =>
+  JSON.parse(readFileSync("quality/config.json", "utf8")).thresholds.mutation.rust;
 
 // cargo-mutants exit codes that still mean "the mutants were tested": 0 all caught, 2 some
 // missed, 3 some timed out. Anything else (4: the unmutated baseline failed, 1/70: errors) means
@@ -133,50 +57,7 @@ function readMissed(dir) {
 }
 
 export function rustCounts(result) {
-  return { killed: result.caught + (result.timeout ?? 0), survived: result.missed, noCoverage: 0 };
-}
-
-function mutateRust(base) {
-  const diff = git(
-    "diff",
-    "--no-color",
-    ...DIFF_PREFIX,
-    "--relative=src-tauri",
-    `${base}...HEAD`,
-    "--",
-    "src-tauri/src",
-  );
-  if (!diff.trim()) {
-    report(["### Mutation (rust)", "No changed Rust source lines."]);
-    return 0;
-  }
-  mkdirSync("reports/mutation", { recursive: true });
-  const patch = resolve("reports/mutation/rust.diff");
-  writeFileSync(patch, diff);
-  const out = resolve("reports/mutation/rust");
-  const r = spawnSync(
-    process.execPath,
-    ["scripts/mutate-rust.mjs", "--in-diff", patch, "--no-shuffle"],
-    {
-      stdio: "inherit",
-      env: { ...process.env, CARGO_MUTANTS_OUTPUT: out },
-    },
-  );
-  const outcomes = join(out, "mutants.out", "outcomes.json");
-  if (!CARGO_MUTANTS_TESTED.has(r.status) || !existsSync(outcomes)) {
-    report([
-      "### Mutation (rust)",
-      `cargo mutants did not test the mutants (exit ${r.status}); see its log above.`,
-    ]);
-    return 1;
-  }
-  const result = JSON.parse(readFileSync(outcomes, "utf8"));
-  const counts = rustCounts(result);
-  if (counts.killed + counts.survived === 0) {
-    report(["### Mutation (rust)", "No viable mutants in the changed lines."]);
-    return 0;
-  }
-  return verdict("rust", counts, readMissed(join(out, "mutants.out")));
+  return { killed: result.caught + (result.timeout ?? 0), survived: result.missed };
 }
 
 function crateDiff(base, crate) {
@@ -229,11 +110,11 @@ function mutateCrate(stage, crate, diff) {
   return { killed, survived, survivors };
 }
 
-function mutateGpui(base, only) {
-  const changed = (only.length ? only : gpuiCrates())
+function mutateChanged(base, only) {
+  const changed = (only.length ? only : crates())
     .map((crate) => ({ crate, diff: crateDiff(base, crate) }))
     .filter(({ diff }) => diff.trim());
-  const counts = { killed: 0, survived: 0, noCoverage: 0 };
+  const counts = { killed: 0, survived: 0 };
   const survivors = [];
   const broken = [];
   const stage = stageRepository();
@@ -249,14 +130,14 @@ function mutateGpui(base, only) {
     rmSync(stage, { recursive: true, force: true });
   }
   const result = { counts, survivors, broken };
-  if (!process.env.MUTATION_RESULT) return gpuiVerdict([result]);
+  if (!process.env.MUTATION_RESULT) return combinedVerdict([result]);
   writeFileSync(process.env.MUTATION_RESULT, JSON.stringify(result, null, 2));
   return broken.length ? 1 : 0;
 }
 
 // Parts are judged together: a single survivor could fail a small part on its own.
 export function combineResults(results) {
-  const counts = { killed: 0, survived: 0, noCoverage: 0 };
+  const counts = { killed: 0, survived: 0 };
   for (const r of results) for (const key of Object.keys(counts)) counts[key] += r.counts[key];
   return {
     counts,
@@ -265,35 +146,30 @@ export function combineResults(results) {
   };
 }
 
-function gpuiVerdict(results) {
+function combinedVerdict(results) {
   const { counts, survivors, broken } = combineResults(results);
   if (broken.length)
-    report(["### Mutation (gpui)", `Mutants not tested, see the log: ${broken.join(", ")}`]);
-  return Math.max(verdict("gpui", counts, survivors), broken.length ? 1 : 0);
+    report(["### Mutation", `Mutants not tested, see the log: ${broken.join(", ")}`]);
+  return Math.max(verdict(counts, survivors), broken.length ? 1 : 0);
 }
 
-function verdict(area, counts, survivors) {
+function verdict(counts, survivors) {
   const s = score(counts);
-  const t = threshold(area);
+  const t = threshold();
   report([
-    `### Mutation (${area})`,
-    `Score on changed code: ${s.toFixed(1)}% (gate ${t}%) — killed ${counts.killed}, survived ${counts.survived}, no coverage ${counts.noCoverage}`,
+    "### Mutation",
+    `Score on changed code: ${s.toFixed(1)}% (gate ${t}%) — killed ${counts.killed}, survived ${counts.survived}`,
     ...(survivors.length ? ["", "Surviving mutants:", ...survivors] : []),
   ]);
   return s >= t ? 0 : 1;
 }
 
-function main([area, base, ...crates]) {
-  if (area === "combine" && base)
-    return gpuiVerdict([base, ...crates].map((f) => JSON.parse(readFileSync(f, "utf8"))));
-  const run = { ts: mutateTs, rust: mutateRust, gpui: mutateGpui }[area];
-  if (!base || !run) {
-    console.error(
-      "usage: mutation.mjs <ts|rust|gpui> <base-sha> [<crate-dir>...] | combine <file>...",
-    );
-    return 2;
-  }
-  return run(base, crates);
+function main([command, first, ...rest]) {
+  if (command === "changed" && first) return mutateChanged(first, rest);
+  if (command === "combine" && first)
+    return combinedVerdict([first, ...rest].map((f) => JSON.parse(readFileSync(f, "utf8"))));
+  console.error("usage: mutation.mjs changed <base-sha> [<crate-dir>...] | combine <file>...");
+  return 2;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href)

@@ -6,7 +6,7 @@ tests or workflow that enforce the decision.
 
 | ID                                                                                                                        | Decision                                                                                                       | Status                          |
 | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| [ADR-001](#adr-001-native-gpui-executable-next-to-the-tauri-app)                                                          | Build a native GPUI executable next to the Tauri app; React stays default until gates pass, then is removed    | Accepted, migration in progress |
+| [ADR-001](#adr-001-native-gpui-executable-next-to-the-tauri-app)                                                          | Build a native GPUI executable next to the Tauri app; React stays default until gates pass, then is removed    | Superseded in part by ADR-016 |
 | [ADR-002](#adr-002-pin-gpui-and-gpui_platform-to-030)                                                                     | Pin `gpui` and `gpui_platform` to `=0.3.0`                                                                     | Accepted                        |
 | [ADR-003](#adr-003-ui-framework-free-shared-crates-as-path-dependencies)                                                  | UI-framework-free shared crates as path dependencies (no root workspace)                                       | Accepted                        |
 | [ADR-004](#adr-004-service-owned-tokio-runtimes-and-http-via-run_in_tokio)                                                | Service-owned Tokio runtimes; HTTP always via `run_in_tokio`; UI state only on the GPUI foreground thread      | Accepted                        |
@@ -21,11 +21,12 @@ tests or workflow that enforce the decision.
 | [ADR-013](#adr-013-non-commercial-asset-licensing-keep-all-piece-sets-default-cburnett-vision-model-as-optional-download) | Non-commercial asset licensing: keep all piece sets, default Cburnett, vision model as optional download       | Accepted (2026-12-21)           |
 | [ADR-014](#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)                                          | Remove Tauri import; no automatic migration from En Croissant; keep preview→stable copy                        | Accepted (2026-12-21)           |
 | [ADR-015](#adr-015-never-lose-pgn-content-silently)                                                                       | Never lose PGN content silently: refuse null moves, ask before a save deletes unsupported text                 | Accepted (2026-12-22)           |
+| [ADR-016](#adr-016-remove-the-reacttauri-app-before-the-release-gates-pass) | Remove the React/Tauri app before the release gates pass; upstream is the behaviour reference | Accepted (2026-12-22) |
 
 ## ADR-001: Native GPUI executable next to the Tauri app
 
-**Status:** Accepted; React/Tauri remains the release default until the gates
-pass, then is removed.
+**Status:** Accepted, superseded in part by [ADR-016](#adr-016-remove-the-reacttauri-app-before-the-release-gates-pass):
+the React/Tauri app is removed before the gates pass.
 
 **Context.** The repository is a fork of En Croissant, shipping a React 19 +
 TypeScript UI in a Tauri 2 host (`src/`, `src-tauri/`). The migration target is
@@ -402,3 +403,29 @@ the main line.
 
 **Consequences.** Annotated files that use null moves can't be opened in the
 native app yet. Users see one extra question per game with unsupported content.
+
+## ADR-016: Remove the React/Tauri app before the release gates pass
+
+**Status:** Accepted (2026-12-22). Supersedes the removal condition of
+[ADR-001](#adr-001-native-gpui-executable-next-to-the-tauri-app).
+
+**Context.** The fork carried two apps. The old one took effort (failing TypeScript
+gates, slow CI) without being developed further, and its code stays available
+in the [upstream repository](https://github.com/franciscoBSalgueiro/en-croissant).
+
+**Decision.**
+- Delete the React/Tauri app with its tests, tooling and release workflow. The
+  repository contains only the Rust app and the shared crates.
+- Use upstream as the behaviour reference.
+- Files the native app needs moved next to their users: translations to
+  `crates/ec-i18n/translations`, board images, piece sets and app icons to
+  `apps/ec-gpui/assets`, the vision model to `apps/ec-gpui/resources/vision`.
+- The quality gates apply to the whole repository. Raise test coverage and
+  mutation scores before the first stable release; exceptions need a reason.
+
+**Consequences.** This fork can't build a release of the old app any more. The
+gates for the first stable release stay as they are. The PGN, practice and
+spaced-repetition fixtures generated from the TypeScript code stay as
+regression tests but can only be regenerated from an older commit; the live
+comparison of 20,000 generated games with React's parser is gone
+([pgn-fixtures.md](../gpui/pgn-fixtures.md)).

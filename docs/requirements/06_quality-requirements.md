@@ -408,7 +408,7 @@ mutation ratchets, shared-crate and GPUI fmt/clippy/tests, and the PGN fixture
 parity runner; quality limits for new code: complexity ≤ 10, ≤ 50
 lines/function, files ≤ 400 lines, no `unwrap` outside tests in `src-tauri`,
 diff coverage ≥ 90 %, mutation ≥ 95 % (`quality/README.md`,
-`MUTATION-TESTING.md`); GPUI tests (≈452 preview / ≈459 stable unit tests plus
+`quality/README.md`); GPUI tests (≈452 preview / ≈459 stable unit tests plus
 acceptance and parity fixtures) cover analysis, databases, Play, puzzles/
 practice, preview-profile compatibility, saving and settings; acceptance scenarios in
 [`acceptance.md`](../gpui/acceptance.md) are kept green. Open gaps: the Rust
@@ -416,7 +416,7 @@ Linux baseline file is missing and quality/coverage/mutation ratchets do not
 yet cover `apps/ec-gpui`/shared crates (R.5).
 **Links.** Epics [1](04_product-backlog.md#epic-1-analyse-and-annotate-games)–[10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation);
 [`quality/README.md`](../../quality/README.md);
-[`MUTATION-TESTING.md`](../../MUTATION-TESTING.md); `.github/workflows/test.yml`,
+[`quality/README.md`](../../quality/README.md); `.github/workflows/gpui-quality.yml`,
 `.github/workflows/gpui-preview.yml`.
 
 ## Licensing and Attribution Compliance (Q42)

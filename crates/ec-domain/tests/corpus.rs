@@ -1,6 +1,6 @@
 //! Compares the native PGN parser with React's on a large set of games.
 //!
-//! `scripts/gpui/export-pgn-corpus.ts` writes each game with the tree React
+//! The former `scripts/gpui/export-pgn-corpus.ts` wrote each game with the tree React
 //! builds from it. The committed corpus always runs; set `EC_PGN_CORPUS` to
 //! compare another export, for example of your own PGN files.
 

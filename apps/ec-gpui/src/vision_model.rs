@@ -140,7 +140,7 @@ fn resolve_order(
 #[cfg(debug_assertions)]
 fn dev_model_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../src-tauri/resources/vision")
+        .join("resources/vision")
         .join(MODEL_FILE)
 }
 

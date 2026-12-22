@@ -1,21 +1,14 @@
 #!/usr/bin/env node
 // Diff coverage: the share of changed executable lines and branches that some test executes.
-//   node scripts/quality/diff-coverage.mjs [--gpui] <base-sha> <lcov>...
-// --gpui checks the native app and the shared crates instead of React and Tauri.
-// Merges all lcov reports (unit, E2E, Rust), so a line counts as covered if any suite runs it.
+//   node scripts/quality/diff-coverage.mjs <base-sha> <lcov>...
+// Merges all lcov reports (one per crate), so a line counts as covered if any suite runs it.
 // Thresholds: quality/config.json thresholds.diffCoverage. See quality/README.md.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export const isSource = (f) =>
-  /^(src\/.+\.tsx?|src-tauri\/src\/.+\.rs)$/.test(f) &&
-  !/\.test\.tsx?$|\/tests\/|\.d\.ts$|^src\/bindings\/generated\.ts$|^src\/routeTree\.gen\.ts$/.test(
-    f,
-  );
-
-export const isGpuiSource = (f) => /^(apps\/ec-gpui|crates\/[^/]+)\/src\/.+\.rs$/.test(f);
+export const isSource = (f) => /^(apps\/ec-gpui|crates\/[^/]+)\/src\/.+\.rs$/.test(f);
 
 const normalize = (file, root) => {
   const abs = resolve(root, file.replace(/^file:\/\//, ""));
@@ -25,8 +18,7 @@ const normalize = (file, root) => {
 const max = (map, key, hits) => map.set(key, Math.max(map.get(key) ?? 0, hits));
 
 // Applies one lcov record line to the record `rec` ({ cov, ordinals }).
-// Branches are keyed by line and their order on that line, not by the report's block id: the unit
-// (vitest SSR) and E2E (Vite client) transforms number the same source branch differently.
+// Branches are keyed by line and their order on that line, not by the report's block id.
 function lcovLine(rec, line) {
   if (line.startsWith("DA:")) {
     const [n, hits] = line.slice(3).split(",");
@@ -136,11 +128,9 @@ function summary(r, t, fail) {
 }
 
 function main(args) {
-  const gpui = args[0] === "--gpui";
-  const [base, ...reports] = gpui ? args.slice(1) : args;
-  const paths = gpui ? ["apps/ec-gpui/src", "crates"] : ["src", "src-tauri/src"];
+  const [base, ...reports] = args;
   if (!base || !reports.length) {
-    console.error("usage: diff-coverage.mjs [--gpui] <base-sha> <lcov>...");
+    console.error("usage: diff-coverage.mjs <base-sha> <lcov>...");
     return 2;
   }
   const present = reports.filter((r) => existsSync(r));
@@ -157,16 +147,15 @@ function main(args) {
       "--dst-prefix=b/",
       `${base}...HEAD`,
       "--",
-      ...paths,
+      "apps/ec-gpui/src",
+      "crates",
     ],
     {
       encoding: "utf8",
       maxBuffer: 1 << 28,
     },
   );
-  const r = diffCoverage(coverage, changedLines(diff), {
-    isSource: gpui ? isGpuiSource : isSource,
-  });
+  const r = diffCoverage(coverage, changedLines(diff));
   const t = JSON.parse(readFileSync("quality/config.json", "utf8")).thresholds.diffCoverage;
   const fail = failures(
     r,
