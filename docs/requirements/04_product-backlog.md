@@ -841,12 +841,12 @@ it feels like a first-class desktop tool.
 
 **Status:** Done in GPUI.
 
-- **STORY 10.4.1:** As a user I want 16 interface locales embedded verbatim from
+- **STORY 10.4.1:** As a user I want 17 interface locales embedded verbatim from
   `src/translation/*.json` (en, en-GB, de, fr, es-ES, it-IT, pt-PT, pl-PL,
-  ru-RU, uk-UA, be-BY, nb-NO, tr-TR, ko-KR, zh-CN, zh-TW), locale canonical
+  cs-CZ, ru-RU, uk-UA, be-BY, nb-NO, tr-TR, ko-KR, zh-CN, zh-TW), locale canonical
   tags (e.g. `de-AT` → `de-DE`), and safe English fallback for missing keys and
   GPUI-only strings, so that the interface speaks my language.
-  - _Acceptance:_ `ec_i18n::tests::embeds_all_sixteen_react_locales`,
+  - _Acceptance:_ `ec_i18n::tests::embeds_all_seventeen_locales`,
     `i18n::tests::lists_expected_languages_with_english_first`,
     `i18n::tests::translates_english_sources_through_the_shared_catalogs`;
     Settings language choices persist in `preferences.locale`; GPUI-only

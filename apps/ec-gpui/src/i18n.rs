@@ -46,7 +46,7 @@ fn static_source(source: &'static str) -> &'static str {
     if locale == "en-US" {
         return source;
     }
-    // React catalogs cover all 16 languages (including en-GB).
+    // React catalogs cover all 17 languages (including en-GB).
     if let Some(translated) = ec_i18n::translate_english(locale, source) {
         return translated;
     }
@@ -4538,7 +4538,7 @@ mod tests {
 
     #[test]
     fn lists_expected_languages_with_english_first() {
-        assert_eq!(LANGUAGES.len(), 16);
+        assert_eq!(LANGUAGES.len(), 17);
         assert_eq!(LANGUAGES[0].0, "en");
         assert!(LANGUAGES.iter().any(|(code, _)| *code == "de"));
         assert!(LANGUAGES.iter().any(|(code, _)| *code == "fr"));
