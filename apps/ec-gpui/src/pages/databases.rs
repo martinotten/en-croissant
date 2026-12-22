@@ -15824,6 +15824,29 @@ mod tests {
                 .range1,
             Some((3200, 4000))
         );
+        // One bound is enough to filter, for either player.
+        let ranges = |min: &str, max: &str| {
+            let one = LocalPanelOptions {
+                elo1_min: min.into(),
+                elo1_max: max.into(),
+                elo2_min: String::new(),
+                elo2_max: String::new(),
+                ..options.clone()
+            };
+            let two = LocalPanelOptions {
+                elo1_min: String::new(),
+                elo1_max: String::new(),
+                elo2_min: min.into(),
+                elo2_max: max.into(),
+                ..options.clone()
+            };
+            let one = build_local_panel_query(&one, fen, None).unwrap();
+            let two = build_local_panel_query(&two, fen, None).unwrap();
+            assert_eq!((one.range2, two.range1), (None, None));
+            (one.range1, two.range2)
+        };
+        assert_eq!(ranges("3200", ""), (Some((3200, 4000)), Some((3200, 4000))));
+        assert_eq!(ranges("", "3000"), (Some((0, 3000)), Some((0, 3000))));
         assert_eq!(parse_elo_range("3200", ""), Ok(Some((3200, 4000))));
         assert_eq!(parse_elo_range("", "3000"), Ok(Some((0, 3000))));
         assert_eq!(parse_elo_range("", ""), Ok(None));

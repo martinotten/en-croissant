@@ -85,6 +85,19 @@ fn cue(san: &str) -> MoveCue {
 }
 
 #[test]
+fn kind_names_match_the_file_names() {
+    for kind in [
+        SoundKind::Move,
+        SoundKind::Capture,
+        SoundKind::Check,
+        SoundKind::Castles,
+        SoundKind::Checkmate,
+    ] {
+        assert_eq!(format!("{}.mp3", kind.as_str()), kind.file_name());
+    }
+}
+
+#[test]
 fn bundled_collections_play_the_best_available_sound() {
     use SoundKind::{Capture, Castles, Check, Move};
     // (SAN, standard, lisp, every other collection)

@@ -329,6 +329,7 @@ mod tests {
         };
         let parsed = parse_uci_attrs_from_position(attrs, Chess::default()).unwrap();
         assert_eq!(parsed.nodes, 10_400_457_464);
+        assert_eq!(parsed.nps, 9_000_000);
         let line = AnalysisLine::from_parsed(&parsed).unwrap();
         assert_eq!(line.nodes, 10_400_457_464);
     }

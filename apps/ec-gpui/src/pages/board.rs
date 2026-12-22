@@ -814,6 +814,13 @@ pub(crate) fn player_row_with_material(
     row
 }
 
+/// Heights of the white and the black part of the evaluation bar. `white_percent`
+/// is White's winning chance from 0 to 100.
+fn eval_bar_heights(board_size: f32, white_percent: f32) -> (gpui::Pixels, gpui::Pixels) {
+    let white = board_size * white_percent / 100.0;
+    (px(white), px(board_size - white))
+}
+
 fn san_destination(san: &str) -> Option<usize> {
     let cleaned = san.trim_end_matches(['+', '#', '!', '?']);
     let base = cleaned.split('=').next().unwrap_or(cleaned);
@@ -1813,8 +1820,7 @@ impl Workspace {
             let eval_score =
                 eval_score.map(|score| ec_domain::resolve_mate_score(score, &self.tree(cx).fen()));
             let progress = report::win_chance_percent(eval_score).clamp(0.0, 100.0);
-            let white_h = px(board_size * progress / 100.0);
-            let black_h = px(board_size * (1.0 - progress / 100.0));
+            let (white_h, black_h) = eval_bar_heights(board_size, progress);
             let positive = matches!(
                 eval_score,
                 Some(ScoreValue::Cp(cp)) if cp > 0.0
@@ -2048,6 +2054,12 @@ mod tests {
         });
         cx.run_until_parked();
         (workspace, dir, cx)
+    }
+
+    #[test]
+    fn eval_bar_parts_fill_the_board_height() {
+        assert_eq!(eval_bar_heights(400.0, 75.0), (px(300.0), px(100.0)));
+        assert_eq!(eval_bar_heights(400.0, 0.0), (px(0.0), px(400.0)));
     }
 
     #[test]

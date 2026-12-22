@@ -661,7 +661,7 @@ fn react_y_value(score: ScoreValue) -> Option<f64> {
     match score {
         ScoreValue::Cp(cp) => Some(2.0 / (1.0 + (-0.004 * cp).exp()) - 1.0),
         ScoreValue::Mate(0) => None,
-        ScoreValue::Mate(mate) => Some(if mate > 0 { 1.0 } else { -1.0 }),
+        ScoreValue::Mate(mate) => Some(f64::from(mate.signum())),
     }
 }
 
