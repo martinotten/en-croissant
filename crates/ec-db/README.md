@@ -116,7 +116,9 @@ from any thread):
 - `convert_legacy_database` checks per row; cancellation discards the private
   temporary file and never publishes or overwrites the destination.
 - `search_position` checks before opening/locking/computing and returns
-  `Err(DbError::Cancelled)` without caching partial results.
+  `Err(DbError::Cancelled)` without caching partial results. Searches in one
+  database run one at a time, so a cancelled search that is still waiting never
+  starts; positions that are already cached are answered without waiting.
 
 A shell can keep one token per database job (for example in a map keyed by a
 GPUI request/tab id), call `token.cancel()` from a cancel button/tab close, and

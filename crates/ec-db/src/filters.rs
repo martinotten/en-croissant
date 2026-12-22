@@ -14,7 +14,8 @@ use crate::error::DbError;
 
 use super::models::{GameQuery, GameSort, QueryOptions, Sides, SortDirection};
 
-/// FEN used as the `matches_fen` fallback when a game's `fen` column is null.
+/// Standard starting position, which a null `fen` column stands for.
+#[cfg(test)]
 pub(super) const INITIAL_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 pub(super) fn sql_literal(value: &str) -> String {
@@ -224,10 +225,11 @@ fn push_full_fen_clause(full_fen: Option<&str>, clauses: &mut Vec<String>) {
     if let Some(full_fen) = full_fen.filter(|fen| {
         fen.split_whitespace().count() >= 2 && Fen::from_ascii(fen.as_bytes()).is_ok()
     }) {
+        // AIX treats a NULL start as the standard position. Supplying that FEN
+        // explicitly would make it set up a custom position for every game.
         clauses.push(format!(
-            "matches_fen(movedata, {}, COALESCE(fen, {}))",
-            sql_literal(full_fen),
-            sql_literal(INITIAL_FEN)
+            "matches_fen(movedata, {}, fen)",
+            sql_literal(full_fen)
         ));
     }
 }
@@ -278,25 +280,33 @@ pub(super) fn fetch_count(
 }
 
 pub(super) fn build_game_order_clause(query_options: &QueryOptions<GameSort>) -> String {
-    let dir = match query_options.direction {
-        SortDirection::Asc => "ASC",
-        SortDirection::Desc => "DESC",
+    let sort = game_sort_expression(&query_options.sort);
+    let direction = sort_direction_sql(&query_options.direction);
+    let tie_break = match query_options.sort {
+        GameSort::AverageElo => ", id DESC",
+        _ => "",
     };
+    format!("ORDER BY {sort} {direction}{tie_break}")
+}
 
-    let col = match query_options.sort {
+pub(super) fn game_sort_expression(sort: &GameSort) -> &'static str {
+    match sort {
         GameSort::Id => "id",
         GameSort::Date => "utc_timestamp",
         GameSort::WhiteElo => "white_rating",
         GameSort::BlackElo => "black_rating",
         GameSort::AverageElo => {
-            return format!(
-                "ORDER BY (COALESCE(white_rating::INTEGER, 0) + COALESCE(black_rating::INTEGER, 0)) / 2.0 {dir}, id DESC"
-            );
+            "(COALESCE(white_rating::INTEGER, 0) + COALESCE(black_rating::INTEGER, 0)) / 2.0"
         }
         GameSort::PlyCount => "ply_count",
-    };
+    }
+}
 
-    format!("ORDER BY {col} {dir}")
+pub(super) fn sort_direction_sql(direction: &SortDirection) -> &'static str {
+    match direction {
+        SortDirection::Asc => "ASC",
+        SortDirection::Desc => "DESC",
+    }
 }
 
 #[cfg(test)]
@@ -668,10 +678,7 @@ mod tests {
         let clauses = build_position_where_clauses(&GameQuery::default(), Some(INITIAL_FEN));
         assert_eq!(
             clauses,
-            vec![format!(
-                "matches_fen(movedata, '{}', COALESCE(fen, '{}'))",
-                INITIAL_FEN, INITIAL_FEN
-            )]
+            vec![format!("matches_fen(movedata, '{INITIAL_FEN}', fen)")]
         );
 
         assert!(build_position_where_clauses(&GameQuery::default(), Some("garbage")).is_empty());
@@ -730,8 +737,7 @@ mod tests {
             range1: Some((2000, 2500)),
             ..Default::default()
         };
-        let fen_clause =
-            format!("matches_fen(movedata, '{INITIAL_FEN}', COALESCE(fen, '{INITIAL_FEN}'))");
+        let fen_clause = format!("matches_fen(movedata, '{INITIAL_FEN}', fen)");
         assert_eq!(
             build_position_where_clauses(&query, Some(INITIAL_FEN)),
             vec![
