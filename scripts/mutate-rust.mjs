@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const crate = join(root, "src-tauri");
+const crates = join(root, "crates");
 const target = resolve(root, process.env.CARGO_TARGET_DIR ?? "src-tauri/target/mutants");
 const scratch = mkdtempSync(join(tmpdir(), "en-croissant-mutants-"));
 const stagedCrate = join(scratch, "src-tauri");
@@ -35,6 +36,11 @@ try {
       filter: (path) =>
         dirname(path) !== crate ||
         !["target", "gen", "mutants.out", "mutants.out.old"].includes(basename(path)),
+    });
+    // src-tauri uses these as path dependencies (../crates/...).
+    cpSync(crates, join(scratch, "crates"), {
+      recursive: true,
+      filter: (path) => basename(path) !== "target" || dirname(dirname(path)) !== crates,
     });
     const stagedBindings = join(scratch, "src", "bindings");
     mkdirSync(stagedBindings, { recursive: true });
