@@ -11,7 +11,9 @@ use crate::engine::EngineOption;
 #[derive(Clone, Serialize, Debug, Derivative, Type)]
 #[derivative(Default)]
 pub struct BestMoves {
-    pub(super) nodes: u32,
+    // Still a TypeScript `number`, which is exact up to 2^53.
+    #[specta(type = f64)]
+    pub(super) nodes: u64,
     pub(super) depth: u32,
     pub(super) score: Score,
     #[serde(rename = "uciMoves")]

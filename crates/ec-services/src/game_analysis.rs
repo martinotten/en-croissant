@@ -142,7 +142,7 @@ impl GoMode {
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BestMoves {
-    pub nodes: u32,
+    pub nodes: u64,
     pub depth: u32,
     pub score: Score,
     pub uci_moves: Vec<String>,
