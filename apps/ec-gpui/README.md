@@ -1,10 +1,10 @@
-# En Croissant · native preview / Tempozug stable
+# En Croissant · native preview / Kingfisher stable
 
 This is a single-window analysis app. Preview builds keep the `En Croissant
 Preview` identity and `ec-gpui-preview` profile; the stable channel
-(`EC_GPUI_CHANNEL=stable`, default `preview`) is **Tempozug** with its own
-identity (`app.tempozug.desktop`, `tempozug://`, profile `tempozug`, package
-`tempozug`, release repo `martinotten/tempozug`, tag prefix `tempozug-v*`);
+(`EC_GPUI_CHANNEL=stable`, default `preview`) is **Kingfisher** with its own
+identity (`io.github.martinotten.kingfisher-chess`, `kingfisher-chess://`, profile `kingfisher-chess`, package
+`kingfisher-chess`, release repo `martinotten/kingfisher-chess`, tag prefix `kingfisher-chess-v*`);
 see [packaging docs](../../docs/gpui/packaging.md#when-the-final-stable-name-is-chosen).
 Tauri remains the release app until the default-switch gates in
 [`docs/gpui/packaging.md`](../../docs/gpui/packaging.md#default-switch) are
@@ -446,7 +446,7 @@ development builds. The optional ChessQ model resolves separately
   About shows the GPUI/OS version, `Based on {name} by {author}` attribution
   and website; Open logs writes and opens `<profile>/logs/ec-gpui.log`. There
   is no in-app update download/install feed: Help → Check for updates opens
-  the newest `gpui-v*` preview or `tempozug-v*` stable release page.
+  the newest `gpui-v*` preview or `kingfisher-chess-v*` stable release page.
 - **Sound**: Settings → **Sound** selects one of `ec_sound::collections()`
   (Futuristic, Lisp, NES, Piano, Robot, SFX, Standard, WoodLand) and a volume
   slider (0–100%, marks at 20/50/80, mouse and arrow/Home/End keys) with

@@ -1,6 +1,6 @@
 //! Embedded 2D piece sets and their licence notices.
 //!
-//! Rust sources and Tauri ship `public/pieces/*.css`; only sets whose licence
+//! The style sheets in `assets/pieces/` come from the Tauri app; only sets whose licence
 //! clearly permits redistribution in this GPL-3.0 application are embedded.
 //! Each set has a NOTICE file in `assets/pieces/` with author, licence and
 //! source URL. Sets with non-free or unclear terms are listed in
@@ -248,7 +248,7 @@ pub fn load_piece_sets(out: &mut HashMap<String, Vec<u8>>) {
     macro_rules! piece_set {
         ($id:literal) => {
             crate::board::parse_piece_css(
-                include_str!(concat!("../../../public/pieces/", $id, ".css")),
+                include_str!(concat!("../assets/pieces/", $id, ".css")),
                 $id,
                 out,
             );
@@ -314,7 +314,7 @@ mod tests {
                 );
             }
             let css = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../public/pieces")
+                .join("assets/pieces")
                 .join(format!("{}.css", def.key));
             assert!(css.is_file(), "missing source {}", css.display());
         }

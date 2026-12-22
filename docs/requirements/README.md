@@ -1,6 +1,6 @@
 # Requirements documentation
 
-Requirements for the En Croissant fork and its native successor **Tempozug**,
+Requirements for the En Croissant fork and its native successor **Kingfisher**,
 structured according to [req42](https://req42.de) (template revision 2.0.2,
 see [about-req42.md](about-req42.md)). The architecture that implements them is
 documented with arc42 in [`docs/architecture`](../architecture/README.md).

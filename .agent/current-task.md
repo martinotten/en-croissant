@@ -2,28 +2,26 @@
 
 ## Goal
 
-PR #8 (martinotten/en-croissant, branch `fix/pgn-and-session-data-loss`): finish the PGN/session fixes
-and put the native app and shared crates under the quality gates. The user wants to remove the
-React/Tauri app soon; gates for the new code matter more than its remaining failures.
+Rust-only repository with test coverage as high as possible before release, including mutation
+testing. Exceptions need a valid written reason. No more effort goes into the React/Tauri app; upstream
+is the reference (ADR-016).
 
 ## Current state
 
-- Pushed to `mo`: `master` (c7aa06d6) and the branch up to 6cf8550e. In CI, `rust`, `mutation-rust` and
-  `mutation-ts` pass.
-- Local, not pushed: tests for surviving mutants, and the `gpui` quality area
-  (`.github/workflows/gpui-quality.yml`, `scripts/quality/`, `quality/clippy.toml`).
-- Mutation score of the PR's new code: 97.9 % (gate 95).
-- Apple Silicon: app and shared-crate tests pass locally; CI still gets no arm64 runner.
+- `fix/pgn-and-session-data-loss` (PR #8): three commits are not pushed yet (approved by the user).
+  Pushing failed because the SSH agent had no key. Remote is `mo`, never `origin`.
+- `chore/remove-tauri-app` (local, based on that branch): old app removed, assets moved, quality
+  tooling reduced to Rust.
+- Diff coverage 99 %, mutation score of PR #8's changes 97.9 %. Line coverage: app 82 %, crates
+  74 % (`ec-sound`) to 96 % (`ec-domain`).
 
 ## Next steps
 
-1. Push to `mo` after asking (never `origin`, which is upstream).
-2. `gpui-quality` fails until `quality/baseline/gpui.linux.json` exists: download
-   `quality-measured-gpui` from that run, then
-   `node scripts/quality/quality.mjs update gpui --from <file>` and commit.
-3. The `test` job still fails on the 76 TypeScript regressions (leave alone) and on
-   `i18next-cli extract --ci`. Do not commit what that command writes: it adds empty translations that
-   break the `ec-i18n` tests.
+1. Push PR #8. Create `quality/baseline/gpui.linux.json` from the `quality-measured-gpui` artifact of
+   its `gpui-quality` run (on this branch: `quality.mjs update <file>`).
+2. Open a PR for the removal after asking.
+3. Mutation-test existing code crate by crate: `ec-domain`, `ec-db`, then the other crates, the app
+   last (12,300 mutants). Needs a way to record an exception with its reason that CI checks.
 
 ## Relevant files
 

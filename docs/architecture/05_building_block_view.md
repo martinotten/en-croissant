@@ -57,8 +57,7 @@ flowchart TB
 ```
 
 The edges are the direct Cargo dependencies declared in
-[`apps/ec-gpui/Cargo.toml`](../../apps/ec-gpui/Cargo.toml),
-[`src-tauri/Cargo.toml`](../../src-tauri/Cargo.toml) and each
+[`apps/ec-gpui/Cargo.toml`](../../apps/ec-gpui/Cargo.toml) and each
 [`crates/*/Cargo.toml`](../../crates). There is no root Cargo workspace:
 shared crates are referenced by path and carry no `tauri` or `gpui` dependency
 ([ADR-003](09_architecture_decisions.md)).

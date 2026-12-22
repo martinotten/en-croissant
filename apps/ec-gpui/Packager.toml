@@ -31,18 +31,18 @@ binaries-dir = "target/release"
 formats = ["app", "dmg", "nsis", "deb", "appimage"]
 
 icons = [
-  "../../src-tauri/icons/32x32.png",
-  "../../src-tauri/icons/128x128.png",
-  "../../src-tauri/icons/128x128@2x.png",
-  "../../src-tauri/icons/icon.icns",
-  "../../src-tauri/icons/icon.ico",
+  "assets/app-icons/32x32.png",
+  "assets/app-icons/128x128.png",
+  "assets/app-icons/128x128@2x.png",
+  "assets/app-icons/icon.icns",
+  "assets/app-icons/icon.ico",
 ]
 
 [[binaries]]
 path = "ec-gpui"
 main = true
 
-# Mirror src-tauri/tauri.conf.json bundle.resources except the ChessQ vision
+# Everything except the ChessQ vision
 # model, which is an optional verified download (not bundled; see
 # docs/gpui/packaging.md). Sources are relative to apps/ec-gpui/Packager.toml:
 # sound/ and the AIX extension live at the repo root.
@@ -77,7 +77,7 @@ name = "En Croissant Preview link"
 role = "editor"
 
 [macos]
-entitlements = "../../src-tauri/Entitlements.plist"
+entitlements = "Entitlements.plist"
 # Ad-hoc signing by default, matching Tauri's signingIdentity "-". The
 # gpui-release workflow replaces this with APPLE_SIGNING_IDENTITY when Apple
 # secrets are configured.

@@ -1,5 +1,9 @@
 # En Croissant: GPUI migration plan
 
+> **Historical.** The React/Tauri app was removed on 2026-12-22
+> ([ADR-016](docs/architecture/09_architecture_decisions.md#adr-016-remove-the-reacttauri-app-before-the-release-gates-pass)).
+> Paths under `src/` and `src-tauri/` refer to the upstream repository.
+
 **Proposal:** Build a second desktop executable alongside the shipping Tauri app.
 Keep React as the release default and behavior reference until the native app
 passes the gates below. Target the current desktop platforms and workflows.

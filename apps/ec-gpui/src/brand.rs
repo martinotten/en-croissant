@@ -16,7 +16,7 @@ pub const KEYRING_SERVICE: &str = ec_accounts::brand::KEYRING_SERVICE_NAME;
 pub const LICHESS_CLIENT_ID: &str = ec_accounts::brand::LICHESS_OAUTH_CLIENT_ID;
 
 /// Update feed / release-tag channel for this build. Preview reads
-/// `gpui-v*` releases, stable reads `tempozug-v*` releases.
+/// `gpui-v*` releases, stable reads `kingfisher-chess-v*` releases.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum UpdateChannel {
     Preview,
@@ -27,7 +27,7 @@ impl UpdateChannel {
     pub(crate) const fn tag_prefix(self) -> &'static str {
         match self {
             Self::Preview => "gpui-v",
-            Self::Stable => "tempozug-v",
+            Self::Stable => "kingfisher-chess-v",
         }
     }
 }
@@ -39,7 +39,7 @@ pub(crate) const PREVIEW_PROFILE_DIR_NAME: &str = "ec-gpui-preview";
 pub const PREVIEW_DEEP_LINK_SCHEME: &str = "encroissant-preview";
 
 /// True while the stable channel identity still needs placeholder/fill-in
-/// work. The Tempozug identity below is final (2026-12-20) so this is false;
+/// work. The Kingfisher identity below is final (2026-12-22) so this is false;
 /// CI packaging guards still fail with a clear message if it is set back to
 /// true or if placeholders are reintroduced.
 pub const STABLE_IDENTITY_PENDING: bool = false;
@@ -83,44 +83,47 @@ mod identity {
 }
 
 // ===========================================================================
-// STABLE CHANNEL IDENTITY -- TEMPOZUG (decided 2026-12-20)
+// STABLE CHANNEL IDENTITY -- KINGFISHER (decided 2026-12-22, ADR-017)
 // ===========================================================================
 // The stable app has its OWN identity and coexists with an installed Tauri
 // app and preview: it never reuses Tauri's `org.encroissant.app`,
 // `En Croissant`, `encroissant` scheme or `en-croissant` profile dir.
-// Remaining non-code user actions (register tempozug.app, rename the GitHub
-// repo, trademark check, signing, tag/release handover) are tracked in
+// The visible name is "Kingfisher"; technical identifiers use
+// "kingfisher-chess" because other software already uses the bare name.
+// Remaining non-code user actions (rename the GitHub repo, signing,
+// tag/release handover) are tracked in
 // docs/gpui/packaging.md#when-the-final-stable-name-is-chosen.
 pub mod stable_identity {
     use super::UpdateChannel;
 
-    pub const DISPLAY_NAME: &str = "Tempozug";
-    pub const SHORT_NAME: &str = "Tempozug";
-    pub const BUNDLE_ID: &str = "app.tempozug.desktop";
-    pub const PROFILE_DIR_NAME: &str = "tempozug";
-    pub const LEGACY_DEEP_LINK_SCHEME: &str = "tempozug";
+    pub const DISPLAY_NAME: &str = "Kingfisher";
+    pub const SHORT_NAME: &str = "Kingfisher";
+    pub const BUNDLE_ID: &str = "io.github.martinotten.kingfisher-chess";
+    pub const PROFILE_DIR_NAME: &str = "kingfisher-chess";
+    pub const LEGACY_DEEP_LINK_SCHEME: &str = "kingfisher-chess";
     pub const DEEP_LINK_SCHEMES: &[&str] = &[LEGACY_DEEP_LINK_SCHEME];
-    pub const DEEP_LINK_NAME: &str = "Tempozug link";
-    pub const FILE_ASSOCIATION_NAME: &str = "Tempozug PGN chess game";
-    pub const FILE_ASSOCIATION_DESCRIPTION: &str = "Tempozug Portable Game Notation chess game";
-    pub const PACKAGE_NAME: &str = "tempozug";
-    pub const RELEASES_REPO: &str = "martinotten/tempozug";
+    pub const DEEP_LINK_NAME: &str = "Kingfisher link";
+    pub const FILE_ASSOCIATION_NAME: &str = "Kingfisher PGN chess game";
+    pub const FILE_ASSOCIATION_DESCRIPTION: &str = "Kingfisher Portable Game Notation chess game";
+    pub const PACKAGE_NAME: &str = "kingfisher-chess";
+    pub const RELEASES_REPO: &str = "martinotten/kingfisher-chess";
     pub const RELEASES_ENDPOINT: &str =
-        "https://api.github.com/repos/martinotten/tempozug/releases?per_page=30";
-    pub const RELEASES_BASE_URL: &str = "https://github.com/martinotten/tempozug/releases";
-    pub const PROJECT_REPO_URL: &str = "https://github.com/martinotten/tempozug";
-    pub const DOCUMENTS_FOLDER_NAME: &str = "Tempozug";
-    pub const WELCOME_TITLE: &str = "Welcome to Tempozug";
-    pub const MENU_ABOUT_LABEL: &str = "About Tempozug";
-    pub const MENU_HIDE_LABEL: &str = "Hide Tempozug";
-    pub const MENU_QUIT_LABEL: &str = "Quit Tempozug";
-    pub const TELEMETRY_DESCRIPTION: &str = "Help improve Tempozug by sending anonymous usage data";
+        "https://api.github.com/repos/martinotten/kingfisher-chess/releases?per_page=30";
+    pub const RELEASES_BASE_URL: &str = "https://github.com/martinotten/kingfisher-chess/releases";
+    pub const PROJECT_REPO_URL: &str = "https://github.com/martinotten/kingfisher-chess";
+    pub const DOCUMENTS_FOLDER_NAME: &str = "Kingfisher";
+    pub const WELCOME_TITLE: &str = "Welcome to Kingfisher";
+    pub const MENU_ABOUT_LABEL: &str = "About Kingfisher";
+    pub const MENU_HIDE_LABEL: &str = "Hide Kingfisher";
+    pub const MENU_QUIT_LABEL: &str = "Quit Kingfisher";
+    pub const TELEMETRY_DESCRIPTION: &str =
+        "Help improve Kingfisher by sending anonymous usage data";
     pub const EXTERNAL_CHANGE_MESSAGE: &str =
-        "{path} was modified outside Tempozug. Overwrite it with your changes?";
+        "{path} was modified outside Kingfisher. Overwrite it with your changes?";
     pub const REMOVE_ENGINE_MESSAGE: &str =
-        "Are you sure you want to remove this engine from Tempozug?";
-    pub const LEGACY_DATABASE_FORMAT_MESSAGE: &str = "This database uses an older Tempozug format. Convert it to use it in this version. A new database will be created and the original file will be kept.";
-    pub const SVG_METADATA_ERROR: &str = "Expected an SVG with Tempozug position metadata.";
+        "Are you sure you want to remove this engine from Kingfisher?";
+    pub const LEGACY_DATABASE_FORMAT_MESSAGE: &str = "This database uses an older Kingfisher format. Convert it to use it in this version. A new database will be created and the original file will be kept.";
+    pub const SVG_METADATA_ERROR: &str = "Expected an SVG with Kingfisher position metadata.";
     pub const NO_RELEASE_MESSAGE: &str = "No stable release has been published yet";
     pub(crate) const UPDATE_CHANNEL: UpdateChannel = UpdateChannel::Stable;
     pub(crate) const CHANNEL_NAME: &str = "stable";
@@ -163,7 +166,7 @@ pub const UPSTREAM_AUTHOR: &str = "Francisco Salgueiro";
 /// Upstream repository linked from the About attribution.
 pub const UPSTREAM_REPO_URL: &str = "https://github.com/franciscoBSalgueiro/en-croissant";
 /// Pinned upstream ChessQ model download (see ADR-013; can later move to a
-/// Tempozug release asset with the same file name, size and checksum).
+/// Kingfisher release asset with the same file name, size and checksum).
 pub const VISION_MODEL_URL: &str = "https://raw.githubusercontent.com/franciscoBSalgueiro/en-croissant/dcfd4fcc5e52e434007656e1c4e56f6a3fcda2ac/src-tauri/resources/vision/chessq-lite-v4.safetensors";
 pub const VISION_MODEL_SOURCE: &str =
     "github.com/franciscoBSalgueiro/en-croissant (dcfd4fcc5e52e434007656e1c4e56f6a3fcda2ac)";
@@ -215,7 +218,7 @@ mod tests {
         let src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut files = Vec::new();
         collect_rust_files(&src, &mut files);
-        let needles = ["encroissant", "en croissant", "en-croissant", "tempozug"];
+        let needles = ["encroissant", "en croissant", "en-croissant", "kingfisher"];
         let mut failures = Vec::new();
         for path in files {
             let name = path.file_name().unwrap().to_string_lossy();
@@ -384,32 +387,32 @@ mod tests {
         {
             assert_eq!(CHANNEL_NAME, "stable");
             assert_eq!(UPDATE_CHANNEL, UpdateChannel::Stable);
-            assert_eq!(UPDATE_CHANNEL.tag_prefix(), "tempozug-v");
-            assert_eq!(DISPLAY_NAME, "Tempozug");
-            assert_eq!(SHORT_NAME, "Tempozug");
-            assert_eq!(BUNDLE_ID, "app.tempozug.desktop");
-            assert_eq!(PROFILE_DIR_NAME, "tempozug");
-            assert_eq!(DEEP_LINK_SCHEMES, ["tempozug"]);
-            assert_eq!(WINDOW_TITLE, "Tempozug");
-            assert_eq!(WELCOME_TITLE, "Welcome to Tempozug");
-            assert_eq!(MENU_ABOUT_LABEL, "About Tempozug");
-            assert_eq!(MENU_HIDE_LABEL, "Hide Tempozug");
-            assert_eq!(MENU_QUIT_LABEL, "Quit Tempozug");
-            assert_eq!(DOCUMENTS_FOLDER_NAME, "Tempozug");
-            assert_eq!(PACKAGE_NAME, "tempozug");
-            assert_eq!(FILE_ASSOCIATION_NAME, "Tempozug PGN chess game");
+            assert_eq!(UPDATE_CHANNEL.tag_prefix(), "kingfisher-chess-v");
+            assert_eq!(DISPLAY_NAME, "Kingfisher");
+            assert_eq!(SHORT_NAME, "Kingfisher");
+            assert_eq!(BUNDLE_ID, "io.github.martinotten.kingfisher-chess");
+            assert_eq!(PROFILE_DIR_NAME, "kingfisher-chess");
+            assert_eq!(DEEP_LINK_SCHEMES, ["kingfisher-chess"]);
+            assert_eq!(WINDOW_TITLE, "Kingfisher");
+            assert_eq!(WELCOME_TITLE, "Welcome to Kingfisher");
+            assert_eq!(MENU_ABOUT_LABEL, "About Kingfisher");
+            assert_eq!(MENU_HIDE_LABEL, "Hide Kingfisher");
+            assert_eq!(MENU_QUIT_LABEL, "Quit Kingfisher");
+            assert_eq!(DOCUMENTS_FOLDER_NAME, "Kingfisher");
+            assert_eq!(PACKAGE_NAME, "kingfisher-chess");
+            assert_eq!(FILE_ASSOCIATION_NAME, "Kingfisher PGN chess game");
             assert_eq!(
                 FILE_ASSOCIATION_DESCRIPTION,
-                "Tempozug Portable Game Notation chess game"
+                "Kingfisher Portable Game Notation chess game"
             );
-            assert_eq!(RELEASES_REPO, "martinotten/tempozug");
+            assert_eq!(RELEASES_REPO, "martinotten/kingfisher-chess");
             assert_eq!(
                 RELEASES_ENDPOINT,
-                "https://api.github.com/repos/martinotten/tempozug/releases?per_page=30"
+                "https://api.github.com/repos/martinotten/kingfisher-chess/releases?per_page=30"
             );
             assert_eq!(
                 RELEASES_BASE_URL,
-                "https://github.com/martinotten/tempozug/releases"
+                "https://github.com/martinotten/kingfisher-chess/releases"
             );
             assert_eq!(
                 NO_RELEASE_MESSAGE,
@@ -418,12 +421,12 @@ mod tests {
             let pending = STABLE_IDENTITY_PENDING;
             assert!(!pending);
         }
-        assert_eq!(USER_AGENT_TOKEN, "Tempozug");
+        assert_eq!(USER_AGENT_TOKEN, "Kingfisher");
         assert_eq!(
             USER_AGENT_REPO_URL,
-            "https://github.com/martinotten/tempozug"
+            "https://github.com/martinotten/kingfisher-chess"
         );
-        assert_eq!(LICHESS_CLIENT_ID, "app.tempozug.desktop");
+        assert_eq!(LICHESS_CLIENT_ID, "io.github.martinotten.kingfisher-chess");
         assert_eq!(KEYRING_SERVICE, "org.encroissant.accounts");
         assert_eq!(UPSTREAM_NAME, "En Croissant");
         assert_eq!(UPSTREAM_AUTHOR, "Francisco Salgueiro");

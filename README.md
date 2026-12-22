@@ -1,7 +1,7 @@
 <br />
 <div align="center">
   <a href="https://github.com/franciscoBSalgueiro/en-croissant">
-    <img width="115" height="115" src="https://github.com/franciscoBSalgueiro/en-croissant/blob/master/src-tauri/icons/icon.png" alt="Logo">
+    <img width="115" height="115" src="apps/ec-gpui/assets/app-icons/icon.png" alt="Logo">
   </a>
 
 <h3 align="center">En Croissant</h3>
@@ -32,20 +32,27 @@ En-Croissant is an open-source, cross-platform chess GUI that aims to be powerfu
 
 <img src="https://github.com/franciscoBSalgueiro/encroisssant-site/blob/master/public/showcase.webp" />
 
+## About this fork
+
+This fork is a native Rust app built with [GPUI](https://www.gpui.rs). The original React/Tauri app
+lives in the [upstream repository](https://github.com/franciscoBSalgueiro/en-croissant) and serves as
+the behaviour reference.
+
+- `apps/ec-gpui`: the app, see its [README](./apps/ec-gpui/README.md)
+- `crates/`: chess, database, engine, account and other logic without a UI framework
+- `docs/`: [architecture](./docs/architecture/README.md), [requirements](./docs/requirements/README.md)
+  and [release material](./docs/gpui/README.md)
+
 ## Building from source
 
-Refer to the [Tauri documentation](https://tauri.app/start/prerequisites/) for the requirements on your platform.
-
-En-Croissant uses pnpm as the package manager for dependencies. Refer to the [pnpm install instructions](https://pnpm.io/installation) for how to install it on your platform.
+You need a stable Rust toolchain and a C++ compiler (DuckDB is compiled from source). The Linux
+packages are listed in [`gpui-preview.yml`](./.github/workflows/gpui-preview.yml).
 
 ```bash
-git clone https://github.com/franciscoBSalgueiro/en-croissant
-cd en-croissant
-pnpm install
-pnpm build
+cargo run --release --manifest-path apps/ec-gpui/Cargo.toml
 ```
 
-The built app can be found at `src-tauri/target/release`
+Position search needs the AIX DuckDB extension. `node scripts/prepare-aix-extension.mjs` downloads it.
 
 ## Donate
 

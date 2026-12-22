@@ -4246,8 +4246,8 @@ done
         assert!(requests[1].url.contains("stable=1"));
         for request in &requests {
             let agent = request.headers.get("User-Agent").unwrap_or_default();
-            assert!(agent.contains("Tempozug/"), "{agent}");
-            assert!(agent.contains("github.com/martinotten/tempozug"));
+            assert!(agent.contains("Kingfisher/"), "{agent}");
+            assert!(agent.contains("github.com/martinotten/kingfisher-chess"));
         }
         workspace.read_with(cx, |view, _| {
             let run = view

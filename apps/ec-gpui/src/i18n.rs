@@ -1419,39 +1419,51 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Der 3D-Modus ist nicht verfügbar: Die Weiterverbreitungslizenz der mitgelieferten 3D-Brett- und Figuren-Assets ist unklar.",
             "Le mode 3D n’est pas disponible : la licence de redistribution des ressources 3D de plateau et de pièces fournies n’est pas claire.",
         ),
-        // Stable channel (Tempozug) identity strings decided 2026-12-20.
+        // Stable channel (Kingfisher) identity strings decided 2026-12-22.
         (
-            "Welcome to Tempozug",
-            "Willkommen bei Tempozug",
-            "Bienvenue dans Tempozug",
-        ),
-        ("About Tempozug", "Über Tempozug", "À propos de Tempozug"),
-        ("Hide Tempozug", "Tempozug ausblenden", "Masquer Tempozug"),
-        ("Quit Tempozug", "Tempozug beenden", "Quitter Tempozug"),
-        (
-            "Help improve Tempozug by sending anonymous usage data",
-            "Hilf mit, Tempozug durch anonyme Nutzungsdaten zu verbessern",
-            "Aidez à améliorer Tempozug en envoyant des données d’utilisation anonymes",
+            "Welcome to Kingfisher",
+            "Willkommen bei Kingfisher",
+            "Bienvenue dans Kingfisher",
         ),
         (
-            "{path} was modified outside Tempozug. Overwrite it with your changes?",
-            "{path} wurde außerhalb von Tempozug geändert. Mit deinen Änderungen überschreiben?",
-            "{path} a été modifié en dehors de Tempozug. L’écraser avec vos modifications ?",
+            "About Kingfisher",
+            "Über Kingfisher",
+            "À propos de Kingfisher",
         ),
         (
-            "Are you sure you want to remove this engine from Tempozug?",
-            "Möchtest du diese Engine wirklich aus Tempozug entfernen?",
-            "Voulez-vous vraiment retirer ce moteur de Tempozug ?",
+            "Hide Kingfisher",
+            "Kingfisher ausblenden",
+            "Masquer Kingfisher",
         ),
         (
-            "This database uses an older Tempozug format. Convert it to use it in this version. A new database will be created and the original file will be kept.",
-            "Diese Datenbank verwendet ein älteres Tempozug-Format. Konvertiere sie, um sie in dieser Version zu verwenden. Eine neue Datenbank wird erstellt und die Originaldatei bleibt erhalten.",
-            "Cette base de données utilise un ancien format Tempozug. Convertissez-la pour l’utiliser dans cette version. Une nouvelle base de données sera créée et le fichier d’origine sera conservé.",
+            "Quit Kingfisher",
+            "Kingfisher beenden",
+            "Quitter Kingfisher",
         ),
         (
-            "Expected an SVG with Tempozug position metadata.",
-            "Ein SVG mit Tempozug-Stellungsmetadaten erwartet.",
-            "SVG avec métadonnées de position Tempozug attendu.",
+            "Help improve Kingfisher by sending anonymous usage data",
+            "Hilf mit, Kingfisher durch anonyme Nutzungsdaten zu verbessern",
+            "Aidez à améliorer Kingfisher en envoyant des données d’utilisation anonymes",
+        ),
+        (
+            "{path} was modified outside Kingfisher. Overwrite it with your changes?",
+            "{path} wurde außerhalb von Kingfisher geändert. Mit deinen Änderungen überschreiben?",
+            "{path} a été modifié en dehors de Kingfisher. L’écraser avec vos modifications ?",
+        ),
+        (
+            "Are you sure you want to remove this engine from Kingfisher?",
+            "Möchtest du diese Engine wirklich aus Kingfisher entfernen?",
+            "Voulez-vous vraiment retirer ce moteur de Kingfisher ?",
+        ),
+        (
+            "This database uses an older Kingfisher format. Convert it to use it in this version. A new database will be created and the original file will be kept.",
+            "Diese Datenbank verwendet ein älteres Kingfisher-Format. Konvertiere sie, um sie in dieser Version zu verwenden. Eine neue Datenbank wird erstellt und die Originaldatei bleibt erhalten.",
+            "Cette base de données utilise un ancien format Kingfisher. Convertissez-la pour l’utiliser dans cette version. Une nouvelle base de données sera créée et le fichier d’origine sera conservé.",
+        ),
+        (
+            "Expected an SVG with Kingfisher position metadata.",
+            "Ein SVG mit Kingfisher-Stellungsmetadaten erwartet.",
+            "SVG avec métadonnées de position Kingfisher attendu.",
         ),
         (
             "No stable release has been published yet",
@@ -4727,12 +4739,12 @@ mod tests {
         assert_eq!(text("Game is over"), "Game is over");
     }
     #[test]
-    fn tempozug_stable_identity_strings_are_localized_in_german_and_french() {
+    fn kingfisher_stable_identity_strings_are_localized_in_german_and_french() {
         activate("de-DE");
-        assert_eq!(text("Welcome to Tempozug"), "Willkommen bei Tempozug");
-        assert_eq!(text("About Tempozug"), "Über Tempozug");
-        assert_eq!(text("Hide Tempozug"), "Tempozug ausblenden");
-        assert_eq!(text("Quit Tempozug"), "Tempozug beenden");
+        assert_eq!(text("Welcome to Kingfisher"), "Willkommen bei Kingfisher");
+        assert_eq!(text("About Kingfisher"), "Über Kingfisher");
+        assert_eq!(text("Hide Kingfisher"), "Kingfisher ausblenden");
+        assert_eq!(text("Quit Kingfisher"), "Kingfisher beenden");
         assert_eq!(
             text("No stable release has been published yet"),
             "Es wurde noch keine stabile Version veröffentlicht"
@@ -4742,8 +4754,8 @@ mod tests {
             "Basiert auf {name} von {author}"
         );
         activate("fr-FR");
-        assert_eq!(text("Welcome to Tempozug"), "Bienvenue dans Tempozug");
-        assert_eq!(text("About Tempozug"), "À propos de Tempozug");
+        assert_eq!(text("Welcome to Kingfisher"), "Bienvenue dans Kingfisher");
+        assert_eq!(text("About Kingfisher"), "À propos de Kingfisher");
         assert_eq!(
             text("No stable release has been published yet"),
             "Aucune version stable n’a encore été publiée"
@@ -4753,7 +4765,7 @@ mod tests {
             "Basé sur {name} par {author}"
         );
         activate("en");
-        assert_eq!(text("Welcome to Tempozug"), "Welcome to Tempozug");
+        assert_eq!(text("Welcome to Kingfisher"), "Welcome to Kingfisher");
     }
     #[test]
     fn first_run_welcome_and_database_help_strings_are_localized() {

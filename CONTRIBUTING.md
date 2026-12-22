@@ -1,81 +1,27 @@
 # Contributing
 
-When it comes to open source, there are different ways you can contribute, all
-of which are valuable. Here's few guidelines that should help you as you prepare
-your contribution.
-
-## Table of Contents
-
-- [Initial Steps](#initial-steps)
-- [Development](#development)
-  - [Commands](#commands)
-- [Submitting a Pull Request](#submitting-a-pull-request)
-- [Extra Notes](#extra-notes)
-
-## Initial Steps
-
-Before you start working on a contribution, please check the issues page. It's possible someone else is already working on something similar, or perhaps there is a reason that feature isn't implemented. The maintainers will point you in the right direction.
-
-> If you still have questions, please check [the Discord](https://discord.gg/tdYzfDbSSW)
+Bugs and ideas for the original React/Tauri app belong in the
+[upstream repository](https://github.com/franciscoBSalgueiro/en-croissant). This fork contains only the
+native Rust app.
 
 ## Development
 
-The following steps will get you setup to contribute changes to this repo:
+There is no Cargo workspace: the app and each crate have their own manifest and lockfile.
 
-- Fork the repo
-- Clone your forked repository: `git clone git@github.com:{your_username}/en-croissant.git`
-- Enter the en-croissant directory: `cd en-croissant`
-- Create a new branch off the `master` branch: `git checkout -b your-feature-name`
-- Install dependencies `pnpm i`
-- Open the code in your preferred IDE and contribute your changes
+```bash
+cargo run  --manifest-path apps/ec-gpui/Cargo.toml
+cargo test --locked --manifest-path apps/ec-gpui/Cargo.toml
+cargo test --locked --all-features --manifest-path crates/ec-domain/Cargo.toml
+```
 
-> It is recommended take a look at the [Commands](#commands) and [Extra Notes](#extra-notes) sections before starting.
+Node is needed only for a few build and quality scripts. They use no packages.
 
-### Commands
+## Before opening a pull request
 
-`pnpm i`
-
-- Installs all dependencies
-
-`pnpm dev`
-
-- Starts the app in development mode to see changes in real time
-
-`pnpm test`
-
-- Runs all tests, generating a report
-
-`pnpm test:mutation:tabs`, `pnpm test:mutation:ui`, and `pnpm test:mutation:rust`
-
-- Run mutation testing for tab and session code, selected UI components, and the Rust backend. See [mutation testing](./MUTATION-TESTING.md) for setup, scoped commands, and survivor review.
-
-`pnpm format`
-
-- Formats the project according to the project guidelines
-
-`pnpm lint:fix`
-
-- Lints the project according to the project guidelines
-
-`pnpm i18n:extract`
-
-- Extracts all translation keys from the code and updates the translation files in [src/translation](./src/translation/)
-
-`pnpm build`
-
-- Builds the entire app from source. The built app can be found at [src-tauri/target/release](./src-tauri/target/release/)
-
-## Submitting a Pull Request
-
-- Implement your contributions (see the [Development](#development) section for more information)
-- Before submitting a PR, first build the app using `pnpm build` and check every feature you've contributed to.
-- Format and lint your code using `pnpm format` followed by `pnpm lint:fix`. If you added or changed any translation keys, run `pnpm i18n:extract` to update the translation files.
-- Go to [the comparison page](https://github.com/franciscoBSalgueiro/en-croissant/compare) and select the branch you just pushed in the `compare:` dropdown
-- Submit the new PR. The maintainers will follow up ASAP.
-
-## Extra Notes
-
-The app uses the Rust language for interacting with the filesystem, chess engines and databases, and React with Vite (using TypeScript, of course) for displaying the GUI.
-
-- The Rust code can be found in [src-tauri/src](./src-tauri/src/)
-- The React code can be found in [src](./src/)
+- Run `cargo fmt`, `cargo clippy --all-targets -- -D warnings` and the tests of every crate you changed.
+- Check the [quality gates](./quality/README.md): changed code needs at least 90 % line coverage and a
+  mutation score of at least 95 %.
+- Interface text lives in `crates/ec-i18n/translations`. Every English key needs a non-empty German and
+  French translation.
+- Record decisions that are hard to reverse in the
+  [architecture decisions](./docs/architecture/09_architecture_decisions.md).

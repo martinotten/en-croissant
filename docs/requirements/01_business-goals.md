@@ -5,7 +5,7 @@ by Francisco Salgueiro (GPL-3.0). It is replacing the shipping React/Tauri
 web-view desktop app with a native Rust desktop app built with GPUI
 ([`apps/ec-gpui/`](../../apps/ec-gpui/)) and UI-framework-free shared crates
 ([`crates/`](../../crates/)). The native app is developed as a preview channel
-first and becomes the stable channel **Tempozug**. The migration plan and
+first and becomes the stable channel **Kingfisher**. The migration plan and
 gates are in [`GPUI-MIGRATION.md`](../../GPUI-MIGRATION.md) and
 [`docs/gpui/packaging.md`](../gpui/packaging.md).
 
@@ -14,7 +14,7 @@ gates are in [`GPUI-MIGRATION.md`](../../GPUI-MIGRATION.md) and
 A fast, native, offline-first desktop chess toolkit that keeps every workflow
 of En Croissant, never endangers the user's games, files or privacy, and can be
 installed next to the existing Tauri app under its own stable identity
-**Tempozug**.
+**Kingfisher**.
 
 ## Business Goals
 
@@ -64,13 +64,13 @@ Links: Epics [2](04_product-backlog.md#epic-2-engine-analysis),
 [8](04_product-backlog.md#epic-8-engine-and-resource-management);
 [ADR-012](../architecture/09_architecture_decisions.md).
 
-### BG-4: Independent stable identity — Tempozug
+### BG-4: Independent stable identity — Kingfisher
 
-| PAM           | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Purpose**   | Ship the stable channel as **Tempozug** under its own identity so it can coexist with the Tauri app and the preview channel without collisions.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| **Advantage** | Users can install Tempozug alongside En Croissant, keep their preview profile via a staged, verified copy, and fall back to preview or an earlier Tempozug build at any time.                                                                                                                                                                                                                                                                                                                                                                                                      |
-| **Metric**    | Stable identity is `app.tempozug.desktop`, `tempozug://`, profile `tempozug`, package `tempozug`, releases repo `martinotten/tempozug` and tag prefix `tempozug-v*`, all distinct from Tauri (`org.encroissant.app`, `encroissant://`) and preview; first stable launch copies the preview profile with staging, verification and `profile_migration.json`; the Tauri profile is never read or written and there is no Tauri import (users add databases manually via the Databases help note/Open database); coexistence/upgrade/rollback checks pass on installed builds (QR-8). |
+| PAM           | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Purpose**   | Ship the stable channel as **Kingfisher** under its own identity so it can coexist with the Tauri app and the preview channel without collisions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Advantage** | Users can install Kingfisher alongside En Croissant, keep their preview profile via a staged, verified copy, and fall back to preview or an earlier Kingfisher build at any time.                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Metric**    | Stable identity is `io.github.martinotten.kingfisher-chess`, `kingfisher-chess://`, profile `kingfisher-chess`, package `kingfisher-chess`, releases repo `martinotten/kingfisher-chess` and tag prefix `kingfisher-chess-v*`, all distinct from Tauri (`org.encroissant.app`, `encroissant://`) and preview; first stable launch copies the preview profile with staging, verification and `profile_migration.json`; the Tauri profile is never read or written and there is no Tauri import (users add databases manually via the Databases help note/Open database); coexistence/upgrade/rollback checks pass on installed builds (QR-8). |
 
 Links: Epics [9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri),
 [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation);

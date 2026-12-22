@@ -1,6 +1,6 @@
-//! Interface translations shared with the React/Tauri app.
+//! Interface translations, taken over from the React/Tauri app.
 //!
-//! The 17 catalogs under `src/translation/*.json` are embedded verbatim. Keys
+//! The 17 catalogs under `translations/*.json` are embedded verbatim. Keys
 //! use the React names (`Settings.Appearance.Theme`) and values use
 //! `{{placeholder}}` syntax; lookups also support English source strings so
 //! the GPUI preview can translate its existing English literals without
@@ -37,23 +37,23 @@ pub const SUPPORTED_LANGUAGE_BASES: &[&str] = &[
 ];
 
 const RAW: &[(&str, &str)] = &[
-    ("en-US", include_str!("../../../src/translation/en-US.json")),
-    ("en-GB", include_str!("../../../src/translation/en-GB.json")),
-    ("de-DE", include_str!("../../../src/translation/de-DE.json")),
-    ("fr-FR", include_str!("../../../src/translation/fr-FR.json")),
-    ("es-ES", include_str!("../../../src/translation/es-ES.json")),
-    ("it-IT", include_str!("../../../src/translation/it-IT.json")),
-    ("pt-PT", include_str!("../../../src/translation/pt-PT.json")),
-    ("pl-PL", include_str!("../../../src/translation/pl-PL.json")),
-    ("cs-CZ", include_str!("../../../src/translation/cs-CZ.json")),
-    ("ru-RU", include_str!("../../../src/translation/ru-RU.json")),
-    ("uk-UA", include_str!("../../../src/translation/uk-UA.json")),
-    ("be-BY", include_str!("../../../src/translation/be-BY.json")),
-    ("nb-NO", include_str!("../../../src/translation/nb-NO.json")),
-    ("tr-TR", include_str!("../../../src/translation/tr-TR.json")),
-    ("ko-KR", include_str!("../../../src/translation/ko-KR.json")),
-    ("zh-CN", include_str!("../../../src/translation/zh-CN.json")),
-    ("zh-TW", include_str!("../../../src/translation/zh-TW.json")),
+    ("en-US", include_str!("../translations/en-US.json")),
+    ("en-GB", include_str!("../translations/en-GB.json")),
+    ("de-DE", include_str!("../translations/de-DE.json")),
+    ("fr-FR", include_str!("../translations/fr-FR.json")),
+    ("es-ES", include_str!("../translations/es-ES.json")),
+    ("it-IT", include_str!("../translations/it-IT.json")),
+    ("pt-PT", include_str!("../translations/pt-PT.json")),
+    ("pl-PL", include_str!("../translations/pl-PL.json")),
+    ("cs-CZ", include_str!("../translations/cs-CZ.json")),
+    ("ru-RU", include_str!("../translations/ru-RU.json")),
+    ("uk-UA", include_str!("../translations/uk-UA.json")),
+    ("be-BY", include_str!("../translations/be-BY.json")),
+    ("nb-NO", include_str!("../translations/nb-NO.json")),
+    ("tr-TR", include_str!("../translations/tr-TR.json")),
+    ("ko-KR", include_str!("../translations/ko-KR.json")),
+    ("zh-CN", include_str!("../translations/zh-CN.json")),
+    ("zh-TW", include_str!("../translations/zh-TW.json")),
 ];
 
 struct Catalog {
