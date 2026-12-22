@@ -3292,6 +3292,8 @@ mod tests {
                 params![4, 1],
             )
             .unwrap();
+        // Windows keeps the file locked while a connection is open.
+        drop(connection);
         let profile = tempfile::tempdir().unwrap();
         let (workspace, cx) = cx.add_window_view(|window, cx| {
             let mut view = Workspace::new(cx);
@@ -3445,7 +3447,10 @@ mod tests {
         let install = cx.debug_bounds("puzzles-install-0").unwrap().center();
         cx.simulate_click(install, Default::default());
         cx.run_until_parked();
-        let target = profile.path().join("puzzles/Catalog Puzzles.duckdb");
+        let target = profile
+            .path()
+            .join("puzzles")
+            .join("Catalog Puzzles.duckdb");
         wait_until(cx, &workspace, |view, _| {
             view.puzzles.downloads.is_empty()
                 && view.puzzles.settings.databases.contains(&target)

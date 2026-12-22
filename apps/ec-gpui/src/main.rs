@@ -2963,7 +2963,13 @@ mod tests {
             view
         });
         cx.run_until_parked();
-        let url = format!("file://{}", pgn.display().to_string().replace(' ', "%20"));
+        // On Windows the canonical path is `\\?\C:\...`, the URL `file:///C:/...`.
+        let text = pgn.display().to_string();
+        let text = text.trim_start_matches(r"\\?\").replace('\\', "/");
+        let url = format!(
+            "file:///{}",
+            text.trim_start_matches('/').replace(' ', "%20")
+        );
         let actions = launch::parse_launch_args(&[std::ffi::OsString::from(url)], dir.path());
         workspace.update(cx, |view, cx| {
             view.handle_launch_actions(actions, cx);
@@ -2972,7 +2978,10 @@ mod tests {
         workspace.update(cx, |view, cx| {
             assert_eq!(view.documents.len(), 2);
             assert_eq!(view.tree(cx).nodes()[1].san, "d4");
-            assert_eq!(view.recent.first(), Some(&pgn));
+            assert_eq!(
+                std::fs::canonicalize(view.recent.first().unwrap()).unwrap(),
+                pgn
+            );
             assert_eq!(
                 view.documents[view.game].read(cx).path.as_deref(),
                 Some(pgn.as_path())

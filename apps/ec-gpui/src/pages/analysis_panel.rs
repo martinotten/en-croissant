@@ -3290,11 +3290,14 @@ mod tests {
         assert_eq!(effective.go, GoMode::Depth(18));
     }
 
+    /// A shell script, so tests using it only run on Unix.
+    #[cfg(unix)]
     struct ScriptEngine {
         path: PathBuf,
         _dir: tempfile::TempDir,
     }
 
+    #[cfg(unix)]
     fn scripted_engine() -> ScriptEngine {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("engine.sh");
@@ -3438,6 +3441,7 @@ done
         }
     }
 
+    #[cfg(unix)]
     #[gpui::test]
     fn engines_do_not_auto_start_until_toggled_and_stream_multipv(cx: &mut gpui::TestAppContext) {
         let script = scripted_engine();
@@ -3567,6 +3571,7 @@ done
         assert!(cx.debug_bounds("analysis-go-value-0").is_some());
     }
 
+    #[cfg(unix)]
     #[gpui::test]
     fn multiple_engines_summary_strip_and_toggle_all(cx: &mut gpui::TestAppContext) {
         let script = scripted_engine();
@@ -3649,6 +3654,7 @@ done
         });
     }
 
+    #[cfg(unix)]
     #[gpui::test]
     fn threat_toggle_searches_swapped_position_and_builds_arrows(cx: &mut gpui::TestAppContext) {
         let script = scripted_engine();

@@ -277,6 +277,8 @@ fn databases_import_browse_edit_export_cancel_and_reopen(cx: &mut TestAppContext
     }
 
     // Reopen the profile in a fresh workspace: both databases are still listed.
+    // The first one has to release the files, which Windows locks.
+    workspace.read_with(cx, |view, _| view.databases.service.db.clear_all_caches());
     let profile_dir = profile.path().to_path_buf();
     let (reopened, cx) = cx.add_window_view(move |window, cx| {
         let mut view = Workspace::new_with_profile_dir(cx, profile_dir.clone());

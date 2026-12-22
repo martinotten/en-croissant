@@ -14913,6 +14913,8 @@ mod tests {
             ))
             .unwrap();
         drop(runtime);
+        // Windows locks the file while the service has it open.
+        drop(service);
         let before = std::fs::read(&external).unwrap();
         let (workspace, cx) = open_workspace(cx, profile.path());
         workspace.update(cx, |view, cx| {
@@ -14987,6 +14989,7 @@ mod tests {
                 .block_on(db.edit_db_info(external.clone(), Some("Bypass".into()), None))
                 .is_err()
         );
+        db.clear_all_caches();
         assert_eq!(std::fs::read(&external).unwrap(), before);
     }
 
@@ -15862,6 +15865,8 @@ mod tests {
             ))
             .unwrap();
         drop(runtime);
+        // Windows locks the file while the service has it open.
+        drop(service);
         let db_bytes = std::fs::read(&source).unwrap();
         let catalog = serde_json::json!([{
             "title": "Catalog DB",
@@ -15926,6 +15931,7 @@ mod tests {
                 })
         });
         assert!(target.is_file());
+        workspace.read_with(cx, |view, _| view.databases.service.db.clear_all_caches());
         assert_eq!(std::fs::read(&target).unwrap(), db_bytes);
         assert_eq!(
             workspace.read_with(cx, |view, _| view
