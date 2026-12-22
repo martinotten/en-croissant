@@ -15980,6 +15980,8 @@ mod tests {
         let (workspace, cx) = open_workspace(cx, profile.path());
         cx.run_until_parked();
         workspace.update(cx, |view, cx| view.show_databases_page(cx));
+        // The list loads on the database runtime, not on the test executor.
+        wait_until(cx, &workspace, |view, _| !view.databases.list_loading);
         cx.run_until_parked();
         assert!(cx.debug_bounds("db-import-help").is_some());
         click_id(cx, "db-add-plus");
