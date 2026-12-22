@@ -4,23 +4,23 @@ The table indexes the important decisions; each entry below records status,
 context, decision and consequences. Evidence links point to the implementation,
 tests or workflow that enforce the decision.
 
-| ID | Decision | Status |
-|---|---|---|
-| [ADR-001](#adr-001-native-gpui-executable-next-to-the-tauri-app) | Build a native GPUI executable next to the Tauri app; React stays default until gates pass, then is removed | Accepted, migration in progress |
-| [ADR-002](#adr-002-pin-gpui-and-gpui_platform-to-030) | Pin `gpui` and `gpui_platform` to `=0.3.0` | Accepted |
-| [ADR-003](#adr-003-ui-framework-free-shared-crates-as-path-dependencies) | UI-framework-free shared crates as path dependencies (no root workspace) | Accepted |
-| [ADR-004](#adr-004-service-owned-tokio-runtimes-and-http-via-run_in_tokio) | Service-owned Tokio runtimes; HTTP always via `run_in_tokio`; UI state only on the GPUI foreground thread | Accepted |
-| [ADR-005](#adr-005-safe-saving-rule) | Safe saving rule: atomic in-place Ctrl/Cmd+S and auto-save, no-clobber Save As, auto-save on by default | Accepted |
-| [ADR-006](#adr-006-separate-identity-per-channel-stable-name-tempozug) | Separate identity per channel; stable name Tempozug; preview→stable profile migration; Tauri profile read-only | Accepted (2026-12-20) |
-| [ADR-007](#adr-007-remove-3d-board-mode) | Remove 3D board mode (non-free piece set) | Accepted |
-| [ADR-008](#adr-008-keep-upstream-catalog-hosts-and-keychain-service-name-for-now) | Keep upstream catalog hosts and the keychain service name for now | Accepted, later migration |
-| [ADR-009](#adr-009-performance-gate-definition-defer-judging-60-hz-frame-pacing) | Define the performance gate; defer judging GPUI 60 Hz frame pacing | Accepted (2026-12-21) |
-| [ADR-010](#adr-010-first-stable-releases-ad-hocunsigned-check-opens-release-page) | First stable releases ad-hoc/unsigned; update check opens the release page (no in-app updater yet) | Accepted (2026-12-21) |
-| [ADR-011](#adr-011-session-persistence-off-the-main-thread-with-sequence-ordered-writes) | Session persistence off the main thread with sequence-ordered writes | Accepted |
-| [ADR-012](#adr-012-never-start-engines-or-download-without-explicit-user-action) | Never start engines or download without explicit user action; network kill switch | Accepted |
-| [ADR-013](#adr-013-non-commercial-asset-licensing-keep-all-piece-sets-default-cburnett-vision-model-as-optional-download) | Non-commercial asset licensing: keep all piece sets, default Cburnett, vision model as optional download | Accepted (2026-12-21) |
-| [ADR-014](#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant) | Remove Tauri import; no automatic migration from En Croissant; keep preview→stable copy | Accepted (2026-12-21) |
-| [ADR-015](#adr-015-never-lose-pgn-content-silently) | Never lose PGN content silently: refuse null moves, ask before a save deletes unsupported text | Accepted (2026-12-22) |
+| ID                                                                                                                        | Decision                                                                                                       | Status                          |
+| ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| [ADR-001](#adr-001-native-gpui-executable-next-to-the-tauri-app)                                                          | Build a native GPUI executable next to the Tauri app; React stays default until gates pass, then is removed    | Accepted, migration in progress |
+| [ADR-002](#adr-002-pin-gpui-and-gpui_platform-to-030)                                                                     | Pin `gpui` and `gpui_platform` to `=0.3.0`                                                                     | Accepted                        |
+| [ADR-003](#adr-003-ui-framework-free-shared-crates-as-path-dependencies)                                                  | UI-framework-free shared crates as path dependencies (no root workspace)                                       | Accepted                        |
+| [ADR-004](#adr-004-service-owned-tokio-runtimes-and-http-via-run_in_tokio)                                                | Service-owned Tokio runtimes; HTTP always via `run_in_tokio`; UI state only on the GPUI foreground thread      | Accepted                        |
+| [ADR-005](#adr-005-safe-saving-rule)                                                                                      | Safe saving rule: atomic in-place Ctrl/Cmd+S and auto-save, no-clobber Save As, auto-save on by default        | Accepted                        |
+| [ADR-006](#adr-006-separate-identity-per-channel-stable-name-tempozug)                                                    | Separate identity per channel; stable name Tempozug; preview→stable profile migration; Tauri profile read-only | Accepted (2026-12-20)           |
+| [ADR-007](#adr-007-remove-3d-board-mode)                                                                                  | Remove 3D board mode (non-free piece set)                                                                      | Accepted                        |
+| [ADR-008](#adr-008-keep-upstream-catalog-hosts-and-keychain-service-name-for-now)                                         | Keep upstream catalog hosts and the keychain service name for now                                              | Accepted, later migration       |
+| [ADR-009](#adr-009-performance-gate-definition-defer-judging-60-hz-frame-pacing)                                          | Define the performance gate; defer judging GPUI 60 Hz frame pacing                                             | Accepted (2026-12-21)           |
+| [ADR-010](#adr-010-first-stable-releases-ad-hocunsigned-check-opens-release-page)                                         | First stable releases ad-hoc/unsigned; update check opens the release page (no in-app updater yet)             | Accepted (2026-12-21)           |
+| [ADR-011](#adr-011-session-persistence-off-the-main-thread-with-sequence-ordered-writes)                                  | Session persistence off the main thread with sequence-ordered writes                                           | Accepted                        |
+| [ADR-012](#adr-012-never-start-engines-or-download-without-explicit-user-action)                                          | Never start engines or download without explicit user action; network kill switch                              | Accepted                        |
+| [ADR-013](#adr-013-non-commercial-asset-licensing-keep-all-piece-sets-default-cburnett-vision-model-as-optional-download) | Non-commercial asset licensing: keep all piece sets, default Cburnett, vision model as optional download       | Accepted (2026-12-21)           |
+| [ADR-014](#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)                                          | Remove Tauri import; no automatic migration from En Croissant; keep preview→stable copy                        | Accepted (2026-12-21)           |
+| [ADR-015](#adr-015-never-lose-pgn-content-silently)                                                                       | Never lose PGN content silently: refuse null moves, ask before a save deletes unsupported text                 | Accepted (2026-12-22)           |
 
 ## ADR-001: Native GPUI executable next to the Tauri app
 
@@ -297,6 +297,7 @@ The maintainer decision resolves [R-11](../architecture/11_technical_risks.md)
 and [RISK-12](../requirements/12_risks-assumptions.md).
 
 **Decision.**
+
 - Keep all 25 licensed 2D piece sets, including the non-commercial Staunty set,
   with their `assets/pieces/NOTICE-*` records; change the default piece set to
   Cburnett (`f4c57716`), which is freely licensed. Other sets remain selectable
@@ -385,6 +386,7 @@ parsing went unnoticed. A variation repeating the main-line move even became
 the main line.
 
 **Decision.**
+
 - The parser never merges moves. Only playing a move on the board reuses an
   existing one.
 - Games with null moves (`--`, `Z0`) are refused with a clear message, because

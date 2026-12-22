@@ -53,12 +53,12 @@ installed-build gates are not green. Only `gpui-v*` preview tag runs create
 a **draft** GitHub release; publishing the draft is manual. Stable release
 builds still expect the `tempozug-v*` tag prefix for update checks.
 
-| Runner | Rust target | AIX extension target | Formats / artifacts |
-|---|---|---|---|
-| `macos-latest` | `aarch64-apple-darwin` | `osx_arm64` | `.app`, `.dmg` (and `.app.zip` upload) |
-| `macos-15-intel` | `x86_64-apple-darwin` | `osx_amd64` | `.app`, `.dmg` (and `.app.zip` upload) |
-| `ubuntu-24.04` | `x86_64-unknown-linux-gnu` | `linux_amd64` | `.deb`, `.AppImage` |
-| `windows-latest` | `x86_64-pc-windows-msvc` | `windows_amd64` | NSIS `*-setup.exe` |
+| Runner           | Rust target                | AIX extension target | Formats / artifacts                    |
+| ---------------- | -------------------------- | -------------------- | -------------------------------------- |
+| `macos-latest`   | `aarch64-apple-darwin`     | `osx_arm64`          | `.app`, `.dmg` (and `.app.zip` upload) |
+| `macos-15-intel` | `x86_64-apple-darwin`      | `osx_amd64`          | `.app`, `.dmg` (and `.app.zip` upload) |
+| `ubuntu-24.04`   | `x86_64-unknown-linux-gnu` | `linux_amd64`        | `.deb`, `.AppImage`                    |
+| `windows-latest` | `x86_64-pc-windows-msvc`   | `windows_amd64`      | NSIS `*-setup.exe`                     |
 
 Before packaging, the workflow checks that `Packager.toml`'s version matches
 `apps/ec-gpui/Cargo.toml`, tests every shared crate and rejects `tauri`/`gpui`
@@ -83,12 +83,12 @@ Preview product name is `En Croissant Preview` / package
 `en-croissant-preview`; stable is `Tempozug` / package `tempozug` (after
 `configure-packager.mjs --channel stable`).
 
-| Platform / format | Executable | Resources | Other installed items |
-|---|---|---|---|
-| macOS `.app` (plus `.dmg`) | `<Product>.app/Contents/MacOS/ec-gpui` | `<Product>.app/Contents/Resources/{sound,aixchess.duckdb_extension}` | Entitlements from `src-tauri/Entitlements.plist`; `.pgn` association and URL scheme in the bundle |
-| Linux `.deb` | `/usr/bin/ec-gpui` | `/usr/lib/ec-gpui/{sound,aixchess.duckdb_extension}` | `/usr/share/applications/ec-gpui.desktop` (`Exec=ec-gpui %U`, `.pgn` MIME and scheme handler), hicolor icons |
-| Linux `.AppImage` | `<mount>/usr/bin/ec-gpui` | `<mount>/usr/lib/ec-gpui/...` | Compatibility copy of the AIX extension at `<mount>/usr/libexec/en-croissant/aixchess.duckdb_extension` |
-| Windows NSIS | `<install dir>\ec-gpui.exe` in `$INSTDIR` (default `%LOCALAPPDATA%\En Croissant Preview\` for preview) | Next to the executable | Current-user install mode; `*-setup.exe` installer (documented preview name `ec-gpui_<version>_x64-setup.exe`) |
+| Platform / format          | Executable                                                                                             | Resources                                                            | Other installed items                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| macOS `.app` (plus `.dmg`) | `<Product>.app/Contents/MacOS/ec-gpui`                                                                 | `<Product>.app/Contents/Resources/{sound,aixchess.duckdb_extension}` | Entitlements from `src-tauri/Entitlements.plist`; `.pgn` association and URL scheme in the bundle              |
+| Linux `.deb`               | `/usr/bin/ec-gpui`                                                                                     | `/usr/lib/ec-gpui/{sound,aixchess.duckdb_extension}`                 | `/usr/share/applications/ec-gpui.desktop` (`Exec=ec-gpui %U`, `.pgn` MIME and scheme handler), hicolor icons   |
+| Linux `.AppImage`          | `<mount>/usr/bin/ec-gpui`                                                                              | `<mount>/usr/lib/ec-gpui/...`                                        | Compatibility copy of the AIX extension at `<mount>/usr/libexec/en-croissant/aixchess.duckdb_extension`        |
+| Windows NSIS               | `<install dir>\ec-gpui.exe` in `$INSTDIR` (default `%LOCALAPPDATA%\En Croissant Preview\` for preview) | Next to the executable                                               | Current-user install mode; `*-setup.exe` installer (documented preview name `ec-gpui_<version>_x64-setup.exe`) |
 
 ### Resource Lookup Order
 
@@ -133,30 +133,30 @@ resource directory is installed.
 The profile directory name comes from the build-time channel
 (`apps/ec-gpui/src/brand.rs`), not from the bundle identifier:
 
-| OS | Profile directory |
-|---|---|
-| macOS | `~/Library/Application Support/<profile-dir>` |
-| Windows | `%APPDATA%/<profile-dir>` (backslash separator; fallback `%LOCALAPPDATA%`) |
-| Linux/BSD | `$XDG_CONFIG_HOME/<profile-dir>`, fallback `~/.config/<profile-dir>` |
-| Any | `EC_GPUI_PROFILE` overrides the directory and disables the automatic preview-to-stable migration |
+| OS        | Profile directory                                                                                |
+| --------- | ------------------------------------------------------------------------------------------------ |
+| macOS     | `~/Library/Application Support/<profile-dir>`                                                    |
+| Windows   | `%APPDATA%/<profile-dir>` (backslash separator; fallback `%LOCALAPPDATA%`)                       |
+| Linux/BSD | `$XDG_CONFIG_HOME/<profile-dir>`, fallback `~/.config/<profile-dir>`                             |
+| Any       | `EC_GPUI_PROFILE` overrides the directory and disables the automatic preview-to-stable migration |
 
 `<profile-dir>` is `ec-gpui-preview` for preview and `tempozug` for stable.
 Tauri keeps its own app-data directory under `org.encroissant.app`.
 
-| Store | Location | Content |
-|---|---|---|
-| `preferences.json` | profile dir | Settings, board/engine/report defaults, language, shortcuts |
-| `tabs.json` | profile dir | Session: open tabs and panel state |
-| `window.json` | profile dir | Window size, position, maximized state |
-| `engines.json` | profile dir | Configured UCI engines |
-| `databases.json` | profile dir | Registered databases |
-| `puzzles.json` | profile dir | Puzzle databases and solve state |
-| `accounts.json` | profile dir | Linked account metadata (tokens are in the OS keychain) |
-| `directories.json` | profile dir | File browser directories |
-| `practice/decks.json`, `practice/settings.json` | profile dir | Repertoire practice decks and settings |
-| `instance.json` | profile dir | Single-instance port and random token (mode 0600) |
-| `profile_migration.json` | profile dir | Marker of the one-time preview→stable migration (source path and time) |
-| `<profile>/databases/*.duckdb` | profile dir | Default writable DuckDB databases; databases outside this directory are opened read-only |
+| Store                                                                                               | Location    | Content                                                                                                    |
+| --------------------------------------------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------- |
+| `preferences.json`                                                                                  | profile dir | Settings, board/engine/report defaults, language, shortcuts                                                |
+| `tabs.json`                                                                                         | profile dir | Session: open tabs and panel state                                                                         |
+| `window.json`                                                                                       | profile dir | Window size, position, maximized state                                                                     |
+| `engines.json`                                                                                      | profile dir | Configured UCI engines                                                                                     |
+| `databases.json`                                                                                    | profile dir | Registered databases                                                                                       |
+| `puzzles.json`                                                                                      | profile dir | Puzzle databases and solve state                                                                           |
+| `accounts.json`                                                                                     | profile dir | Linked account metadata (tokens are in the OS keychain)                                                    |
+| `directories.json`                                                                                  | profile dir | File browser directories                                                                                   |
+| `practice/decks.json`, `practice/settings.json`                                                     | profile dir | Repertoire practice decks and settings                                                                     |
+| `instance.json`                                                                                     | profile dir | Single-instance port and random token (mode 0600)                                                          |
+| `profile_migration.json`                                                                            | profile dir | Marker of the one-time preview→stable migration (source path and time)                                     |
+| `<profile>/databases/*.duckdb`                                                                      | profile dir | Default writable DuckDB databases; databases outside this directory are opened read-only                   |
 | `<profile>/models/chessq-lite-v4.safetensors` + `NOTICE-ChessQ`, `LICENSE-ChessQ`, `LICENSE-DINOv2` | profile dir | Optional verified ChessQ board-recognition model and its notice/licence files; not installed by the bundle |
 
 The default documents folder is `Documents/EnCroissant` for preview and
@@ -167,13 +167,13 @@ off the main thread (ADR-011).
 
 ### Coexistence and Migration
 
-| Item | Tauri (shipping) | Preview | Stable: Tempozug |
-|---|---|---|---|
-| Product / package | `en-croissant` | `En Croissant Preview` / `en-croissant-preview` | `Tempozug` / `tempozug` |
-| Bundle identifier | `org.encroissant.app` | `org.encroissant.preview` | `app.tempozug.desktop` |
-| URL scheme | `encroissant://` | `encroissant-preview://` (+ legacy `encroissant://`) | `tempozug://` |
-| Profile directory | Tauri app data dir | `ec-gpui-preview` | `tempozug` |
-| Release tags | `v*` | `gpui-v*` | `tempozug-v*` |
+| Item              | Tauri (shipping)      | Preview                                              | Stable: Tempozug        |
+| ----------------- | --------------------- | ---------------------------------------------------- | ----------------------- |
+| Product / package | `en-croissant`        | `En Croissant Preview` / `en-croissant-preview`      | `Tempozug` / `tempozug` |
+| Bundle identifier | `org.encroissant.app` | `org.encroissant.preview`                            | `app.tempozug.desktop`  |
+| URL scheme        | `encroissant://`      | `encroissant-preview://` (+ legacy `encroissant://`) | `tempozug://`           |
+| Profile directory | Tauri app data dir    | `ec-gpui-preview`                                    | `tempozug`              |
+| Release tags      | `v*`                  | `gpui-v*`                                            | `tempozug-v*`           |
 
 The three identities install side by side without sharing profile data,
 schemes or packages. On first stable launch, if the `tempozug` profile is
@@ -189,11 +189,11 @@ database → Open database** opens external files read-only.
 
 ### Signing, Updates and Channels
 
-| Target | Default (first stable releases, ADR-010) | With repository secrets |
-|---|---|---|
-| macOS `.app` / `.dmg` | Ad-hoc signed with `src-tauri/Entitlements.plist`, not notarised | Certificate imported into a temporary keychain; `APPLE_SIGNING_IDENTITY` replaces `"-"`; notarisation via `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` |
-| Windows NSIS | Unsigned | Optional PFX imported into `Cert:\CurrentUser\My`; `signtool.exe` via certificate thumbprint |
-| Linux `.deb` / `.AppImage` | Unsigned | Unsigned (no Linux signing configured) |
+| Target                     | Default (first stable releases, ADR-010)                         | With repository secrets                                                                                                                                 |
+| -------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS `.app` / `.dmg`      | Ad-hoc signed with `src-tauri/Entitlements.plist`, not notarised | Certificate imported into a temporary keychain; `APPLE_SIGNING_IDENTITY` replaces `"-"`; notarisation via `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` |
+| Windows NSIS               | Unsigned                                                         | Optional PFX imported into `Cert:\CurrentUser\My`; `signtool.exe` via certificate thumbprint                                                            |
+| Linux `.deb` / `.AppImage` | Unsigned                                                         | Unsigned (no Linux signing configured)                                                                                                                  |
 
 Empty or missing secrets are skipped, so the workflow falls back to
 ad-hoc/unsigned automatically. There is no in-app updater or GPUI update feed:

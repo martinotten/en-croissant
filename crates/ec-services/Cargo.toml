@@ -12,11 +12,18 @@ vision = ["dep:candle-core", "dep:candle-nn", "dep:image"]
 candle-core = { version = "0.11.0", optional = true }
 candle-nn = { version = "0.11.0", optional = true }
 ec-domain = { path = "../ec-domain" }
-image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "bmp"], optional = true }
+image = { version = "0.25.10", default-features = false, features = [
+  "png",
+  "jpeg",
+  "webp",
+  "bmp",
+], optional = true }
 serde = { version = "1.0", features = ["derive"] }
 shakmaty = "0.30.0"
 tokio = { version = "1.33", features = ["full"] }
-vampirc-uci = { git = "https://github.com/franciscoBSalgueiro/vampirc-uci", rev = "0d2b70d1e9cc6fb2159717a7252e1e080c25bd53", features = ["serde"] }
+vampirc-uci = { git = "https://github.com/franciscoBSalgueiro/vampirc-uci", rev = "0d2b70d1e9cc6fb2159717a7252e1e080c25bd53", features = [
+  "serde",
+] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

@@ -74,12 +74,12 @@ const boardImageNames = new Set(BOARD_IMAGES_2D);
 
 // Removed 3D piece/board names (and any other stale values) resolve to the
 // default 2D preference instead of pointing at assets that are no longer shipped.
-const pieceSetSchema = z.string().transform((value) =>
-    pieceSetNames.has(value) ? value : DEFAULT_PIECE_SET,
-);
-const boardImageSchema = z.string().transform((value) =>
-    boardImageNames.has(value) ? value : DEFAULT_BOARD_IMAGE,
-);
+const pieceSetSchema = z
+    .string()
+    .transform((value) => (pieceSetNames.has(value) ? value : DEFAULT_PIECE_SET));
+const boardImageSchema = z
+    .string()
+    .transform((value) => (boardImageNames.has(value) ? value : DEFAULT_BOARD_IMAGE));
 
 export const moveMethodAtom = atomWithStorage<"drag" | "select" | "both">("move-method", "both");
 export const pieceAnimationAtom = atomWithStorage<"none" | "fast" | "normal" | "slow">(

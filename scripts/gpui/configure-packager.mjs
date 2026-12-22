@@ -106,14 +106,8 @@ const identities = {
 };
 
 if (channel === "stable") {
-  const brandSource = readFileSync(
-    join(repoRoot, "apps", "ec-gpui", "src", "brand.rs"),
-    "utf8",
-  );
-  const pending =
-    /^pub const STABLE_IDENTITY_PENDING:\s*bool\s*=\s*true\s*;$/m.test(
-      brandSource,
-    );
+  const brandSource = readFileSync(join(repoRoot, "apps", "ec-gpui", "src", "brand.rs"), "utf8");
+  const pending = /^pub const STABLE_IDENTITY_PENDING:\s*bool\s*=\s*true\s*;$/m.test(brandSource);
   const brandPlaceholder = /replace[-_]stable/i.test(brandSource);
   const placeholder = Object.values(identities.stable).some((value) =>
     /replace[-_]stable/i.test(value),
@@ -182,15 +176,13 @@ if (appleIdentity) {
   );
   console.log("Using macOS signing identity from APPLE_SIGNING_IDENTITY.");
 } else {
-  console.log("APPLE_SIGNING_IDENTITY not set; keeping ad-hoc macOS signing (\"-\").");
+  console.log('APPLE_SIGNING_IDENTITY not set; keeping ad-hoc macOS signing ("-").');
 }
 
 const windowsThumbprint =
-  nonEmpty("WINDOWS_CERTIFICATE_THUMBPRINT") ??
-  nonEmpty("IMPORTED_WINDOWS_CERTIFICATE_THUMBPRINT");
+  nonEmpty("WINDOWS_CERTIFICATE_THUMBPRINT") ?? nonEmpty("IMPORTED_WINDOWS_CERTIFICATE_THUMBPRINT");
 if (windowsThumbprint) {
-  const timestampUrl =
-    nonEmpty("WINDOWS_TIMESTAMP_URL") ?? "http://timestamp.digicert.com";
+  const timestampUrl = nonEmpty("WINDOWS_TIMESTAMP_URL") ?? "http://timestamp.digicert.com";
   const sectionPattern = /^\[windows\]\s*$/m;
   if (!sectionPattern.test(content)) {
     content = `${content.trimEnd()}\n\n[windows]\ncertificate-thumbprint = ${JSON.stringify(windowsThumbprint)}\ndigest-algorithm = "sha256"\ntimestamp-url = ${JSON.stringify(timestampUrl)}\n`;
@@ -198,10 +190,7 @@ if (windowsThumbprint) {
     const sectionStart = content.indexOf("[windows]");
     const afterHeader = content.slice(sectionStart);
     const nextHeader = afterHeader.slice("[windows]".length).search(/\n\[/);
-    const end =
-      nextHeader === -1
-        ? content.length
-        : sectionStart + "[windows]".length + nextHeader;
+    const end = nextHeader === -1 ? content.length : sectionStart + "[windows]".length + nextHeader;
     let section = content.slice(sectionStart, end);
     const thumbprintPattern = /^certificate-thumbprint\s*=\s*"[^"\n]*"$/m;
     if (thumbprintPattern.test(section)) {

@@ -94,7 +94,7 @@ lexer API and broad malformed-input fuzzing remain open
   database listing in [`pages/databases.rs`](../../apps/ec-gpui/src/pages/databases.rs)
   and session snapshots in [`session.rs`](../../apps/ec-gpui/src/session.rs).
   Concurrent effects with an ordering requirement (session writes) additionally
-  carry a sequence number (see *Persistence and data safety*).
+  carry a sequence number (see _Persistence and data safety_).
 - **Panic consequence.** The release profile does not set `panic = "abort"`,
   but GPUI's background executor runs tasks through platform callbacks (GCD on
   macOS) that a Rust panic cannot unwind through, so a panic in a background
@@ -108,8 +108,8 @@ lexer API and broad malformed-input fuzzing remain open
 
 ## Persistence and Data Safety
 
-**Profile stores.** Each channel has its own profile directory (see *Profile,
-identity and channels*). Persistent stores include `preferences.json`,
+**Profile stores.** Each channel has its own profile directory (see _Profile,
+identity and channels_). Persistent stores include `preferences.json`,
 `tabs.json` (session), `window.json`, `engines.json`, `databases.json`,
 `database-panel.json`, `puzzles.json`, `accounts.json`, `directories.json`,
 `instance.json`, `practice/decks.json`, `practice/settings.json` and the
@@ -173,15 +173,15 @@ The native app is compiled for one of two channels via the build-time flag
 identity is in
 [`crates/ec-accounts/src/brand.rs`](../../crates/ec-accounts/src/brand.rs).
 
-| Item | Preview (default) | Stable: Tempozug (`EC_GPUI_CHANNEL=stable`) |
-|---|---|---|
-| Display / short name | `En Croissant Preview` / `En Croissant` | `Tempozug` |
-| Bundle id | `org.encroissant.preview` | `app.tempozug.desktop` |
-| Deep link | `encroissant-preview://` (+ legacy `encroissant://`) | `tempozug://` |
-| Profile directory | `ec-gpui-preview` | `tempozug` |
-| Package / installer | `en-croissant-preview` | `tempozug` |
-| Documents folder | `EnCroissant` | `Tempozug` |
-| Release repo / tags | `martinotten/en-croissant` / `gpui-v*` | `martinotten/tempozug` / `tempozug-v*` |
+| Item                 | Preview (default)                                    | Stable: Tempozug (`EC_GPUI_CHANNEL=stable`) |
+| -------------------- | ---------------------------------------------------- | ------------------------------------------- |
+| Display / short name | `En Croissant Preview` / `En Croissant`              | `Tempozug`                                  |
+| Bundle id            | `org.encroissant.preview`                            | `app.tempozug.desktop`                      |
+| Deep link            | `encroissant-preview://` (+ legacy `encroissant://`) | `tempozug://`                               |
+| Profile directory    | `ec-gpui-preview`                                    | `tempozug`                                  |
+| Package / installer  | `en-croissant-preview`                               | `tempozug`                                  |
+| Documents folder     | `EnCroissant`                                        | `Tempozug`                                  |
+| Release repo / tags  | `martinotten/en-croissant` / `gpui-v*`               | `martinotten/tempozug` / `tempozug-v*`      |
 
 Shared network values are identical for both channels: User-Agent token
 `Tempozug`, repo URL `https://github.com/martinotten/tempozug`, Lichess OAuth
@@ -260,8 +260,8 @@ Only one migration remains, and it never reads the Tauri profile.
   [`data.rs`](../../apps/ec-gpui/src/data.rs).
 - **Background panic avoidance.** Background tasks and callbacks are written to
   avoid panics (generation checks, defensive parsing of user-edited
-  preferences/shortcuts); a panic would abort the process (see *Concurrency and
-  threading*).
+  preferences/shortcuts); a panic would abort the process (see _Concurrency and
+  threading_).
 
 ## Security and Privacy
 

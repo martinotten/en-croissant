@@ -11,15 +11,15 @@ identity. **Stable is Tempozug** (decided 2026-12-20), with its own identity so
 it installs alongside Tauri and preview; it never reuses Tauri's
 `org.encroissant.app` / `En Croissant` / `encroissant://` / `en-croissant`:
 
-| Item | Tauri (shipping) | GPUI preview (default) | GPUI stable: Tempozug (`EC_GPUI_CHANNEL=stable`) |
-| --- | --- | --- | --- |
-| Product / short name | `en-croissant` | `En Croissant Preview` / `En Croissant` | `Tempozug` |
-| Bundle identifier | `org.encroissant.app` | `org.encroissant.preview` | `app.tempozug.desktop` |
-| URL scheme | `encroissant://` | `encroissant-preview://` (+ legacy `encroissant://`) | `tempozug://` |
-| Profile directory | Tauri app data dir (`org.encroissant.app`) | `ec-gpui-preview` in the OS config dir | `tempozug` in the OS config dir |
-| Release tag prefix | `v*` (Tauri `release.yml`) | `gpui-v*` | `tempozug-v*` |
-| Release repo | current Tauri repo | `martinotten/en-croissant` (unchanged until rename) | `martinotten/tempozug` (pending GitHub rename) |
-| Update feed | Tauri updater feed | none (`Check for updates` opens `gpui-v*` release page) | none (`Check for updates` opens `tempozug-v*` release page; in-app updater deferred) |
+| Item                 | Tauri (shipping)                           | GPUI preview (default)                                  | GPUI stable: Tempozug (`EC_GPUI_CHANNEL=stable`)                                     |
+| -------------------- | ------------------------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Product / short name | `en-croissant`                             | `En Croissant Preview` / `En Croissant`                 | `Tempozug`                                                                           |
+| Bundle identifier    | `org.encroissant.app`                      | `org.encroissant.preview`                               | `app.tempozug.desktop`                                                               |
+| URL scheme           | `encroissant://`                           | `encroissant-preview://` (+ legacy `encroissant://`)    | `tempozug://`                                                                        |
+| Profile directory    | Tauri app data dir (`org.encroissant.app`) | `ec-gpui-preview` in the OS config dir                  | `tempozug` in the OS config dir                                                      |
+| Release tag prefix   | `v*` (Tauri `release.yml`)                 | `gpui-v*`                                               | `tempozug-v*`                                                                        |
+| Release repo         | current Tauri repo                         | `martinotten/en-croissant` (unchanged until rename)     | `martinotten/tempozug` (pending GitHub rename)                                       |
+| Update feed          | Tauri updater feed                         | none (`Check for updates` opens `gpui-v*` release page) | none (`Check for updates` opens `tempozug-v*` release page; in-app updater deferred) |
 
 Nothing in the GPUI app touches Tauri's profile, URL scheme, updater key or
 update feed. Stable identity values live in the one `stable_identity` block in
@@ -32,7 +32,6 @@ user-facing strings); shared network identity/User-Agent/OAuth values live in
 `Packager.toml` remains preview. Preview release-repo values stay
 `martinotten/en-croissant` on purpose while the GitHub rename is pending
 (GitHub redirects old URLs; preview values can be updated after the rename).
-
 
 ## Rebrand
 
@@ -87,22 +86,22 @@ a waiting/tempo move). The identity is filled in `brand::stable_identity`
 (`STABLE_IDENTITY_PENDING = false`) and mirrored in
 `scripts/gpui/configure-packager.mjs`:
 
-| Identity / value | Stable Tempozug | Preview (unchanged) |
-| --- | --- | --- |
-| Display / short name | `Tempozug` | `En Croissant Preview` / `En Croissant` |
-| Bundle identifier | `app.tempozug.desktop` | `org.encroissant.preview` |
-| Domain | `tempozug.app` (user to register) | — |
-| Lichess OAuth client id | `app.tempozug.desktop` | shared value now Tempozug |
-| Deep-link scheme / name | `tempozug://` / `Tempozug link` | `encroissant-preview://` + legacy `encroissant://` / `En Croissant Preview link` |
-| Profile directory | `tempozug` | `ec-gpui-preview` |
-| Package / deb / installer | `tempozug` | `en-croissant-preview` |
-| Documents folder | `Tempozug` | `EnCroissant` |
-| File association | `Tempozug PGN chess game` / `Tempozug Portable Game Notation chess game` | `PGN chess game` / `Portable Game Notation chess game` |
-| Release repo / endpoints | `martinotten/tempozug` | `martinotten/en-croissant` (leave until rename; redirects work) |
-| Release tag prefix | `tempozug-v*` | `gpui-v*` |
-| User-Agent token / repo | `Tempozug` / `https://github.com/martinotten/tempozug` | same shared ec-accounts values |
-| Keyring service | kept `org.encroissant.accounts` (later migration) | unchanged |
-| Catalog hosts/endpoints | kept `www.encroissant.org` etc. | unchanged |
+| Identity / value          | Stable Tempozug                                                          | Preview (unchanged)                                                              |
+| ------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Display / short name      | `Tempozug`                                                               | `En Croissant Preview` / `En Croissant`                                          |
+| Bundle identifier         | `app.tempozug.desktop`                                                   | `org.encroissant.preview`                                                        |
+| Domain                    | `tempozug.app` (user to register)                                        | —                                                                                |
+| Lichess OAuth client id   | `app.tempozug.desktop`                                                   | shared value now Tempozug                                                        |
+| Deep-link scheme / name   | `tempozug://` / `Tempozug link`                                          | `encroissant-preview://` + legacy `encroissant://` / `En Croissant Preview link` |
+| Profile directory         | `tempozug`                                                               | `ec-gpui-preview`                                                                |
+| Package / deb / installer | `tempozug`                                                               | `en-croissant-preview`                                                           |
+| Documents folder          | `Tempozug`                                                               | `EnCroissant`                                                                    |
+| File association          | `Tempozug PGN chess game` / `Tempozug Portable Game Notation chess game` | `PGN chess game` / `Portable Game Notation chess game`                           |
+| Release repo / endpoints  | `martinotten/tempozug`                                                   | `martinotten/en-croissant` (leave until rename; redirects work)                  |
+| Release tag prefix        | `tempozug-v*`                                                            | `gpui-v*`                                                                        |
+| User-Agent token / repo   | `Tempozug` / `https://github.com/martinotten/tempozug`                   | same shared ec-accounts values                                                   |
+| Keyring service           | kept `org.encroissant.accounts` (later migration)                        | unchanged                                                                        |
+| Catalog hosts/endpoints   | kept `www.encroissant.org` etc.                                          | unchanged                                                                        |
 
 Remaining **user actions** outside this code change:
 
@@ -161,12 +160,12 @@ unless the new version migrates old data. Each migration must read the old
 location **once**, copy/move into the new location safely, and then use only
 the new location (never fall back forever to the old name).
 
-| Value | Current value | One-time migration requirements |
-| --- | --- | --- |
-| Profile directory | preview `ec-gpui-preview`; stable `tempozug` (`PROFILE_DIR_NAME`) | On first stable launch, if the stable `tempozug` profile is missing/empty and the preview directory exists, the known stores (`preferences.json`, `window.json`, `engines.json`, `tabs.json`, `puzzles.json`, `databases.json`, `directories.json`, `accounts.json`, `practice/`) are staged, fsynced, verified (JSON parse + size/hash) and atomically renamed into `tempozug`, with a `profile_migration.json` marker (source + time); preview stays untouched as backup and errors fall back to the welcome screen. Never read the Tauri profile automatically. |
-| Keyring service | kept `org.encroissant.accounts` (`KEYRING_SERVICE`) for Tempozug too | Saved logins keep working. A keychain rename is a later migration: on first credential-store use, if a new service has no token, look up the old service once, write/verify the new entry, and delete the old only after success. Never log or write tokens to plain files. |
-| Default documents folder | preview `Documents/EnCroissant`; stable `Documents/Tempozug` (fallback `$HOME/Tempozug`, `DOCUMENTS_FOLDER_NAME`) | Stable starts with its own `Tempozug` folder and leaves preview/Tauri folders untouched; if a custom `document-dir` is saved it stays as-is. |
-| Deep-link schemes | preview `encroissant-preview://` (plus legacy `encroissant://`); stable `tempozug://` | Stable registers/parses only its own `tempozug://` scheme (never Tauri's `encroissant://` or preview's schemes, so the apps coexist without protocol-handler conflicts). Preview remains unchanged. |
+| Value                    | Current value                                                                                                     | One-time migration requirements                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Profile directory        | preview `ec-gpui-preview`; stable `tempozug` (`PROFILE_DIR_NAME`)                                                 | On first stable launch, if the stable `tempozug` profile is missing/empty and the preview directory exists, the known stores (`preferences.json`, `window.json`, `engines.json`, `tabs.json`, `puzzles.json`, `databases.json`, `directories.json`, `accounts.json`, `practice/`) are staged, fsynced, verified (JSON parse + size/hash) and atomically renamed into `tempozug`, with a `profile_migration.json` marker (source + time); preview stays untouched as backup and errors fall back to the welcome screen. Never read the Tauri profile automatically. |
+| Keyring service          | kept `org.encroissant.accounts` (`KEYRING_SERVICE`) for Tempozug too                                              | Saved logins keep working. A keychain rename is a later migration: on first credential-store use, if a new service has no token, look up the old service once, write/verify the new entry, and delete the old only after success. Never log or write tokens to plain files.                                                                                                                                                                                                                                                                                        |
+| Default documents folder | preview `Documents/EnCroissant`; stable `Documents/Tempozug` (fallback `$HOME/Tempozug`, `DOCUMENTS_FOLDER_NAME`) | Stable starts with its own `Tempozug` folder and leaves preview/Tauri folders untouched; if a custom `document-dir` is saved it stays as-is.                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Deep-link schemes        | preview `encroissant-preview://` (plus legacy `encroissant://`); stable `tempozug://`                             | Stable registers/parses only its own `tempozug://` scheme (never Tauri's `encroissant://` or preview's schemes, so the apps coexist without protocol-handler conflicts). Preview remains unchanged.                                                                                                                                                                                                                                                                                                                                                                |
 
 ## Local build
 
@@ -240,11 +239,11 @@ Path resolution matters:
 
 ## Signing, notarization and updates
 
-| Target | Default | With repository secrets in `.github/workflows/gpui-release.yml` |
-| --- | --- | --- |
-| macOS `.app` / `.dmg` | Ad-hoc signed with `src-tauri/Entitlements.plist` (`signing-identity = "-"`), same entitlement as Tauri (`com.apple.security.cs.disable-library-validation`). Not notarized. | `APPLE_CERTIFICATE` + `APPLE_CERTIFICATE_PASSWORD` import the p12 into a temporary keychain; `APPLE_SIGNING_IDENTITY` replaces `"-"` in `Packager.toml`; `APPLE_ID` + `APPLE_PASSWORD` + `APPLE_TEAM_ID` enable `notarytool` notarization of the `.app` (cargo-packager signs the `.dmg` after creating it). |
-| Windows NSIS | Unsigned. | Optional `WINDOWS_CERTIFICATE` (base64 PFX) + `WINDOWS_CERTIFICATE_PASSWORD` are imported into `Cert:\CurrentUser\My`; `WINDOWS_CERTIFICATE_THUMBPRINT` (or the imported certificate's thumbprint) is written into a temporary `[windows]` table so cargo-packager invokes `signtool.exe` (SHA-256, `http://timestamp.digicert.com` by default, override with `WINDOWS_TIMESTAMP_URL`). |
-| Linux deb / AppImage | Unsigned (no Linux signing configured). | Unsigned. |
+| Target                | Default                                                                                                                                                                      | With repository secrets in `.github/workflows/gpui-release.yml`                                                                                                                                                                                                                                                                                                                         |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS `.app` / `.dmg` | Ad-hoc signed with `src-tauri/Entitlements.plist` (`signing-identity = "-"`), same entitlement as Tauri (`com.apple.security.cs.disable-library-validation`). Not notarized. | `APPLE_CERTIFICATE` + `APPLE_CERTIFICATE_PASSWORD` import the p12 into a temporary keychain; `APPLE_SIGNING_IDENTITY` replaces `"-"` in `Packager.toml`; `APPLE_ID` + `APPLE_PASSWORD` + `APPLE_TEAM_ID` enable `notarytool` notarization of the `.app` (cargo-packager signs the `.dmg` after creating it).                                                                            |
+| Windows NSIS          | Unsigned.                                                                                                                                                                    | Optional `WINDOWS_CERTIFICATE` (base64 PFX) + `WINDOWS_CERTIFICATE_PASSWORD` are imported into `Cert:\CurrentUser\My`; `WINDOWS_CERTIFICATE_THUMBPRINT` (or the imported certificate's thumbprint) is written into a temporary `[windows]` table so cargo-packager invokes `signtool.exe` (SHA-256, `http://timestamp.digicert.com` by default, override with `WINDOWS_TIMESTAMP_URL`). |
+| Linux deb / AppImage  | Unsigned (no Linux signing configured).                                                                                                                                      | Unsigned.                                                                                                                                                                                                                                                                                                                                                                               |
 
 Empty or missing secrets are skipped: the workflow only exports the Apple
 environment variables to cargo-packager when non-empty (cargo-packager treats
@@ -325,34 +324,34 @@ Runtime lookup has two parts:
   3. the repository copy `src-tauri/resources/vision/chessq-lite-v4.safetensors`
      **only in debug builds** (`cfg(debug_assertions)`); release builds never
      use repository paths.
-  Nothing is downloaded automatically. When recognition is requested and the
-  model is missing, a modal explains the feature, 63 MB size, PolyForm
-  Noncommercial 1.0.0 licence, notice and pinned upstream source; Download is
-  the only action that starts a request and respects Settings → Data → Network
-  access (ADR-012). The download uses the shared `ec-accounts` HTTP stack
-  (`HttpClient`/`NetworkClient` stream, `run_in_tokio`, User-Agent,
-  cancellation and progress), writes a temporary file in `<profile>/models/`,
-  fsyncs, verifies the exact size (63,147,914 bytes) and SHA-256
-  (`fd269bcfdefe6208b75490d7ac72524c0970f8212470a88012ce755b5f092d10`), and
-  atomically renames it without overwriting an existing model; a mismatch
-  deletes the temp file. `NOTICE-ChessQ`, `LICENSE-ChessQ` and `LICENSE-DINOv2`
-  are written next to the installed model. The pinned URL is
-  `https://raw.githubusercontent.com/franciscoBSalgueiro/en-croissant/dcfd4fcc5e52e434007656e1c4e56f6a3fcda2ac/src-tauri/resources/vision/chessq-lite-v4.safetensors`
-  (may later move to a Tempozug release asset). Settings → Data shows the
-  "Board recognition model" row with status (installed size or not installed)
-  and Download/Remove buttons.
+     Nothing is downloaded automatically. When recognition is requested and the
+     model is missing, a modal explains the feature, 63 MB size, PolyForm
+     Noncommercial 1.0.0 licence, notice and pinned upstream source; Download is
+     the only action that starts a request and respects Settings → Data → Network
+     access (ADR-012). The download uses the shared `ec-accounts` HTTP stack
+     (`HttpClient`/`NetworkClient` stream, `run_in_tokio`, User-Agent,
+     cancellation and progress), writes a temporary file in `<profile>/models/`,
+     fsyncs, verifies the exact size (63,147,914 bytes) and SHA-256
+     (`fd269bcfdefe6208b75490d7ac72524c0970f8212470a88012ce755b5f092d10`), and
+     atomically renames it without overwriting an existing model; a mismatch
+     deletes the temp file. `NOTICE-ChessQ`, `LICENSE-ChessQ` and `LICENSE-DINOv2`
+     are written next to the installed model. The pinned URL is
+     `https://raw.githubusercontent.com/franciscoBSalgueiro/en-croissant/dcfd4fcc5e52e434007656e1c4e56f6a3fcda2ac/src-tauri/resources/vision/chessq-lite-v4.safetensors`
+     (may later move to a Tempozug release asset). Settings → Data shows the
+     "Board recognition model" row with status (installed size or not installed)
+     and Download/Remove buttons.
 
-| Resource | Platform / format | Packaged location | Runtime lookup result | Status |
-| --- | --- | --- | --- | --- |
-| Sound | macOS `.app` | `Contents/Resources/sound/...` | `Contents/MacOS/../Resources/sound` | Packaged |
-| Sound | Windows NSIS | `<install dir>\sound\...` | `<exe dir>/sound` | Packaged |
-| Sound | Linux `.deb` | `/usr/lib/ec-gpui/sound/...` | `<exe dir>/../lib/ec-gpui/sound` = `/usr/lib/ec-gpui/sound` | Packaged |
-| Sound | Linux AppImage | `<mount>/usr/lib/ec-gpui/sound/...` | `<mount>/usr/bin/../lib/ec-gpui/sound` / `$APPDIR/usr/lib/ec-gpui/sound` | Packaged |
-| AIX extension | macOS `.app` | `Contents/Resources/aixchess.duckdb_extension` | `<exe dir>/../Resources/aixchess.duckdb_extension` | Packaged |
-| AIX extension | Windows NSIS | `<install dir>\aixchess.duckdb_extension` | `<exe dir>/aixchess.duckdb_extension` | Packaged |
-| AIX extension | Linux `.deb` | `/usr/lib/ec-gpui/aixchess.duckdb_extension` | `<exe dir>/../lib/ec-gpui/aixchess.duckdb_extension` | Packaged (legacy deb compatibility copy removed) |
-| AIX extension | Linux AppImage | Canonical `<mount>/usr/lib/ec-gpui/aixchess.duckdb_extension`; `[appimage.files]` copy at `<mount>/usr/libexec/en-croissant/aixchess.duckdb_extension` | canonical path first; legacy `<mount>/usr/libexec/en-croissant/...` fallback | Packaged; AppImage compatibility copy retained |
-| ChessQ vision model | All (optional) | Not packaged; downloaded on explicit click to `<profile>/models/chessq-lite-v4.safetensors` (+ notice/licence files) | `EC_VISION_MODEL` → profile model → repo path (debug only) | Optional download (ADR-013) |
+| Resource            | Platform / format | Packaged location                                                                                                                                      | Runtime lookup result                                                        | Status                                           |
+| ------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------------------------ |
+| Sound               | macOS `.app`      | `Contents/Resources/sound/...`                                                                                                                         | `Contents/MacOS/../Resources/sound`                                          | Packaged                                         |
+| Sound               | Windows NSIS      | `<install dir>\sound\...`                                                                                                                              | `<exe dir>/sound`                                                            | Packaged                                         |
+| Sound               | Linux `.deb`      | `/usr/lib/ec-gpui/sound/...`                                                                                                                           | `<exe dir>/../lib/ec-gpui/sound` = `/usr/lib/ec-gpui/sound`                  | Packaged                                         |
+| Sound               | Linux AppImage    | `<mount>/usr/lib/ec-gpui/sound/...`                                                                                                                    | `<mount>/usr/bin/../lib/ec-gpui/sound` / `$APPDIR/usr/lib/ec-gpui/sound`     | Packaged                                         |
+| AIX extension       | macOS `.app`      | `Contents/Resources/aixchess.duckdb_extension`                                                                                                         | `<exe dir>/../Resources/aixchess.duckdb_extension`                           | Packaged                                         |
+| AIX extension       | Windows NSIS      | `<install dir>\aixchess.duckdb_extension`                                                                                                              | `<exe dir>/aixchess.duckdb_extension`                                        | Packaged                                         |
+| AIX extension       | Linux `.deb`      | `/usr/lib/ec-gpui/aixchess.duckdb_extension`                                                                                                           | `<exe dir>/../lib/ec-gpui/aixchess.duckdb_extension`                         | Packaged (legacy deb compatibility copy removed) |
+| AIX extension       | Linux AppImage    | Canonical `<mount>/usr/lib/ec-gpui/aixchess.duckdb_extension`; `[appimage.files]` copy at `<mount>/usr/libexec/en-croissant/aixchess.duckdb_extension` | canonical path first; legacy `<mount>/usr/libexec/en-croissant/...` fallback | Packaged; AppImage compatibility copy retained   |
+| ChessQ vision model | All (optional)    | Not packaged; downloaded on explicit click to `<profile>/models/chessq-lite-v4.safetensors` (+ notice/licence files)                                   | `EC_VISION_MODEL` → profile model → repo path (debug only)                   | Optional download (ADR-013)                      |
 
 The Linux AIX AppImage compatibility copy stays in `Packager.toml`
 (`[appimage.files]` → `/usr/libexec/en-croissant/aixchess.duckdb_extension`):
@@ -459,21 +458,21 @@ stable release and never uses Tauri's updater keys/feed.
 ### Switch-over checklist
 
 - [x] Stable identity chosen and filled (**Tempozug**, 2026-12-20) in
-  `brand::stable_identity` and the `configure-packager.mjs` mirror; tests
-  enforce distinctness from Tauri and preview.
+      `brand::stable_identity` and the `configure-packager.mjs` mirror; tests
+      enforce distinctness from Tauri and preview.
 - [x] Stable profile migration, stable-specific welcome/update strings, and
-  update-channel tag matching (`gpui-v*` preview vs `tempozug-v*` stable only).
+      update-channel tag matching (`gpui-v*` preview vs `tempozug-v*` stable only).
 - [x] Stable packaging guards pass with the final identity and still reject
-  `STABLE_IDENTITY_PENDING = true` or placeholders.
+      `STABLE_IDENTITY_PENDING = true` or placeholders.
 - [ ] Register `tempozug.app`, rename GitHub repo `martinotten/en-croissant` →
-  `martinotten/tempozug` (preview values can follow after redirects), complete
-  TMview trademark check.
+      `martinotten/tempozug` (preview values can follow after redirects), complete
+      TMview trademark check.
 - [ ] Installed-build rehearsal, performance gates (60 Hz frame pacing
-  deferred), and stable draft release
-  (`tempozug-v*` tag, manual `workflow_dispatch` `channel: stable`; no
-  automatic tag trigger yet).
+      deferred), and stable draft release
+      (`tempozug-v*` tag, manual `workflow_dispatch` `channel: stable`; no
+      automatic tag trigger yet).
 - [ ] Later: in-app updater download/install/rollback and keychain service
-  rename migration (`org.encroissant.accounts` stays for now).
+      rename migration (`org.encroissant.accounts` stays for now).
 
 ## Default switch
 

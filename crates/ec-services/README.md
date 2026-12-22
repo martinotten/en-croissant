@@ -106,6 +106,7 @@ maps these back to its existing `Error` variants.
 
    (`impl From<&ec_services::game_analysis::MoveAnalysis> for ec_domain::AnalysisStep`
    is provided in this crate.)
+
 3. When `changed` (or any analysis was applied), mark the document dirty so the
    normal save/close-confirmation path runs. The tree owns eval comments, NAGs
    and variations; the document owns the dirty flag.

@@ -42,7 +42,7 @@ src-tauri/src/game/
                          mock_app, game_manager_app_state
 ```
 
-Naming: `book.rs` — the crate-root `opening.rs` is the ECO *name lookup*, a
+Naming: `book.rs` — the crate-root `opening.rs` is the ECO _name lookup_, a
 different concern. `engine.rs` pairs with the crate `engine/` module
 (UCI process plumbing) the way `game::engine` pairs with it (task orchestration).
 
@@ -94,13 +94,13 @@ One commit each; gate = `cargo test` (full crate) + clippy for touched files +
 - [x] **2** — `testutil.rs` + `controller.rs` + `pub(crate)` visibility — `4c38f704`
 - [x] **3** — `book.rs` — `9959ebae`
 - [x] **4** — `engine.rs` (+ `game_loop_abandons_when_engine_task_fails` and
-  `game_loop_stops_engines_on_shutdown`, killing the three surviving mutants' call
-  sites and the abandonment winner side; both awaits bounded by `tokio::time::timeout(10s)`
-  after review so a hung `game_loop` fails instead of freezing the suite) — `018c67e6`
-  + review fix
+      `game_loop_stops_engines_on_shutdown`, killing the three surviving mutants' call
+      sites and the abandonment winner side; both awaits bounded by `tokio::time::timeout(10s)`
+      after review so a hung `game_loop` fails instead of freezing the suite) — `018c67e6`
+  - review fix
 - [x] **5** — `manager.rs` + `commands.rs`; `mod.rs` is now a 15-line facade — `70f87aa4`
 - [x] **6** — housekeeping: repowise update/health (all 8 files 10.0/10), mutation rerun
-  130/130 viable (Results below), review fix `eabab231` (bounded `game_loop` awaits)
+      130/130 viable (Results below), review fix `eabab231` (bounded `game_loop` awaits)
 
 ## Results
 
@@ -125,9 +125,9 @@ One commit each; gate = `cargo test` (full crate) + clippy for touched files +
 
 ## Risks
 
-| Risk | Mitigation |
-|---|---|
-| `pub(crate)` blast radius wider than planned | the list above is exhaustive; leftovers surface as compile errors |
-| phase-2 fixture churn | `testutil.rs` lands first inside the phase |
-| spectA bindings drift | diff `generated.ts` after phases 1 and 6 |
-| mutation baseline shifts (new function shapes) | expected; phase 6 regenerates the score |
+| Risk                                           | Mitigation                                                        |
+| ---------------------------------------------- | ----------------------------------------------------------------- |
+| `pub(crate)` blast radius wider than planned   | the list above is exhaustive; leftovers surface as compile errors |
+| phase-2 fixture churn                          | `testutil.rs` lands first inside the phase                        |
+| spectA bindings drift                          | diff `generated.ts` after phases 1 and 6                          |
+| mutation baseline shifts (new function shapes) | expected; phase 6 regenerates the score                           |

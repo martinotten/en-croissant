@@ -19,7 +19,9 @@ function loadTsFsrs() {
     return require("ts-fsrs");
   } catch {
     const candidates = [
-      process.env.NODE_PATH?.split(":").filter(Boolean).map((p) => join(p, "ts-fsrs")) ?? [],
+      process.env.NODE_PATH?.split(":")
+        .filter(Boolean)
+        .map((p) => join(p, "ts-fsrs")) ?? [],
       ["/tmp/opencode/js/node_modules/ts-fsrs"],
     ].flat();
     for (const candidate of candidates) {

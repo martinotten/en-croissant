@@ -92,14 +92,14 @@ Alpine: `apk add alsa-lib-dev`; on Debian/Ubuntu CI:
 
 ## Module layout
 
-| File | Contents |
-| --- | --- |
-| `src/lib.rs` | `SoundPlayer`, `resolve_sound_dir`, cache and public re-exports |
-| `src/selection.rs` | collection list, `SoundKind`, selection and fallback |
-| `src/decode.rs` | rodio/Symphonia MP3 decode into `DecodedAudio` |
-| `src/backend.rs` | `SoundSink`, `PlayRequest`, threaded `RodioSink` |
-| `src/clock.rs` | `SoundClock`, `SystemClock`, `ManualClock` |
-| `tests/sound.rs` | selection table, throttle, fallback, cache, decode tests |
+| File               | Contents                                                        |
+| ------------------ | --------------------------------------------------------------- |
+| `src/lib.rs`       | `SoundPlayer`, `resolve_sound_dir`, cache and public re-exports |
+| `src/selection.rs` | collection list, `SoundKind`, selection and fallback            |
+| `src/decode.rs`    | rodio/Symphonia MP3 decode into `DecodedAudio`                  |
+| `src/backend.rs`   | `SoundSink`, `PlayRequest`, threaded `RodioSink`                |
+| `src/clock.rs`     | `SoundClock`, `SystemClock`, `ManualClock`                      |
+| `tests/sound.rs`   | selection table, throttle, fallback, cache, decode tests        |
 
 ## Tests
 

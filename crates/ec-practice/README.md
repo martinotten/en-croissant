@@ -129,8 +129,8 @@ Tree` stores flat node ids; helpers translate transparently.
   `build_responses`, `split_relevant_rare`, `gap_label`
 - `RepertoireNode` + `RepertoireTreeSource`: all repertoire helpers accept
   either an `ec_domain::Tree` (converted with `halfMoves` derived from root FEN
-  + depth) or a synthetic `RepertoireNode` with explicit `half_moves` (used to
-  port the TS unit tests faithfully).
+  - depth) or a synthetic `RepertoireNode` with explicit `half_moves` (used to
+    port the TS unit tests faithfully).
 
 ### Board hint shapes (`hints`)
 

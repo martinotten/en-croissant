@@ -66,9 +66,9 @@ records, and `assets/vision/` notice/licence texts are embedded in the combined
   paths for dev builds; unit-tested per OS layout).
 - `src/vision_model.rs`, `vision_model_state.rs`, `vision_model_ui.rs`: optional
   ChessQ board-recognition model download (pinned URL/size/SHA-256), temp file
-  + fsync + verification + atomic rename, embedded `assets/vision/` notices,
-  resolution order `EC_VISION_MODEL` → `<profile>/models/…` → debug-only repo
-  path, explicit-consent modal with progress/cancel, and Settings → Data row.
+  - fsync + verification + atomic rename, embedded `assets/vision/` notices,
+    resolution order `EC_VISION_MODEL` → `<profile>/models/…` → debug-only repo
+    path, explicit-consent modal with progress/cancel, and Settings → Data row.
 - `src/sound.rs`: one workspace-wide `ec_sound::SoundPlayer`; SAN cue helper
   and settings application; tests inject a recording sink/manual clock.
 - `src/launch.rs`: CLI / `file://` / `encroissant-preview://` deep-link parsing
@@ -122,7 +122,7 @@ records, and `assets/vision/` notice/licence texts are embedded in the combined
   and positions/logs modals, settings and `practice/decks.json` persistence.
 - `src/board.rs`: combined asset source (pieces and icons) and board helpers.
 - `pages/play.rs`: Play tab (`PlayTab`) and shared `PlayService` Tokio runtime
-  + `ec-game::GameManager`; setup form, clocks, live board and analysis handoff.
+  - `ec-game::GameManager`; setup form, clocks, live board and analysis handoff.
 - `pages/puzzles.rs`: DuckDB puzzle databases through `ec-puzzles`, solving
   flow, persisted puzzle settings/session, puzzle board and the Add Database
   catalog/file dialogs.
@@ -456,7 +456,6 @@ development builds. The optional ChessQ model resolves separately
   sides, and puzzle solve/reply/replay; one workspace player owns the throttle
   and decode cache.
 
-
 ## Verify
 
 ```sh
@@ -690,8 +689,9 @@ build and uses an existing binary (useful for testing the script under Xvfb).
 
 If `/Applications/En Croissant.app` exists and is not already running, a
 single non-repeat run also reports the best-effort Tauri cold start (`open -a`
-+ window poll; may need Accessibility permission) and sampled peak RSS (`ps -o
-rss`), clearly labelled as informational.
+
+- window poll; may need Accessibility permission) and sampled peak RSS (`ps -o
+  rss`), clearly labelled as informational.
 
 ### Direct invocation
 
@@ -748,9 +748,9 @@ directory at quit, else `"unknown"`).
   Percentiles use linear interpolation; the >16.7 ms percentage is strictly
   greater than 16.7. Empty categories report `count: 0` and zeroes (pacing
   fields are `null` when the display refresh interval is unknown).
-- **Jitter-tolerant pacing rule**: an interval is *late* when it is longer
+- **Jitter-tolerant pacing rule**: an interval is _late_ when it is longer
   than one refresh period but shorter than two periods minus 1.5 ms; it is
-  merged with the immediately following *fast* interval (shorter than one
+  merged with the immediately following _fast_ interval (shorter than one
   refresh period) when their sum is within ±1.5 ms of an integer multiple `k`
   of the refresh period. The pair contributes one paced interval of `sum / k`
   (for 60 Hz jitter pairs like 22 + 11.3 ms this is 16.67 ms). Genuine
@@ -803,12 +803,23 @@ directory at quit, else `"unknown"`).
   "synthetic_autodrag": false,
   "summary": {
     "dragging_and_analysing": {
-      "count": 1800, "mean_ms": 9.4, "p50_ms": 8.4, "p95_ms": 15.2,
-      "p99_ms": 17.1, "max_ms": 22.0, "pct_over_16_7": 4.2,
-      "cpu_mean_ms": 2.1, "cpu_p50_ms": 1.9, "cpu_p95_ms": 4.0,
-      "cpu_p99_ms": 5.5, "cpu_max_ms": 9.0,
-      "refresh_interval_ms": 8.333, "expected_frames": 1800.0,
-      "missed_frames": 0, "missed_pct": 0.0, "p95_paced_ms": 8.4
+      "count": 1800,
+      "mean_ms": 9.4,
+      "p50_ms": 8.4,
+      "p95_ms": 15.2,
+      "p99_ms": 17.1,
+      "max_ms": 22.0,
+      "pct_over_16_7": 4.2,
+      "cpu_mean_ms": 2.1,
+      "cpu_p50_ms": 1.9,
+      "cpu_p95_ms": 4.0,
+      "cpu_p99_ms": 5.5,
+      "cpu_max_ms": 9.0,
+      "refresh_interval_ms": 8.333,
+      "expected_frames": 1800.0,
+      "missed_frames": 0,
+      "missed_pct": 0.0,
+      "p95_paced_ms": 8.4
     },
     "dragging": { "…": "…" },
     "analysing": { "…": "…" },
@@ -825,7 +836,14 @@ directory at quit, else `"unknown"`).
     }
   },
   "frames": [
-    { "t_ms": 412.3, "interval_ms": 16.7, "cpu_ms": 1.2, "dragging": false, "analysing": false, "scrolling": false }
+    {
+      "t_ms": 412.3,
+      "interval_ms": 16.7,
+      "cpu_ms": 1.2,
+      "dragging": false,
+      "analysing": false,
+      "scrolling": false
+    }
   ]
 }
 ```

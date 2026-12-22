@@ -202,9 +202,7 @@ const buildCases = [
   { name: "white-start-after-e4-e5-nf3", color: "white", start: [0, 0, 0] },
 ].map((testCase) => ({
   ...testCase,
-  positions: positionsToStorage(
-    buildFromTree(tsTree, testCase.color, testCase.start),
-  ),
+  positions: positionsToStorage(buildFromTree(tsTree, testCase.color, testCase.start)),
 }));
 
 // ---------------------------------------------------------------------------
@@ -464,12 +462,7 @@ function simulateSession(mode, events) {
         const autoDifficulty = event.autoDifficulty ?? "none";
         if (autoDifficulty !== "none") {
           const card = deck.positions[selectedIndex];
-          updateCardPerformance(
-            setDeck,
-            selectedIndex,
-            card.card,
-            Number(autoDifficulty),
-          );
+          updateCardPerformance(setDeck, selectedIndex, card.card, Number(autoDifficulty));
           recordAnswer();
           newPractice(at, {
             mode: stats.mode,
@@ -524,9 +517,7 @@ function simulateSession(mode, events) {
       at,
       action,
       ...(event.grade !== undefined ? { grade: event.grade } : {}),
-      ...(event.autoDifficulty !== undefined
-        ? { autoDifficulty: event.autoDifficulty }
-        : {}),
+      ...(event.autoDifficulty !== undefined ? { autoDifficulty: event.autoDifficulty } : {}),
       ...(event.playedMove !== undefined ? { playedMove: event.playedMove } : {}),
       expected: {
         selected,
