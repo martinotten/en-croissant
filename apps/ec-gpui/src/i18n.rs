@@ -1624,6 +1624,10 @@ const EN: &[(&str, &str)] = &[
     ("report.generated", "Report generated"),
     ("report.cancelling", "Cancelling…"),
     ("report.cancelled", "Report cancelled."),
+    (
+        "report.partial",
+        "The moves changed during the report. Only the unchanged part was evaluated.",
+    ),
     ("report.positions", "{done} of {total} positions"),
     ("report.engine_required", "Engine is required"),
     ("report.invalid_value", "Value must be a positive number"),
@@ -2539,6 +2543,10 @@ const DE: &[(&str, &str)] = &[
     ("report.generated", "Bericht erstellt"),
     ("report.cancelling", "Wird abgebrochen…"),
     ("report.cancelled", "Bericht abgebrochen."),
+    (
+        "report.partial",
+        "Die Züge wurden während des Berichts geändert. Nur der unveränderte Teil wurde bewertet.",
+    ),
     ("report.positions", "{done} von {total} Stellungen"),
     ("report.engine_required", "Engine ist erforderlich"),
     (
@@ -3544,6 +3552,10 @@ const FR: &[(&str, &str)] = &[
     ("report.generated", "Rapport généré"),
     ("report.cancelling", "Annulation…"),
     ("report.cancelled", "Rapport annulé."),
+    (
+        "report.partial",
+        "Les coups ont changé pendant le rapport. Seule la partie inchangée a été évaluée.",
+    ),
     ("report.positions", "{done} sur {total} positions"),
     ("report.engine_required", "Un moteur est requis"),
     (

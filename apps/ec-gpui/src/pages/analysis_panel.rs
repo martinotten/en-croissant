@@ -223,7 +223,7 @@ pub(crate) fn cloud_evaluation_lines(
         },
     };
     let turn = pos.turn();
-    let nodes = (evaluation.knodes * 1000.0).clamp(0.0, u32::MAX as f64) as u32;
+    let nodes = (evaluation.knodes * 1000.0).max(0.0) as u64;
     let depth = evaluation.depth.max(0.0).round() as u32;
     let mut lines = Vec::new();
     for (index, pv) in evaluation.pvs.iter().enumerate() {
@@ -387,7 +387,7 @@ pub(crate) struct AnalysisPanelState {
 
 // --- formatting helpers ----------------------------------------------------
 
-pub(crate) fn format_nodes(nodes: u32, decimals: usize) -> String {
+pub(crate) fn format_nodes(nodes: u64, decimals: usize) -> String {
     const UNITS: [&str; 5] = ["", "k", "M", "B", "T"];
     let mut value = nodes as f64;
     let mut unit = 0usize;
@@ -1682,8 +1682,7 @@ impl Workspace {
             });
         });
         if !last_san.is_empty() {
-            let (capture, check) = crate::sound::san_cue(&last_san);
-            self.sound.play(capture, check);
+            self.sound.play(ec_sound::MoveCue::from_san(&last_san));
         }
         self.refresh(true, cx);
     }
@@ -2165,7 +2164,7 @@ impl Workspace {
                         .tooltip(tooltip_owned(
                             t("How fast the engine is running").to_string(),
                         ))
-                        .child(format!("{}n/s", format_nodes(best.nps, 1))),
+                        .child(format!("{}n/s", format_nodes(u64::from(best.nps), 1))),
                 );
             }
         }
@@ -3200,6 +3199,7 @@ mod tests {
         assert_eq!(format_nodes(999, 2), "999.00");
         assert_eq!(format_nodes(1_500, 2), "1.50k");
         assert_eq!(format_nodes(1_234_567, 2), "1.23M");
+        assert_eq!(format_nodes(10_400_457_464, 2), "10.40B");
         assert_eq!(format_bytes(0, 2), "0 Bytes");
         assert_eq!(format_bytes(1024, 2), "1 KB");
         assert_eq!(format_bytes(256 * 1024 * 1024, 2), "256 MB");

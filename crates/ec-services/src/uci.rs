@@ -16,7 +16,7 @@ use vampirc_uci::{
 /// Parsed UCI `info` line, independent of any UI/serde DTO.
 #[derive(Debug, Default, Clone)]
 pub struct ParsedInfo {
-    pub nodes: u32,
+    pub nodes: u64,
     pub depth: u32,
     pub seldepth: u32,
     pub score: Score,
@@ -92,7 +92,7 @@ pub struct AnalysisLine {
     pub score: AnalysisScore,
     pub depth: u32,
     pub seldepth: u32,
-    pub nodes: u32,
+    pub nodes: u64,
     pub nps: u32,
     /// Principal variation in UCI notation.
     pub pv_uci: Vec<String>,
@@ -242,7 +242,7 @@ pub fn parse_uci_attrs_from_position(
                 }
             }
             UciInfoAttribute::Nps(nps) => parsed.nps = nps as u32,
-            UciInfoAttribute::Nodes(nodes) => parsed.nodes = nodes as u32,
+            UciInfoAttribute::Nodes(nodes) => parsed.nodes = nodes,
             UciInfoAttribute::Depth(depth) => parsed.depth = depth,
             UciInfoAttribute::SelDepth(seldepth) => parsed.seldepth = seldepth,
             UciInfoAttribute::MultiPv(multipv) => parsed.multipv = multipv,
@@ -318,6 +318,19 @@ mod tests {
         assert_eq!(line.multipv, 1);
         assert!((line.win_chance - 50.0).abs() < 1e-9);
         assert_eq!(line.wdl, None);
+    }
+
+    #[test]
+    fn node_counts_above_u32_max_are_kept() {
+        let vampirc_uci::UciMessage::Info(attrs) = vampirc_uci::parse_one(
+            "info depth 40 nodes 10400457464 nps 9000000 score cp 20 pv e2e4",
+        ) else {
+            panic!("not an info line");
+        };
+        let parsed = parse_uci_attrs_from_position(attrs, Chess::default()).unwrap();
+        assert_eq!(parsed.nodes, 10_400_457_464);
+        let line = AnalysisLine::from_parsed(&parsed).unwrap();
+        assert_eq!(line.nodes, 10_400_457_464);
     }
 
     #[test]

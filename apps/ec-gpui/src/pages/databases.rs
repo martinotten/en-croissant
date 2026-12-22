@@ -1187,9 +1187,9 @@ impl Databases {
             player1: make(cx, "db-filter-player1", "Player 1", "Player 1"),
             player2: make(cx, "db-filter-player2", "Player 2", "Player 2"),
             elo1_min: make(cx, "db-filter-elo1-min", "Player 1 minimum ELO", "0"),
-            elo1_max: make(cx, "db-filter-elo1-max", "Player 1 maximum ELO", "3000"),
+            elo1_max: make(cx, "db-filter-elo1-max", "Player 1 maximum ELO", "4000"),
             elo2_min: make(cx, "db-filter-elo2-min", "Player 2 minimum ELO", "0"),
-            elo2_max: make(cx, "db-filter-elo2-max", "Player 2 maximum ELO", "3000"),
+            elo2_max: make(cx, "db-filter-elo2-max", "Player 2 maximum ELO", "4000"),
             event: make(cx, "db-filter-event", "Tournament or event", "Event"),
             from: make(cx, "db-filter-from", "From date", "From"),
             to: make(cx, "db-filter-to", "To date", "To"),
@@ -1653,6 +1653,10 @@ fn parse_elo_bound(value: &str, default: i32, label: &str) -> Result<i32, String
         .map_err(|_| format!("{}: {label}", t("Invalid ELO range")))
 }
 
+/// Upper bound used when a maximum ELO is left empty. Engine games go well
+/// beyond 3000.
+const MAX_ELO: i32 = 4000;
+
 /// Builds the local `search_position` / `query_games` GameQuery from the
 /// panel filters and the board position (React `fetchOpening` local branch).
 fn build_local_panel_query(
@@ -1665,19 +1669,19 @@ fn build_local_panel_query(
     let tournament = options.tournament.trim().to_string();
     let range1 = {
         let min = parse_elo_bound(&options.elo1_min, 0, t("Min ELO"))?;
-        let max = parse_elo_bound(&options.elo1_max, 3000, t("Max ELO"))?;
+        let max = parse_elo_bound(&options.elo1_max, MAX_ELO, t("Max ELO"))?;
         if min < 0 || max < 0 || min > max {
             return Err(t("Invalid ELO range").to_string());
         }
-        (min != 0 || max != 3000).then_some((min, max))
+        (min != 0 || max != MAX_ELO).then_some((min, max))
     };
     let range2 = {
         let min = parse_elo_bound(&options.elo2_min, 0, t("Min ELO"))?;
-        let max = parse_elo_bound(&options.elo2_max, 3000, t("Max ELO"))?;
+        let max = parse_elo_bound(&options.elo2_max, MAX_ELO, t("Max ELO"))?;
         if min < 0 || max < 0 || min > max {
             return Err(t("Invalid ELO range").to_string());
         }
-        (min != 0 || max != 3000).then_some((min, max))
+        (min != 0 || max != MAX_ELO).then_some((min, max))
     };
     let start_date = normalize_date(&options.start_date)?;
     let end_date = normalize_date(&options.end_date)?;
@@ -1854,7 +1858,7 @@ fn parse_elo_range(min: &str, max: &str) -> Result<Option<(i32, i32)>, String> {
             .map_err(|_| t("Invalid ELO range").to_string())?
     };
     let max = if max.is_empty() {
-        3000
+        MAX_ELO
     } else {
         max.parse::<i32>()
             .map_err(|_| t("Invalid ELO range").to_string())?
@@ -1862,7 +1866,7 @@ fn parse_elo_range(min: &str, max: &str) -> Result<Option<(i32, i32)>, String> {
     if min < 0 || max < 0 || min > max {
         return Err(t("Invalid ELO range").to_string());
     }
-    if min == 0 && max == 3000 {
+    if min == 0 && max == MAX_ELO {
         Ok(None)
     } else {
         Ok(Some((min, max)))
@@ -15839,6 +15843,20 @@ mod tests {
             ..options.clone()
         };
         assert!(build_local_panel_query(&invalid_elo, fen, None).is_err());
+        let engine_elo = LocalPanelOptions {
+            elo1_min: "3200".into(),
+            elo1_max: String::new(),
+            ..options.clone()
+        };
+        assert_eq!(
+            build_local_panel_query(&engine_elo, fen, None)
+                .unwrap()
+                .range1,
+            Some((3200, 4000))
+        );
+        assert_eq!(parse_elo_range("3200", ""), Ok(Some((3200, 4000))));
+        assert_eq!(parse_elo_range("", "3000"), Ok(Some((0, 3000))));
+        assert_eq!(parse_elo_range("", ""), Ok(None));
         let ordered = LocalPanelOptions {
             start_date: "2026-02-01".into(),
             end_date: "2026-01-01".into(),

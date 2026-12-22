@@ -430,6 +430,35 @@ impl Tree {
         }
         changed
     }
+
+    /// FENs of the main line, root first.
+    pub fn mainline_fens(&self) -> Vec<String> {
+        let mut fens = Vec::new();
+        let mut cur = Some(0usize);
+        while let Some(node) = cur.and_then(|index| self.nodes.get(index)) {
+            fens.push(node.fen.clone());
+            cur = node.children.first().copied();
+        }
+        fens
+    }
+
+    /// The part of a report that still fits the main line, given the
+    /// [`Tree::mainline_fens`] the report was started on. Steps are matched to
+    /// nodes by index, so everything after the first changed position belongs
+    /// to other moves and must not reach [`Tree::apply_analysis`].
+    pub fn matching_analysis<'a>(
+        &self,
+        analysis: &'a [AnalysisStep],
+        analysed_fens: &[String],
+    ) -> &'a [AnalysisStep] {
+        let matching = self
+            .mainline_fens()
+            .iter()
+            .zip(analysed_fens)
+            .take_while(|(current, analysed)| current == analysed)
+            .count();
+        &analysis[..matching.min(analysis.len())]
+    }
 }
 
 #[cfg(test)]
@@ -730,6 +759,30 @@ mod tests {
             ),
             ""
         );
+    }
+
+    #[test]
+    fn matching_analysis_stops_at_the_first_changed_move() {
+        let analysed = tree_with_moves(&["e4", "e5", "Nf3"]);
+        let fens = analysed.mainline_fens();
+        assert_eq!(fens.len(), 4);
+        let steps: Vec<_> = [20.0, 30.0, 40.0, 50.0].map(|cp| step("e2e4", cp)).into();
+
+        assert_eq!(analysed.matching_analysis(&steps, &fens).len(), 4);
+        // Playing on keeps every result valid.
+        let longer = tree_with_moves(&["e4", "e5", "Nf3", "Nc6"]);
+        assert_eq!(longer.matching_analysis(&steps, &fens).len(), 4);
+
+        let mut changed = tree_with_moves(&["e4", "c5", "Nf3"]);
+        let matching = changed.matching_analysis(&steps, &fens);
+        assert_eq!(matching.len(), 2);
+        changed.apply_analysis(matching, ApplyOptions::default());
+        assert_eq!(changed.nodes()[1].score, Some(score(30.0)));
+        assert_eq!(changed.nodes()[2].score, None);
+        assert_eq!(changed.nodes()[3].score, None);
+
+        let other = Tree::from_fen("4k3/8/8/8/8/8/8/4K2R w - - 0 1").unwrap();
+        assert!(other.matching_analysis(&steps, &fens).is_empty());
     }
 
     #[test]

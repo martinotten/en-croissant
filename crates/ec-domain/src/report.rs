@@ -354,6 +354,32 @@ pub fn node_score(node: &Node) -> Option<ScoreValue> {
         .or_else(|| crate::score_from_comments(&node.comments))
 }
 
+/// Gives a `#0` score the sign of the side that delivered mate in `fen`.
+///
+/// `[%eval #0]` does not say who won, so the winner has to come from the
+/// position. The stored score stays `#0` for the PGN round trip; the returned
+/// `Mate(1)` / `Mate(-1)` is only for consumers that look at the sign. Any
+/// other score, and `#0` outside a checkmate, is returned unchanged.
+pub fn resolve_mate_score(score: ScoreValue, fen: &str) -> ScoreValue {
+    if score != ScoreValue::Mate(0) {
+        return score;
+    }
+    match position_from_fen(fen) {
+        Ok(position) if position.is_checkmate() => {
+            ScoreValue::Mate(if position.turn() == Color::White {
+                -1
+            } else {
+                1
+            })
+        }
+        _ => score,
+    }
+}
+
+fn resolved_node_score(node: &Node) -> Option<ScoreValue> {
+    node_score(node).map(|score| resolve_mate_score(score, &node.fen))
+}
+
 /// The WDL triple attached to a [`Node`] in memory (tenths of a percent,
 /// matching React's `node.score.wdl` and [`EvalChartPoint::wdl`]). React's PGN
 /// parser and exporter do not carry WDL, so values are `None` after a PGN
@@ -630,14 +656,13 @@ fn move_label(node: &Node, move_number: u32, annotations: &[&str]) -> String {
     format!("{move_number}.{dots} {}{}", node.san, annotations.join(","))
 }
 
-fn react_y_value(score: ScoreValue) -> f64 {
-    let cp = match score {
-        ScoreValue::Cp(cp) => cp,
-        ScoreValue::Mate(mate) => {
-            return if mate > 0 { 1.0 } else { -1.0 };
-        }
-    };
-    2.0 / (1.0 + (-0.004 * cp).exp()) - 1.0
+/// Chart height of a score, `None` for a `#0` whose winner is unknown.
+fn react_y_value(score: ScoreValue) -> Option<f64> {
+    match score {
+        ScoreValue::Cp(cp) => Some(2.0 / (1.0 + (-0.004 * cp).exp()) - 1.0),
+        ScoreValue::Mate(0) => None,
+        ScoreValue::Mate(mate) => Some(if mate > 0 { 1.0 } else { -1.0 }),
+    }
 }
 
 /// React `gradientOffset(data)`: fraction of the area chart above zero.
@@ -704,14 +729,18 @@ pub fn eval_chart_series_with_wdl(
         let annotation_color = info.and_then(|info| info.color).unwrap_or("gray");
         let is_basic = info.is_some_and(|info| info.group == Some(AnnotationGroup::Basic));
         let score = node_score(node);
-        let cp = score.map(|score| normalize_score(score, Color::White));
+        let resolved = resolved_node_score(node);
+        let cp = resolved.map(|score| normalize_score(score, Color::White));
         let mate = match score {
             Some(ScoreValue::Mate(mate)) => Some(mate),
             _ => None,
         };
         let mut terminal = None;
-        let y_value = if let Some(score) = score {
-            Some(react_y_value(score))
+        let y_value = if let Some(resolved) = resolved {
+            if score != Some(resolved) {
+                terminal = Some(TerminalKind::Checkmate);
+            }
+            react_y_value(resolved)
         } else if node.children.is_empty() {
             match position_from_fen(&node.fen) {
                 Ok(position) if position.is_checkmate() => {
@@ -1033,7 +1062,10 @@ pub fn get_game_stats(tree: &Tree) -> GameStats {
     let mut black_cpl = Vec::new();
     let mut white_accuracies = Vec::new();
     let mut black_accuracies = Vec::new();
-    let mut prev_score = nodes.first().and_then(node_score).unwrap_or(INITIAL_SCORE);
+    let mut prev_score = nodes
+        .first()
+        .and_then(resolved_node_score)
+        .unwrap_or(INITIAL_SCORE);
 
     for (index, &node_id) in line.iter().enumerate() {
         let node = &nodes[node_id];
@@ -1060,7 +1092,7 @@ pub fn get_game_stats(tree: &Tree) -> GameStats {
         } else {
             Color::Black
         };
-        if let Some(score) = node_score(node) {
+        if let Some(score) = resolved_node_score(node) {
             let cpl = get_cp_loss(prev_score, score, color);
             let accuracy = get_accuracy(prev_score, score, color);
             if white_moved {
@@ -1291,11 +1323,35 @@ mod tests {
     }
 
     #[test]
-    fn zero_mate_chart_y_is_minus_one_and_cp_is_zero() {
+    fn zero_mate_counts_for_the_side_that_delivered_mate() {
+        let white_mates = "1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 {[%eval #1]} 4. Qxf7# {[%eval #0]} 1-0";
+        let black_mates = "1. f3 e5 2. g4 {[%eval #-1]} Qh4# {[%eval #0]} 0-1";
+        for (pgn, sign) in [(white_mates, 1.0), (black_mates, -1.0)] {
+            let game = tree(pgn);
+            let series = eval_chart_series(&game, EvalChartMode::Cp);
+            let last = series.points.last().unwrap();
+            assert_eq!(last.score, Some(ScoreValue::Mate(0)));
+            assert_eq!(last.mate, Some(0));
+            assert_eq!(last.terminal, Some(TerminalKind::Checkmate));
+            close(last.y_value.unwrap(), sign);
+            close(last.cp.unwrap(), sign * 1000.0);
+            assert!(game.to_pgn().contains("[%eval #0]"));
+        }
+
+        // The mating move is flawless, not a blunder.
+        let stats = get_game_stats(&tree(white_mates));
+        close(stats.white_cpl, 0.0);
+        close(stats.white_accuracy, 100.0);
+    }
+
+    #[test]
+    fn zero_mate_without_a_checkmate_is_a_chart_gap() {
         let series = eval_chart_series(&tree("1. e4 {[%eval #0]} *"), EvalChartMode::Cp);
-        assert_eq!(series.points[0].mate, Some(0));
-        close(series.points[0].cp.unwrap(), 0.0);
-        close(series.points[0].y_value.unwrap(), -1.0);
+        let point = &series.points[0];
+        assert_eq!(point.mate, Some(0));
+        assert_eq!(point.terminal, None);
+        assert_eq!(point.y_value, None);
+        close(point.cp.unwrap(), 0.0);
     }
 
     #[test]

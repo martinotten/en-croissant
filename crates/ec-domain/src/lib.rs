@@ -37,10 +37,10 @@ pub use report::{
     basic_annotation_index, eval_chart_series, eval_chart_series_with_wdl, get_game_phases,
     get_game_phases_for_tree, get_game_stats, gradient_offset, harmonic_mean, is_basic_annotation,
     majors_and_minors, mean, mixedness, mixedness_region_score, node_score, node_wdl,
-    parse_eval_comment, AnnotationGroup, AnnotationInfo, AnnotationRow, EvalChartMode,
-    EvalChartPlotValue, EvalChartPoint, EvalChartSeries, GamePhase, GamePhases, GameStats,
-    PhaseMarker, TerminalKind, ADVANTAGE_ANNOTATIONS, ANNOTATION_INFO, BASIC_ANNOTATIONS,
-    ENDGAME_LABEL_KEY, EXTRA_ANNOTATIONS, INITIAL_SCORE, MIDDLEGAME_LABEL_KEY,
+    parse_eval_comment, resolve_mate_score, AnnotationGroup, AnnotationInfo, AnnotationRow,
+    EvalChartMode, EvalChartPlotValue, EvalChartPoint, EvalChartSeries, GamePhase, GamePhases,
+    GameStats, PhaseMarker, TerminalKind, ADVANTAGE_ANNOTATIONS, ANNOTATION_INFO,
+    BASIC_ANNOTATIONS, ENDGAME_LABEL_KEY, EXTRA_ANNOTATIONS, INITIAL_SCORE, MIDDLEGAME_LABEL_KEY,
 };
 pub use source::unsupported_content;
 
