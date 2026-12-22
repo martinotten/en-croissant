@@ -389,29 +389,30 @@ pub(crate) fn open_external_url(url: &str) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err(format!("invalid URL: {url}"));
     }
-    #[cfg(target_os = "windows")]
-    {
-        return Command::new("cmd")
-            .args(["/C", "start", "", url])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map(|_| ())
-            .map_err(|error| format!("failed to open browser: {error}"));
-    }
-    #[cfg(target_os = "macos")]
-    let mut command = Command::new("open");
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    let mut command = Command::new("xdg-open");
-    command
-        .arg(url)
+    browser_command(url)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map(|_| ())
         .map_err(|error| format!("failed to open browser: {error}"))
+}
+
+fn browser_command(url: &str) -> Command {
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        // Not `cmd /C start`: cmd ends the URL at the first `&`, which every
+        // OAuth URL contains, and runs the rest as another command.
+        let mut command = Command::new("rundll32");
+        command.arg("url.dll,FileProtocolHandler");
+        command
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = Command::new("open");
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let mut command = Command::new("xdg-open");
+    command.arg(url);
+    command
 }
 
 fn spawn_runtime_call<T, Fut>(
@@ -4780,5 +4781,13 @@ mod tests {
         assert_eq!(get_time_control("Lichess", "600+5"), "rapid");
         assert_eq!(get_time_control("Lichess", "1/2"), "daily");
         assert_eq!(get_time_control("Lichess", "-"), "correspondence");
+    }
+
+    #[test]
+    fn browser_receives_the_whole_url_without_a_shell() {
+        let url = "https://lichess.org/oauth?response_type=code&state=a&scope=b";
+        let command = browser_command(url);
+        assert_ne!(command.get_program(), "cmd");
+        assert_eq!(command.get_args().last(), Some(std::ffi::OsStr::new(url)));
     }
 }

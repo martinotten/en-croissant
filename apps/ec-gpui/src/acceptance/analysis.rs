@@ -1,5 +1,7 @@
 use super::*;
+#[cfg(unix)]
 use crate::pages::analysis_panel::TabEngineSettings;
+#[cfg(unix)]
 use ec_domain::Tree;
 use gpui::TestAppContext;
 
@@ -235,6 +237,7 @@ fn analysis_gate_edit_save_reopen_undo_redo_and_failures(cx: &mut TestAppContext
     }
 }
 
+#[cfg(unix)]
 fn scripted_engine(dir: &Path) -> PathBuf {
     write_script(
         dir,
@@ -254,6 +257,7 @@ done
     )
 }
 
+#[cfg(unix)]
 #[gpui::test]
 fn two_tabs_analyse_independently(cx: &mut TestAppContext) {
     let profile = crate::canonical_tempdir().unwrap();

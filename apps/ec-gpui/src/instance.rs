@@ -240,6 +240,9 @@ fn validate_cwd(cwd: &std::ffi::OsStr) -> Result<PathBuf, String> {
 }
 
 fn handle_connection(mut stream: TcpStream, token: &str, inbox: &LaunchInbox) {
+    // macOS and Windows hand down the listener's non-blocking mode. Reading
+    // before the request has arrived would then fail instead of waiting.
+    let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
     let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
     let mut bytes = Vec::new();
@@ -463,19 +466,20 @@ mod tests {
 
         // Missing endpoint -> not forwarded.
         let other = root.path().join("no-endpoint");
-        assert!(!forward(&other, &[OsString::from("a.pgn")], Path::new("/work")).unwrap());
+        let work = root.path();
+        assert!(!forward(&other, &[OsString::from("a.pgn")], work).unwrap());
 
         let sent = vec![
             OsString::from("--open"),
             OsString::from("games/a b.pgn"),
             OsString::from("encroissant-preview://import?url=https%3A%2F%2Flichess.org%2Fabc"),
         ];
-        assert!(forward(&dir, &sent, Path::new("/work")).unwrap());
+        assert!(forward(&dir, &sent, work).unwrap());
         let items = wait_for_inbox(&inbox);
         assert_eq!(items.len(), 1);
         match &items[0] {
             RawLaunch::Args { cwd, args } => {
-                assert_eq!(cwd, Path::new("/work"));
+                assert_eq!(cwd, work);
                 assert_eq!(args, &sent);
             }
             other => panic!("unexpected launch: {other:?}"),
@@ -488,7 +492,26 @@ mod tests {
         // falls through to becoming primary.
         drop(server);
         assert!(!dir.join(ENDPOINT_FILE).exists());
-        assert!(!forward(&dir, &sent, Path::new("/work")).unwrap());
+        assert!(!forward(&dir, &sent, work).unwrap());
+    }
+
+    #[test]
+    fn waits_for_a_request_that_arrives_after_the_connection() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        let client = std::thread::spawn(move || {
+            let mut stream = TcpStream::connect(address).unwrap();
+            std::thread::sleep(Duration::from_millis(100));
+            let _ = stream.write_all(b"not a request\n");
+            let _ = stream.shutdown(std::net::Shutdown::Write);
+        });
+        let (stream, _) = listener.accept().unwrap();
+        // Linux does not inherit the mode, so set what the others hand down.
+        stream.set_nonblocking(true).unwrap();
+        let started = Instant::now();
+        handle_connection(stream, "token", &LaunchInbox::default());
+        assert!(started.elapsed() >= Duration::from_millis(50));
+        client.join().unwrap();
     }
 
     #[test]
@@ -543,7 +566,7 @@ mod tests {
         let wrong = ForwardRequest {
             version: 1,
             token: "b".repeat(64),
-            cwd: encode_os(std::ffi::OsStr::new("/work")),
+            cwd: encode_os(root.path().as_os_str()),
             args: vec![encode_os(std::ffi::OsStr::new("x.pgn"))],
         };
         assert_eq!(

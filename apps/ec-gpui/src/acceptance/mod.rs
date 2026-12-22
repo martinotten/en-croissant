@@ -5,6 +5,8 @@
 
 mod analysis;
 mod databases;
+// Scripted engines are shell scripts.
+#[cfg(unix)]
 mod play;
 mod puzzles;
 

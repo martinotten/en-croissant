@@ -469,6 +469,8 @@ fn sync_parent(parent: &Path) {
     if let Ok(directory) = fs::File::open(parent) {
         let _ = directory.sync_all();
     }
+    #[cfg(not(unix))]
+    let _ = parent;
 }
 
 /// Renders `source` with only the byte content of game `game_index` replaced
