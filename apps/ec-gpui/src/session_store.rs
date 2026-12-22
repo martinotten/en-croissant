@@ -5,7 +5,7 @@
 //! layouts (`windowsState` / `compactWindowsState`) are repaired leniently,
 //! and `document_from_saved` restores files/new-tab/play snapshots.
 
-use crate::document::Document;
+use crate::document::{DatabaseOrigin, Document};
 use crate::i18n::text as t;
 use crate::layout_state::LayoutState;
 use crate::profile_files::{atomic_write, json_bytes, read_optional_json};
@@ -45,6 +45,10 @@ pub(crate) struct SavedTab {
     /// `tabs.json` files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fingerprint: Option<crate::save::FileFingerprint>,
+    /// Database game this tab was opened from, so saving and auto-save keep
+    /// writing there after a restart. Absent in older files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database: Option<DatabaseOrigin>,
     /// GPUI play-tab snapshot (settings, clocks, moves and result) used to
     /// restore Play tabs from `tabs.json` without restarting engines.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -209,6 +213,10 @@ pub(crate) fn document_from_saved(tab: &SavedTab) -> Option<Document> {
             }
         }
     }
+    // A database that disappeared leaves an unsaved document, like a missing
+    // PGN file, instead of an origin every save would fail on.
+    let database = tab.database.clone().filter(|origin| origin.path.is_file());
+    missing_origin |= tab.database.is_some() && database.is_none();
     let mut document = Document::new(
         tree,
         collection,
@@ -220,6 +228,7 @@ pub(crate) fn document_from_saved(tab: &SavedTab) -> Option<Document> {
         resolved_path,
     );
     document.file_state = fingerprint;
+    document.database = database;
     document.practice_path = tab.practice_path.clone();
     document.custom_title = Some(if tab.name.trim().is_empty() {
         t("New game").to_string()

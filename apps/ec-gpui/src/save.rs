@@ -108,7 +108,51 @@ pub enum SaveError {
     /// character in the replacement game. The UI refuses the in-place write
     /// and offers Save As (which writes UTF-8) instead of mixing encodings.
     Encoding(PathBuf),
+    /// The game on disk contains text that the move tree cannot hold, so
+    /// saving would delete it. The UI asks before the first overwrite.
+    ContentLoss {
+        path: PathBuf,
+        fragments: Vec<String>,
+    },
     Other(String),
+}
+
+/// How an in-place save treats a file that differs from what was opened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SaveMode {
+    /// Refuse on external changes and on content that would be lost.
+    Checked,
+    /// The user accepted losing unsupported content; still refuse on external
+    /// changes.
+    AcceptContentLoss,
+    /// The user chose to overwrite an externally changed file.
+    Overwrite,
+}
+
+/// Fragments shown to the user before the list is cut off.
+const MAX_LISTED_FRAGMENTS: usize = 3;
+
+/// Short, quoted list of the content an in-place save would delete.
+fn fragment_summary(fragments: &[String]) -> String {
+    let mut summary = fragments
+        .iter()
+        .take(MAX_LISTED_FRAGMENTS)
+        .map(|fragment| format!("“{fragment}”"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if fragments.len() > MAX_LISTED_FRAGMENTS {
+        summary.push_str(", …");
+    }
+    summary
+}
+
+/// Localized explanation of [`SaveError::ContentLoss`].
+pub(crate) fn content_loss_message(path: &Path, fragments: &[String]) -> String {
+    crate::i18n::text(
+        "Saving this game in {path} would delete content that is not supported: {content}. Overwrite it anyway?",
+    )
+    .replace("{path}", &path.display().to_string())
+    .replace("{content}", &fragment_summary(fragments))
 }
 
 impl std::fmt::Display for SaveError {
@@ -126,6 +170,12 @@ impl std::fmt::Display for SaveError {
                 f,
                 "{} uses a legacy text encoding that cannot represent this game; use Save As to save a copy in UTF-8",
                 path.display()
+            ),
+            Self::ContentLoss { path, fragments } => write!(
+                f,
+                "saving {} would delete unsupported content: {}",
+                path.display(),
+                fragment_summary(fragments)
             ),
             Self::Other(error) => write!(f, "{error}"),
         }
@@ -235,7 +285,24 @@ pub fn save_in_place(
     game_index: usize,
     tree: &Tree,
 ) -> Result<SavedFile, SaveError> {
-    save_in_place_inner(path, Some(expected), game_index, tree, false)
+    save_in_place_inner(path, Some(expected), game_index, tree, SaveMode::Checked)
+}
+
+/// Like [`save_in_place`] after the user accepted that content the move tree
+/// cannot hold is deleted. External changes are still refused.
+pub fn save_in_place_accepting_loss(
+    path: &Path,
+    expected: &FileFingerprint,
+    game_index: usize,
+    tree: &Tree,
+) -> Result<SavedFile, SaveError> {
+    save_in_place_inner(
+        path,
+        Some(expected),
+        game_index,
+        tree,
+        SaveMode::AcceptContentLoss,
+    )
 }
 
 /// Performs an explicit "Overwrite" after an external-change conflict. The
@@ -245,7 +312,7 @@ pub fn overwrite_in_place(
     game_index: usize,
     tree: &Tree,
 ) -> Result<SavedFile, SaveError> {
-    save_in_place_inner(path, None, game_index, tree, true)
+    save_in_place_inner(path, None, game_index, tree, SaveMode::Overwrite)
 }
 
 fn save_in_place_inner(
@@ -253,8 +320,9 @@ fn save_in_place_inner(
     expected: Option<&FileFingerprint>,
     game_index: usize,
     tree: &Tree,
-    force: bool,
+    mode: SaveMode,
 ) -> Result<SavedFile, SaveError> {
+    let force = mode == SaveMode::Overwrite;
     let pgn = prepare_pgn(tree).map_err(SaveError::Other)?;
     let parent = path
         .parent()
@@ -301,15 +369,24 @@ fn save_in_place_inner(
         return Err(SaveError::ReadOnly(path.to_path_buf()));
     }
 
-    let replacement =
-        ec_db::pgn_format::replace_game_in_bytes(&bytes, game_index, &pgn).map_err(|error| {
-            match error {
-                ec_db::pgn_format::PgnFormatError::UnrepresentableCharacter { .. } => {
-                    SaveError::Encoding(path.to_path_buf())
-                }
-                other => SaveError::Other(other.to_string()),
-            }
-        })?;
+    let (replacement, original) = ec_db::pgn_format::replace_game_with_original(
+        &bytes, game_index, &pgn,
+    )
+    .map_err(|error| match error {
+        ec_db::pgn_format::PgnFormatError::UnrepresentableCharacter { .. } => {
+            SaveError::Encoding(path.to_path_buf())
+        }
+        other => SaveError::Other(other.to_string()),
+    })?;
+    if mode == SaveMode::Checked {
+        let fragments = ec_domain::unsupported_content(&original);
+        if !fragments.is_empty() {
+            return Err(SaveError::ContentLoss {
+                path: path.to_path_buf(),
+                fragments,
+            });
+        }
+    }
 
     let mut temporary = tempfile::Builder::new()
         .prefix(".ec-gpui-save-")
@@ -971,5 +1048,74 @@ mod tests {
         let restored: FileFingerprint = serde_json::from_str(&json).unwrap();
         assert_eq!(fingerprint, restored);
         assert!(serde_json::from_str::<FileFingerprint>(r#"{"len":1,"hash":[1,2]}"#).is_err());
+    }
+
+    #[test]
+    fn in_place_asks_before_deleting_unsupported_content_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("games.pgn");
+        let other = "[Event \"Two\"]\n\n1. d4\n% keep me\nd5 *\n";
+        let original = format!("[Event \"One\"]\n\n1. e4\n% private note\ne5 $300 *\n\n{other}");
+        std::fs::write(&path, &original).unwrap();
+        let collection = open_collection(&path);
+        let path = collection.path().unwrap().to_path_buf();
+        let fingerprint = collection.fingerprint().unwrap().clone();
+        let mut tree = collection.parse(0).unwrap();
+        tree.set_comment("new note".into()).unwrap();
+
+        let error = save_in_place(&path, &fingerprint, 0, &tree).unwrap_err();
+        let SaveError::ContentLoss { fragments, .. } = &error else {
+            panic!("{error:?}");
+        };
+        assert_eq!(fragments, &["% private note", "$300"]);
+        assert!(error.to_string().contains("“% private note”, “$300”"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+
+        // Accepting the loss still refuses files changed by another program.
+        std::fs::write(&path, format!("{original}\n")).unwrap();
+        assert!(matches!(
+            save_in_place_accepting_loss(&path, &fingerprint, 0, &tree),
+            Err(SaveError::ChangedOnDisk(_))
+        ));
+        std::fs::write(&path, &original).unwrap();
+        let fingerprint = fingerprint_file(&path).unwrap();
+        let saved = save_in_place_accepting_loss(&path, &fingerprint, 0, &tree).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("new note") && text.ends_with(other), "{text}");
+
+        // The rewritten game is fully supported, so later saves don't ask.
+        save_in_place(&path, &saved.fingerprint, 0, &tree).unwrap();
+    }
+
+    #[test]
+    fn in_place_edit_keeps_the_main_line_when_a_variation_repeats_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rep.pgn");
+        std::fs::write(
+            &path,
+            "[Event \"Rep\"]\n\n1. e4 e5 (1... e5 {see game 2} 2. d4 exd4) 2. Nf3 Nc6 3. Bb5 ; main plan\na6 *\n",
+        )
+        .unwrap();
+        let collection = open_collection(&path);
+        let mut tree = collection.parse(0).unwrap();
+        tree.select(1);
+        tree.set_comment("one small note".into()).unwrap();
+        save_in_place(
+            collection.path().unwrap(),
+            collection.fingerprint().unwrap(),
+            0,
+            &tree,
+        )
+        .unwrap();
+        assert!(std::fs::read_to_string(&path).unwrap().contains(
+            "1. e4 {one small note} e5 (1... e5 {see game 2} 2. d4 exd4) 2. Nf3 Nc6 3. Bb5 {main plan} a6 *"
+        ));
+    }
+
+    #[test]
+    fn fragment_summary_is_cut_off() {
+        let fragments: Vec<String> = ["a", "b", "c", "d"].map(String::from).into();
+        assert_eq!(fragment_summary(&fragments[..3]), "“a”, “b”, “c”");
+        assert_eq!(fragment_summary(&fragments), "“a”, “b”, “c”, …");
     }
 }

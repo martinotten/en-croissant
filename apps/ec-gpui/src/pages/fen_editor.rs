@@ -319,8 +319,9 @@ pub(crate) fn validate_fen(fen: &str) -> Result<(), String> {
         return Err(error_key("Errors.EmptyBoard"));
     }
     let parsed = trimmed.parse::<Fen>().map_err(fen_parse_error)?;
+    let castling_mode = CastlingMode::detect(parsed.as_setup());
     parsed
-        .into_position::<Chess>(CastlingMode::Standard)
+        .into_position::<Chess>(castling_mode)
         .map(|_| ())
         .map_err(|error| position_error(error.kinds()))
 }

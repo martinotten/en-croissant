@@ -14711,6 +14711,52 @@ mod tests {
     }
 
     #[gpui::test]
+    fn restored_database_tab_keeps_auto_saving_to_its_database(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let pgn = write_fixture(scratch.path());
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        let db_path = start_import_and_wait(&workspace, cx, &pgn, "Restart DB", "");
+        let game = blocking_games(&workspace, cx, &db_path, all_games_query())
+            .into_iter()
+            .find(|game| game.white == "Carlsen" && game.black == "Kasparov")
+            .unwrap();
+        workspace.update(cx, |view, cx| {
+            view.open_database_game(&db_path, &game, true, "Restart DB", cx);
+            let tabs = view.session_snapshot(cx);
+            crate::session_store::write_saved_tabs(profile.path(), &tabs).unwrap();
+            view.databases.service.db.clear_all_caches();
+        });
+
+        let profile_dir = profile.path().to_path_buf();
+        let (restarted, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new_with_profile_dir(cx, profile_dir);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        restarted.update(cx, |view, cx| {
+            let doc = view.documents[view.game].clone();
+            doc.update(cx, |doc, _| {
+                while !doc.tree.nodes()[doc.tree.current()].children.is_empty() {
+                    doc.tree.forward();
+                }
+            });
+            view.play("Nf3", cx);
+            assert!(view.dirty(view.game, cx));
+        });
+        wait_until(cx, &restarted, |view, cx| {
+            let doc = view.documents[view.game].read(cx);
+            !doc.saving && !doc.dirty()
+        });
+        let saved = blocking_games(&restarted, cx, &db_path, all_games_query())
+            .into_iter()
+            .find(|saved| saved.id == game.id)
+            .unwrap();
+        assert!(saved.moves.contains("Nf3"), "moves: {}", saved.moves);
+    }
+
+    #[gpui::test]
     fn cancel_import_mid_way_and_reopen(cx: &mut TestAppContext) {
         let profile = tempfile::tempdir().unwrap();
         let scratch = tempfile::tempdir().unwrap();

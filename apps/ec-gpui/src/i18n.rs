@@ -215,6 +215,31 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "{path} ist in einer älteren Textkodierung gespeichert, die einige Zeichen dieser Partie nicht darstellen kann. Verwende Speichern unter, um eine Kopie in UTF-8 zu speichern.",
             "{path} est enregistré dans un encodage de texte ancien qui ne peut pas représenter certains caractères de cette partie. Utilisez Enregistrer sous pour enregistrer une copie en UTF-8.",
         ),
+        (
+            "Saving would delete content",
+            "Speichern würde Inhalte löschen",
+            "L’enregistrement supprimerait du contenu",
+        ),
+        (
+            "Saving this game in {path} would delete content that is not supported: {content}. Overwrite it anyway?",
+            "Das Speichern dieser Partie in {path} würde nicht unterstützte Inhalte löschen: {content}. Trotzdem überschreiben?",
+            "Enregistrer cette partie dans {path} supprimerait du contenu non pris en charge : {content}. L’écraser quand même ?",
+        ),
+        (
+            "The game was edited while another one was loading.",
+            "Die Partie wurde bearbeitet, während eine andere geladen wurde.",
+            "La partie a été modifiée pendant le chargement d’une autre.",
+        ),
+        (
+            "{count} saved tabs could not be read. A copy of all tabs is in {file}.",
+            "{count} gespeicherte Tabs konnten nicht gelesen werden. Eine Kopie aller Tabs liegt in {file}.",
+            "{count} onglets enregistrés n’ont pas pu être lus. Une copie de tous les onglets se trouve dans {file}.",
+        ),
+        (
+            "{count} saved tabs could not be read and no backup could be written. Tabs are not saved until you restart.",
+            "{count} gespeicherte Tabs konnten nicht gelesen und nicht gesichert werden. Tabs werden bis zum Neustart nicht gespeichert.",
+            "{count} onglets enregistrés n’ont pas pu être lus ni sauvegardés. Les onglets ne seront pas enregistrés avant le redémarrage.",
+        ),
         ("Overwrite", "Überschreiben", "Écraser"),
         ("Save As…", "Speichern unter…", "Enregistrer sous…"),
         (

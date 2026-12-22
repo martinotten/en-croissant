@@ -373,6 +373,9 @@ impl Workspace {
                     save::SaveError::ChangedOnDisk(path) => AutoSaveFailure::ChangedOnDisk(path),
                     save::SaveError::ReadOnly(path) => AutoSaveFailure::ReadOnly(path),
                     save::SaveError::Encoding(path) => AutoSaveFailure::Encoding(path),
+                    save::SaveError::ContentLoss { path, fragments } => {
+                        AutoSaveFailure::ContentLoss { path, fragments }
+                    }
                     save::SaveError::Other(message) => AutoSaveFailure::Other {
                         path: Some(meta.path),
                         message,
@@ -653,6 +656,9 @@ impl Workspace {
             AutoSaveFailure::Encoding(path) => {
                 t("{path} is stored in a legacy text encoding that cannot represent some characters in this game. Use Save As to save a copy in UTF-8.")
                     .replace("{path}", &path.display().to_string())
+            }
+            AutoSaveFailure::ContentLoss { path, fragments } => {
+                save::content_loss_message(path, fragments)
             }
             AutoSaveFailure::Other { message, .. } => message.clone(),
         }

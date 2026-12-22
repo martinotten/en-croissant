@@ -607,7 +607,6 @@ impl Workspace {
                 &should_abort,
                 &mut query,
             );
-            drop(query);
             if let Ok(mut slot) = worker_slot.lock() {
                 *slot = Some(CoverageOutcome {
                     result,

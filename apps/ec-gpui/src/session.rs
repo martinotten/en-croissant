@@ -74,7 +74,22 @@ fn panel_from_key(key: &str) -> Option<PanelTab> {
     })
 }
 
+/// Moves a damaged `tabs.json` aside. Never overwrites an earlier backup.
 fn quarantine_corrupt_tabs(dir: &Path, path: &Path) -> Option<String> {
+    let name = free_backup_name(dir)?;
+    fs::rename(path, dir.join(&name)).ok()?;
+    Some(name)
+}
+
+/// Copies a readable `tabs.json` that contains unreadable tabs, because the
+/// next session write replaces the original.
+fn back_up_tabs(dir: &Path, path: &Path) -> Option<String> {
+    let name = free_backup_name(dir)?;
+    fs::copy(path, dir.join(&name)).ok()?;
+    Some(name)
+}
+
+fn free_backup_name(dir: &Path) -> Option<String> {
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_millis())
@@ -85,14 +100,9 @@ fn quarantine_corrupt_tabs(dir: &Path, path: &Path) -> Option<String> {
         } else {
             format!("tabs.json.corrupt-{stamp}-{attempt}")
         };
-        let destination = dir.join(&name);
-        if fs::symlink_metadata(&destination).is_ok() {
-            continue;
-        }
-        if fs::rename(path, &destination).is_ok() {
+        if fs::symlink_metadata(dir.join(&name)).is_err() {
             return Some(name);
         }
-        return None;
     }
     None
 }
@@ -172,7 +182,9 @@ impl Workspace {
                 documents.push((tab.id.clone(), entity));
             }
         }
+        let unreadable = store.tabs.len() - documents.len();
         if documents.is_empty() {
+            self.report_unreadable_tabs(dir, &path, unreadable);
             return;
         }
         self.documents.clear();
@@ -208,7 +220,28 @@ impl Workspace {
             self.compact_layout = layout;
         }
         self.refresh(true, cx);
+        // After the refresh, which clears the status message.
+        self.report_unreadable_tabs(dir, &path, unreadable);
         self.schedule_auto_save(cx);
+    }
+
+    /// Tells the user about tabs that could not be restored and keeps their
+    /// data: in a backup or, if that fails, by not replacing `tabs.json`.
+    fn report_unreadable_tabs(&mut self, dir: &Path, path: &Path, count: usize) {
+        if count == 0 {
+            return;
+        }
+        let message = match back_up_tabs(dir, path) {
+            Some(name) => {
+                t("{count} saved tabs could not be read. A copy of all tabs is in {file}.")
+                    .replace("{file}", &name)
+            }
+            None => {
+                self.session_writes_blocked = true;
+                t("{count} saved tabs could not be read and no backup could be written. Tabs are not saved until you restart.").to_string()
+            }
+        };
+        self.message = message.replace("{count}", &count.to_string());
     }
 
     fn ensure_saved_tab_id(&mut self, index: usize, cx: &mut Context<Self>) -> String {
@@ -273,6 +306,7 @@ impl Workspace {
                     game: 0,
                     flipped: false,
                     fingerprint: None,
+                    database: None,
                     play: None,
                 });
                 continue;
@@ -307,6 +341,7 @@ impl Workspace {
                     game: 0,
                     flipped,
                     fingerprint: None,
+                    database: None,
                     play: Some(snapshot),
                 });
                 continue;
@@ -369,6 +404,7 @@ impl Workspace {
                 game: if origin == "file" { game } else { 0 },
                 flipped,
                 fingerprint,
+                database: database.filter(|_| origin == "database"),
                 play: None,
             });
         }
@@ -385,6 +421,9 @@ impl Workspace {
 
     /// Writes the live session immediately (used on quit and by tests).
     pub(crate) fn write_session_now(&mut self, cx: &mut Context<Self>) {
+        if self.session_writes_blocked {
+            return;
+        }
         let Some(dir) = self.profile_dir.clone() else {
             return;
         };
@@ -406,7 +445,7 @@ impl Workspace {
     /// frame.
     pub(crate) fn mark_session_dirty(&mut self, cx: &mut Context<Self>) {
         self.session_generation = self.session_generation.wrapping_add(1);
-        if !self.session_ready || self.profile_dir.is_none() {
+        if !self.session_ready || self.session_writes_blocked || self.profile_dir.is_none() {
             return;
         }
         let generation = self.session_generation;
@@ -821,6 +860,7 @@ mod tests {
                 game: 0,
                 flipped: false,
                 fingerprint: None,
+                database: None,
                 play: None,
             }],
             active: Some("tab-old".into()),
@@ -865,6 +905,7 @@ mod tests {
                 game: 0,
                 flipped: false,
                 fingerprint: None,
+                database: None,
                 play: None,
             }],
             active: Some("tab-clean".into()),
@@ -944,6 +985,124 @@ mod tests {
             assert_eq!(doc.title(cx), "Legacy Game");
             assert_eq!(doc.tree.nodes()[1].san, "e4");
             assert_eq!(doc.saved_tab_id.as_deref(), Some("legacy-tab"));
+        });
+    }
+
+    fn saved_analysis_tab(id: &str, pgn: &str) -> SavedTab {
+        SavedTab {
+            id: id.into(),
+            name: id.into(),
+            kind: "analysis".into(),
+            origin: "none".into(),
+            pgn: Some(pgn.into()),
+            dirty: false,
+            position: Vec::new(),
+            practice_path: None,
+            origin_path: None,
+            game: 0,
+            flipped: false,
+            fingerprint: None,
+            database: None,
+            play: None,
+        }
+    }
+
+    fn backups(dir: &Path) -> Vec<PathBuf> {
+        fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.to_string_lossy().contains("tabs.json.corrupt-"))
+            .collect()
+    }
+
+    #[gpui::test]
+    fn unreadable_tabs_are_backed_up_and_reported(cx: &mut TestAppContext) {
+        let unreadable = "1. e4 Ke5 *";
+        for readable in [Some("1. d4 *"), None] {
+            let profile = tempfile::tempdir().unwrap();
+            let mut tabs = vec![saved_analysis_tab("broken", unreadable)];
+            tabs.extend(readable.map(|pgn| saved_analysis_tab("fine", pgn)));
+            let store = SavedTabs {
+                tabs,
+                ..SavedTabs::default()
+            };
+            session_store::write_saved_tabs(profile.path(), &store).unwrap();
+            let before = fs::read(profile.path().join("tabs.json")).unwrap();
+
+            let (workspace, cx) = open_profile_workspace(cx, profile.path().to_path_buf());
+            cx.run_until_parked();
+            workspace.update(cx, |view, cx| {
+                assert_eq!(view.documents.len(), 1);
+                assert!(view.message.starts_with("1 saved tabs"), "{}", view.message);
+                view.write_session_now(cx);
+            });
+            let backups = backups(profile.path());
+            assert_eq!(backups.len(), 1);
+            assert_eq!(fs::read(&backups[0]).unwrap(), before);
+            let current = fs::read_to_string(profile.path().join("tabs.json")).unwrap();
+            assert!(!current.contains(unreadable));
+        }
+    }
+
+    #[gpui::test]
+    fn unreadable_tabs_without_a_backup_block_session_writes(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let (workspace, cx) = open_profile_workspace(cx, profile.path().to_path_buf());
+        cx.run_until_parked();
+        let kept = profile.path().join("tabs.json");
+        fs::write(&kept, "only copy").unwrap();
+        workspace.update(cx, |view, cx| {
+            // A missing source makes the copy fail like a full disk would.
+            let missing = profile.path().join("missing.json");
+            view.report_unreadable_tabs(profile.path(), &missing, 2);
+            assert!(view.message.starts_with("2 saved tabs"), "{}", view.message);
+            view.write_session_now(cx);
+            view.mark_session_dirty(cx);
+        });
+        cx.executor().advance_clock(Duration::from_millis(500));
+        cx.run_until_parked();
+        assert_eq!(fs::read_to_string(&kept).unwrap(), "only copy");
+    }
+
+    #[gpui::test]
+    fn database_origin_survives_a_restart(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let database = make_pgn_file(profile.path(), "library.duckdb", "placeholder");
+        let origin = crate::document::DatabaseOrigin {
+            path: database.clone(),
+            game_id: 7,
+            managed: true,
+            title: "Alice - Bob".into(),
+        };
+        let (workspace, cx) = open_profile_workspace(cx, profile.path().to_path_buf());
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            let mut doc = Document::new(Tree::parse("1. e4 e5 *").unwrap(), None, 0, None);
+            doc.database = Some(origin.clone());
+            view.add_or_convert_new_tab(doc, cx);
+            view.write_session_now(cx);
+        });
+
+        let (restarted, cx) = open_profile_workspace(cx, profile.path().to_path_buf());
+        cx.run_until_parked();
+        restarted.update(cx, |view, cx| {
+            assert_eq!(view.documents[0].read(cx).database, Some(origin.clone()));
+            assert!(!view.dirty(0, cx));
+            assert!(!view.auto_save_eligible(0, cx));
+            view.documents[0].update(cx, |doc, _| doc.edit(|tree| tree.play("d4")).unwrap());
+            assert!(view.auto_save_eligible(0, cx));
+            // Keep the placeholder file out of DuckDB.
+            view.cancel_auto_save();
+            view.preferences.auto_save = false;
+        });
+
+        // Without its database the game stays open as an unsaved document.
+        fs::remove_file(&database).unwrap();
+        let (restarted, cx) = open_profile_workspace(cx, profile.path().to_path_buf());
+        cx.run_until_parked();
+        restarted.update(cx, |view, cx| {
+            assert_eq!(view.documents[0].read(cx).database, None);
+            assert!(view.dirty(0, cx));
         });
     }
 }

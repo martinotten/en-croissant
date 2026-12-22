@@ -434,8 +434,9 @@ fn initials(name: &str) -> String {
 pub(crate) fn apply_uci_fen(fen: &str, uci: &str) -> Option<String> {
     use shakmaty::{CastlingMode, EnPassantMode, Position, fen::Fen, uci::UciMove};
     let parsed: Fen = fen.parse().ok()?;
+    let castling_mode = CastlingMode::detect(parsed.as_setup());
     let mut pos = parsed
-        .into_position::<shakmaty::Chess>(CastlingMode::Standard)
+        .into_position::<shakmaty::Chess>(castling_mode)
         .ok()?;
     let uci = UciMove::from_ascii(uci.as_bytes()).ok()?;
     let mv = uci.to_move(&pos).ok()?;

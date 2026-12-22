@@ -295,6 +295,9 @@ struct Workspace {
     confirm: Option<tabs::ConfirmState>,
     file_dialog: Option<tabs::FileDialogState>,
     session_ready: bool,
+    /// Set when unreadable saved tabs could not be backed up: `tabs.json` is
+    /// then the only copy and must not be replaced.
+    session_writes_blocked: bool,
     session_generation: u64,
     session_save: Option<Task<()>>,
     auto_save_generation: u64,
@@ -612,6 +615,7 @@ impl Workspace {
             confirm: None,
             file_dialog: None,
             session_ready: false,
+            session_writes_blocked: false,
             session_generation: 0,
             session_save: None,
             auto_save_generation: 0,
