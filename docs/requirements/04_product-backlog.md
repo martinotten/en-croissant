@@ -87,7 +87,7 @@ export snapshots so that I can study, explain and share chess games.
 - **STORY 1.3.1:** As a coach I want rich comments with bold, italic,
   underline, strikethrough, links, headings, lists, blockquote, rule, local
   undo, Markdown source mode and Tiptap-compatible Markdown, so that
-  annotations look the same as in En Croissant.
+  annotations look the same as in the Tauri app.
   - _Acceptance:_ live styling hides markup when unfocused, Unicode
     editing/clipboard works, hidden shape markup round-trips, and the Tiptap
     serializer fixtures round-trip (`comment::tests::*`).
@@ -692,9 +692,9 @@ executes without my explicit action.
   recorded beside the assets, so that redistribution terms are traceable and
   the 2026-12-21 non-commercial decision stays auditable.
 
-## Epic 9: Migration from En Croissant (Tauri)
+## Epic 9: Migration from the old Tauri app
 
-**Decision 2026-12-21 ([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)):** Tauri import/export is removed; there is no return to Tauri and nothing is migrated automatically from En Croissant (Tauri). Users load their games as PGN databases; the app shows no migration hint. The only remaining migration is the preview→stable profile copy.
+**Decision 2026-12-21 ([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)):** Tauri import/export is removed; there is no return to Tauri and nothing is migrated automatically from Tauri. Users load their games as PGN databases; the app shows no migration hint. The only remaining migration is the preview→stable profile copy.
 
 ### FEATURE 9.1: First-run welcome (Tauri detection removed)
 
@@ -715,8 +715,7 @@ executes without my explicit action.
 
 **Status:** Removed by decision 2026-12-21 ([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)).
 
-- **STORY 9.2.1 (removed):** Settings → Import and Help → Import from En
-  Croissant…, exporter JSON/folder preview and apply were removed together with
+- **STORY 9.2.1 (removed):** Settings → Import and Help → Import, exporter JSON/folder preview and apply were removed together with
   `crates/ec-migration`.
 - **STORY 9.2.2 / GAP 9.2.3 (removed):** skipped/unsupported reporting, Retry
   skipped and the manual-folder WebView-storage gap no longer exist. Old Tauri
@@ -745,7 +744,7 @@ executes without my explicit action.
   removed with the Tauri import.
 - **STORY 9.4.2:** As a preview user upgrading to stable **Kingfisher** I want
   the first stable launch to copy the known preview stores from
-  `ec-gpui-preview` into `kingfisher-chess` via a private staging directory, fsync,
+  `kingfisher-chess-preview` into `kingfisher-chess` via a private staging directory, fsync,
   JSON/size/hash verification and atomic rename with a `profile_migration.json`
   marker, leaving preview untouched as backup and falling back to the welcome
   screen on failure, so that my preview data follows me safely.
@@ -794,10 +793,10 @@ it feels like a first-class desktop tool.
   CLI/`file://` launch, a single running instance via a loopback socket with a
   random token file (mode 0600/0700 on Unix, validated sizes, no shell), and
   channel-specific deep links (`kingfisher-chess://import?url=…` stable;
-  `encroissant-preview://` + legacy `encroissant://` preview), so that the app
+  `kingfisher-chess-preview://`  preview), so that the app
   behaves like a native desktop program.
   - _Acceptance:_ `window_state::tests::*`, `tests::window_state_attaches_and_records_bounds`,
-    `launch.rs` parsing tests (`encroissant-preview://`/`kingfisher-chess://` reject
+    `launch.rs` parsing tests (`kingfisher-chess-preview://`/`kingfisher-chess://` reject
     unsupported hosts/schemes), `instance.rs` forwarding tests;
     installed registration is release gate R.2.
 - **STORY 10.2.2:** As a user I want Help → Check for updates to run only on
@@ -975,7 +974,7 @@ are enablers/checks rather than end-user capabilities.
   verified first ad-hoc macOS/Windows installers on real runners (including the
   ad-hoc `codesign --timestamp` caveat) and unsigned status stated in release
   notes, so that installers are reproducible and users know what to expect.
-  - _Acceptance:_ stable never reuses Tauri's `encroissant://`, updater
+  - _Acceptance:_ stable never reuses Tauri's URL scheme, updater
     keys/feed or bundle id; signing/notarisation returns as a gate in a later
     version ([ADR-010](../architecture/09_architecture_decisions.md)).
 - **STORY R.7.2:** As a user I want Check for updates to open the release page

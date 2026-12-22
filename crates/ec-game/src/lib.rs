@@ -1,4 +1,4 @@
-//! Shared, UI-framework-free live game service for En Croissant.
+//! Shared, UI-framework-free live game service for Kingfisher.
 //!
 //! The [`GameManager`] is authoritative for chess legality, clocks, premoves,
 //! engine replies and opening books. Shells observe it through a typed

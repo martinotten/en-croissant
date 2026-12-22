@@ -1,7 +1,7 @@
 # ec-accounts
 
 UI-framework-free accounts, OAuth, credential-store and network-import service
-for En Croissant. This is the Phase 3 **Accounts and imports** port of:
+for Kingfisher. This is the Phase 3 **Accounts and imports** port of:
 
 - Rust: `src-tauri/src/oauth.rs` (Lichess OAuth, PKCE, loopback callback) and
   `download_file` in `src-tauri/src/fs.rs`.

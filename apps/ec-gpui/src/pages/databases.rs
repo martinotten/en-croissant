@@ -399,7 +399,7 @@ impl DatabaseService {
 
 /// Resolves the packaged AIX extension through the shared installed-app
 /// resource resolver (`src/resources.rs`), including legacy `/usr/lib` and
-/// `/usr/libexec/en-croissant` copies and `EC_AIX_EXTENSION`.
+/// `/usr/libexec/kingfisher-chess` copies and `EC_AIX_EXTENSION`.
 fn resolve_aix_extension() -> Option<PathBuf> {
     crate::resources::aix_extension_path()
 }

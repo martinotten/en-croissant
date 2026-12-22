@@ -12,8 +12,8 @@ flowchart LR
   dev["Developer machine / git worktrees"] --> ci["GitHub Actions: gpui-quality.yml, gpui-preview.yml, gpui-release.yml"]
   ci --> releases["GitHub Releases (draft preview gpui-v* / manual stable kingfisher-chess-v*)"]
   releases --> desktop["User desktop: installed ec-gpui app"]
-  desktop --> profile["Profile directory (ec-gpui-preview / kingfisher-chess)"]
-  desktop --> documents["Documents folder (EnCroissant / Kingfisher)"]
+  desktop --> profile["Profile directory (kingfisher-chess-preview / kingfisher-chess)"]
+  desktop --> documents["Documents folder (Kingfisher Preview / Kingfisher)"]
   desktop --> engines["External UCI engines"]
   desktop --> keychain["OS keychain (io.github.martinotten.kingfisher-chess.accounts)"]
 ```
@@ -77,16 +77,16 @@ cargo-packager maps the resources listed in
 [`apps/ec-gpui/Packager.toml`](../../apps/ec-gpui/Packager.toml)
 (`sound/`, `aixchess.duckdb_extension`) plus icons and file associations as
 follows. The ChessQ vision model is deliberately not packaged (ADR-013).
-Preview product name is `En Croissant Preview` / package
-`en-croissant-preview`; stable is `Kingfisher` / package `kingfisher-chess` (after
+Preview product name is `Kingfisher Preview` / package
+`kingfisher-chess-preview`; stable is `Kingfisher` / package `kingfisher-chess` (after
 `configure-packager.mjs --channel stable`).
 
 | Platform / format          | Executable                                                                                             | Resources                                                            | Other installed items                                                                                          |
 | -------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | macOS `.app` (plus `.dmg`) | `<Product>.app/Contents/MacOS/ec-gpui`                                                                 | `<Product>.app/Contents/Resources/{sound,aixchess.duckdb_extension}` | Entitlements from `src-tauri/Entitlements.plist`; `.pgn` association and URL scheme in the bundle              |
 | Linux `.deb`               | `/usr/bin/ec-gpui`                                                                                     | `/usr/lib/ec-gpui/{sound,aixchess.duckdb_extension}`                 | `/usr/share/applications/ec-gpui.desktop` (`Exec=ec-gpui %U`, `.pgn` MIME and scheme handler), hicolor icons   |
-| Linux `.AppImage`          | `<mount>/usr/bin/ec-gpui`                                                                              | `<mount>/usr/lib/ec-gpui/...`                                        | Compatibility copy of the AIX extension at `<mount>/usr/libexec/en-croissant/aixchess.duckdb_extension`        |
-| Windows NSIS               | `<install dir>\ec-gpui.exe` in `$INSTDIR` (default `%LOCALAPPDATA%\En Croissant Preview\` for preview) | Next to the executable                                               | Current-user install mode; `*-setup.exe` installer (documented preview name `ec-gpui_<version>_x64-setup.exe`) |
+| Linux `.AppImage`          | `<mount>/usr/bin/ec-gpui`                                                                              | `<mount>/usr/lib/ec-gpui/...`                                        | Compatibility copy of the AIX extension at `<mount>/usr/libexec/kingfisher-chess/aixchess.duckdb_extension`        |
+| Windows NSIS               | `<install dir>\ec-gpui.exe` in `$INSTDIR` (default `%LOCALAPPDATA%\Kingfisher Preview\` for preview) | Next to the executable                                               | Current-user install mode; `*-setup.exe` installer (documented preview name `ec-gpui_<version>_x64-setup.exe`) |
 
 ### Resource Lookup Order
 
@@ -101,10 +101,10 @@ the packaged sound directory and AIX extension:
 4. Linux: `<exe dir>/../lib/ec-gpui/<resource>` (normally
    `/usr/lib/ec-gpui/...`) and `$APPDIR/usr/lib/ec-gpui/<resource>` for
    AppImage.
-5. AIX extension on Linux only: legacy Tauri locations
-   `/usr/lib/en-croissant`, `/usr/lib64/en-croissant`,
-   `/usr/share/en-croissant`, `/usr/libexec/en-croissant` and
-   `/libexec/en-croissant`.
+5. AIX extension on Linux only: other package locations
+   `/usr/lib/kingfisher-chess`, `/usr/lib64/kingfisher-chess`,
+   `/usr/share/kingfisher-chess`, `/usr/libexec/kingfisher-chess` and
+   `/libexec/kingfisher-chess`.
 6. Repository paths for local builds (repo-root `sound/`, repo-root
    `aixchess.duckdb_extension`).
 
@@ -138,7 +138,7 @@ The profile directory name comes from the build-time channel
 | Linux/BSD | `$XDG_CONFIG_HOME/<profile-dir>`, fallback `~/.config/<profile-dir>`                             |
 | Any       | `EC_GPUI_PROFILE` overrides the directory and disables the automatic preview-to-stable migration |
 
-`<profile-dir>` is `ec-gpui-preview` for preview and `kingfisher-chess` for stable.
+`<profile-dir>` is `kingfisher-chess-preview` for preview and `kingfisher-chess` for stable.
 Tauri keeps its own app-data directory under `org.encroissant.app`.
 
 | Store                                                                                               | Location    | Content                                                                                                    |
@@ -157,7 +157,7 @@ Tauri keeps its own app-data directory under `org.encroissant.app`.
 | `<profile>/databases/*.duckdb`                                                                      | profile dir | Default writable DuckDB databases; databases outside this directory are opened read-only                   |
 | `<profile>/models/chessq-lite-v4.safetensors` + `NOTICE-ChessQ`, `LICENSE-ChessQ`, `LICENSE-DINOv2` | profile dir | Optional verified ChessQ board-recognition model and its notice/licence files; not installed by the bundle |
 
-The default documents folder is `Documents/EnCroissant` for preview and
+The default documents folder is `Documents/Kingfisher Preview` for preview and
 `Documents/Kingfisher` for stable (with a `$HOME/...` fallback). Stable starts
 with its own folder and leaves preview/Tauri folders untouched. All JSON
 stores use atomic temp + fsync + rename writes; session writes are sequenced
@@ -165,20 +165,20 @@ off the main thread (ADR-011).
 
 ### Coexistence and Migration
 
-| Item              | Tauri (shipping)      | Preview                                              | Stable: Kingfisher                       |
-| ----------------- | --------------------- | ---------------------------------------------------- | ---------------------------------------- |
-| Product / package | `en-croissant`        | `En Croissant Preview` / `en-croissant-preview`      | `Kingfisher` / `kingfisher-chess`        |
-| Bundle identifier | `org.encroissant.app` | `org.encroissant.preview`                            | `io.github.martinotten.kingfisher-chess` |
-| URL scheme        | `encroissant://`      | `encroissant-preview://` (+ legacy `encroissant://`) | `kingfisher-chess://`                    |
-| Profile directory | Tauri app data dir    | `ec-gpui-preview`                                    | `kingfisher-chess`                       |
-| Release tags      | `v*`                  | `gpui-v*`                                            | `kingfisher-chess-v*`                    |
+| Item              | Preview                                              | Stable: Kingfisher                       |
+| ----------------- | ---------------------------------------------------- | ---------------------------------------- |
+| Product / package | `Kingfisher Preview` / `kingfisher-chess-preview`      | `Kingfisher` / `kingfisher-chess`        |
+| Bundle identifier | `io.github.martinotten.kingfisher-chess.preview`                            | `io.github.martinotten.kingfisher-chess` |
+| URL scheme        | `kingfisher-chess-preview://`  | `kingfisher-chess://`                    |
+| Profile directory | `kingfisher-chess-preview`                                    | `kingfisher-chess`                       |
+| Release tags      | `gpui-v*`                                            | `kingfisher-chess-v*`                    |
 
-The three identities install side by side without sharing profile data,
+The identities install side by side without sharing profile data,
 schemes or packages. On first stable launch, if the `kingfisher-chess` profile is
-missing or empty and `ec-gpui-preview` exists, the known stores are staged,
+missing or empty and `kingfisher-chess-preview` exists, the known stores are staged,
 fsynced, verified (JSON parse plus size/hash) and atomically renamed into
 place; preview stays untouched as backup. The Tauri profile is never read or
-written, and there is no automatic import from En Croissant (Tauri) (removed
+written, and there is no automatic import from Tauri (removed
 by decision 2026-12-21, [ADR-014](09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)).
 Tauri users install Kingfisher alongside Tauri, start fresh from the
 language/theme welcome screen, and add PGN databases with **Add database**.

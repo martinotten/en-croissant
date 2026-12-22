@@ -1,4 +1,4 @@
-# En Croissant: GPUI migration plan
+# GPUI migration plan
 
 > **Historical.** The React/Tauri app was removed on 2026-12-22
 > ([ADR-016](docs/architecture/09_architecture_decisions.md#adr-016-remove-the-reacttauri-app-before-the-release-gates-pass)).

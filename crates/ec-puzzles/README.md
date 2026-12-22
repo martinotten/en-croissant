@@ -1,6 +1,6 @@
 # ec-puzzles
 
-UI-framework-free and Tauri-free puzzle and practice services for En Croissant.
+UI-framework-free and Tauri-free puzzle and practice services for Kingfisher.
 
 This crate owns the phase 3 "Puzzles and practice" service layer:
 

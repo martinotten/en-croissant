@@ -1,6 +1,6 @@
 # ec-domain
 
-Pure Rust chess domain layer for En Croissant: the editable move tree, nested
+Pure Rust chess domain layer for Kingfisher: the editable move tree, nested
 annotated PGN parsing/export, navigation, move edits, and game-report tree
 annotations. It intentionally has no UI, storage, or engine dependencies.
 

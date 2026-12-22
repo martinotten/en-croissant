@@ -461,12 +461,20 @@ update path. Other software already uses the bare name `kingfisher`, for example
 - The keyring service of both channels is `io.github.martinotten.kingfisher-chess.accounts`,
   because the OS shows this name in its keychain prompt. Entries under the former
   name `org.encroissant.accounts` are neither read, copied nor deleted.
-- The preview channel and catalog hosts don't change
+- The preview channel is called `Kingfisher Preview`: bundle id
+  `io.github.martinotten.kingfisher-chess.preview`, scheme
+  `kingfisher-chess-preview://`, profile and package `kingfisher-chess-preview`,
+  documents folder `Documents/Kingfisher Preview`. Both channels share icons and
+  publisher. The `gpui-v*` tags stay.
+- The app names En Croissant only as the project it was forked from (About
+  dialog and the source of the optional vision model). Links to its website,
+  documentation and Discord server are removed.
+- The catalog hosts don't change
   ([ADR-008](#adr-008-keep-upstream-catalog-hosts-and-keychain-service-name-for-now)).
 
-**Consequences.** Local stable builds that used the `tempozug` profile or the
-`Documents/Tempozug` folder start with a new profile; those folders are left
-untouched. The GitHub repository was renamed to
+**Consequences.** Builds that used the `tempozug` or `ec-gpui-preview`
+profile start with a new profile. Those folders, `Documents/Tempozug` and
+`Documents/EnCroissant` are left untouched, and nothing is copied from them. The GitHub repository was renamed to
 `martinotten/kingfisher-chess` on 2026-12-22, and both channels use it for update
 checks. Renaming again after a stable release
 would need a profile migration. Users sign in to Lichess once more; until then a

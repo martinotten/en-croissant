@@ -1,6 +1,6 @@
 # ec-game
 
-UI-framework-free live game service for En Croissant. This is the Phase 3
+UI-framework-free live game service for Kingfisher. This is the Phase 3
 "Play" port of `src-tauri/src/game/` and the game-specific parts of
 `src-tauri/src/engine/` (UCI process, `GoMode`, `EngineLog`, UCI/FEN helpers)
 and `src-tauri/src/chess`'s FEN parsing helpers. It has no dependency on

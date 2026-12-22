@@ -1,5 +1,5 @@
 #!/bin/bash
-# Measure En Croissant GPUI (release build) performance on macOS.
+# Measure Kingfisher (release build) performance on macOS.
 #
 # Usage:
 #   apps/ec-gpui/scripts/perf-mac.sh [options] [path-to-stockfish]
@@ -429,7 +429,7 @@ run_gpui_once() {
     esac
 
     echo
-    echo "==> Starting En Croissant GPUI (release) [$label, scenario=$SCENARIO]"
+    echo "==> Starting Kingfisher (release) [$label, scenario=$SCENARIO]"
     if [ -n "$ENGINE" ]; then
         echo "    Engine:  $ENGINE (Threads=1, Hash=64, MultiPV=1)"
     fi

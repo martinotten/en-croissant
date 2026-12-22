@@ -32,11 +32,9 @@ impl UpdateChannel {
     }
 }
 
-/// Historical preview profile directory used as the one-time migration source
-/// when the stable channel starts with a fresh profile.
-pub(crate) const PREVIEW_PROFILE_DIR_NAME: &str = "ec-gpui-preview";
-/// Historical preview deep-link scheme.
-pub const PREVIEW_DEEP_LINK_SCHEME: &str = "encroissant-preview";
+/// Preview profile directory, also the one-time copy source when the stable
+/// channel starts with a fresh profile.
+pub(crate) const PREVIEW_PROFILE_DIR_NAME: &str = "kingfisher-chess-preview";
 
 /// True while the stable channel identity still needs placeholder/fill-in
 /// work. The Kingfisher identity below is final (2026-12-22) so this is false;
@@ -48,35 +46,35 @@ pub const STABLE_IDENTITY_PENDING: bool = false;
 mod identity {
     use super::UpdateChannel;
 
-    pub const DISPLAY_NAME: &str = "En Croissant Preview";
-    pub const SHORT_NAME: &str = "En Croissant";
-    pub const BUNDLE_ID: &str = "org.encroissant.preview";
+    pub const DISPLAY_NAME: &str = "Kingfisher Preview";
+    pub const SHORT_NAME: &str = "Kingfisher";
+    pub const BUNDLE_ID: &str = "io.github.martinotten.kingfisher-chess.preview";
     pub const PROFILE_DIR_NAME: &str = super::PREVIEW_PROFILE_DIR_NAME;
-    pub const LEGACY_DEEP_LINK_SCHEME: &str = "encroissant";
-    pub const DEEP_LINK_SCHEMES: &[&str] =
-        &[super::PREVIEW_DEEP_LINK_SCHEME, LEGACY_DEEP_LINK_SCHEME];
-    pub const DEEP_LINK_NAME: &str = "En Croissant Preview link";
-    pub const FILE_ASSOCIATION_NAME: &str = "PGN chess game";
-    pub const FILE_ASSOCIATION_DESCRIPTION: &str = "Portable Game Notation chess game";
-    pub const PACKAGE_NAME: &str = "en-croissant-preview";
+    pub const DEEP_LINK_SCHEME: &str = "kingfisher-chess-preview";
+    pub const DEEP_LINK_SCHEMES: &[&str] = &[DEEP_LINK_SCHEME];
+    pub const DEEP_LINK_NAME: &str = "Kingfisher Preview link";
+    pub const FILE_ASSOCIATION_NAME: &str = "Kingfisher Preview PGN chess game";
+    pub const FILE_ASSOCIATION_DESCRIPTION: &str =
+        "Kingfisher Preview Portable Game Notation chess game";
+    pub const PACKAGE_NAME: &str = "kingfisher-chess-preview";
     pub const RELEASES_REPO: &str = "martinotten/kingfisher-chess";
     pub const RELEASES_ENDPOINT: &str =
         "https://api.github.com/repos/martinotten/kingfisher-chess/releases?per_page=30";
     pub const RELEASES_BASE_URL: &str = "https://github.com/martinotten/kingfisher-chess/releases";
     pub const PROJECT_REPO_URL: &str = "https://github.com/martinotten/kingfisher-chess";
-    pub const DOCUMENTS_FOLDER_NAME: &str = "EnCroissant";
-    pub const WELCOME_TITLE: &str = "Welcome to En Croissant";
-    pub const MENU_ABOUT_LABEL: &str = "About En Croissant";
-    pub const MENU_HIDE_LABEL: &str = "Hide En Croissant";
-    pub const MENU_QUIT_LABEL: &str = "Quit En Croissant";
+    pub const DOCUMENTS_FOLDER_NAME: &str = "Kingfisher Preview";
+    pub const WELCOME_TITLE: &str = "Welcome to Kingfisher";
+    pub const MENU_ABOUT_LABEL: &str = "About Kingfisher";
+    pub const MENU_HIDE_LABEL: &str = "Hide Kingfisher";
+    pub const MENU_QUIT_LABEL: &str = "Quit Kingfisher";
     pub const TELEMETRY_DESCRIPTION: &str =
-        "Help improve En Croissant by sending anonymous usage data";
+        "Help improve Kingfisher by sending anonymous usage data";
     pub const EXTERNAL_CHANGE_MESSAGE: &str =
-        "{path} was modified outside En Croissant. Overwrite it with your changes?";
+        "{path} was modified outside Kingfisher. Overwrite it with your changes?";
     pub const REMOVE_ENGINE_MESSAGE: &str =
-        "Are you sure you want to remove this engine from En Croissant?";
-    pub const LEGACY_DATABASE_FORMAT_MESSAGE: &str = "This database uses an older En Croissant format. Convert it to use it in this version. A new database will be created and the original file will be kept.";
-    pub const SVG_METADATA_ERROR: &str = "Expected an SVG with En Croissant position metadata.";
+        "Are you sure you want to remove this engine from Kingfisher?";
+    pub const LEGACY_DATABASE_FORMAT_MESSAGE: &str = "This database uses an older Kingfisher format. Convert it to use it in this version. A new database will be created and the original file will be kept.";
+    pub const SVG_METADATA_ERROR: &str = "Expected an SVG with Kingfisher position metadata.";
     pub const NO_RELEASE_MESSAGE: &str = "No preview release has been published yet";
     pub(crate) const UPDATE_CHANNEL: UpdateChannel = UpdateChannel::Preview;
     pub(crate) const CHANNEL_NAME: &str = "preview";
@@ -85,9 +83,8 @@ mod identity {
 // ===========================================================================
 // STABLE CHANNEL IDENTITY -- KINGFISHER (decided 2026-12-22, ADR-017)
 // ===========================================================================
-// The stable app has its OWN identity and coexists with an installed Tauri
-// app and preview: it never reuses Tauri's `org.encroissant.app`,
-// `En Croissant`, `encroissant` scheme or `en-croissant` profile dir.
+// The stable app has its OWN identity and coexists with an installed preview.
+// Neither channel uses an identifier of the upstream app.
 // The visible name is "Kingfisher"; technical identifiers use
 // "kingfisher-chess" because other software already uses the bare name.
 // Remaining non-code user actions (Lichess sign-in check, signing,
@@ -100,8 +97,8 @@ pub mod stable_identity {
     pub const SHORT_NAME: &str = "Kingfisher";
     pub const BUNDLE_ID: &str = "io.github.martinotten.kingfisher-chess";
     pub const PROFILE_DIR_NAME: &str = "kingfisher-chess";
-    pub const LEGACY_DEEP_LINK_SCHEME: &str = "kingfisher-chess";
-    pub const DEEP_LINK_SCHEMES: &[&str] = &[LEGACY_DEEP_LINK_SCHEME];
+    pub const DEEP_LINK_SCHEME: &str = "kingfisher-chess";
+    pub const DEEP_LINK_SCHEMES: &[&str] = &[DEEP_LINK_SCHEME];
     pub const DEEP_LINK_NAME: &str = "Kingfisher link";
     pub const FILE_ASSOCIATION_NAME: &str = "Kingfisher PGN chess game";
     pub const FILE_ASSOCIATION_DESCRIPTION: &str = "Kingfisher Portable Game Notation chess game";
@@ -132,9 +129,9 @@ pub mod stable_identity {
 #[cfg(gpui_channel_preview)]
 #[allow(unused_imports)]
 pub use identity::{
-    BUNDLE_ID, DEEP_LINK_NAME, DEEP_LINK_SCHEMES, DISPLAY_NAME, DOCUMENTS_FOLDER_NAME,
-    EXTERNAL_CHANGE_MESSAGE, FILE_ASSOCIATION_DESCRIPTION, FILE_ASSOCIATION_NAME,
-    LEGACY_DATABASE_FORMAT_MESSAGE, LEGACY_DEEP_LINK_SCHEME, MENU_ABOUT_LABEL, MENU_HIDE_LABEL,
+    BUNDLE_ID, DEEP_LINK_NAME, DEEP_LINK_SCHEME, DEEP_LINK_SCHEMES, DISPLAY_NAME,
+    DOCUMENTS_FOLDER_NAME, EXTERNAL_CHANGE_MESSAGE, FILE_ASSOCIATION_DESCRIPTION,
+    FILE_ASSOCIATION_NAME, LEGACY_DATABASE_FORMAT_MESSAGE, MENU_ABOUT_LABEL, MENU_HIDE_LABEL,
     MENU_QUIT_LABEL, NO_RELEASE_MESSAGE, PACKAGE_NAME, PROFILE_DIR_NAME, PROJECT_REPO_URL,
     RELEASES_BASE_URL, RELEASES_ENDPOINT, RELEASES_REPO, REMOVE_ENGINE_MESSAGE, SHORT_NAME,
     SVG_METADATA_ERROR, TELEMETRY_DESCRIPTION, WELCOME_TITLE,
@@ -146,9 +143,9 @@ pub(crate) use identity::{CHANNEL_NAME, UPDATE_CHANNEL};
 #[cfg(gpui_channel_stable)]
 #[allow(unused_imports)]
 pub use stable_identity::{
-    BUNDLE_ID, DEEP_LINK_NAME, DEEP_LINK_SCHEMES, DISPLAY_NAME, DOCUMENTS_FOLDER_NAME,
-    EXTERNAL_CHANGE_MESSAGE, FILE_ASSOCIATION_DESCRIPTION, FILE_ASSOCIATION_NAME,
-    LEGACY_DATABASE_FORMAT_MESSAGE, LEGACY_DEEP_LINK_SCHEME, MENU_ABOUT_LABEL, MENU_HIDE_LABEL,
+    BUNDLE_ID, DEEP_LINK_NAME, DEEP_LINK_SCHEME, DEEP_LINK_SCHEMES, DISPLAY_NAME,
+    DOCUMENTS_FOLDER_NAME, EXTERNAL_CHANGE_MESSAGE, FILE_ASSOCIATION_DESCRIPTION,
+    FILE_ASSOCIATION_NAME, LEGACY_DATABASE_FORMAT_MESSAGE, MENU_ABOUT_LABEL, MENU_HIDE_LABEL,
     MENU_QUIT_LABEL, NO_RELEASE_MESSAGE, PACKAGE_NAME, PROFILE_DIR_NAME, PROJECT_REPO_URL,
     RELEASES_BASE_URL, RELEASES_ENDPOINT, RELEASES_REPO, REMOVE_ENGINE_MESSAGE, SHORT_NAME,
     SVG_METADATA_ERROR, TELEMETRY_DESCRIPTION, WELCOME_TITLE,
@@ -176,12 +173,8 @@ pub const VISION_MODEL_SOURCE: &str =
 pub const ABOUT_ATTRIBUTION: &str = "Based on {name} by {author}";
 /// License identifier shown with the About attribution.
 pub const LICENSE: &str = "GPL-3.0";
-/// Project website.
-pub const WEBSITE_URL: &str = ec_accounts::brand::CATALOG_BASE_URL;
-/// Documentation URL.
-pub const DOCS_URL: &str = "https://encroissant.org/docs/";
-/// Legacy upstream package/application slug (compatibility paths and logs).
-pub const LEGACY_SLUG: &str = "en-croissant";
+/// Linux directory name of the AIX extension copy in packaged builds.
+pub const LINUX_RESOURCE_DIR: &str = "kingfisher-chess";
 /// Welcome screen short introduction.
 pub const WELCOME_INTRO: &str = "Choose your language and theme to get started.";
 
@@ -350,22 +343,22 @@ mod tests {
             assert_eq!(CHANNEL_NAME, "preview");
             assert_eq!(UPDATE_CHANNEL, UpdateChannel::Preview);
             assert_eq!(UPDATE_CHANNEL.tag_prefix(), "gpui-v");
-            assert_eq!(DISPLAY_NAME, "En Croissant Preview");
-            assert_eq!(SHORT_NAME, "En Croissant");
-            assert_eq!(BUNDLE_ID, "org.encroissant.preview");
-            assert_eq!(PROFILE_DIR_NAME, "ec-gpui-preview");
-            assert_eq!(DEEP_LINK_SCHEMES, ["encroissant-preview", "encroissant"]);
-            assert_eq!(WINDOW_TITLE, "En Croissant Preview");
-            assert_eq!(WELCOME_TITLE, "Welcome to En Croissant");
-            assert_eq!(MENU_ABOUT_LABEL, "About En Croissant");
-            assert_eq!(MENU_HIDE_LABEL, "Hide En Croissant");
-            assert_eq!(MENU_QUIT_LABEL, "Quit En Croissant");
-            assert_eq!(DOCUMENTS_FOLDER_NAME, "EnCroissant");
-            assert_eq!(PACKAGE_NAME, "en-croissant-preview");
-            assert_eq!(FILE_ASSOCIATION_NAME, "PGN chess game");
+            assert_eq!(DISPLAY_NAME, "Kingfisher Preview");
+            assert_eq!(SHORT_NAME, "Kingfisher");
+            assert_eq!(BUNDLE_ID, "io.github.martinotten.kingfisher-chess.preview");
+            assert_eq!(PROFILE_DIR_NAME, "kingfisher-chess-preview");
+            assert_eq!(DEEP_LINK_SCHEMES, ["kingfisher-chess-preview"]);
+            assert_eq!(WINDOW_TITLE, "Kingfisher Preview");
+            assert_eq!(WELCOME_TITLE, "Welcome to Kingfisher");
+            assert_eq!(MENU_ABOUT_LABEL, "About Kingfisher");
+            assert_eq!(MENU_HIDE_LABEL, "Hide Kingfisher");
+            assert_eq!(MENU_QUIT_LABEL, "Quit Kingfisher");
+            assert_eq!(DOCUMENTS_FOLDER_NAME, "Kingfisher Preview");
+            assert_eq!(PACKAGE_NAME, "kingfisher-chess-preview");
+            assert_eq!(FILE_ASSOCIATION_NAME, "Kingfisher Preview PGN chess game");
             assert_eq!(
                 FILE_ASSOCIATION_DESCRIPTION,
-                "Portable Game Notation chess game"
+                "Kingfisher Preview Portable Game Notation chess game"
             );
             assert_eq!(RELEASES_REPO, "martinotten/kingfisher-chess");
             assert_eq!(
@@ -443,27 +436,38 @@ mod tests {
         );
         assert_eq!(CATALOG_HOST, "www.encroissant.org");
         assert_eq!(CATALOG_DB_HOST, "db.encroissant.org");
-        assert_eq!(WEBSITE_URL, "https://www.encroissant.org");
     }
 
     #[test]
-    fn stable_identity_is_distinct_from_tauri_identity() {
-        let stable = stable_identity::BUNDLE_ID;
-        assert_ne!(stable, "org.encroissant.app");
-        assert_ne!(stable, "org.encroissant.preview");
-        assert_ne!(stable, "org.encroissant.app");
-        assert_ne!(stable_identity::DISPLAY_NAME, "En Croissant");
-        assert_ne!(stable_identity::DISPLAY_NAME, "En Croissant Preview");
-        assert_ne!(stable_identity::SHORT_NAME, "En Croissant");
-        assert_ne!(stable_identity::PROFILE_DIR_NAME, "en-croissant");
+    fn channels_are_distinct_from_each_other_and_from_upstream() {
         assert_ne!(stable_identity::PROFILE_DIR_NAME, PREVIEW_PROFILE_DIR_NAME);
-        assert_ne!(stable_identity::DOCUMENTS_FOLDER_NAME, "EnCroissant");
-        assert_ne!(stable_identity::PROFILE_DIR_NAME, "ec-gpui-preview");
-        assert_ne!(stable_identity::DISPLAY_NAME, "En Croissant");
-        assert_ne!(stable_identity::PACKAGE_NAME, "en-croissant-preview");
-        for scheme in stable_identity::DEEP_LINK_SCHEMES {
-            assert_ne!(*scheme, "encroissant");
-            assert_ne!(*scheme, "encroissant-preview");
+        for value in [
+            DISPLAY_NAME,
+            BUNDLE_ID,
+            PROFILE_DIR_NAME,
+            PACKAGE_NAME,
+            DOCUMENTS_FOLDER_NAME,
+            DEEP_LINK_SCHEME,
+            stable_identity::DISPLAY_NAME,
+            stable_identity::BUNDLE_ID,
+            stable_identity::PROFILE_DIR_NAME,
+            stable_identity::PACKAGE_NAME,
+            stable_identity::DOCUMENTS_FOLDER_NAME,
+            stable_identity::DEEP_LINK_SCHEME,
+        ] {
+            assert!(!value.to_ascii_lowercase().contains("croissant"), "{value}");
+        }
+        #[cfg(gpui_channel_preview)]
+        {
+            assert_ne!(DISPLAY_NAME, stable_identity::DISPLAY_NAME);
+            assert_ne!(BUNDLE_ID, stable_identity::BUNDLE_ID);
+            assert_ne!(PROFILE_DIR_NAME, stable_identity::PROFILE_DIR_NAME);
+            assert_ne!(PACKAGE_NAME, stable_identity::PACKAGE_NAME);
+            assert_ne!(
+                DOCUMENTS_FOLDER_NAME,
+                stable_identity::DOCUMENTS_FOLDER_NAME
+            );
+            assert_ne!(DEEP_LINK_SCHEME, stable_identity::DEEP_LINK_SCHEME);
         }
     }
 }

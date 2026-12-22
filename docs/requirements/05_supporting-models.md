@@ -63,7 +63,7 @@ erDiagram
 
 ### Profile Stores
 
-The profile directory is per channel: preview `ec-gpui-preview`, stable
+The profile directory is per channel: preview `kingfisher-chess-preview`, stable
 `kingfisher-chess`, override `EC_GPUI_PROFILE` (`apps/ec-gpui/src/preferences.rs`,
 `brand.rs`). All JSON stores use atomic writes via `profile_files.rs`.
 
@@ -90,7 +90,7 @@ Links: Epics [1](04_product-backlog.md#epic-1-analyse-and-annotate-games),
 [6](04_product-backlog.md#epic-6-puzzles-and-repertoire-training),
 [7](04_product-backlog.md#epic-7-online-accounts-and-imports),
 [8](04_product-backlog.md#epic-8-engine-and-resource-management),
-[9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri).
+[9](04_product-backlog.md#epic-9-migration-from-the-old-tauri-app).
 
 ## Tab Lifecycle and Document Save State
 
@@ -185,10 +185,10 @@ Epic [4](04_product-backlog.md#epic-4-game-databases).
 ```mermaid
 flowchart TD
   Start["App start (preview or stable build)"] --> Stable{"Build channel EC_GPUI_CHANNEL=stable?"}
-  Stable -- "no (preview default)" --> LoadPrefs["Load preferences.json and window.json from channel profile (ec-gpui-preview or kingfisher-chess, EC_GPUI_PROFILE overrides)"]
+  Stable -- "no (preview default)" --> LoadPrefs["Load preferences.json and window.json from channel profile (kingfisher-chess-preview or kingfisher-chess, EC_GPUI_PROFILE overrides)"]
   Stable -- "yes" --> Override{"EC_GPUI_PROFILE active or stable profile already populated?"}
   Override -- "yes" --> LoadPrefs
-  Override -- "no, ec-gpui-preview exists" --> Copy["Stage known preview stores, fsync, verify JSON/size/hash, atomic rename into kingfisher-chess, write profile_migration.json, preview untouched"]
+  Override -- "no, kingfisher-chess-preview exists" --> Copy["Stage known preview stores, fsync, verify JSON/size/hash, atomic rename into kingfisher-chess, write profile_migration.json, preview untouched"]
   Copy -- "success" --> LoadPrefs
   Copy -- "failure: log error, stable profile untouched" --> FirstQ
   LoadPrefs --> FirstQ{"First run? No preferences.json, no first_run_done marker, and not EC_GPUI_PERF or seeded profile"}
@@ -210,7 +210,7 @@ and profile store loading/writing in [`preferences.rs`](../../apps/ec-gpui/src/p
 was removed by decision 2026-12-21 ([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant));
 users load their games as PGN databases.
 
-Links: Epic [9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri),
+Links: Epic [9](04_product-backlog.md#epic-9-migration-from-the-old-tauri-app),
 Epic [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation).
 
 ## Live Game State Machine

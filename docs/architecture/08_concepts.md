@@ -174,12 +174,12 @@ identity is in
 
 | Item                 | Preview (default)                                    | Stable: Kingfisher (`EC_GPUI_CHANNEL=stable`)          |
 | -------------------- | ---------------------------------------------------- | ------------------------------------------------------ |
-| Display / short name | `En Croissant Preview` / `En Croissant`              | `Kingfisher`                                           |
-| Bundle id            | `org.encroissant.preview`                            | `io.github.martinotten.kingfisher-chess`               |
-| Deep link            | `encroissant-preview://` (+ legacy `encroissant://`) | `kingfisher-chess://`                                  |
-| Profile directory    | `ec-gpui-preview`                                    | `kingfisher-chess`                                     |
-| Package / installer  | `en-croissant-preview`                               | `kingfisher-chess`                                     |
-| Documents folder     | `EnCroissant`                                        | `Kingfisher`                                           |
+| Display / short name | `Kingfisher Preview` / `Kingfisher`              | `Kingfisher`                                           |
+| Bundle id            | `io.github.martinotten.kingfisher-chess.preview`                            | `io.github.martinotten.kingfisher-chess`               |
+| Deep link            | `kingfisher-chess-preview://`  | `kingfisher-chess://`                                  |
+| Profile directory    | `kingfisher-chess-preview`                                    | `kingfisher-chess`                                     |
+| Package / installer  | `kingfisher-chess-preview`                               | `kingfisher-chess`                                     |
+| Documents folder     | `Kingfisher Preview`                                        | `Kingfisher`                                           |
 | Release repo / tags  | `martinotten/kingfisher-chess` / `gpui-v*`                | `martinotten/kingfisher-chess` / `kingfisher-chess-v*` |
 
 Shared network values are identical for both channels: User-Agent token
@@ -197,7 +197,7 @@ client id `io.github.martinotten.kingfisher-chess`; the keyring service is
 - **First run and stable migration.** With no profile marker/preferences the
   welcome screen offers language/theme and **Start fresh** only
   ([`welcome.rs`](../../apps/ec-gpui/src/welcome.rs)). On the first stable launch
-  with a missing/empty `kingfisher-chess` profile and an existing `ec-gpui-preview`
+  with a missing/empty `kingfisher-chess` profile and an existing `kingfisher-chess-preview`
   profile, [`profile_migration.rs`](../../apps/ec-gpui/src/profile_migration.rs)
   copies the known stores into a staging directory, verifies them (JSON parse
   plus size/hash), atomically renames them into place and writes
@@ -207,7 +207,7 @@ client id `io.github.martinotten.kingfisher-chess`; the keyring service is
 - **Packaging mirrors.** [`apps/ec-gpui/Packager.toml`](../../apps/ec-gpui/Packager.toml)
   holds the preview identity; `scripts/gpui/configure-packager.mjs` rewrites the
   CI checkout for stable. Unit tests guard the identity (`no_product_literals_outside_brand_inventory`,
-  `stable_identity_is_distinct_from_tauri_identity`). See
+  `channels_are_distinct_from_each_other_and_from_upstream`). See
   [`docs/gpui/packaging.md`](../gpui/packaging.md#default-switch).
 
 ## Migration
@@ -217,7 +217,7 @@ Only one migration remains, and it never reads the Tauri profile.
 - **Preview → stable.** Handled by
   [`profile_migration.rs`](../../apps/ec-gpui/src/profile_migration.rs) as
   described above: a missing/empty `kingfisher-chess` profile copies the known
-  `ec-gpui-preview` stores through staging, verification, atomic rename and
+  `kingfisher-chess-preview` stores through staging, verification, atomic rename and
   `profile_migration.json`, leaving preview untouched. Existing preview profile
   JSON (`preferences.json`, `databases.json`, `puzzles.json`, `practice/*`,
   `tabs.json`/layout) stays byte-compatible and loads (`existing_preview_*`
@@ -279,8 +279,7 @@ Only one migration remains, and it never reads the Tauri profile.
   argument counts/paths/cwd lengths are rejected. Forwarded arguments go
   through the same parser as normal CLI arguments; nothing is executed.
 - **Launch and deep-link validation.** [`launch.rs`](../../apps/ec-gpui/src/launch.rs)
-  accepts only the build channel's deep-link scheme (`encroissant-preview://`
-  plus legacy `encroissant://` for preview; `kingfisher-chess://` for stable) and only
+  accepts only the build channel's deep-link scheme (`kingfisher-chess-preview://` for preview; `kingfisher-chess://` for stable) and only
   the `import?url=` host with an `http`/`https` target and bounded length.
   `file://` URLs are decoded only for local paths; remote hosts, malformed
   percent-encoding and NUL bytes are rejected. Invalid URLs become visible

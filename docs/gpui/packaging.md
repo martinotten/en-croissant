@@ -6,20 +6,20 @@ configuration. The former Tauri app and its release workflow were
 removed ([ADR-016](../architecture/09_architecture_decisions.md#adr-016-remove-the-reacttauri-app-before-the-release-gates-pass)); comparisons with Tauri below refer to upstream.
 
 The build-time channel flag `EC_GPUI_CHANNEL=preview|stable` (default
-`preview`) selects the GPUI identity. Preview keeps the existing preview
-identity. **Stable is Kingfisher** (renamed from its earlier name on 2026-12-22, ADR-017), with its own identity so
-it installs alongside Tauri and preview; it never reuses Tauri's
-`org.encroissant.app` / `En Croissant` / `encroissant://` / `en-croissant`:
+`preview`) selects the GPUI identity. Stable is
+**Kingfisher**, preview is **Kingfisher Preview** (ADR-017). The two have separate
+identities, so they install side by side, and neither uses an identifier of the
+upstream app:
 
-| Item                 | Tauri (shipping)                           | GPUI preview (default)                                  | GPUI stable: Kingfisher (`EC_GPUI_CHANNEL=stable`)                                           |
-| -------------------- | ------------------------------------------ | ------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Product / short name | `en-croissant`                             | `En Croissant Preview` / `En Croissant`                 | `Kingfisher`                                                                                 |
-| Bundle identifier    | `org.encroissant.app`                      | `org.encroissant.preview`                               | `io.github.martinotten.kingfisher-chess`                                                     |
-| URL scheme           | `encroissant://`                           | `encroissant-preview://` (+ legacy `encroissant://`)    | `kingfisher-chess://`                                                                        |
-| Profile directory    | Tauri app data dir (`org.encroissant.app`) | `ec-gpui-preview` in the OS config dir                  | `kingfisher-chess` in the OS config dir                                                      |
-| Release tag prefix   | `v*` (Tauri `release.yml`)                 | `gpui-v*`                                               | `kingfisher-chess-v*`                                                                        |
-| Release repo         | current Tauri repo                         | `martinotten/kingfisher-chess`     | `martinotten/kingfisher-chess`                                       |
-| Update feed          | Tauri updater feed                         | none (`Check for updates` opens `gpui-v*` release page) | none (`Check for updates` opens `kingfisher-chess-v*` release page; in-app updater deferred) |
+| Item                 | GPUI preview (default)                                  | GPUI stable: Kingfisher (`EC_GPUI_CHANNEL=stable`)                                           |
+| -------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Product / short name | `Kingfisher Preview` / `Kingfisher`                 | `Kingfisher`                                                                                 |
+| Bundle identifier    | `io.github.martinotten.kingfisher-chess.preview`                               | `io.github.martinotten.kingfisher-chess`                                                     |
+| URL scheme           | `kingfisher-chess-preview://`     | `kingfisher-chess://`                                                                        |
+| Profile directory    | `kingfisher-chess-preview` in the OS config dir                  | `kingfisher-chess` in the OS config dir                                                      |
+| Release tag prefix   | `gpui-v*`                                               | `kingfisher-chess-v*`                                                                        |
+| Release repo         | `martinotten/kingfisher-chess`     | `martinotten/kingfisher-chess`                                       |
+| Update feed          | none (`Check for updates` opens `gpui-v*` release page) | none (`Check for updates` opens `kingfisher-chess-v*` release page; in-app updater deferred) |
 
 Nothing in the GPUI app touches Tauri's profile, URL scheme, updater key or
 update feed. Stable identity values live in the one `stable_identity` block in
@@ -51,9 +51,8 @@ The GPUI app's product identity lives in one Rust inventory:
   same names when `EC_GPUI_CHANNEL=stable`.
 - Shared, non-channel identity: upstream credit stays `En Croissant` by
   Francisco Salgueiro (`ABOUT_ATTRIBUTION = "Based on {name} by {author}"`).
-  Preview's own name remains `En Croissant Preview`; stable calls itself
-  `Kingfisher` in the window title, About, welcome, menus and update/error
-  messages.
+  The window title is `Kingfisher Preview` or `Kingfisher`; About, welcome, menus
+  and messages say `Kingfisher` in both channels.
 - `crates/ec-accounts/src/brand.rs` holds the UI-free network/service identity:
   `HTTP_USER_AGENT_TOKEN = "Kingfisher"`, `HTTP_REPO_URL =
   "https://github.com/martinotten/kingfisher-chess"`, `LICHESS_OAUTH_CLIENT_ID =
@@ -70,7 +69,7 @@ The GPUI app's product identity lives in one Rust inventory:
   `STABLE_IDENTITY_PENDING` is now `false`, so the stable guard passes; the
   script and workflow guard still fail clearly if `STABLE_IDENTITY_PENDING` is
   set back to `true` or a placeholder is reintroduced.
-- The En Croissant (Tauri) importer, exporter snapshot/folder import, welcome
+- The old Tauri app's importer, exporter snapshot/folder import, welcome
   Tauri detection and GPUI profile export were removed by decision 2026-12-21
   (ADR-014); existing preview profile JSON stores stay compatible
   (`existing_preview_*` tests).
@@ -83,16 +82,16 @@ name `kingfisher-chess` (see
 (`STABLE_IDENTITY_PENDING = false`) and mirrored in
 `scripts/gpui/configure-packager.mjs`:
 
-| Identity / value          | Stable Kingfisher                                                            | Preview (unchanged)                                                              |
+| Identity / value          | Stable Kingfisher | Preview                                                              |
 | ------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Display / short name      | `Kingfisher`                                                                 | `En Croissant Preview` / `En Croissant`                                          |
-| Bundle identifier         | `io.github.martinotten.kingfisher-chess`                                     | `org.encroissant.preview`                                                        |
+| Display / short name      | `Kingfisher`                                                                 | `Kingfisher Preview` / `Kingfisher`                                          |
+| Bundle identifier         | `io.github.martinotten.kingfisher-chess`                                     | `io.github.martinotten.kingfisher-chess.preview`                                                        |
 | Lichess OAuth client id   | `io.github.martinotten.kingfisher-chess`                                     | shared value now Kingfisher                                                      |
-| Deep-link scheme / name   | `kingfisher-chess://` / `Kingfisher link`                                    | `encroissant-preview://` + legacy `encroissant://` / `En Croissant Preview link` |
-| Profile directory         | `kingfisher-chess`                                                           | `ec-gpui-preview`                                                                |
-| Package / deb / installer | `kingfisher-chess`                                                           | `en-croissant-preview`                                                           |
-| Documents folder          | `Kingfisher`                                                                 | `EnCroissant`                                                                    |
-| File association          | `Kingfisher PGN chess game` / `Kingfisher Portable Game Notation chess game` | `PGN chess game` / `Portable Game Notation chess game`                           |
+| Deep-link scheme / name   | `kingfisher-chess://` / `Kingfisher link`                                    | `kingfisher-chess-preview://`  / `Kingfisher Preview link` |
+| Profile directory         | `kingfisher-chess`                                                           | `kingfisher-chess-preview`                                                                |
+| Package / deb / installer | `kingfisher-chess`                                                           | `kingfisher-chess-preview`                                                           |
+| Documents folder          | `Kingfisher`                                                                 | `Kingfisher Preview`                                                                    |
+| File association          | `Kingfisher PGN chess game` / `Kingfisher Portable Game Notation chess game` | `Kingfisher Preview PGN chess game` / `Kingfisher Preview Portable Game Notation chess game`                           |
 | Release repo / endpoints  | `martinotten/kingfisher-chess`                                               | `martinotten/kingfisher-chess`                  |
 | Release tag prefix        | `kingfisher-chess-v*`                                                        | `gpui-v*`                                                                        |
 | User-Agent token / repo   | `Kingfisher` / `https://github.com/martinotten/kingfisher-chess`             | same shared ec-accounts values                                                   |
@@ -123,11 +122,9 @@ Remaining **user actions** outside this code change:
    ([ADR-017](../architecture/09_architecture_decisions.md#adr-017-rename-the-stable-channel-to-kingfisher)).
    Users sign in once more. Catalog host/URL values intentionally remain upstream.
 
-Stable packages also replace the app icons and the publisher:
-`configure-packager.mjs --channel stable` points to
-`apps/ec-gpui/assets/app-icons/kingfisher/` and names the fork's maintainer.
-`authors`, licence and the About attribution keep crediting upstream. Preview
-keeps the En Croissant icons and publisher.
+Both channels use the icons in `apps/ec-gpui/assets/app-icons/kingfisher/` and
+name the fork's maintainer as publisher. `authors`, licence and the About
+attribution keep crediting upstream.
 
 No stable placeholder values remain; the packaging guards still protect
 against reintroducing `STABLE_IDENTITY_PENDING = true` or stable placeholders.
@@ -159,10 +156,10 @@ the new location (never fall back forever to the old name).
 
 | Value                    | Current value                                                                                                         | One-time migration requirements                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Profile directory        | preview `ec-gpui-preview`; stable `kingfisher-chess` (`PROFILE_DIR_NAME`)                                             | On first stable launch, if the stable `kingfisher-chess` profile is missing/empty and the preview directory exists, the known stores (`preferences.json`, `window.json`, `engines.json`, `tabs.json`, `puzzles.json`, `databases.json`, `directories.json`, `accounts.json`, `practice/`) are staged, fsynced, verified (JSON parse + size/hash) and atomically renamed into `kingfisher-chess`, with a `profile_migration.json` marker (source + time); preview stays untouched as backup and errors fall back to the welcome screen. Never read the Tauri profile automatically. |
+| Profile directory        | preview `kingfisher-chess-preview`; stable `kingfisher-chess` (`PROFILE_DIR_NAME`)                                             | On first stable launch, if the stable `kingfisher-chess` profile is missing/empty and the preview directory exists, the known stores (`preferences.json`, `window.json`, `engines.json`, `tabs.json`, `puzzles.json`, `databases.json`, `directories.json`, `accounts.json`, `practice/`) are staged, fsynced, verified (JSON parse + size/hash) and atomically renamed into `kingfisher-chess`, with a `profile_migration.json` marker (source + time); preview stays untouched as backup and errors fall back to the welcome screen. Never read the Tauri profile automatically. |
 | Keyring service          | `io.github.martinotten.kingfisher-chess.accounts` (`KEYRING_SERVICE`)                                                | Renamed before the first stable release without a migration (ADR-017). After a stable release, a further rename needs one: on first credential-store use, if a new service has no token, look up the old service once, write/verify the new entry, and delete the old only after success. Never log or write tokens to plain files.                                                                                                                                                                                                                                                                                                        |
-| Default documents folder | preview `Documents/EnCroissant`; stable `Documents/Kingfisher` (fallback `$HOME/Kingfisher`, `DOCUMENTS_FOLDER_NAME`) | Stable starts with its own `Kingfisher` folder and leaves preview/Tauri folders untouched; if a custom `document-dir` is saved it stays as-is.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Deep-link schemes        | preview `encroissant-preview://` (plus legacy `encroissant://`); stable `kingfisher-chess://`                         | Stable registers/parses only its own `kingfisher-chess://` scheme (never Tauri's `encroissant://` or preview's schemes, so the apps coexist without protocol-handler conflicts). Preview remains unchanged.                                                                                                                                                                                                                                                                                                                                                                        |
+| Default documents folder | preview `Documents/Kingfisher Preview`; stable `Documents/Kingfisher` (fallback `$HOME/Kingfisher`, `DOCUMENTS_FOLDER_NAME`) | Stable starts with its own `Kingfisher` folder and leaves preview/Tauri folders untouched; if a custom `document-dir` is saved it stays as-is.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Deep-link schemes        | preview `kingfisher-chess-preview://`; stable `kingfisher-chess://`                         | Stable registers/parses only its own `kingfisher-chess://` scheme (never preview's scheme, so the apps coexist without protocol-handler conflicts).                                                                                                                                                                                                                                                                                                                                                                        |
 
 ## Local build
 
@@ -217,10 +214,10 @@ Path resolution matters:
 
 `Packager.toml` mirrors `src-tauri/tauri.conf.json`:
 
-- macOS: `.app` (bundle `En Croissant Preview.app`) and `.dmg`.
+- macOS: `.app` (bundle `Kingfisher Preview.app`) and `.dmg`.
 - Windows: NSIS installer (`ec-gpui_<version>_x64-setup.exe`), current-user
   install mode (default).
-- Linux: `.deb` (`en-croissant-preview`) and `.AppImage`.
+- Linux: `.deb` (`kingfisher-chess-preview`) and `.AppImage`.
 - Resources: `sound/` → `sound/`, `aixchess.duckdb_extension` →
   `aixchess.duckdb_extension`, and the icons from `apps/ec-gpui/assets/app-icons`.
   The 63 MB ChessQ board-recognition model is deliberately **not** packaged;
@@ -228,7 +225,7 @@ Path resolution matters:
   copies `apps/ec-gpui/resources/vision/`.
 - File association: `.pgn` (`application/x-chess-pgn`). Tauri does **not**
   register `.pgn` in `tauri.conf.json` or an Info.plist; the preview adds it.
-- Deep link: `encroissant-preview://` (not Tauri's `encroissant://`).
+- Deep link: `kingfisher-chess-preview://`.
 - UI assets: pieces and Tabler icons are embedded in the `ec-gpui` binary via
   GPUI's `AssetSource` (`apps/ec-gpui/src/board.rs`); translations and the
   ChessQ/DINOv2 notice and licence texts (`apps/ec-gpui/assets/vision/`) are
@@ -298,7 +295,7 @@ cargo-packager 0.11.8 places mapped resources as follows:
 - macOS `.app`: `Contents/Resources/<target>`, executable at
   `Contents/MacOS/ec-gpui`.
 - Windows NSIS: next to the executable in `$INSTDIR` (current-user default
-  `%LOCALAPPDATA%\En Croissant Preview\`).
+  `%LOCALAPPDATA%\Kingfisher Preview\`).
 - Linux `.deb`: executable `/usr/bin/ec-gpui`, resources
   `/usr/lib/<main-binary-name>/<target>` = `/usr/lib/ec-gpui/...`.
 - Linux AppImage: same deb-style AppDir layout (`usr/bin/ec-gpui`,
@@ -347,17 +344,16 @@ Runtime lookup has two parts:
 | AIX extension       | macOS `.app`      | `Contents/Resources/aixchess.duckdb_extension`                                                                                                         | `<exe dir>/../Resources/aixchess.duckdb_extension`                           | Packaged                                         |
 | AIX extension       | Windows NSIS      | `<install dir>\aixchess.duckdb_extension`                                                                                                              | `<exe dir>/aixchess.duckdb_extension`                                        | Packaged                                         |
 | AIX extension       | Linux `.deb`      | `/usr/lib/ec-gpui/aixchess.duckdb_extension`                                                                                                           | `<exe dir>/../lib/ec-gpui/aixchess.duckdb_extension`                         | Packaged (legacy deb compatibility copy removed) |
-| AIX extension       | Linux AppImage    | Canonical `<mount>/usr/lib/ec-gpui/aixchess.duckdb_extension`; `[appimage.files]` copy at `<mount>/usr/libexec/en-croissant/aixchess.duckdb_extension` | canonical path first; legacy `<mount>/usr/libexec/en-croissant/...` fallback | Packaged; AppImage compatibility copy retained   |
+| AIX extension       | Linux AppImage    | Canonical `<mount>/usr/lib/ec-gpui/aixchess.duckdb_extension`; `[appimage.files]` copy at `<mount>/usr/libexec/kingfisher-chess/aixchess.duckdb_extension` | canonical path first; legacy `<mount>/usr/libexec/kingfisher-chess/...` fallback | Packaged; AppImage compatibility copy retained   |
 | ChessQ vision model | All (optional)    | Not packaged; downloaded on explicit click to `<profile>/models/chessq-lite-v4.safetensors` (+ notice/licence files)                                   | `EC_VISION_MODEL` → profile model → repo path (debug only)                   | Optional download (ADR-013)                      |
 
 The Linux AIX AppImage compatibility copy stays in `Packager.toml`
-(`[appimage.files]` → `/usr/libexec/en-croissant/aixchess.duckdb_extension`):
+(`[appimage.files]` → `/usr/libexec/kingfisher-chess/aixchess.duckdb_extension`):
 linuxdeploy rewrites ELF files under `usr/lib`, which corrupts DuckDB
 extension footers. The resolver now checks `/usr/lib/ec-gpui` first and falls
-back to `/usr/libexec/en-croissant`, so this copy can be removed once an
+back to `/usr/libexec/kingfisher-chess`, so this copy can be removed once an
 AppImage build has been verified not to rewrite/corrupt the extension. The
-`[deb.files]` `/usr/lib/en-croissant` copy was removed; the resolver still
-accepts that legacy path.
+resolver also accepts `/usr/lib/kingfisher-chess`.
 
 ### Installed runtime handling (phase 1 follow-ups completed)
 
@@ -365,8 +361,7 @@ accepts that legacy path.
   paths resolved against the process cwd, `--` to stop option parsing, and
   `file://` URLs (percent-decoded, `localhost`/empty authority only, Windows
   drive paths normalised) are parsed into open-file actions.
-- **Deep links**: `encroissant-preview://import?url=<game URL>` (and legacy
-  `encroissant://` spelling) mirrors Tauri's `handleDeepLink` →
+- **Deep links**: `kingfisher-chess-preview://import?url=<game URL>` mirrors Tauri's `handleDeepLink` →
   `importDeepLink`: only the `import` host is accepted, the `url` query
   parameter is required and must be `http(s)`, the game PGN is fetched with
   `ec-accounts::get_game_from_url` and opened in a new analysis tab; missing
@@ -388,8 +383,8 @@ accepts that legacy path.
 ### Remaining installed-build checks
 
 1. Verify on macOS arm64/x64, Windows x64 and Linux x64 (X11, Wayland, AppImage)
-   that a desktop `.pgn` launch passes `file://`/`%U` or `%1` correctly, an
-   `encroissant-preview://import?url=...` link opens an analysis tab, and a
+   that a desktop `.pgn` launch passes `file://`/`%U` or `%1` correctly, a
+   `kingfisher-chess-preview://import?url=...` link opens an analysis tab, and a
    second launch forwards to the first while rejecting other local users.
 2. Verify the AppImage AIX extension loads without the `/usr/libexec` copy
    after checking linuxdeploy behaviour; then remove `[appimage.files]`.
@@ -400,7 +395,7 @@ accepts that legacy path.
 
 The GPUI profile is **not** derived from the bundle identifier:
 `apps/ec-gpui/src/preferences.rs` uses `brand::PROFILE_DIR_NAME` (preview
-`ec-gpui-preview`; stable `kingfisher-chess`, never Tauri's or the preview directory):
+`kingfisher-chess-preview`; stable `kingfisher-chess`, never Tauri's or the preview directory):
 
 - Windows: `%APPDATA%\<profile-dir>` (fallback `%LOCALAPPDATA%`)
 - macOS: `~/Library/Application Support/<profile-dir>`
@@ -409,8 +404,8 @@ The GPUI profile is **not** derived from the bundle identifier:
 - `EC_GPUI_PROFILE` overrides the directory (and disables the automatic
   preview-to-stable migration).
 
-On the first stable launch, if the stable profile is missing/empty and an
-`ec-gpui-preview` profile exists, the known stores (`preferences.json`,
+On the first stable launch, if the stable profile is missing/empty and a
+`kingfisher-chess-preview` profile exists, the known stores (`preferences.json`,
 `window.json`, `engines.json`, `tabs.json`, `puzzles.json`, `databases.json`,
 `directories.json`, `accounts.json`, `practice/`) are copied to a private
 staging directory next to the stable profile, fsynced, verified by JSON parse
@@ -420,8 +415,7 @@ directory is never modified and remains the rollback source. Any failure
 leaves the stable profile untouched, logs the error and falls back to the
 first-run welcome screen. The Tauri profile is never read automatically.
 
-Tauri's app data directory is separate (its `org.encroissant.app` identifier).
-Changing the GPUI bundle identifier alone will not move `ec-gpui-preview` and
+Changing the GPUI bundle identifier alone will not move `kingfisher-chess-preview` and
 will not read or write Tauri's profile. On a first launch with no
 `preferences.json`, the GPUI app shows a welcome screen with language/theme
 selection and **Start fresh** only; there is no Tauri detection or automatic
@@ -436,12 +430,10 @@ is also independent of the bundle identifier.
 
 ### Decision
 
-Preview remains `org.encroissant.preview` / `En Croissant Preview` / profile
-`ec-gpui-preview`. Stable is **Kingfisher** with its own identity
+Preview is `io.github.martinotten.kingfisher-chess.preview` / `Kingfisher Preview` / profile
+`kingfisher-chess-preview`. Stable is **Kingfisher** with its own identity
 (`io.github.martinotten.kingfisher-chess`, `kingfisher-chess://`, profile `kingfisher-chess`, package `kingfisher-chess`,
-repo `martinotten/kingfisher-chess`, tag prefix `kingfisher-chess-v*`) so it installs alongside
-Tauri and preview. It never takes over Tauri's `org.encroissant.app` /
-`En Croissant` / `encroissant://` / `en-croissant` identity. First stable
+repo `martinotten/kingfisher-chess`, tag prefix `kingfisher-chess-v*`) so it installs alongside preview. First stable
 launch copies an existing preview profile (`profile_migration::tests::*`);
 otherwise it shows the clean language/theme + Start fresh welcome screen.
 There is no Tauri import (removed 2026-12-21); Tauri users add databases
@@ -529,9 +521,9 @@ below are green.
 ### 3. How users upgrade
 
 - **Preview users:** install Kingfisher alongside preview (`io.github.martinotten.kingfisher-chess`
-  vs `org.encroissant.preview`, `kingfisher-chess://` vs `encroissant-preview://`,
-  profile `kingfisher-chess` vs `ec-gpui-preview`). On first stable launch, if the
-  `kingfisher-chess` profile is missing/empty and an `ec-gpui-preview` profile exists,
+  vs `io.github.martinotten.kingfisher-chess.preview`, `kingfisher-chess://` vs `kingfisher-chess-preview://`,
+  profile `kingfisher-chess` vs `kingfisher-chess-preview`). On first stable launch, if the
+  `kingfisher-chess` profile is missing/empty and a `kingfisher-chess-preview` profile exists,
   GPUI migrates the known stores: staged in a private dir, fsynced, verified
   (JSON parse + size/hash), atomically renamed, and `profile_migration.json`
   records source + time. The preview profile stays untouched as backup/rollback
@@ -549,13 +541,11 @@ below are green.
 ### 4. Roll back
 
 - **Back to preview:** uninstall/close Kingfisher and launch the previous preview
-  installer; `ec-gpui-preview` was never modified and Kingfisher has the separate
+  installer; `kingfisher-chess-preview` was never modified and Kingfisher has the separate
   `kingfisher-chess` profile. Copy known stores back from `kingfisher-chess` to preview if
   post-migration edits must be rescued.
 - **No return to Tauri is planned** (decided 2026-12-21): React/Tauri are
-  removed together with the default switch. Kingfisher still never touches
-  Tauri's app data, `org.encroissant.app`, `encroissant://` registration or
-  updater feed, so an existing Tauri installation keeps working for users who
+  removed together with the default switch. Kingfisher never touches the Tauri app's data, URL scheme registration or updater feed, so an existing Tauri installation keeps working for users who
   have it.
 - In CI revert the workflow default/tag change to preview and stop publishing
   stable drafts; existing `gpui-v*` preview releases remain the fallback.
@@ -600,7 +590,8 @@ cargo packager --release --formats deb \
 
 The last command succeeded and produced
 `/tmp/opencode/gpui-packager-out/ec-gpui_0.1.0_arm64.deb` (69.4 MB). Inspecting
-the archive confirmed:
+the archive confirmed (values from before the rename to
+Kingfisher):
 
 - control: `Package: en-croissant-preview`, `Version: 0.1.0`, `Maintainer:
   Francisco Salgueiro <fgcdbs@gmail.com>`, all GPUI dependencies, description

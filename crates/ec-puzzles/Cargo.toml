@@ -3,7 +3,7 @@ name = "ec-puzzles"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-only"
-description = "Puzzle database access and FSRS practice scheduling for En Croissant"
+description = "Puzzle database access and FSRS practice scheduling for Kingfisher"
 
 [features]
 default = ["database"]

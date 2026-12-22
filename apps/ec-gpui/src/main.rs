@@ -201,7 +201,6 @@ actions!(
         RenameTab,
         Reload,
         ToggleFullscreen,
-        OpenDocumentation,
         ClearSavedData,
         OpenLogs,
         CheckForUpdates,

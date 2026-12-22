@@ -24,7 +24,7 @@ sequenceDiagram
     M->>M: perf::init_process(), parse CLI args
     opt stable channel (cfg gpui_channel_stable)
         M->>PM: prepare_stable_profile_on_startup()
-        PM->>PM: if stable profile missing/empty and ec-gpui-preview exists:
+        PM->>PM: if stable profile missing/empty and kingfisher-chess-preview exists:
         PM->>PM: copy known stores to staging, flush, verify, rename, write marker
         PM-->>M: Migrated / AlreadyInitialized / NoSource / OverrideSkipped
     end
@@ -52,7 +52,7 @@ sequenceDiagram
     M->>W: handle_launch_actions(initial_actions)
 ```
 
-- The channel selects the profile directory (`ec-gpui-preview` for preview,
+- The channel selects the profile directory (`kingfisher-chess-preview` for preview,
   `kingfisher-chess` for stable, `EC_GPUI_PROFILE` override). Only stable builds run
   the preview→stable copy; it never modifies the preview profile and writes a
   `profile_migration.json` marker. A failure is logged and leaves the stable
@@ -106,8 +106,7 @@ sequenceDiagram
 ```
 
 - `launch.rs` accepts plain paths after optional `--`, `file://` URLs and the
-  channel deep-link schemes (`encroissant-preview://`, legacy
-  `encroissant://` for preview; `kingfisher-chess://` for stable) with only the
+  channel deep-link schemes (`kingfisher-chess-preview://` for preview; `kingfisher-chess://` for stable) with only the
   `import?url=<http(s) game URL>` host handled. Platform URL callbacks
   (`on_open_urls`) push into the same inbox.
 - Untouched New Tab documents are replaced in place; otherwise a new tab is

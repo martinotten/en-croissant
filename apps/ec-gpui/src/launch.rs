@@ -1,10 +1,9 @@
 //! CLI, `file://` URL, deep-link and forwarded-launch parsing.
 //!
 //! Linux desktop files launch the app with `%U`, so `file://` URLs arrive as
-//! arguments; Windows registers `%1` for `.pgn` files and URL schemes. The
-//! Tauri app's `encroissant://import?url=<game URL>` handler is mirrored with
-//! the preview scheme `encroissant-preview://` (and the legacy `encroissant://`
-//! spelling for the eventual identifier switch).
+//! arguments; Windows registers `%1` for `.pgn` files and URL schemes. Deep
+//! links have the form `<scheme>://import?url=<game URL>` with the scheme of
+//! the build channel.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -152,7 +151,7 @@ fn os_has_nul(value: &OsStr) -> bool {
     }
 }
 
-/// Parses `encroissant-preview://import?url=https%3A%2F%2F...`.
+/// Parses `<scheme>://import?url=https%3A%2F%2F...`.
 ///
 /// Mirrors the Tauri deep-link handler: only the `import` host is meaningful,
 /// the `url` query parameter is required, and only HTTP(S) game URLs are
@@ -190,7 +189,7 @@ pub(crate) fn parse_deep_link(url: &str, scheme: &str) -> Result<Option<String>,
     let Some(query) = query else {
         return Err(format!(
             "No URL parameter provided in {}://import",
-            crate::brand::LEGACY_DEEP_LINK_SCHEME
+            crate::brand::DEEP_LINK_SCHEME
         ));
     };
     let mut game_url: Option<String> = None;
@@ -210,7 +209,7 @@ pub(crate) fn parse_deep_link(url: &str, scheme: &str) -> Result<Option<String>,
     let Some(game_url) = game_url.filter(|url| !url.trim().is_empty()) else {
         return Err(format!(
             "No URL parameter provided in {}://import",
-            crate::brand::LEGACY_DEEP_LINK_SCHEME
+            crate::brand::DEEP_LINK_SCHEME
         ));
     };
     let lower = game_url.to_ascii_lowercase();
@@ -428,41 +427,8 @@ mod tests {
         assert!(parse_file_url("file:///").is_err());
     }
 
-    #[cfg(not(gpui_channel_stable))]
     #[test]
-    fn parses_preview_and_legacy_import_deep_links() {
-        let actions = parse_urls(&[
-            "encroissant-preview://import?url=https%3A%2F%2Flichess.org%2Fabc123".into(),
-            "encroissant://import?url=https://www.chess.com/game/live/1&ignored=1".into(),
-        ]);
-        assert_eq!(
-            actions,
-            vec![
-                LaunchAction::ImportUrl("https://lichess.org/abc123".into()),
-                LaunchAction::ImportUrl("https://www.chess.com/game/live/1".into()),
-            ]
-        );
-
-        // Non-import hosts are ignored by the Tauri handler; we surface only
-        // an error instead of importing or executing anything.
-        let actions = parse_urls(&["encroissant-preview://settings".into()]);
-        assert!(matches!(actions.as_slice(), [LaunchAction::Error(_)]));
-
-        let missing = parse_urls(&["encroissant-preview://import".into()]);
-        assert!(
-            matches!(missing.as_slice(), [LaunchAction::Error(message)] if message.contains("No URL parameter"))
-        );
-
-        let bad_scheme =
-            parse_urls(&["encroissant-preview://import?url=javascript%3Aalert(1)".into()]);
-        assert!(
-            matches!(bad_scheme.as_slice(), [LaunchAction::Error(message)] if message.contains("http"))
-        );
-    }
-
-    #[cfg(gpui_channel_stable)]
-    #[test]
-    fn parses_stable_import_deep_links() {
+    fn parses_import_deep_links() {
         let scheme = crate::brand::DEEP_LINK_SCHEMES[0];
         let actions = parse_urls(&[
             format!("{scheme}://import?url=https%3A%2F%2Flichess.org%2Fabc123"),
@@ -485,7 +451,7 @@ mod tests {
         assert!(
             matches!(bad_scheme.as_slice(), [LaunchAction::Error(message)] if message.contains("http"))
         );
-        // The preview and Tauri schemes are not registered in the stable channel.
+        // Schemes of the upstream app are not registered.
         for foreign in ["encroissant-preview", "encroissant"] {
             assert_ne!(scheme, foreign);
             let actions = parse_urls(&[format!(

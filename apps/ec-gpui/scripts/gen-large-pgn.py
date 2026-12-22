@@ -144,7 +144,7 @@ def generate(fixture: Path, output: Path, games: int) -> tuple[int, str]:
             white_elo = 2000 + (index * 37) % 1400
             black_elo = 2000 + (index * 53) % 1400
             headers = [
-                '[Event "En Croissant Perf 10000"]',
+                '[Event "Kingfisher Perf 10000"]',
                 '[Site "Fixture"]',
                 f'[Date "{date}"]',
                 f'[Round "{index + 1}"]',

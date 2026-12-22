@@ -89,8 +89,7 @@
   that coalesces evaluations but keeps terminal results). Saved engines are
   never started automatically; only the active tab runs analysis and the user
   selects engines for analysis, play or reports.
-- **Compatibility with existing profile formats and PGN.** En Croissant
-  (Tauri) import/export was removed by decision 2026-12-21
+- **Compatibility with existing profile formats and PGN.** Tauri import/export was removed by decision 2026-12-21
   ([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant));
   the Tauri profile is never read or written and users load their games as PGN
   databases. Existing preview profile
@@ -112,11 +111,11 @@
   [`apps/ec-gpui/src/save.rs`](../../apps/ec-gpui/src/save.rs)).
 - **Separate identity per channel.** A build-time flag
   `EC_GPUI_CHANNEL=preview|stable` (default `preview`) selects the product
-  identity. Preview is `org.encroissant.preview` / `ec-gpui-preview` /
-  `encroissant-preview://` / `gpui-v*`; stable is **Kingfisher**
+  identity. Preview is `io.github.martinotten.kingfisher-chess.preview` / `kingfisher-chess-preview` /
+  `kingfisher-chess-preview://` / `gpui-v*`; stable is **Kingfisher**
   (`io.github.martinotten.kingfisher-chess` / profile `kingfisher-chess` / `kingfisher-chess://` / package
   `kingfisher-chess` / repo `martinotten/kingfisher-chess` / `kingfisher-chess-v*`). Neither reuses
-  Tauri's `org.encroissant.app`, `En Croissant` or `encroissant://`. Network
+  the identity of the upstream app. Network
   identity (User-Agent `Kingfisher/<version> (repo)`, OAuth id) lives in
   [`crates/ec-accounts/src/brand.rs`](../../crates/ec-accounts/src/brand.rs)
   ([ADR-006](../architecture/09_architecture_decisions.md)).

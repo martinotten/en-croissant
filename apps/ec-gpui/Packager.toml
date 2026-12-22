@@ -8,20 +8,20 @@
 # directory to the directory containing Packager.toml before packaging.
 #
 # This file intentionally does not live in Cargo.toml and keeps a preview
-# identifier so it can coexist with the shipping Tauri app (`org.encroissant.app`,
-# `encroissant://`, and the Tauri updater feed). See docs/gpui/packaging.md for
-# the switch-over checklist.
+# identifier so it can coexist with the stable app. See docs/gpui/packaging.md
+# for the switch-over checklist.
 #
 # `version` must match apps/ec-gpui/Cargo.toml: cargo-packager 0.11.8 does not
 # inherit the crate version for standalone Packager.toml configs. The
 # gpui-release workflow enforces this before packaging.
 
 name = "ec-gpui"
-product-name = "En Croissant Preview"
+product-name = "Kingfisher Preview"
 version = "0.1.0"
-identifier = "org.encroissant.preview"
-publisher = "Francisco Salgueiro"
-description = "Ultimate Chess Toolkit"
+identifier = "io.github.martinotten.kingfisher-chess.preview"
+# The fork's maintainer ships the packages; `authors` credits upstream.
+publisher = "Martin Otten"
+description = "Chess analysis, play and training"
 authors = ["Francisco Salgueiro <fgcdbs@gmail.com>"]
 license-file = "../../LICENSE"
 category = "BoardGame"
@@ -31,11 +31,13 @@ binaries-dir = "target/release"
 formats = ["app", "dmg", "nsis", "deb", "appimage"]
 
 icons = [
-  "assets/app-icons/32x32.png",
-  "assets/app-icons/128x128.png",
-  "assets/app-icons/128x128@2x.png",
-  "assets/app-icons/icon.icns",
-  "assets/app-icons/icon.ico",
+  "assets/app-icons/kingfisher/32x32.png",
+  "assets/app-icons/kingfisher/64x64.png",
+  "assets/app-icons/kingfisher/128x128.png",
+  "assets/app-icons/kingfisher/256x256.png",
+  "assets/app-icons/kingfisher/512x512.png",
+  "assets/app-icons/kingfisher/icon.icns",
+  "assets/app-icons/kingfisher/icon.ico",
 ]
 
 [[binaries]]
@@ -65,15 +67,14 @@ target = "aixchess.duckdb_extension"
 [[file-associations]]
 extensions = ["pgn"]
 mime-type = "application/x-chess-pgn"
-description = "Portable Game Notation chess game"
-name = "PGN chess game"
+description = "Kingfisher Preview Portable Game Notation chess game"
+name = "Kingfisher Preview PGN chess game"
 role = "editor"
 
-# Preview-only URL scheme. Flip this to `encroissant` only at the final switch
-# after the Tauri app is removed from the release channel.
+# Preview URL scheme; the stable channel uses `kingfisher-chess`.
 [[deep-link-protocols]]
-schemes = ["encroissant-preview"]
-name = "En Croissant Preview link"
+schemes = ["kingfisher-chess-preview"]
+name = "Kingfisher Preview link"
 role = "editor"
 
 [macos]
@@ -86,7 +87,7 @@ signing-identity = "-"
 [deb]
 section = "games"
 priority = "optional"
-package-name = "en-croissant-preview"
+package-name = "kingfisher-chess-preview"
 # GPUI desktop runtime dependencies (build deps are in gpui-preview.yml /
 # gpui-release.yml; these are the Debian runtime package names).
 depends = [
@@ -111,10 +112,9 @@ depends = [
 ]
 
 # The runtime resolves the canonical resource directory /usr/lib/ec-gpui
-# (apps/ec-gpui/src/resources.rs), so the deb no longer needs a legacy
-# /usr/lib/en-croissant compatibility copy. AppImage keeps a copy under
-# /usr/libexec/en-croissant: linuxdeploy rewrites ELF files under usr/lib,
+# (apps/ec-gpui/src/resources.rs). AppImage keeps a copy under
+# /usr/libexec/kingfisher-chess: linuxdeploy rewrites ELF files under usr/lib,
 # which corrupts DuckDB extension footers. The resolver checks this location
-# after /usr/lib/ec-gpui (and still accepts the legacy deb path).
+# after /usr/lib/ec-gpui.
 [appimage.files]
-"../../aixchess.duckdb_extension" = "/usr/libexec/en-croissant/aixchess.duckdb_extension"
+"../../aixchess.duckdb_extension" = "/usr/libexec/kingfisher-chess/aixchess.duckdb_extension"

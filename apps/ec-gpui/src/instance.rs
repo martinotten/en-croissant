@@ -472,7 +472,7 @@ mod tests {
         let sent = vec![
             OsString::from("--open"),
             OsString::from("games/a b.pgn"),
-            OsString::from("encroissant-preview://import?url=https%3A%2F%2Flichess.org%2Fabc"),
+            OsString::from("kingfisher-chess-preview://import?url=https%3A%2F%2Flichess.org%2Fabc"),
         ];
         assert!(forward(&dir, &sent, work).unwrap());
         let items = wait_for_inbox(&inbox);

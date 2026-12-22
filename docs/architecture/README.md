@@ -1,6 +1,6 @@
 # Architecture documentation
 
-Architecture documentation for the En Croissant fork and its native successor
+Architecture documentation for the native chess app
 **Kingfisher**, structured according to [arc42](https://arc42.org) (template
 version 9.1.3, see [about-arc42.md](about-arc42.md)). It describes the target
 architecture — the native GPUI app in `apps/ec-gpui` and the UI-framework-free

@@ -197,7 +197,7 @@ jobs:
             exit 0
           }
           $bytes = [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE)
-          $pfx = Join-Path $env:RUNNER_TEMP "en-croissant-signing.pfx"
+          $pfx = Join-Path $env:RUNNER_TEMP "kingfisher-signing.pfx"
           [IO.File]::WriteAllBytes($pfx, $bytes)
           if ([string]::IsNullOrEmpty($env:WINDOWS_CERTIFICATE_PASSWORD)) {
             $imported = @(Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My)

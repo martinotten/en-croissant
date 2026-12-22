@@ -1,7 +1,6 @@
 # Kingfisher app
 
-This is a single-window analysis app. Preview builds keep the `En Croissant
-Preview` identity and `ec-gpui-preview` profile; the stable channel
+This is a single-window analysis app. Preview builds keep the `Kingfisher Preview` identity and `kingfisher-chess-preview` profile; the stable channel
 (`EC_GPUI_CHANNEL=stable`, default `preview`) is **Kingfisher** with its own
 identity (`io.github.martinotten.kingfisher-chess`, `kingfisher-chess://`, profile `kingfisher-chess`, package
 `kingfisher-chess`, release repo `martinotten/kingfisher-chess`, tag prefix `kingfisher-chess-v*`);
@@ -17,11 +16,11 @@ is an explicit **Save As** that creates a new file and never overwrites an
 existing file or symlink. Recent files, engine paths, board colors, language,
 sound collection/volume, PV lines, report settings (engine, go mode/value,
 reversed, novelty, variations) and shortcuts are saved in a
-separate preview profile (`ec-gpui-preview` in the OS config directory, or
+separate preview profile (`kingfisher-chess-preview` in the OS config directory, or
 `EC_GPUI_PROFILE`). The live tab session is stored in `<profile>/tabs.json`
 and restored on startup. On a first launch with no `preferences.json`, a
 welcome screen offers language and theme selection plus **Start fresh** only.
-There is no automatic import from En Croissant (Tauri) (removed by decision
+There is no automatic import from Tauri (removed by decision
 2026-12-21): users load their games as PGN databases.
 Preview→stable profile copy is handled by `profile_migration.rs`. Saved
 engines are never started automatically. There is no in-app update feed.
@@ -68,7 +67,7 @@ records, and `assets/vision/` notice/licence texts are embedded in the combined
     path, explicit-consent modal with progress/cancel, and Settings → Data row.
 - `src/sound.rs`: one workspace-wide `ec_sound::SoundPlayer`; SAN cue helper
   and settings application; tests inject a recording sink/manual clock.
-- `src/launch.rs`: CLI / `file://` / `encroissant-preview://` deep-link parsing
+- `src/launch.rs`: CLI / `file://` / `kingfisher-chess-preview://` deep-link parsing
   and the workspace launch inbox (mirrors Tauri's `encroissant://import?url=`
   game import; rejects unsupported hosts/schemes).
 - `src/instance.rs`: single-instance forwarding over a loopback socket with a
@@ -160,7 +159,7 @@ cargo run --locked --release --manifest-path apps/ec-gpui/Cargo.toml -- path/to/
 Or unpack the matching unsigned CI archive and launch `preview/ec-gpui`
 (`ec-gpui.exe` on Windows). The file argument is optional; plain paths,
 `file://` URLs (Linux `%U` desktop launches), `--` and
-`encroissant-preview://import?url=…` deep links are parsed. A second launch
+`kingfisher-chess-preview://import?url=…` deep links are parsed. A second launch
 forwards its arguments to the running instance and exits. On Linux, GPUI uses
 Wayland if `WAYLAND_DISPLAY` is set; unset it to test X11. The file picker
 requires a desktop portal with a file chooser backend.
@@ -169,7 +168,7 @@ Resources resolve through `resources.rs` for packaged `sound/` and the AIX
 extension: `EC_SOUND_DIR` and `EC_AIX_EXTENSION` override; packaged locations
 are beside the executable (Windows/dev), `Contents/Resources` (macOS `.app`),
 `/usr/lib/ec-gpui` (Linux deb/AppImage, plus `$APPDIR`), legacy AIX paths
-`/usr/lib/en-croissant` and `/usr/libexec/en-croissant`, then repo paths for
+`/usr/lib/kingfisher-chess` and `/usr/libexec/kingfisher-chess`, then repo paths for
 development builds. The optional ChessQ model resolves separately
 (`vision_model.rs`): `EC_VISION_MODEL` → `<profile>/models/chessq-lite-v4.safetensors`
 → repository dev copy in debug builds only (never in release).
@@ -355,8 +354,8 @@ development builds. The optional ChessQ model resolves separately
   PV-line defaults and links to the Engines page.
 - **Files** (sidebar **Files**, `files` icon): browses the document directory
   resolved from `<profile>/directories.json` (`document-dir`, written by
-  Settings → Directories) or the default `Documents/EnCroissant` (fallback
-  `~/EnCroissant`). The scan is recursive and sort directories before files
+  Settings → Directories) or the default `Documents/Kingfisher Preview` (fallback
+  `~/Kingfisher Preview`). The scan is recursive and sort directories before files
   alphabetically; PGNs carry optional `.info` sidecars in the Tauri format
   (`{"type":"game|repertoire|tournament|puzzle|other","tags":[]}`) and game
   counts. Search, type filter chips, arrow-key selection, Enter to open in a

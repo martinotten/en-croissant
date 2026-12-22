@@ -3,7 +3,7 @@ name = "ec-sound"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-only"
-description = "UI-framework-free move sound selection and playback for En Croissant"
+description = "UI-framework-free move sound selection and playback for Kingfisher"
 
 [dependencies]
 log = "0.4.20"

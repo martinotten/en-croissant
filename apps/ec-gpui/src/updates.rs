@@ -694,11 +694,7 @@ mod tests {
         );
         assert_eq!(requests[1].url, RELEASES_ENDPOINT);
         assert!(RELEASES_ENDPOINT.contains(crate::brand::RELEASES_REPO));
-        if cfg!(gpui_channel_stable) {
-            assert!(RELEASES_ENDPOINT.contains("martinotten/kingfisher-chess"));
-        } else {
-            assert!(RELEASES_ENDPOINT.contains("martinotten/kingfisher-chess"));
-        }
+        assert!(RELEASES_ENDPOINT.contains("martinotten/kingfisher-chess"));
         assert!(!RELEASES_ENDPOINT.contains("franciscoBSalgueiro"));
     }
 

@@ -138,20 +138,20 @@ Epic [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation)
 
 ### QR-8: Coexistence with Tauri and preview; upgrade and rollback
 
-**Scenario.** A user has the shipping En Croissant (Tauri) app and/or the GPUI
+**Scenario.** A user has the old Tauri app app and/or the GPUI
 preview installed and installs stable **Kingfisher**; later they roll back to
 preview or an earlier Kingfisher build while the Tauri app remains unaffected.
 **Measure.** Stable uses distinct bundle id `io.github.martinotten.kingfisher-chess`, scheme
 `kingfisher-chess://` only, profile `kingfisher-chess`, package `kingfisher-chess`, repo
 `martinotten/kingfisher-chess` and tags `kingfisher-chess-v*`; preview keeps
-`org.encroissant.preview`/`ec-gpui-preview`/`encroissant-preview://`; Tauri
-keeps `org.encroissant.app`/`encroissant://`/`v*` and its updater feed/keys.
+`io.github.martinotten.kingfisher-chess.preview`/`kingfisher-chess-preview`/`kingfisher-chess-preview://`; Tauri
+keeps its own identity, `v*` tags and its updater feed/keys.
 The first stable launch copies the preview profile via a staged, fsynced,
 JSON/size/hash-verified atomic copy with `profile_migration.json`, leaving
 preview untouched as backup; the Tauri profile is never read or written and
 there is no Tauri import (users load their games as PGN databases); installed coexistence and
 rollback rehearsals are open (R.2).
-**Links.** Epic [9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri),
+**Links.** Epic [9](04_product-backlog.md#epic-9-migration-from-the-old-tauri-app),
 Epic [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation);
 scope [IF-13](03_scope.md#interfaces); [ADR-006](../architecture/09_architecture_decisions.md),
 [ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant).
@@ -211,7 +211,7 @@ without empty strings; GPUI-only strings use `fallback_pairs()` for en/de/fr
 otherwise English; the choice persists in `preferences.locale` and is
 validated/mapped when preferences load
 (`ec_i18n::tests::embeds_all_sixteen_react_locales`, `i18n::tests::*`).
-**Links.** Epic [9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri),
+**Links.** Epic [9](04_product-backlog.md#epic-9-migration-from-the-old-tauri-app),
 Epic [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation)
 (Feature 10.4); scope [IF-1](03_scope.md#interfaces).
 
@@ -224,7 +224,7 @@ shortcuts, or restarts with a saved window position on a changed display.
 display; a second launch forwards arguments over the loopback socket with a
 random token file (mode 0600/0700 on Unix, validated size/argument/cwd limits,
 no shell) and exits; CLI/`file://` and `kingfisher-chess://import?url=…` /
-`encroissant-preview://import` links parse strictly and reject unsupported
+`kingfisher-chess-preview://import` links parse strictly and reject unsupported
 hosts/schemes; all 37 Tauri keymap actions are mapped, editable with conflict
 validation and applied live, with text inputs suppressing global shortcuts;
 native menus on macOS plus in-app fallback cover the same actions; `.pgn`
@@ -257,7 +257,7 @@ outside `<profile>/databases` are read-only; the Tauri profile is never read
 or modified.
 **Links.** Epics [3](04_product-backlog.md#epic-3-files-sessions-and-safe-saving),
 [4](04_product-backlog.md#epic-4-game-databases),
-[9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri); scope
+[9](04_product-backlog.md#epic-9-migration-from-the-old-tauri-app); scope
 [IF-2](03_scope.md#interfaces)–[IF-3](03_scope.md#interfaces),
 [IF-13](03_scope.md#interfaces); [ADR-005](../architecture/09_architecture_decisions.md);
 top quality goal 1 in [architecture section 1](../architecture/01_introduction_and_goals.md#quality-goals).
@@ -285,11 +285,11 @@ quit; profile writes are chained so they land in order.
 
 **Scenario.** An existing preview user upgrades to stable Kingfisher; the
 preview profile is missing, partial, has legacy JSON or an interrupted copy
-happens. En Croissant (Tauri) import/export was removed by decision 2026-12-21
+happens. Tauri import/export was removed by decision 2026-12-21
 (ADR-014).
 **Measure.** Preview→stable copies known stores via a private staging
 directory, fsync, JSON/size/hash verification and atomic rename with a
-`profile_migration.json` marker, leaving `ec-gpui-preview` untouched; any
+`profile_migration.json` marker, leaving `kingfisher-chess-preview` untouched; any
 failure leaves the target profile untouched and falls back to the clean welcome
 screen; existing preview profile JSON (`preferences.json`, `databases.json`,
 `puzzles.json`, `practice/*`, `tabs.json`/layout) still loads
@@ -297,7 +297,7 @@ screen; existing preview profile JSON (`preferences.json`, `databases.json`,
 there is no Tauri import/exporter snapshot; rollback runbook is documented in
 [`packaging.md#default-switch`](../gpui/packaging.md#default-switch); the real
 Tauri-profile rehearsal gate was removed with the import.
-**Links.** Epic [9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri);
+**Links.** Epic [9](04_product-backlog.md#epic-9-migration-from-the-old-tauri-app);
 scope [IF-13](03_scope.md#interfaces); [ADR-006](../architecture/09_architecture_decisions.md),
 [ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant);
 [`GPUI-MIGRATION.md`](../../GPUI-MIGRATION.md#data-migration-and-rollback).

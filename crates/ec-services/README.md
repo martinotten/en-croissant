@@ -1,6 +1,6 @@
 # ec-services
 
-UI-framework-free engine and analysis services for En Croissant shells (Tauri,
+UI-framework-free engine and analysis services for Kingfisher shells (Tauri,
 GPUI and headless tests). The crate has no dependency on `tauri`, `specta` or
 `gpui`; Tauri keeps its Specta DTOs and maps them onto these types.
 

@@ -7,8 +7,7 @@
 </div>
 
 Kingfisher is an open-source chess GUI for macOS, Windows and Linux. It is written in Rust with
-[GPUI](https://www.gpui.rs) and based on
-[En Croissant](https://github.com/franciscoBSalgueiro/en-croissant) by Francisco Salgueiro.
+[GPUI](https://www.gpui.rs).
 
 There is no release yet. To try the app, [build it from source](#building-from-source).
 
@@ -47,9 +46,7 @@ Please read the [contributing guide](./CONTRIBUTING.md).
 ## Credits
 
 Kingfisher is a fork of [En Croissant](https://github.com/franciscoBSalgueiro/en-croissant), the
-React/Tauri chess GUI by Francisco Salgueiro and its contributors, which also serves as the behaviour
-reference. The engine, database and puzzle catalogs come from [encroissant.org](https://www.encroissant.org).
-You can [support En Croissant](https://encroissant.org/support) with a donation.
+chess GUI by Francisco Salgueiro and its contributors.
 
 ## License
 

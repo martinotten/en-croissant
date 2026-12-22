@@ -2087,7 +2087,7 @@ impl Workspace {
     }
 
     /// Imports a game from a URL into a new analysis tab (used by
-    /// `encroissant-preview://import?url=…` deep links, mirroring Tauri's
+    /// `kingfisher-chess://import?url=…` deep links, mirroring Tauri's
     /// `handleDeepLink` → `importGameFromUrl` flow).
     pub(crate) fn import_game_url_to_tab(&mut self, url: String, cx: &mut Context<Self>) {
         let url = url.trim().to_string();

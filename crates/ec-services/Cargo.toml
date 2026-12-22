@@ -3,7 +3,7 @@ name = "ec-services"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-only"
-description = "Shared Rust command, engine and analysis services for En Croissant"
+description = "Shared Rust command, engine and analysis services for Kingfisher"
 
 [features]
 vision = ["dep:candle-core", "dep:candle-nn", "dep:image"]

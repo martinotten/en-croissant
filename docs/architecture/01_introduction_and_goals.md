@@ -10,8 +10,8 @@ Two desktop clients currently live side by side:
 
 | Client                   | Location                                              | Role today                                                                 | Identity                                                                                                  |
 | ------------------------ | ----------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| **En Croissant (Tauri)** | `src/` (React + TypeScript), `src-tauri/` (Rust host) | Shipping release and behaviour reference                                   | `org.encroissant.app`, `encroissant://`                                                                   |
-| **Native GPUI app**      | `apps/ec-gpui/` plus shared crates in `crates/`       | Preview channel now; stable channel **Kingfisher** will become the default | Preview `org.encroissant.preview`; stable `io.github.martinotten.kingfisher-chess`, `kingfisher-chess://` |
+| **Tauri** | `src/` (React + TypeScript), `src-tauri/` (Rust host) | Shipping release and behaviour reference                                   | Upstream identity                                                                   |
+| **Native GPUI app**      | `apps/ec-gpui/` plus shared crates in `crates/`       | Preview channel now; stable channel **Kingfisher** will become the default | Preview `io.github.martinotten.kingfisher-chess.preview`; stable `io.github.martinotten.kingfisher-chess`, `kingfisher-chess://` |
 
 The React app will be removed once the native app reaches parity and passes the
 release gates (see [Section 11](11_technical_risks.md) and
@@ -38,7 +38,7 @@ offline on their own computer, with optional online integrations.
 | F6  | Training              | Puzzles with FSRS scheduling; repertoire practice with spaced repetition                                                                                                      | [Epic 6](../requirements/04_product-backlog.md#epic-6-puzzles-and-repertoire-training)           |
 | F7  | Accounts              | Link Lichess / Chess.com accounts, download own games, ratings, FIDE profile                                                                                                  | [Epic 7](../requirements/04_product-backlog.md#epic-7-online-accounts-and-imports)               |
 | F8  | Engines and downloads | Manage local engines; download engines, databases and puzzle sets on explicit user action                                                                                     | [Epic 8](../requirements/04_product-backlog.md#epic-8-engine-and-resource-management)            |
-| F9  | Migration             | Copy an existing preview profile into stable Kingfisher on first stable launch; En Croissant (Tauri) import was removed by decision 2026-12-21 (users add databases manually) | [Epic 9](../requirements/04_product-backlog.md#epic-9-migration-from-en-croissant-tauri)         |
+| F9  | Migration             | Copy an existing preview profile into stable Kingfisher on first stable launch; Tauri import was removed by decision 2026-12-21 (users add databases manually) | [Epic 9](../requirements/04_product-backlog.md#epic-9-migration-from-the-old-tauri-app)         |
 | F10 | Desktop integration   | Native menus, shortcuts, `.pgn` file association, deep links, single instance, window state, localisation, accessibility                                                      | [Epic 10](../requirements/04_product-backlog.md#epic-10-desktop-integration-and-personalisation) |
 
 The detailed workflow inventory with test evidence per workflow is the

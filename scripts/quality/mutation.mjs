@@ -77,7 +77,7 @@ function crateDiff(base, crate) {
 // dependencies, translations, sounds, fixtures), so cargo-mutants' own copy of one crate would not
 // build, and mutating the checkout itself could leave a mutant behind.
 function stageRepository() {
-  const stage = mkdtempSync(join(tmpdir(), "en-croissant-mutants-"));
+  const stage = mkdtempSync(join(tmpdir(), "kingfisher-mutants-"));
   for (const file of git("ls-files", "-z").split("\0").filter(existsSync)) {
     mkdirSync(dirname(join(stage, file)), { recursive: true });
     cpSync(file, join(stage, file), { verbatimSymlinks: true });

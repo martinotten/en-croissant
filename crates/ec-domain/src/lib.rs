@@ -1,4 +1,4 @@
-//! Pure chess domain layer for En Croissant.
+//! Pure chess domain layer for Kingfisher.
 //!
 //! This crate owns the editable move tree used by the native UI: annotated
 //! nested PGN parsing, board positions and legal moves, navigation, and move
