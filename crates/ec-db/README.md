@@ -1,6 +1,6 @@
 # ec-db
 
-UI-framework-free DuckDB chess database service for En Croissant. This crate is
+UI-framework-free DuckDB chess database service for Kingfisher. This crate is
 the Phase 3 **Databases** port of `src-tauri/src/db/` plus the database-facing
 parts of `src-tauri/src/pgn.rs`, `src-tauri/src/opening.rs` and
 `src-tauri/src/progress.rs`. It has no dependency on `tauri`, `specta` or
@@ -130,7 +130,7 @@ The AIX extension provides `matches_fen`, `next_move_at_fen` and
 `scoutfish_query` used by position filtering/search. Extension loading is no
 longer a global process setting: the caller passes the path in `DbConfig`
 (Tauri resolves `resource_dir/aixchess.duckdb_extension`, with the Linux
-`../../libexec/en-croissant/aixchess.duckdb_extension` fallback; packaging
+`../../libexec/kingfisher-chess/aixchess.duckdb_extension` fallback; packaging
 fetches/builds it via `scripts/prepare-aix-extension.mjs`). Every acquired
 connection runs `LOAD '<path>';` with unsigned extensions enabled, exactly as
 before. A missing path is allowed: `None` skips the customizer so non-position

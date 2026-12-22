@@ -1,9 +1,5 @@
 # Contributing
 
-Bugs and ideas for the original React/Tauri app belong in the
-[upstream repository](https://github.com/franciscoBSalgueiro/en-croissant). This fork contains only the
-native Rust app.
-
 ## Development
 
 There is no Cargo workspace: the app and each crate have their own manifest and lockfile.

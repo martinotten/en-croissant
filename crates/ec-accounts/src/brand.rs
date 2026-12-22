@@ -4,10 +4,9 @@
 //! rebrand updates one Rust inventory while `ec-accounts` remains UI-free.
 //! Keep the values byte-identical when moving to a new brand; see
 //! `docs/gpui/packaging.md` ("Rebrand") for the persistence migration rules.
-//! The stable Kingfisher identity (2026-12-22) sets the User-Agent token/repo
-//! and Lichess OAuth client id below; the keyring service and upstream-hosted
-//! catalog hosts/endpoints intentionally stay unchanged for saved logins and
-//! catalog downloads (a keychain rename is a later migration). See
+//! The stable Kingfisher identity (2026-12-22) sets the User-Agent token/repo,
+//! Lichess OAuth client id and keyring service below; the upstream-hosted
+//! catalog hosts/endpoints intentionally stay unchanged. See
 //! `docs/gpui/packaging.md#when-the-final-stable-name-is-chosen`.
 
 /// Product token used in `User-Agent` headers sent by network services.
@@ -16,9 +15,9 @@ pub const HTTP_USER_AGENT_TOKEN: &str = "Kingfisher";
 pub const HTTP_REPO_URL: &str = "https://github.com/martinotten/kingfisher-chess";
 /// OAuth client id registered for the shipping desktop application.
 pub const LICHESS_OAUTH_CLIENT_ID: &str = "io.github.martinotten.kingfisher-chess";
-/// OS credential-store service name used for OAuth tokens. Kept for saved
-/// logins; renaming it is a later explicit migration (see packaging.md).
-pub const KEYRING_SERVICE_NAME: &str = "org.encroissant.accounts";
+/// OS credential-store service name used for OAuth tokens. Users see it in the
+/// keychain prompt. Tokens saved under the former name are not read.
+pub const KEYRING_SERVICE_NAME: &str = "io.github.martinotten.kingfisher-chess.accounts";
 /// Primary catalog host name.
 pub const CATALOG_HOST: &str = "www.encroissant.org";
 /// Download host used by catalog entries.

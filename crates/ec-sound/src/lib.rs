@@ -1,4 +1,4 @@
-//! UI-framework-free move sound selection and playback for En Croissant.
+//! UI-framework-free move sound selection and playback for Kingfisher.
 //!
 //! This is a direct port of `src/utils/sound.ts` and
 //! `src/state/atoms/preferences/sound.ts`:

@@ -1,6 +1,6 @@
 //! Formatting-preserving in-place replacement of one game in a PGN file.
 //!
-//! The readers in En Croissant accept UTF-8 PGNs directly and GPUI decodes
+//! The readers in Kingfisher accept UTF-8 PGNs directly and GPUI decodes
 //! legacy files as Windows-1252/Latin-1 so PGNs containing names such as
 //! `Müller` can be opened. In-place saves therefore preserve the on-disk byte
 //! layout of the file:

@@ -302,7 +302,7 @@ without touching the core.
   ([`credentials.rs`](../../crates/ec-accounts/src/credentials.rs)):
   `set_token`/`get_token`/`delete_token` keyed by provider and username.
   `KeyringCredentialStore` uses the OS keychain service
-  `org.encroissant.accounts`; `InMemoryCredentialStore` is for tests.
+  `io.github.martinotten.kingfisher-chess.accounts`; `InMemoryCredentialStore` is for tests.
 
 ## Level 2
 

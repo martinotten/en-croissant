@@ -12,7 +12,7 @@ user data or workflows.
 | Native Rust desktop app built with GPUI 0.3.0 (exact-pinned)                  | Removes the web-view layer to improve responsiveness and memory use over Tauri; pinning makes framework upgrades deliberate.                                           | [ADR-002](09_architecture_decisions.md)                                              |
 | Shared UI-framework-free crates as path dependencies, no root Cargo workspace | Keeps the existing Tauri build and lockfile layout valid while both clients share services; CI enforces the absence of `tauri`/`gpui` in shared crates.                | [ADR-003](09_architecture_decisions.md), [Section 5](05_building_block_view.md)      |
 | Service-owned Tokio runtimes                                                  | GPUI's background executor is not Tokio; each async service owns its runtime and HTTP always runs through `run_in_tokio`, keeping the UI thread free of blocking work. | [ADR-004](09_architecture_decisions.md), [Section 6](06_runtime_view.md)             |
-| DuckDB (`duckdb-rs`) with the `aixchess` extension                            | Keeps compatibility with existing En Croissant database files and position search.                                                                                     | [Section 5](05_building_block_view.md), [Section 8](08_concepts.md)                  |
+| DuckDB (`duckdb-rs`) with the `aixchess` extension                            | Keeps compatibility with existing database files and position search.                                                                                     | [Section 5](05_building_block_view.md), [Section 8](08_concepts.md)                  |
 | UCI engines as external processes                                             | Any UCI engine works without bundling engines into the app; engines are never started implicitly.                                                                      | [Section 5](05_building_block_view.md), [ADR-012](09_architecture_decisions.md)      |
 | `cargo-packager` 0.11.8 with per-channel identity                             | Produces native installers for all release targets from one configuration and keeps Tauri, preview and stable installations side by side.                              | [Section 7](07_deployment_view.md), [`docs/gpui/packaging.md`](../gpui/packaging.md) |
 
@@ -49,8 +49,8 @@ fallback window. Details are in [Section 5](05_building_block_view.md) and
   [`docs/gpui/parity-checklist.md`](../gpui/parity-checklist.md) and
   [Section 11](11_technical_risks.md).
 - **Separate identities per channel.** Preview keeps
-  `org.encroissant.preview` / `encroissant-preview://` / profile
-  `ec-gpui-preview`; stable is Kingfisher with `io.github.martinotten.kingfisher-chess`,
+  `io.github.martinotten.kingfisher-chess.preview` / `kingfisher-chess-preview://` / profile
+  `kingfisher-chess-preview`; stable is Kingfisher with `io.github.martinotten.kingfisher-chess`,
   `kingfisher-chess://`, profile `kingfisher-chess`, package `kingfisher-chess` and `kingfisher-chess-v*`
   releases. This lets Tauri, preview and stable coexist and makes rollback
   possible without touching the old profile (ADR-006, ADR-008).

@@ -13,7 +13,7 @@
 //   WINDOWS_CERTIFICATE_THUMBPRINT or IMPORTED_WINDOWS_CERTIFICATE_THUMBPRINT
 //   WINDOWS_TIMESTAMP_URL (defaults to http://timestamp.digicert.com)
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -86,16 +86,13 @@ function replaceFieldInSection(header, label, pattern, replacement) {
 // true or any stable placeholder/identity regression is reintroduced.
 const identities = {
   preview: {
-    productName: "En Croissant Preview",
-    identifier: "org.encroissant.preview",
-    fileAssociationDescription: "Portable Game Notation chess game",
-    fileAssociationName: "PGN chess game",
-    deepLinkScheme: "encroissant-preview",
-    deepLinkName: "En Croissant Preview link",
-    debPackageName: "en-croissant-preview",
-    publisher: "Francisco Salgueiro",
-    iconDir: "assets/app-icons",
-    icons: ["32x32.png", "128x128.png", "128x128@2x.png", "icon.icns", "icon.ico"],
+    productName: "Kingfisher Preview",
+    identifier: "io.github.martinotten.kingfisher-chess.preview",
+    fileAssociationDescription: "Kingfisher Preview Portable Game Notation chess game",
+    fileAssociationName: "Kingfisher Preview PGN chess game",
+    deepLinkScheme: "kingfisher-chess-preview",
+    deepLinkName: "Kingfisher Preview link",
+    debPackageName: "kingfisher-chess-preview",
   },
   stable: {
     productName: "Kingfisher",
@@ -105,19 +102,6 @@ const identities = {
     deepLinkScheme: "kingfisher-chess",
     deepLinkName: "Kingfisher link",
     debPackageName: "kingfisher-chess",
-    // The fork's maintainer ships the stable packages; `authors` in
-    // Packager.toml keeps crediting upstream.
-    publisher: "Martin Otten",
-    iconDir: "assets/app-icons/kingfisher",
-    icons: [
-      "32x32.png",
-      "64x64.png",
-      "128x128.png",
-      "256x256.png",
-      "512x512.png",
-      "icon.icns",
-      "icon.ico",
-    ],
   },
 };
 
@@ -149,22 +133,6 @@ if (channel !== null) {
     "identifier",
     /^identifier\s*=\s*"[^"\n]*"$/m,
     `identifier = ${JSON.stringify(identity.identifier)}`,
-  );
-  replaceRequired(
-    "publisher",
-    /^publisher\s*=\s*"[^"\n]*"$/m,
-    `publisher = ${JSON.stringify(identity.publisher)}`,
-  );
-  const icons = identity.icons.map((name) => `${identity.iconDir}/${name}`);
-  for (const icon of icons) {
-    if (!existsSync(join(dirname(configPath), icon))) {
-      throw new Error(`Missing app icon ${icon} for the ${channel} channel`);
-    }
-  }
-  replaceRequired(
-    "icons",
-    /^icons\s*=\s*\[[^\]]*\]$/m,
-    `icons = [\n${icons.map((icon) => `  ${JSON.stringify(icon)},\n`).join("")}]`,
   );
   replaceFieldInSection(
     "[[file-associations]]",

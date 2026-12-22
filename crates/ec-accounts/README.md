@@ -1,7 +1,7 @@
 # ec-accounts
 
 UI-framework-free accounts, OAuth, credential-store and network-import service
-for En Croissant. This is the Phase 3 **Accounts and imports** port of:
+for Kingfisher. This is the Phase 3 **Accounts and imports** port of:
 
 - Rust: `src-tauri/src/oauth.rs` (Lichess OAuth, PKCE, loopback callback) and
   `download_file` in `src-tauri/src/fs.rs`.
@@ -204,8 +204,8 @@ pub trait CredentialStore: Send + Sync {
 ```
 
 - `KeyringCredentialStore::new()` stores entries in the OS credential store
-  under service `org.encroissant.accounts` and user key `lichess:<username>` /
-  `chesscom:<username>`. It uses `keyring = { version = "4.2", default-features
+  under service `io.github.martinotten.kingfisher-chess.accounts` and user key
+  `lichess:<username>` / `chesscom:<username>`. It uses `keyring = { version = "4.2", default-features
   = false, features = ["v1"] }`: macOS Keychain Services, Windows Credential
   Manager, and the pure-Rust `zbus-secret-service` store on Linux/BSD. No
   libdbus or OpenSSL development libraries are needed; at runtime Linux needs

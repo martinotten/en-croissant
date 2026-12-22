@@ -150,16 +150,16 @@ pub(crate) fn candidates(
     }
 
     if kind == ResourceKind::Aix && layout.os == HostOs::Linux {
-        // Legacy Tauri deb/AppImage locations. The AppImage compatibility copy
-        // lives under `/usr/libexec/en-croissant` because linuxdeploy rewrites
+        // Other package locations. The AppImage copy
+        // lives under `/usr/libexec/kingfisher-chess` because linuxdeploy rewrites
         // ELF files in `usr/lib`.
-        let legacy = crate::brand::LEGACY_SLUG;
+        let dir = crate::brand::LINUX_RESOURCE_DIR;
         for relative in [
-            format!("../lib/{legacy}"),
-            format!("../lib64/{legacy}"),
-            format!("../share/{legacy}"),
-            format!("../libexec/{legacy}"),
-            format!("../../libexec/{legacy}"),
+            format!("../lib/{dir}"),
+            format!("../lib64/{dir}"),
+            format!("../share/{dir}"),
+            format!("../libexec/{dir}"),
+            format!("../../libexec/{dir}"),
         ] {
             push(kind.resource_path(&exe_dir.join(relative)));
         }
@@ -239,17 +239,17 @@ mod tests {
 
     #[test]
     fn macos_bundle_candidates_prefer_resources_over_repo() {
-        let exe = Path::new("/Applications/En Croissant Preview.app/Contents/MacOS/ec-gpui");
+        let exe = Path::new("/Applications/Kingfisher Preview.app/Contents/MacOS/ec-gpui");
         let repo = Path::new("/repo");
         let layout = layout(HostOs::MacOs, exe, None, Some(repo));
         assert_eq!(
             candidates(ResourceKind::Sound, &layout, None),
             vec![
-                PathBuf::from("/Applications/En Croissant Preview.app/Contents/MacOS/sound"),
+                PathBuf::from("/Applications/Kingfisher Preview.app/Contents/MacOS/sound"),
                 PathBuf::from(
-                    "/Applications/En Croissant Preview.app/Contents/MacOS/resources/sound"
+                    "/Applications/Kingfisher Preview.app/Contents/MacOS/resources/sound"
                 ),
-                PathBuf::from("/Applications/En Croissant Preview.app/Contents/Resources/sound"),
+                PathBuf::from("/Applications/Kingfisher Preview.app/Contents/Resources/sound"),
                 PathBuf::from("/repo/sound"),
             ]
         );
@@ -257,13 +257,13 @@ mod tests {
             candidates(ResourceKind::Aix, &layout, None),
             vec![
                 PathBuf::from(
-                    "/Applications/En Croissant Preview.app/Contents/MacOS/aixchess.duckdb_extension"
+                    "/Applications/Kingfisher Preview.app/Contents/MacOS/aixchess.duckdb_extension"
                 ),
                 PathBuf::from(
-                    "/Applications/En Croissant Preview.app/Contents/MacOS/resources/aixchess.duckdb_extension"
+                    "/Applications/Kingfisher Preview.app/Contents/MacOS/resources/aixchess.duckdb_extension"
                 ),
                 PathBuf::from(
-                    "/Applications/En Croissant Preview.app/Contents/Resources/aixchess.duckdb_extension"
+                    "/Applications/Kingfisher Preview.app/Contents/Resources/aixchess.duckdb_extension"
                 ),
                 PathBuf::from("/repo/aixchess.duckdb_extension"),
             ]
@@ -279,16 +279,15 @@ mod tests {
 
     #[test]
     fn windows_candidates_use_exe_dir_and_repo() {
-        let exe =
-            Path::new("C:/Users/test/AppData/Local/Programs/En Croissant Preview/ec-gpui.exe");
+        let exe = Path::new("C:/Users/test/AppData/Local/Programs/Kingfisher Preview/ec-gpui.exe");
         let repo = Path::new("C:/repo");
         let layout = layout(HostOs::Windows, exe, None, Some(repo));
         assert_eq!(
             candidates(ResourceKind::Sound, &layout, None),
             vec![
-                PathBuf::from("C:/Users/test/AppData/Local/Programs/En Croissant Preview/sound"),
+                PathBuf::from("C:/Users/test/AppData/Local/Programs/Kingfisher Preview/sound"),
                 PathBuf::from(
-                    "C:/Users/test/AppData/Local/Programs/En Croissant Preview/resources/sound"
+                    "C:/Users/test/AppData/Local/Programs/Kingfisher Preview/resources/sound"
                 ),
                 PathBuf::from("C:/repo/sound"),
             ]
@@ -323,11 +322,11 @@ mod tests {
                 PathBuf::from("/usr/bin/aixchess.duckdb_extension"),
                 PathBuf::from("/usr/bin/resources/aixchess.duckdb_extension"),
                 PathBuf::from("/usr/lib/ec-gpui/aixchess.duckdb_extension"),
-                PathBuf::from("/usr/lib/en-croissant/aixchess.duckdb_extension"),
-                PathBuf::from("/usr/lib64/en-croissant/aixchess.duckdb_extension"),
-                PathBuf::from("/usr/share/en-croissant/aixchess.duckdb_extension"),
-                PathBuf::from("/usr/libexec/en-croissant/aixchess.duckdb_extension"),
-                PathBuf::from("/libexec/en-croissant/aixchess.duckdb_extension"),
+                PathBuf::from("/usr/lib/kingfisher-chess/aixchess.duckdb_extension"),
+                PathBuf::from("/usr/lib64/kingfisher-chess/aixchess.duckdb_extension"),
+                PathBuf::from("/usr/share/kingfisher-chess/aixchess.duckdb_extension"),
+                PathBuf::from("/usr/libexec/kingfisher-chess/aixchess.duckdb_extension"),
+                PathBuf::from("/libexec/kingfisher-chess/aixchess.duckdb_extension"),
                 PathBuf::from("/repo/aixchess.duckdb_extension"),
             ]
         );
@@ -354,7 +353,7 @@ mod tests {
             "/tmp/.mount_ecgpui/usr/lib/ec-gpui/aixchess.duckdb_extension"
         )));
         assert!(aix.contains(&PathBuf::from(
-            "/tmp/.mount_ecgpui/usr/libexec/en-croissant/aixchess.duckdb_extension"
+            "/tmp/.mount_ecgpui/usr/libexec/kingfisher-chess/aixchess.duckdb_extension"
         )));
     }
 
@@ -376,7 +375,7 @@ mod tests {
         );
 
         // Legacy Linux AIX compat copy.
-        let compat = linux.join("libexec/en-croissant/aixchess.duckdb_extension");
+        let compat = linux.join("libexec/kingfisher-chess/aixchess.duckdb_extension");
         std::fs::create_dir_all(compat.parent().unwrap()).unwrap();
         std::fs::write(&compat, "extension").unwrap();
         assert_eq!(

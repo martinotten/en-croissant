@@ -1,6 +1,6 @@
 # ec-sound
 
-UI-framework-free move sound selection and playback for En Croissant. This is
+UI-framework-free move sound selection and playback for Kingfisher. This is
 a port of `src/utils/sound.ts` and
 `src/state/atoms/preferences/sound.ts` for the native GPUI app. It has no
 `tauri`, `specta`, `gpui` or other UI dependencies and keeps its own

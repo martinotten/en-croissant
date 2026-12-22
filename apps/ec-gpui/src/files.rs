@@ -161,8 +161,8 @@ fn io_error(error: std::io::Error) -> FileError {
     }
 }
 
-/// Default documents directory, mirroring Tauri's `documentDir()/EnCroissant`
-/// with a fallback to `$HOME/EnCroissant`.
+/// Default documents directory, `<Documents>/<DOCUMENTS_FOLDER_NAME>`
+/// with a fallback to the same folder in `$HOME`.
 pub(crate) fn default_document_dir() -> PathBuf {
     let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))

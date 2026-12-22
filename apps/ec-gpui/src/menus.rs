@@ -30,7 +30,6 @@ pub(crate) enum MenuCommand {
     ToggleTabBar,
     Reload,
     ToggleFullscreen,
-    Documentation,
     ClearSavedData,
     OpenLogs,
     CheckForUpdates,
@@ -132,7 +131,6 @@ impl MenuCommand {
             Self::ToggleTabBar => Box::new(crate::ToggleTabBar),
             Self::Reload => Box::new(crate::Reload),
             Self::ToggleFullscreen => Box::new(crate::ToggleFullscreen),
-            Self::Documentation => Box::new(crate::OpenDocumentation),
             Self::ClearSavedData => Box::new(crate::ClearSavedData),
             Self::OpenLogs => Box::new(crate::OpenLogs),
             Self::CheckForUpdates => Box::new(crate::CheckForUpdates),
@@ -233,7 +231,6 @@ fn view_group() -> MenuGroupDef {
 
 fn help_group(mac: bool) -> MenuGroupDef {
     let mut items = vec![
-        MenuEntry::item("Documentation", MenuCommand::Documentation),
         MenuEntry::item("Clear saved data", MenuCommand::ClearSavedData),
         MenuEntry::item("Open Logs", MenuCommand::OpenLogs),
     ];
@@ -795,15 +792,6 @@ impl Workspace {
         window.toggle_fullscreen();
     }
 
-    pub(crate) fn menu_open_documentation(
-        &mut self,
-        _: &crate::OpenDocumentation,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        cx.open_url(brand::DOCS_URL);
-    }
-
     pub(crate) fn menu_clear_saved_data(
         &mut self,
         _: &crate::ClearSavedData,
@@ -877,7 +865,6 @@ mod tests {
         assert_eq!(
             help,
             [
-                Some("Documentation"),
                 Some("Clear saved data"),
                 Some("Open Logs"),
                 None,

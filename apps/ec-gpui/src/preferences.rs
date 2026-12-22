@@ -2,7 +2,7 @@
 //!
 //! Preferences live in `preferences.json` inside the per-OS
 //! channel-specific configuration directory (`brand::PROFILE_DIR_NAME`: preview
-//! `ec-gpui-preview`; stable Kingfisher `kingfisher-chess`):
+//! `kingfisher-chess-preview`; stable Kingfisher `kingfisher-chess`):
 //!
 //! - Windows: `%APPDATA%\<profile-dir>` (or `%LOCALAPPDATA%` as fallback)
 //! - macOS: `~/Library/Application Support/<profile-dir>`

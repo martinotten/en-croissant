@@ -719,7 +719,6 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::open))
             .on_action(cx.listener(Self::menu_reload))
             .on_action(cx.listener(Self::menu_toggle_fullscreen))
-            .on_action(cx.listener(Self::menu_open_documentation))
             .on_action(cx.listener(Self::menu_clear_saved_data))
             .on_action(cx.listener(Self::menu_open_logs))
             .on_action(cx.listener(Self::menu_check_for_updates))

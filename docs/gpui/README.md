@@ -4,12 +4,11 @@ The [native preview](../../apps/ec-gpui/README.md) is in phase 2 development.
 The user confirmed the phase 1 preview launches on macOS; architecture and
 performance were not recorded. The React/Tauri app was removed from this
 repository ([ADR-016](../architecture/09_architecture_decisions.md#adr-016-remove-the-reacttauri-app-before-the-release-gates-pass));
-the gates for the first stable release still apply. The En Croissant (Tauri) importer/exporter and
+the gates for the first stable release still apply. The old Tauri app's importer/exporter and
 profile export were removed by decision 2026-12-21
 ([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)):
 the welcome screen only selects language/theme and starts a clean profile,
-users add old databases manually (the Databases page help note lists the Tauri
-app-data paths), and existing preview profile JSON stores remain compatible.
+users load their games as PGN databases, and existing preview profile JSON stores remain compatible.
 The preview→stable profile copy in `profile_migration.rs` is kept. PGNs and
 databases outside the profile remain read-only.
 

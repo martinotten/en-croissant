@@ -181,11 +181,6 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Le fichier a été modifié sur le disque",
         ),
         (
-            "{path} was modified outside En Croissant. Overwrite it with your changes?",
-            "{path} wurde außerhalb von En Croissant geändert. Mit deinen Änderungen überschreiben?",
-            "{path} a été modifié en dehors d’En Croissant. L’écraser avec vos modifications ?",
-        ),
-        (
             "Read-only file",
             "Schreibgeschützte Datei",
             "Fichier en lecture seule",
@@ -1408,57 +1403,22 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Modifier la position actuelle · Appliquer remplace la partie · Échap annule",
         ),
         // Round 10 first-run welcome and Help import action.
-        (
-            "Welcome to En Croissant",
-            "Willkommen bei En Croissant",
-            "Bienvenue dans En Croissant",
-        ),
         ("Start fresh", "Neu beginnen", "Commencer à zéro"),
         (
             "3D mode is unavailable: the bundled 3D board and piece assets have an unclear redistribution licence.",
             "Der 3D-Modus ist nicht verfügbar: Die Weiterverbreitungslizenz der mitgelieferten 3D-Brett- und Figuren-Assets ist unklar.",
             "Le mode 3D n’est pas disponible : la licence de redistribution des ressources 3D de plateau et de pièces fournies n’est pas claire.",
         ),
-        // Stable channel (Kingfisher) identity strings decided 2026-12-22.
+        // Kingfisher identity strings decided 2026-12-22.
         (
             "Welcome to Kingfisher",
             "Willkommen bei Kingfisher",
             "Bienvenue dans Kingfisher",
         ),
         (
-            "About Kingfisher",
-            "Über Kingfisher",
-            "À propos de Kingfisher",
-        ),
-        (
-            "Hide Kingfisher",
-            "Kingfisher ausblenden",
-            "Masquer Kingfisher",
-        ),
-        (
-            "Quit Kingfisher",
-            "Kingfisher beenden",
-            "Quitter Kingfisher",
-        ),
-        (
-            "Help improve Kingfisher by sending anonymous usage data",
-            "Hilf mit, Kingfisher durch anonyme Nutzungsdaten zu verbessern",
-            "Aidez à améliorer Kingfisher en envoyant des données d’utilisation anonymes",
-        ),
-        (
             "{path} was modified outside Kingfisher. Overwrite it with your changes?",
             "{path} wurde außerhalb von Kingfisher geändert. Mit deinen Änderungen überschreiben?",
             "{path} a été modifié en dehors de Kingfisher. L’écraser avec vos modifications ?",
-        ),
-        (
-            "Are you sure you want to remove this engine from Kingfisher?",
-            "Möchtest du diese Engine wirklich aus Kingfisher entfernen?",
-            "Voulez-vous vraiment retirer ce moteur de Kingfisher ?",
-        ),
-        (
-            "This database uses an older Kingfisher format. Convert it to use it in this version. A new database will be created and the original file will be kept.",
-            "Diese Datenbank verwendet ein älteres Kingfisher-Format. Konvertiere sie, um sie in dieser Version zu verwenden. Eine neue Datenbank wird erstellt und die Originaldatei bleibt erhalten.",
-            "Cette base de données utilise un ancien format Kingfisher. Convertissez-la pour l’utiliser dans cette version. Une nouvelle base de données sera créée et le fichier d’origine sera conservé.",
         ),
         (
             "Expected an SVG with Kingfisher position metadata.",
@@ -1475,7 +1435,7 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Basiert auf {name} von {author}",
             "Basé sur {name} par {author}",
         ),
-        // First-run welcome text and Databases help note (no Tauri import).
+        // First-run welcome text (no Tauri import).
         (
             "Choose your language and theme to get started.",
             "Wähle Sprache und Design, um zu beginnen.",
@@ -1485,11 +1445,6 @@ fn fallback_pairs() -> &'static [(&'static str, &'static str, &'static str)] {
             "Use a clean profile.",
             "Sauberes Profil verwenden.",
             "Utiliser un profil vierge.",
-        ),
-        (
-            "En Croissant (Tauri) stored databases in the app-data folder for org.encroissant.app, in the db/ and puzzles/ subfolders: macOS ~/Library/Application Support/org.encroissant.app, Windows %APPDATA%\\org.encroissant.app, Linux ~/.local/share/org.encroissant.app. Use Add database → Open database to open a db/ database file; files outside this app's profile are opened read-only.",
-            "En Croissant (Tauri) speicherte Datenbanken im App-Datenordner für org.encroissant.app in den Unterordnern db/ und puzzles/: macOS ~/Library/Application Support/org.encroissant.app, Windows %APPDATA%\\org.encroissant.app, Linux ~/.local/share/org.encroissant.app. Öffne eine Datenbankdatei aus db/ über Datenbank hinzufügen → Datenbank öffnen; Dateien außerhalb des Profils dieser App werden schreibgeschützt geöffnet.",
-            "En Croissant (Tauri) stockait les bases de données dans le dossier de données d’application pour org.encroissant.app, dans les sous-dossiers db/ et puzzles/ : macOS ~/Library/Application Support/org.encroissant.app, Windows %APPDATA%\\org.encroissant.app, Linux ~/.local/share/org.encroissant.app. Utilisez Ajouter une base de données → Ouvrir une base de données pour ouvrir un fichier de db/ ; les fichiers situés hors du profil de cette application sont ouverts en lecture seule.",
         ),
     ]
 }
@@ -2045,15 +2000,15 @@ const EN: &[(&str, &str)] = &[
     ),
     ("databases.reason", "Reason"),
     (
-        "databases.this_database_uses_an_older_en_croissant_format_",
-        "This database uses an older En Croissant format. Convert it to use it in this version. A new database will be created and the original file will be kept.",
+        "databases.this_database_uses_an_older_kingfisher_format_",
+        "This database uses an older Kingfisher format. Convert it to use it in this version. A new database will be created and the original file will be kept.",
     ),
     ("databases.name", "Name"),
     ("databases.description", "Description"),
     ("databases.read_only_1", "Read-only:"),
     (
         "databases.opened_outside_the_gpui_profile_writing_to_share",
-        "opened outside the GPUI profile. Writing to shared libraries is disabled until the migration gate.",
+        "opened from outside this app's profile. The file is not modified.",
     ),
     ("databases.merge_players", "Merge Players"),
     ("databases.batch_delete", "Batch Delete"),
@@ -2156,7 +2111,7 @@ const EN: &[(&str, &str)] = &[
     ("ui.extra_9", "Allows faster game downloads"),
     (
         "ui.extra_10",
-        "Are you sure you want to remove this engine from En Croissant?",
+        "Are you sure you want to remove this engine from Kingfisher?",
     ),
     ("ui.extra_11", "Author"),
     ("ui.extra_12", "Binary file"),
@@ -3003,15 +2958,15 @@ const DE: &[(&str, &str)] = &[
     ),
     ("databases.reason", "Grund"),
     (
-        "databases.this_database_uses_an_older_en_croissant_format_",
-        "Diese Datenbank verwendet ein älteres En-Croissant-Format. Konvertiere sie, um sie in dieser Version zu verwenden. Eine neue Datenbank wird erstellt und die Originaldatei bleibt erhalten.",
+        "databases.this_database_uses_an_older_kingfisher_format_",
+        "Diese Datenbank verwendet ein älteres Kingfisher-Format. Konvertiere sie, um sie in dieser Version zu verwenden. Eine neue Datenbank wird erstellt und die Originaldatei bleibt erhalten.",
     ),
     ("databases.name", "Name"),
     ("databases.description", "Beschreibung"),
     ("databases.read_only_1", "Schreibgeschützt:"),
     (
         "databases.opened_outside_the_gpui_profile_writing_to_share",
-        "außerhalb des GPUI-Profils geöffnet. Schreibzugriffe auf gemeinsame Bibliotheken sind bis zum Migrations-Gate deaktiviert.",
+        "von außerhalb des Profils dieser App geöffnet. Die Datei wird nicht verändert.",
     ),
     ("databases.merge_players", "Spieler zusammenführen"),
     ("databases.batch_delete", "Stapellöschung"),
@@ -3126,7 +3081,7 @@ const DE: &[(&str, &str)] = &[
     ),
     (
         "ui.extra_10",
-        "Möchtest du diese Engine wirklich aus En Croissant entfernen?",
+        "Möchtest du diese Engine wirklich aus Kingfisher entfernen?",
     ),
     ("ui.extra_11", "Autor"),
     ("ui.extra_12", "Binärdatei"),
@@ -4051,15 +4006,15 @@ const FR: &[(&str, &str)] = &[
     ),
     ("databases.reason", "Raison"),
     (
-        "databases.this_database_uses_an_older_en_croissant_format_",
-        "Cette base de données utilise un ancien format En Croissant. Convertissez-la pour l’utiliser dans cette version. Une nouvelle base de données sera créée et le fichier d’origine sera conservé.",
+        "databases.this_database_uses_an_older_kingfisher_format_",
+        "Cette base de données utilise un ancien format Kingfisher. Convertissez-la pour l’utiliser dans cette version. Une nouvelle base de données sera créée et le fichier d’origine sera conservé.",
     ),
     ("databases.name", "Nom"),
     ("databases.description", "Description"),
     ("databases.read_only_1", "Lecture seule :"),
     (
         "databases.opened_outside_the_gpui_profile_writing_to_share",
-        "ouverte hors du profil GPUI. L’écriture dans les bibliothèques partagées est désactivée jusqu’à la validation de la migration.",
+        "ouverte depuis l’extérieur du profil de cette application. Le fichier n’est pas modifié.",
     ),
     ("databases.merge_players", "Fusionner les joueurs"),
     ("databases.batch_delete", "Suppression par lot"),
@@ -4174,7 +4129,7 @@ const FR: &[(&str, &str)] = &[
     ),
     (
         "ui.extra_10",
-        "Voulez-vous vraiment retirer ce moteur d’En Croissant ?",
+        "Voulez-vous vraiment retirer ce moteur de Kingfisher ?",
     ),
     ("ui.extra_11", "Auteur"),
     ("ui.extra_12", "Fichier binaire"),
@@ -4739,7 +4694,7 @@ mod tests {
         assert_eq!(text("Game is over"), "Game is over");
     }
     #[test]
-    fn kingfisher_stable_identity_strings_are_localized_in_german_and_french() {
+    fn kingfisher_identity_strings_are_localized_in_german_and_french() {
         activate("de-DE");
         assert_eq!(text("Welcome to Kingfisher"), "Willkommen bei Kingfisher");
         assert_eq!(text("About Kingfisher"), "Über Kingfisher");

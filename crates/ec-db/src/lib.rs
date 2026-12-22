@@ -1,4 +1,4 @@
-//! UI-framework-free DuckDB database service for En Croissant.
+//! UI-framework-free DuckDB database service for Kingfisher.
 //!
 //! This crate ports the shipping Tauri database layer (`src-tauri/src/db/`)
 //! without `tauri`, `specta` or UI dependencies. It keeps the existing DuckDB
