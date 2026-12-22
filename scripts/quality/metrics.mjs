@@ -2,8 +2,8 @@
 // The parsers are pure (unit-tested in quality.test.mjs); the collectors run the tools.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 
 // direction "max": a count of violations, may only go down. "min": a percentage, may only go up.
 export const METRICS = {
@@ -17,7 +17,19 @@ export const METRICS = {
   "coverage-rust": { area: "rust", direction: "min" },
 };
 
-export const AREAS = ["ts", "rust"];
+// ts: the React app. rust: the Tauri app (src-tauri). gpui: the native app and the shared crates;
+// it uses the same metrics as rust, in a baseline of its own.
+export const AREAS = ["ts", "rust", "gpui"];
+
+// The native app and every shared crate. There is no Cargo workspace, so each is measured alone.
+export const gpuiCrates = () => [
+  "apps/ec-gpui",
+  ...readdirSync("crates")
+    .filter((name) => existsSync(`crates/${name}/Cargo.toml`))
+    .sort()
+    .map((name) => `crates/${name}`),
+];
+export const GPUI_COVERAGE = "coverage/gpui";
 
 const TS_ROOTS = ["src", "e2e", "scripts"];
 const TS_EXT = /\.(ts|tsx|mjs|js)$/;
@@ -141,7 +153,7 @@ function clippyWarning(line) {
   const m = msg.reason === "compiler-message" ? msg.message : null;
   if (m?.level !== "warning" || !m.code?.code) return null;
   const span = m.spans.find((s) => s.is_primary) ?? m.spans[0];
-  if (!span || span.file_name.startsWith("/")) return null; // dependencies and std
+  if (!span || /^(\/|\.\.)/.test(span.file_name)) return null; // dependencies and std
   return { code: m.code.code, file: span.file_name, at: `${span.line_start}:${span.column_start}` };
 }
 
@@ -237,29 +249,54 @@ export function collectTs(config, { coverageSummary = "coverage/coverage-summary
   return { values, justified };
 }
 
-export function collectRust(config, { llvmCovSummary = "coverage/rust/summary.json" } = {}) {
-  const values = {};
+function clippyCounts(config, cwd, { args = [], env = {} } = {}) {
   const lints = config.clippy.warn.flatMap((l) => ["-W", l]);
-  const clippy = run(
+  const r = run(
     "cargo",
-    ["clippy", "--all-targets", "--locked", "--message-format=json", "--", ...lints],
-    {
-      cwd: "src-tauri",
-    },
+    ["clippy", "--all-targets", "--locked", ...args, "--message-format=json", "--", ...lints],
+    { cwd, env: { ...process.env, ...env } },
   );
-  if (clippy.status !== 0) throw new Error(`cargo clippy failed:\n${clippy.stderr.slice(-4000)}`);
-  values.clippy = parseClippyJson(clippy.stdout);
+  if (r.status !== 0) throw new Error(`cargo clippy failed in ${cwd}:\n${r.stderr.slice(-4000)}`);
+  return parseClippyJson(r.stdout, `${cwd}/`);
+}
 
-  values["rust-suppressions"] = {};
+function rustSuppressions(roots) {
+  const counts = {};
   const justified = [];
-  for (const file of listFiles(["src-tauri/src"], /\.rs$/, /^$/)) {
+  for (const file of listFiles(roots, /\.rs$/, /^$/)) {
     const s = scanSuppressions(file, readFileSync(file, "utf8"), "rust");
-    if (s.unjustified) values["rust-suppressions"][file] = { unjustified: s.unjustified };
+    if (s.unjustified) counts[file] = { unjustified: s.unjustified };
     justified.push(...s.justified);
   }
+  return { counts, justified };
+}
 
-  if (!existsSync(llvmCovSummary))
-    throw new Error(`${llvmCovSummary} missing: run cargo llvm-cov first`);
-  values["coverage-rust"] = parseLlvmCovSummary(readFileSync(join(llvmCovSummary), "utf8"));
+function llvmCovTotals(path) {
+  if (!existsSync(path)) throw new Error(`${path} missing: measure the Rust coverage first`);
+  return parseLlvmCovSummary(readFileSync(path, "utf8"));
+}
+
+export function collectRust(config, { llvmCovSummary = "coverage/rust/summary.json" } = {}) {
+  const { counts, justified } = rustSuppressions(["src-tauri/src"]);
+  const values = {
+    clippy: clippyCounts(config, "src-tauri"),
+    "rust-suppressions": counts,
+    "coverage-rust": llvmCovTotals(llvmCovSummary),
+  };
+  return { values, justified };
+}
+
+// Coverage is kept per crate: one total would let a well-tested crate hide a loss in another.
+export function collectGpui(config, { coverageDir = GPUI_COVERAGE } = {}) {
+  const crates = gpuiCrates();
+  const { counts, justified } = rustSuppressions(crates.map((c) => `${c}/src`));
+  const values = { clippy: {}, "rust-suppressions": counts, "coverage-rust": {} };
+  // The limits apply to this measurement only, not to the plain `cargo clippy -D warnings`.
+  const options = { args: ["--all-features"], env: { CLIPPY_CONF_DIR: resolve("quality") } };
+  for (const crate of crates) {
+    const totals = llvmCovTotals(join(coverageDir, `${basename(crate)}.json`));
+    values["coverage-rust"][crate] = totals["*"];
+    Object.assign(values.clippy, clippyCounts(config, crate, options));
+  }
   return { values, justified };
 }

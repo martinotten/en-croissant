@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Quality ratchet. Usage:
-//   node scripts/quality/quality.mjs check  <ts|rust>   measure and compare with the baseline
-//   node scripts/quality/quality.mjs update <ts|rust> [--from <measured.json>]
+//   node scripts/quality/quality.mjs check  <ts|rust|gpui>   measure and compare with the baseline
+//   node scripts/quality/quality.mjs update <ts|rust|gpui> [--from <measured.json>]
 //                                                       tighten the baseline (refuses on any regression)
 //   node scripts/quality/quality.mjs guard  <base-sha>  fail if baseline or gate config got looser than at <base-sha>
 // See quality/README.md.
@@ -14,7 +14,7 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { AREAS, collectRust, collectTs } from "./metrics.mjs";
+import { AREAS, collectGpui, collectRust, collectTs } from "./metrics.mjs";
 import {
   applyRenames,
   compare,
@@ -29,11 +29,11 @@ import {
 
 const CONFIG = "quality/config.json";
 const OXLINT = "quality/oxlintrc.json";
-const CLIPPY = "src-tauri/clippy.toml";
+const CLIPPY = ["src-tauri/clippy.toml", "quality/clippy.toml"];
 // Rust compiles per-OS code (#[cfg(target_os)]) and measures coverage per OS, so its baseline is
 // kept per platform; CI checks the linux one. TypeScript is the same everywhere.
 const baselinePath = (area, platform = process.platform) =>
-  area === "rust" ? `quality/baseline/rust.${platform}.json` : `quality/baseline/${area}.json`;
+  area === "ts" ? "quality/baseline/ts.json" : `quality/baseline/${area}.${platform}.json`;
 const MEASURED_DIR = "reports/quality";
 
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
@@ -51,6 +51,7 @@ function measure(area) {
   const config = readJson(CONFIG);
   if (area === "ts") return collectTs(config);
   if (area === "rust") return collectRust(config);
+  if (area === "gpui") return collectGpui(config);
   throw new Error(`unknown area "${area}", expected one of ${AREAS.join(", ")}`);
 }
 
@@ -158,7 +159,10 @@ function guardedFiles(sha, renames) {
     ...baselineFiles(sha).map((path) => [path, baseline]),
     [CONFIG, (b, a) => loosenedConfig(JSON.parse(b), JSON.parse(a)).map(describe)],
     [OXLINT, (b, a) => loosenedOxlint(JSON.parse(b), JSON.parse(a)).map(describe)],
-    [CLIPPY, (b, a) => loosenedClippyToml(parseSimpleToml(b), parseSimpleToml(a)).map(describe)],
+    ...CLIPPY.map((path) => [
+      path,
+      (b, a) => loosenedClippyToml(parseSimpleToml(b), parseSimpleToml(a)).map(describe),
+    ]),
   ];
 }
 
@@ -184,7 +188,7 @@ function guard(sha) {
 const [cmd, arg, flag, flagValue] = process.argv.slice(2);
 const commands = { check, update, guard };
 if (!commands[cmd]) {
-  console.error("usage: quality.mjs check|update <ts|rust> | guard <base-sha>");
+  console.error("usage: quality.mjs check|update <ts|rust|gpui> | guard <base-sha>");
   process.exit(2);
 }
 try {

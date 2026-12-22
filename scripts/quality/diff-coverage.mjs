@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Diff coverage: the share of changed executable lines and branches that some test executes.
-//   node scripts/quality/diff-coverage.mjs <base-sha> <lcov>...
+//   node scripts/quality/diff-coverage.mjs [--gpui] <base-sha> <lcov>...
+// --gpui checks the native app and the shared crates instead of React and Tauri.
 // Merges all lcov reports (unit, E2E, Rust), so a line counts as covered if any suite runs it.
 // Thresholds: quality/config.json thresholds.diffCoverage. See quality/README.md.
 import { execFileSync } from "node:child_process";
@@ -13,6 +14,8 @@ export const isSource = (f) =>
   !/\.test\.tsx?$|\/tests\/|\.d\.ts$|^src\/bindings\/generated\.ts$|^src\/routeTree\.gen\.ts$/.test(
     f,
   );
+
+export const isGpuiSource = (f) => /^(apps\/ec-gpui|crates\/[^/]+)\/src\/.+\.rs$/.test(f);
 
 const normalize = (file, root) => {
   const abs = resolve(root, file.replace(/^file:\/\//, ""));
@@ -132,9 +135,12 @@ function summary(r, t, fail) {
   ].join("\n");
 }
 
-function main([base, ...reports]) {
+function main(args) {
+  const gpui = args[0] === "--gpui";
+  const [base, ...reports] = gpui ? args.slice(1) : args;
+  const paths = gpui ? ["apps/ec-gpui/src", "crates"] : ["src", "src-tauri/src"];
   if (!base || !reports.length) {
-    console.error("usage: diff-coverage.mjs <base-sha> <lcov>...");
+    console.error("usage: diff-coverage.mjs [--gpui] <base-sha> <lcov>...");
     return 2;
   }
   const present = reports.filter((r) => existsSync(r));
@@ -151,15 +157,16 @@ function main([base, ...reports]) {
       "--dst-prefix=b/",
       `${base}...HEAD`,
       "--",
-      "src",
-      "src-tauri/src",
+      ...paths,
     ],
     {
       encoding: "utf8",
       maxBuffer: 1 << 28,
     },
   );
-  const r = diffCoverage(coverage, changedLines(diff));
+  const r = diffCoverage(coverage, changedLines(diff), {
+    isSource: gpui ? isGpuiSource : isSource,
+  });
   const t = JSON.parse(readFileSync("quality/config.json", "utf8")).thresholds.diffCoverage;
   const fail = failures(
     r,

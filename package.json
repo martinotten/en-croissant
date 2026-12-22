@@ -35,6 +35,9 @@
     "quality:update:ts": "node scripts/quality/quality.mjs update ts",
     "quality:check:rust": "node scripts/quality/quality.mjs check rust",
     "quality:update:rust": "node scripts/quality/quality.mjs update rust",
+    "quality:coverage:gpui": "node scripts/quality/gpui-coverage.mjs",
+    "quality:check:gpui": "node scripts/quality/quality.mjs check gpui",
+    "quality:update:gpui": "node scripts/quality/quality.mjs update gpui",
     "quality:guard": "node scripts/quality/quality.mjs guard",
     "quality:diff-coverage": "node scripts/quality/diff-coverage.mjs",
     "quality:mutation": "node scripts/quality/mutation.mjs"

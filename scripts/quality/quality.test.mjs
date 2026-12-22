@@ -21,7 +21,7 @@ import {
   parseSimpleToml,
   tighten,
 } from "./ratchet.mjs";
-import { changedLines, diffCoverage, parseLcov } from "./diff-coverage.mjs";
+import { changedLines, diffCoverage, isGpuiSource, isSource, parseLcov } from "./diff-coverage.mjs";
 
 const FIXTURE = "scripts/quality/fixtures/violations.ts";
 const config = JSON.parse(readFileSync("quality/config.json", "utf8"));
@@ -130,8 +130,12 @@ test("clippy JSON is deduplicated across targets and limited to the crate", () =
     msg("src/a.rs", 1),
     msg("src/a.rs", 2),
     msg("/home/x/.cargo/dep.rs", 1),
+    msg("../ec-domain/src/lib.rs", 1),
   ].join("\n");
   assert.deepEqual(parseClippyJson(text), { "src-tauri/src/a.rs": { "clippy::unwrap_used": 2 } });
+  assert.deepEqual(parseClippyJson(text, "crates/ec-db/"), {
+    "crates/ec-db/src/a.rs": { "clippy::unwrap_used": 2 },
+  });
 });
 
 test("coverage summaries become percentages under file '*'", () => {
@@ -284,6 +288,14 @@ test("oxlint structure and override options may not loosen the top-level rules",
   assert.deepEqual(loosenedOxlint(ox, tight), []);
 });
 
+test("the native app and the shared crates have the same clippy limits as src-tauri", () => {
+  const read = (path) => parseSimpleToml(readFileSync(path, "utf8"));
+  assert.deepEqual(
+    loosenedClippyToml(read("src-tauri/clippy.toml"), read("quality/clippy.toml")),
+    [],
+  );
+});
+
 test("clippy.toml thresholds may only go down", () => {
   const before = parseSimpleToml(readFileSync("src-tauri/clippy.toml", "utf8"));
   assert.deepEqual(loosenedClippyToml(before, { ...before, "too-many-lines-threshold": 40 }), []);
@@ -318,6 +330,18 @@ test("a changed file missing from every coverage report counts as uncovered", ()
   assert.equal(r.missingFiles[0], "src/new.ts");
 });
 
+test("the gpui area covers the native app and the shared crates, and nothing else does", async () => {
+  const { gpuiCrates } = await import("./metrics.mjs");
+  assert.ok(gpuiCrates().includes("apps/ec-gpui"));
+  assert.ok(gpuiCrates().includes("crates/ec-domain"));
+  for (const file of ["apps/ec-gpui/src/pages/play.rs", "crates/ec-db/src/pool.rs"]) {
+    assert.ok(isGpuiSource(file), file);
+    assert.ok(!isSource(file), file);
+  }
+  for (const file of ["crates/ec-domain/tests/corpus.rs", "src-tauri/src/main.rs", "src/App.tsx"])
+    assert.ok(!isGpuiSource(file), file);
+});
+
 // --- mutation ------------------------------------------------------------------------------------
 
 test("changed lines become Stryker line ranges and the score ignores nothing but equivalents", async () => {
@@ -326,6 +350,18 @@ test("changed lines become Stryker line ranges and the score ignores nothing but
   assert.equal(score({ killed: 19, survived: 1, noCoverage: 0 }), 95);
   assert.equal(score({ killed: 0, survived: 0, noCoverage: 0 }), 100);
   assert.equal(score({ killed: 9, survived: 0, noCoverage: 1 }), 90);
+});
+
+test("the parts of a mutation run are judged together", async () => {
+  const { combineResults, score } = await import("./mutation.mjs");
+  const part = (killed, survivors, broken = []) => ({
+    counts: { killed, survived: survivors.length, noCoverage: 0 },
+    survivors,
+    broken,
+  });
+  const all = combineResults([part(9, ["a"]), part(30, []), part(0, [], ["crates/x"])]);
+  assert.equal(score(all.counts), 97.5);
+  assert.deepEqual([all.survivors, all.broken], [["a"], ["crates/x"]]);
 });
 
 test("cargo-mutants only counts as measured on its tested exit codes", async () => {

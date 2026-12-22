@@ -23,6 +23,23 @@ Every change passes automated gates in CI before anyone reviews it. They follow 
 Collect E2E coverage with `pnpm test:e2e:coverage`. Rust coverage needs `cargo-llvm-cov` and the
 `llvm-tools-preview` component (or `LLVM_COV`/`LLVM_PROFDATA` pointing at an LLVM install).
 
+## Native app and shared crates
+
+`apps/ec-gpui` and `crates/*` have the same gates in an area of their own, `gpui`, run by
+`.github/workflows/gpui-quality.yml`. It does not depend on the React and Tauri jobs, which go away
+with that app.
+
+| Gate          | CI job          | Locally                                                                        |
+| ------------- | --------------- | ------------------------------------------------------------------------------ |
+| Ratchet       | `gpui-quality`  | `pnpm quality:coverage:gpui && pnpm quality:check:gpui`                        |
+| Diff coverage | `gpui-quality`  | `node scripts/quality/diff-coverage.mjs --gpui mo/master coverage/gpui/*.lcov` |
+| Mutation      | `gpui-mutation` | `pnpm quality:mutation gpui mo/master` (add crate folders to test only those)  |
+
+- Coverage is kept per crate, so a well-tested crate can't hide a loss in another.
+- The limits are in `quality/clippy.toml`. Plain `cargo clippy` doesn't read it.
+- Mutation testing runs on a temporary copy of the repository, because the crates use files outside
+  their own folder.
+
 ## Limits for new code
 
 New files start at zero, so they must meet every rule. A change to an existing file may not add
@@ -71,8 +88,8 @@ accept worse code.
 ## Rust baselines per platform
 
 Rust compiles OS-specific code (`#[cfg(target_os = ...)]`) and coverage differs by OS, so the Rust
-baseline is kept per platform: `quality/baseline/rust.linux.json` is the one CI checks,
-`rust.darwin.json` serves local runs on macOS. To tighten the linux baseline from a Mac, download
+baseline is kept per platform: `quality/baseline/rust.linux.json` and `gpui.linux.json` are the ones
+CI checks; a `*.darwin.json` serves local runs on macOS. To tighten the linux baseline from a Mac, download
 the `quality-measured-rust` artifact of the CI run and run
 `node scripts/quality/quality.mjs update rust --from rust.linux.json` on Linux, or copy the file
 over `quality/baseline/rust.linux.json` when it is only lower (the guard rejects anything looser).
