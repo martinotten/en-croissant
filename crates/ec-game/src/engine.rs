@@ -952,11 +952,9 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn game_loop_abandons_when_engine_task_fails() {
-        use std::os::unix::fs::PermissionsExt;
-
         let dir = tempfile::tempdir().unwrap();
         let script = dir.path().join("flaky-engine.sh");
-        std::fs::write(
+        write_script(
             &script,
             "#!/bin/sh\n\
              while read -r cmd; do\n\
@@ -966,9 +964,7 @@ mod tests {
              \tposition*) exit 0 ;;\n\
              \tesac\n\
              \tdone\n",
-        )
-        .unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        );
 
         let mut config = hvh_config();
         config.white = engine_at("Flaky", &script);

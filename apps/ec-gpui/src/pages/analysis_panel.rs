@@ -3306,9 +3306,9 @@ mod tests {
     #[cfg(unix)]
     fn scripted_engine() -> ScriptEngine {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("engine.sh");
-        std::fs::write(
-            &path,
+        let path = crate::acceptance::write_script(
+            dir.path(),
+            "engine.sh",
             r#"#!/bin/sh
 while IFS= read -r cmd; do
   case "$cmd" in
@@ -3323,15 +3323,7 @@ while IFS= read -r cmd; do
   esac
 done
 "#,
-        )
-        .unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perms = std::fs::metadata(&path).unwrap().permissions();
-            perms.set_mode(0o755);
-            std::fs::set_permissions(&path, perms).unwrap();
-        }
+        );
         ScriptEngine { path, _dir: dir }
     }
 

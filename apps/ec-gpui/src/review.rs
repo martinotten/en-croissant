@@ -1282,19 +1282,12 @@ mod tests {
 #[cfg(all(test, unix))]
 mod flow_tests {
     use super::*;
+    use crate::acceptance::write_script;
     use crate::bind_keys;
     use crate::pages::engines::EngineProfile;
     use gpui::{App, Entity, TestAppContext, VisualTestContext};
-    use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
-
-    fn write_script(dir: &Path, name: &str, body: &str) -> PathBuf {
-        let path = dir.join(name);
-        std::fs::write(&path, body).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        path
-    }
 
     fn report_engine(dir: &Path) -> PathBuf {
         write_script(

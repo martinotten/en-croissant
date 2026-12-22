@@ -3426,13 +3426,7 @@ mod tests {
     use std::time::Instant;
 
     #[cfg(unix)]
-    fn write_engine_script(dir: &Path, name: &str, body: &str) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-        let path = dir.join(name);
-        std::fs::write(&path, body).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        path
-    }
+    use crate::acceptance::write_script as write_engine_script;
 
     fn wait_until(
         cx: &mut VisualTestContext,

@@ -1,8 +1,10 @@
 #[cfg(unix)]
+mod support;
+
+#[cfg(unix)]
 mod scripted {
     use std::{
         fs,
-        os::unix::fs::PermissionsExt,
         path::{Path, PathBuf},
         process::Stdio,
         thread::sleep,
@@ -16,12 +18,7 @@ mod scripted {
     const AFTER_E4_FEN: &str = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
 
     fn script(dir: &Path, body: &str) -> PathBuf {
-        let path = dir.join("engine.sh");
-        fs::write(&path, body).unwrap();
-        let mut perms = fs::metadata(&path).unwrap().permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(&path, perms).unwrap();
-        path
+        crate::support::write_script(dir, "engine.sh", body)
     }
 
     fn drain_until<F>(

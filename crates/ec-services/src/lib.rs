@@ -6,6 +6,9 @@
 mod analysis;
 pub mod game_analysis;
 pub mod report;
+#[cfg(all(test, unix))]
+#[path = "../tests/support/mod.rs"]
+mod test_support;
 pub mod uci;
 #[cfg(feature = "vision")]
 pub mod vision;

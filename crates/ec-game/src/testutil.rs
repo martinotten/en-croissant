@@ -140,6 +140,32 @@ pub(crate) fn startpos_e4_book() -> (tempfile::NamedTempFile, String) {
     (tmp, path)
 }
 
+/// Writes an executable script.
+///
+/// A child process does the writing. If this process opened the file itself, a
+/// process started by a parallel test could inherit the open handle, and running
+/// the script would fail with "Text file busy" (ETXTBSY) on Linux.
+#[cfg(unix)]
+pub(crate) fn write_script(path: &std::path::Path, body: &str) {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let mut writer = Command::new("/bin/sh")
+        .args(["-c", r#"cat > "$0" && chmod 755 "$0""#])
+        .arg(path)
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Dropping the handle ends the script's input.
+    writer
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(body.as_bytes())
+        .unwrap();
+    assert!(writer.wait().unwrap().success());
+}
+
 /// A minimal UCI engine as a `/bin/sh` script: logs every command it
 /// receives into `engine.log` beside itself, answers `uci`/`isready`, and
 /// always replies `bestmove e2e4` to a `go`.
@@ -147,10 +173,8 @@ pub(crate) fn startpos_e4_book() -> (tempfile::NamedTempFile, String) {
 pub(crate) fn fake_engine_script(
     dir: &std::path::Path,
 ) -> (std::path::PathBuf, std::path::PathBuf) {
-    use std::os::unix::fs::PermissionsExt;
-
     let script = dir.join("fake-engine.sh");
-    std::fs::write(
+    write_script(
         &script,
         "#!/bin/sh\n\
          LOG=\"$(dirname \"$0\")/engine.log\"\n\
@@ -163,9 +187,7 @@ pub(crate) fn fake_engine_script(
          \tquit) exit 0 ;;\n\
          \tesac\n\
          \tdone\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    );
     (script, dir.join("engine.log"))
 }
 

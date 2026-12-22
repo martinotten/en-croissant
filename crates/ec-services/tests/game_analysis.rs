@@ -1,9 +1,9 @@
 #![cfg(unix)]
 
+mod support;
+
 use std::{
     convert::Infallible,
-    fs,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -14,6 +14,7 @@ use ec_services::game_analysis::{
     GameAnalysisError, GoMode, NoveltyLookup,
 };
 use shakmaty::fen::Fen;
+use support::write_script as script;
 use tempfile::TempDir;
 
 const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -21,15 +22,6 @@ const QUEEN_LINE: [&str; 5] = ["e2e4", "e7e5", "d1h5", "b8c6", "h5f7"];
 
 fn s(moves: &[&str]) -> Vec<String> {
     moves.iter().map(|m| m.to_string()).collect()
-}
-
-fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
-    let path = dir.join(name);
-    fs::write(&path, body).unwrap();
-    let mut perms = fs::metadata(&path).unwrap().permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(&path, perms).unwrap();
-    path
 }
 
 fn analysis_engine(dir: &Path) -> (PathBuf, PathBuf) {
