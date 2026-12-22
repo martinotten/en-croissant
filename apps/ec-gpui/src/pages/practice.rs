@@ -3320,6 +3320,10 @@ mod tests {
         let played = sound.as_ref().map(|(_, played, _)| played.clone());
         let (workspace, cx) = cx.add_window_view(move |window, cx| {
             let mut view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            // A checkout prepared for the Tauri app has the extension in its
+            // root, so don't depend on whether it is found.
+            view.databases.service =
+                std::sync::Arc::new(crate::pages::databases::DatabaseService::without_extension());
             if let Some(player) = player {
                 view.set_sound(player);
             }

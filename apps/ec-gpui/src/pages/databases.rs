@@ -312,6 +312,12 @@ impl DatabaseService {
         Self::from_parts(db, extension, extension_error)
     }
 
+    /// A service without the AIX extension, whatever this machine has installed.
+    #[cfg(test)]
+    pub(crate) fn without_extension() -> Self {
+        Self::from_parts(DbService::default(), None, None)
+    }
+
     fn from_parts(
         db: DbService,
         extension: Option<PathBuf>,

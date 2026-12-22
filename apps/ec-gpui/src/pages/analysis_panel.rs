@@ -602,11 +602,14 @@ fn engine_progress(run: &EngineRun, now: Instant) -> f32 {
     }
 }
 
-fn thread_options(current: i64) -> Vec<i64> {
-    let max_threads = std::thread::available_parallelism()
+fn max_threads() -> i64 {
+    std::thread::available_parallelism()
         .map(|n| n.get() as i64)
         .unwrap_or(4)
-        .max(1);
+        .max(1)
+}
+
+fn thread_options(current: i64, max_threads: i64) -> Vec<i64> {
     let mut values = Vec::new();
     let mut value = 1i64;
     while value <= max_threads {
@@ -2615,7 +2618,7 @@ impl Workspace {
         if settings.has_setting("Threads") {
             let threads = settings.setting_i64("Threads", 1);
             let mut thread_segments = Vec::new();
-            for option in thread_options(threads) {
+            for option in thread_options(threads, max_threads()) {
                 let debug = format!("analysis-threads-{index}-{option}");
                 let seg = segment(SharedString::from(debug.clone()), "1", threads == option)
                     .debug_selector({
@@ -3218,12 +3221,11 @@ mod tests {
 
     #[test]
     fn thread_options_are_powers_of_two_including_current() {
-        let options = thread_options(3);
-        assert_eq!(options.first(), Some(&1));
-        assert!(options.contains(&2));
-        assert!(options.contains(&3));
-        let options = thread_options(4);
-        assert_eq!(options, vec![1, 2, 4]);
+        assert_eq!(thread_options(3, 4), vec![1, 2, 3, 4]);
+        assert_eq!(thread_options(4, 4), vec![1, 2, 4]);
+        assert_eq!(thread_options(4, 16), vec![1, 2, 4, 8, 16]);
+        // A saved value above this machine's core count stays selectable.
+        assert_eq!(thread_options(16, 4), vec![1, 2, 4, 16]);
     }
 
     #[test]

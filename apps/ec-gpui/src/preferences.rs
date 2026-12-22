@@ -2072,6 +2072,7 @@ mod tests {
     #[test]
     fn resolves_platform_default_directories() {
         let home = tempfile::tempdir().unwrap();
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         let xdg = tempfile::tempdir().unwrap();
 
         #[cfg(target_os = "windows")]
