@@ -1053,6 +1053,15 @@ mod tests {
     }
 
     #[test]
+    fn content_loss_message_names_the_file_and_the_content() {
+        let fragments = ["% a", "$300", "foo", "bar"].map(String::from);
+        let message = content_loss_message(Path::new("games.pgn"), &fragments);
+        assert!(message.contains("games.pgn"), "{message}");
+        assert!(message.contains("“% a”, “$300”, “foo”, …"), "{message}");
+        assert!(!message.contains("bar"), "{message}");
+    }
+
+    #[test]
     fn in_place_asks_before_deleting_unsupported_content_once() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("games.pgn");

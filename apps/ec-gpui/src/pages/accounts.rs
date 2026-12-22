@@ -3697,6 +3697,13 @@ mod tests {
     use std::path::Path;
     use std::time::Instant;
 
+    #[test]
+    fn only_web_links_are_opened_in_the_browser() {
+        for url in ["file:///etc/hosts", "games.pgn", "javascript:alert(1)", ""] {
+            assert_eq!(open_external_url(url), Err(format!("invalid URL: {url}")));
+        }
+    }
+
     struct FideHttp;
 
     #[async_trait]

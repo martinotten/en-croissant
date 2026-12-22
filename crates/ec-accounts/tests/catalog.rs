@@ -125,7 +125,10 @@ async fn engine_catalog_uses_tauri_os_names_and_filters_os_and_bmi2() {
         engine_catalog_url("macos", true),
         "https://www.encroissant.org/engines?os=macos&bmi2=true"
     );
-    let _ = is_bmi2_compatible();
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    assert_eq!(is_bmi2_compatible(), is_x86_feature_detected!("bmi2"));
+    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+    assert!(!is_bmi2_compatible());
 
     let body = r#"[
         {

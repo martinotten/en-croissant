@@ -1983,6 +1983,37 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_comment_typed_while_the_next_game_loads_is_kept(cx: &mut TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let (workspace, cx) = open_three_games(cx, dir.path());
+        workspace.update(cx, |view, cx| {
+            view.switch_game_in_tab(view.game, 1, cx);
+            view.editor
+                .update(cx, |editor, cx| editor.set_text("half-typed".into(), cx));
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            let doc = view.documents[view.game].read(cx);
+            assert_eq!((doc.index, doc.note().as_str()), (0, "half-typed"));
+            assert!(view.confirm.is_some());
+        });
+    }
+
+    #[gpui::test]
+    fn a_later_game_switch_replaces_an_earlier_one(cx: &mut TestAppContext) {
+        let (workspace, cx) = open(cx);
+        workspace.update(cx, |view, cx| {
+            view.documents[view.game].update(cx, |doc, _| {
+                let first = doc.begin_game_switch();
+                assert!(doc.is_latest_switch(first));
+                let second = doc.begin_game_switch();
+                assert!(!doc.is_latest_switch(first));
+                assert!(doc.is_latest_switch(second));
+            });
+        });
+    }
+
+    #[gpui::test]
     fn only_the_latest_game_switch_applies(cx: &mut TestAppContext) {
         let dir = tempfile::tempdir().unwrap();
         let (workspace, cx) = open_three_games(cx, dir.path());

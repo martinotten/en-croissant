@@ -3226,6 +3226,10 @@ mod tests {
         assert_eq!(thread_options(4, 16), vec![1, 2, 4, 8, 16]);
         // A saved value above this machine's core count stays selectable.
         assert_eq!(thread_options(16, 4), vec![1, 2, 4, 16]);
+        assert_eq!(
+            max_threads(),
+            std::thread::available_parallelism().unwrap().get() as i64
+        );
     }
 
     #[test]

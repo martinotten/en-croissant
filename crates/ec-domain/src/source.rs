@@ -202,6 +202,24 @@ mod tests {
     }
 
     #[test]
+    fn brackets_are_only_tags_at_line_start() {
+        assert_eq!(unsupported_content("1. e4 [junk e5\n*"), ["[junk"]);
+        assert_eq!(unsupported_content("1. e4 *\n \t[Event \"x y\"]"), [""; 0]);
+    }
+
+    #[test]
+    fn line_comments_with_a_closing_brace_are_left_alone() {
+        let pgn = "1. e4 ; odd } text\ne5 *";
+        assert_eq!(brace_line_comments(pgn), pgn);
+    }
+
+    #[test]
+    fn a_stray_closing_parenthesis_does_not_end_the_main_line() {
+        let tree = Tree::parse("1. e4 ) e5 2. Nf3 *").unwrap();
+        assert_eq!(tree.to_pgn(), "1. e4 e5 2. Nf3 *");
+    }
+
+    #[test]
     fn line_comments_survive_a_round_trip() {
         let tree = Tree::parse("1. e4 ; best move\ne5 (1... c5 ;Sicilian\n) 2. Nf3 *").unwrap();
         assert_eq!(
