@@ -403,6 +403,48 @@ async fn honours_a_cancel_during_the_final_search() {
 }
 
 #[tokio::test]
+async fn cancel_interrupts_a_running_search() {
+    let dir = TempDir::new().unwrap();
+    let engine = script(
+        dir.path(),
+        "endless-engine.sh",
+        r#"#!/bin/sh
+LOG="$(dirname "$0")/engine.log"
+while IFS= read -r cmd; do
+  printf '%s\n' "$cmd" >> "$LOG"
+  case "$cmd" in
+    uci) printf 'uciok\n' ;;
+    isready) printf 'readyok\n' ;;
+    go*) sleep 30 ;;
+    quit) exit 0 ;;
+  esac
+done
+"#,
+    );
+    let cancel = CancelToken::new();
+    let cancel_task = cancel.clone();
+    let task = tokio::spawn(async move {
+        analyze_game::<FnNoveltyLookup<fn(&Fen) -> Result<bool, Infallible>>, _, Infallible>(
+            engine,
+            GoMode::Depth(1),
+            options(&["e2e4"], false, false),
+            Vec::new(),
+            cancel_task,
+            |_: AnalysisProgress| Ok(()),
+            None,
+        )
+        .await
+    });
+    engine_log_containing(&dir.path().join("engine.log"), "go depth 1").await;
+    cancel.cancel();
+    let result = tokio::time::timeout(Duration::from_secs(5), task)
+        .await
+        .expect("cancel waited for the running search")
+        .unwrap();
+    assert!(matches!(result, Err(GameAnalysisError::Cancelled)));
+}
+
+#[tokio::test]
 async fn propagates_spawn_fen_and_move_errors() {
     let err = run_report(
         PathBuf::from("/nonexistent/engine"),
