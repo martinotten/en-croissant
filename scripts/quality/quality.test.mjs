@@ -12,7 +12,7 @@ import {
   parseSimpleToml,
   tighten,
 } from "./ratchet.mjs";
-import { changedLines, diffCoverage, isSource, parseLcov } from "./diff-coverage.mjs";
+import { changedLines, diffCoverage, hasCode, isSource, parseLcov } from "./diff-coverage.mjs";
 import { CARGO_MUTANTS_TESTED, combineResults, rustCounts, score } from "./mutation.mjs";
 
 const config = JSON.parse(readFileSync("quality/config.json", "utf8"));
@@ -183,8 +183,17 @@ test("diff coverage counts only changed executable lines and merges lcov reports
 
 test("a changed file missing from every coverage report counts as uncovered", () => {
   const changed = changedLines("+++ b/crates/x/src/new.rs\n@@ -0,0 +1,2 @@\n");
-  const r = diffCoverage(parseLcov([]), changed);
-  assert.equal(r.missingFiles[0], "crates/x/src/new.rs");
+  const missing = (source) =>
+    diffCoverage(parseLcov([]), changed, { read: () => source }).missingFiles;
+  assert.deepEqual(missing("pub fn new() {}\n"), ["crates/x/src/new.rs"]);
+  // Without executable code there is nothing to cover.
+  assert.deepEqual(missing('pub const NAME: &str = "x";\n'), []);
+});
+
+test("only files without functions and macro calls have no code", () => {
+  assert.ok(!hasCode("//! Which fn uses this? vec![]\npub const A: u8 = 1;\npub struct B;\n"));
+  assert.ok(hasCode("pub const A: u8 = 1;\n  pub(crate) const fn b() -> u8 { 1 }\n"));
+  assert.ok(hasCode("make_functions! { a, b }\n"));
 });
 
 test("the gates cover the native app and the shared crates, but not their tests", () => {

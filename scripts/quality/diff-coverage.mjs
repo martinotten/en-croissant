@@ -86,7 +86,16 @@ function countFile(result, { file, set, cov }) {
   }
 }
 
-export function diffCoverage(coverage, changed, { isSource: src = isSource } = {}) {
+// Whether a Rust file can contain executable code at all. A file with only constants, types or
+// re-exports never shows up in a coverage report. Macro calls count, they may expand to functions.
+export const hasCode = (source) =>
+  /\bfn\b|\b\w+!/.test(source.replace(/^\s*\/\/.*$/gm, ""));
+
+export function diffCoverage(
+  coverage,
+  changed,
+  { isSource: src = isSource, read = (f) => readFileSync(f, "utf8") } = {},
+) {
   const result = {
     lines: { covered: 0, total: 0 },
     branches: { covered: 0, total: 0 },
@@ -97,7 +106,7 @@ export function diffCoverage(coverage, changed, { isSource: src = isSource } = {
     if (!src(file)) continue;
     const cov = coverage.get(file);
     if (cov) countFile(result, { file, set, cov });
-    else result.missingFiles.push(file);
+    else if (hasCode(read(file))) result.missingFiles.push(file);
   }
   return result;
 }

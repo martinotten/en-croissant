@@ -24,6 +24,8 @@ gates in CI before anyone reviews it. They follow two rules:
   another.
 - Mutation testing needs `cargo-mutants`. It runs on a temporary copy of the committed files, because
   the crates use files outside their own folder.
+- Diff coverage skips a changed file that no coverage report lists only if it has no functions and no
+  macro calls, for example a file with constants.
 - Plain `cargo clippy` doesn't read `quality/clippy.toml`.
 
 ## Limits for new code
