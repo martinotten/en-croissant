@@ -429,6 +429,8 @@ where
         .map_err(|error| format!("failed to write migration marker: {error}"))?;
     file.sync_all()
         .map_err(|error| format!("failed to flush migration marker: {error}"))?;
+    // Windows does not rename a directory while a file in it is still open.
+    drop(file);
     for directory in staged_dirs.iter().rev() {
         sync_directory(directory);
     }
@@ -456,6 +458,8 @@ where
                 target.display()
             ));
         }
+        // Release the directory handle too, for the same reason.
+        drop(entries);
         if let Err(error) = fs::remove_dir(target) {
             cleanup_directory(&staged_path);
             return Err(format!(
