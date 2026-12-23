@@ -394,6 +394,8 @@ pub(crate) fn try_polyglot_book_move(controller: &GameController) -> Option<Stri
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use rand::rngs::StdRng;
     use rand::SeedableRng;
 
@@ -517,12 +519,14 @@ mod tests {
     #[test]
     fn select_random_pgn_entry_picks_one_of_multiple_games() {
         let pgn = "[Event \"a\"]\n\n1. e4 e5 1-0\n\n[Event \"b\"]\n\n1. d4 d5 1/2-1/2\n";
-        let selection = select_random_pgn_entry(Cursor::new(pgn.as_bytes())).unwrap();
-        assert!(
-            selection.initial_moves == vec!["e2e4", "e7e5"]
-                || selection.initial_moves == vec!["d2d4", "d7d5"],
-            "unexpected selection: {:?}",
-            selection.initial_moves
+        // Often enough that both games come up.
+        let picked: BTreeSet<_> = (0..50)
+            .map(|_| select_random_pgn_entry(Cursor::new(pgn.as_bytes())).unwrap())
+            .map(|selection| selection.initial_moves.join(" "))
+            .collect();
+        assert_eq!(
+            picked,
+            BTreeSet::from(["d2d4 d7d5".into(), "e2e4 e7e5".into()])
         );
     }
 

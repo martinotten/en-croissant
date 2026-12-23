@@ -193,28 +193,22 @@ pub(crate) fn fake_engine_script(
 
 /// Reads the engine log, retrying briefly: a command is written to the pipe
 /// before the script appends it, so the newest line may lag.
-#[cfg(unix)]
-pub(crate) async fn engine_log(log: &std::path::Path) -> String {
-    for _ in 0..40 {
-        if let Ok(content) = tokio::fs::read_to_string(log).await {
-            return content;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    panic!("engine log {} was never created", log.display());
-}
-
+///
+/// Waits before each attempt, so the coverage of this loop does not depend on
+/// how fast the script was.
 #[cfg(unix)]
 pub(crate) async fn engine_log_containing(log: &std::path::Path, needle: &str) -> String {
-    let mut last = String::new();
-    for _ in 0..40 {
-        if let Ok(content) = tokio::fs::read_to_string(log).await {
-            if content.contains(needle) {
-                return content;
-            }
-            last = content;
+    let mut content = String::new();
+    for _ in 0..200 {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        content = tokio::fs::read_to_string(log).await.unwrap_or_default();
+        if content.contains(needle) {
+            break;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    panic!("engine log never contained {needle:?}; last content:\n{last}")
+    assert!(
+        content.contains(needle),
+        "engine log never contained {needle:?}; last content:\n{content}"
+    );
+    content
 }

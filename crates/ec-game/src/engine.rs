@@ -890,7 +890,7 @@ mod tests {
         assert!(ctrl.moves.is_empty());
         drop(ctrl);
 
-        let log = engine_log(&log).await;
+        let log = engine_log_containing(&log, "uci").await;
         assert!(log.lines().any(|l| l == "uci"));
         assert!(!log.lines().any(|l| l.starts_with("position ")));
         assert!(!log.lines().any(|l| l.starts_with("go ")));
@@ -961,7 +961,7 @@ mod tests {
              \tcase \"$cmd\" in\n\
              \tuci) printf 'id name Flaky\\nuciok\\n' ;;\n\
              \tisready) printf 'readyok\\n' ;;\n\
-             \tposition*) exit 0 ;;\n\
+             \tgo*) exit 0 ;;\n\
              \tesac\n\
              \tdone\n",
         );
@@ -1005,6 +1005,17 @@ mod tests {
         assert!(!ctrl.engine_thinking);
         drop(ctrl);
         drop(dir);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn sending_to_an_exited_engine_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, _log) = fake_engine_script(dir.path());
+        let mut engine = UciEngine::spawn(script).await.unwrap();
+        engine.send("quit").await.unwrap();
+        engine.child.wait().await.unwrap();
+        assert!(engine.send("isready").await.is_err());
     }
 
     #[cfg(unix)]

@@ -795,9 +795,9 @@
         "regions": 96.99
       },
       "crates/ec-game": {
-        "functions": 96.99,
-        "lines": 95.71,
-        "regions": 94.46
+        "functions": 97.01,
+        "lines": 95.93,
+        "regions": 94.74
       },
       "crates/ec-i18n": {
         "functions": 91.67,
