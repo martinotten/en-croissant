@@ -35,9 +35,12 @@ const KNOWN_PROFILE_DIRS: &[&str] = &["practice"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ProfileMigrationOutcome {
-    Migrated { files: usize },
+    Migrated {
+        files: usize,
+    },
     AlreadyInitialized,
     NoSource,
+    #[cfg(gpui_channel_stable)]
     OverrideSkipped,
 }
 
@@ -479,6 +482,7 @@ where
 
 /// Stable startup hook. Runs before single-instance binding so the stable
 /// profile is still missing/empty if a migration is due.
+#[cfg(gpui_channel_stable)]
 pub(crate) fn prepare_stable_profile_on_startup() -> Result<ProfileMigrationOutcome, String> {
     if crate::preferences::profile_override_active() {
         return Ok(ProfileMigrationOutcome::OverrideSkipped);

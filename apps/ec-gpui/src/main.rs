@@ -42,7 +42,8 @@ mod practice_store;
 mod preferences;
 mod profile;
 mod profile_files;
-#[cfg(gpui_channel_stable)]
+// Tests build it in both channels, or the CI, which tests the preview, would skip its tests.
+#[cfg(any(gpui_channel_stable, test))]
 mod profile_migration;
 mod report;
 mod resources;
