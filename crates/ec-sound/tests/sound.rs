@@ -5,7 +5,10 @@ use ec_sound::{
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc, Mutex,
+    },
     time::Duration,
 };
 
@@ -36,9 +39,13 @@ struct TestTempDir {
 
 impl TestTempDir {
     fn new() -> Self {
+        // The clock alone is too coarse on macOS: two parallel tests got the same
+        // folder, and the first one to finish deleted it.
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
         let unique = format!(
-            "ec-sound-test-{}-{}",
+            "ec-sound-test-{}-{}-{}",
             std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
