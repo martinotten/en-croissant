@@ -9,10 +9,10 @@ use crate::error::DbError;
 
 use super::{
     filters::{
-        build_game_order_clause, build_game_where_clauses, fetch_count, page_offset,
-        where_clauses_sql,
+        build_game_order_clause, build_game_where_clauses, fetch_count, game_sort_expression,
+        page_offset, sort_direction_sql, where_clauses_sql,
     },
-    models::{GameQuery, NormalizedGame, QueryResponse},
+    models::{GameQuery, GameSort, NormalizedGame, QueryOptions, QueryResponse},
     pool::{get_duckdb_pool, DatabaseCacheInvalidation, DbInner},
     schema::{parse_normalized_game, GAME_SELECT_COLUMNS},
 };
@@ -45,6 +45,10 @@ fn query_games(
         }
     };
 
+    if query.position.is_some() && !query_options.skip_count && !pagination_sql.is_empty() {
+        return query_position_page(db, &query_options, &where_sql, &pagination_sql);
+    }
+
     let data_sql = format!(
         "SELECT {GAME_SELECT_COLUMNS}
         FROM games
@@ -58,13 +62,57 @@ fn query_games(
         .query_map([], parse_normalized_game)?
         .collect::<Result<Vec<_>, _>>()?;
 
-    let count = fetch_count(
-        db,
-        &format!("SELECT COUNT(*) FROM games {where_sql};"),
-        query_options.skip_count,
-    )?;
+    let count = if pagination_sql.is_empty() && !query_options.skip_count {
+        // The full result is already loaded; do not filter a second time.
+        Some(games.len() as i32)
+    } else {
+        fetch_count(
+            db,
+            &format!("SELECT COUNT(*) FROM games {where_sql};"),
+            query_options.skip_count,
+        )?
+    };
 
     Ok(QueryResponse { data: games, count })
+}
+
+/// Loads one page of a position search together with the total. The position
+/// filter replays every game, so it runs once and both results share it.
+fn query_position_page(
+    db: &Connection,
+    query_options: &QueryOptions<GameSort>,
+    where_sql: &str,
+    pagination_sql: &str,
+) -> Result<QueryResponse<Vec<NormalizedGame>>, DbError> {
+    let sort = game_sort_expression(&query_options.sort);
+    let direction = sort_direction_sql(&query_options.direction);
+    // The outer join keeps the total when the page itself is empty.
+    let sql = format!(
+        "WITH matching AS MATERIALIZED (
+            SELECT id, {sort} AS sort_key FROM games {where_sql}
+        ), page AS (
+            SELECT id, sort_key FROM matching
+            ORDER BY sort_key {direction}, id DESC {pagination_sql}
+        )
+        SELECT {GAME_SELECT_COLUMNS}, total
+        FROM games JOIN page USING (id)
+        RIGHT JOIN (SELECT COUNT(*) AS total FROM matching) ON TRUE
+        ORDER BY sort_key {direction}, id DESC;"
+    );
+    let mut statement = db.prepare(&sql)?;
+    let mut rows = statement.query([])?;
+    let mut data = Vec::new();
+    let mut total = 0;
+    while let Some(row) = rows.next()? {
+        total = row.get("total")?;
+        if row.get::<_, Option<i32>>("id")?.is_some() {
+            data.push(parse_normalized_game(row)?);
+        }
+    }
+    Ok(QueryResponse {
+        data,
+        count: Some(total),
+    })
 }
 
 pub(crate) fn delete_db_game(inner: &DbInner, file: &Path, game_id: i32) -> Result<(), DbError> {
@@ -158,7 +206,7 @@ pub(super) fn merge_player_games(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{GameSort, QueryOptions, Sides, SortDirection};
+    use crate::models::{PositionQueryJs, Sides, SortDirection};
     use crate::testutil::{game_query, games_fixture};
 
     fn games_options(
@@ -225,6 +273,84 @@ mod tests {
         let resp = query_games(&db, &query).unwrap();
         assert_eq!(resp.count, None);
         assert_eq!(resp.data.len(), 1);
+    }
+
+    /// Replaces the AIX functions with a macro that counts its calls, so the
+    /// test runs without the extension.
+    fn position_fixture() -> Connection {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(crate::schema::INIT_SCHEMA_SQL).unwrap();
+        db.execute_batch(
+            "CREATE SEQUENCE probes;
+             CREATE MACRO matches_fen(m, target, start_fen) AS (nextval('probes') > 0);
+             INSERT INTO games (event, movedata, white_rating, black_rating)
+             VALUES ('A', from_hex('00'), 2200, 2000),
+                    ('A', from_hex('00'), 2000, 2200),
+                    ('A', from_hex('00'), NULL, 2000),
+                    ('B', from_hex('00'), 2500, 2500);",
+        )
+        .unwrap();
+        db
+    }
+
+    fn position_page(page: i32, tournament: Option<&str>) -> GameQuery {
+        GameQuery {
+            position: Some(PositionQueryJs {
+                fen: crate::filters::INITIAL_FEN.into(),
+                type_: "exact".into(),
+            }),
+            tournament: tournament.map(Into::into),
+            options: Some(QueryOptions {
+                sort: GameSort::AverageElo,
+                ..games_options(Some(page), Some(2), false)
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn ids(response: &QueryResponse<Vec<NormalizedGame>>) -> Vec<i32> {
+        response.data.iter().map(|game| game.id).collect()
+    }
+
+    #[test]
+    fn position_page_checks_each_game_once() {
+        let db = position_fixture();
+        let page = query_games(&db, &position_page(1, None)).unwrap();
+        assert_eq!(page.count, Some(4));
+        assert_eq!(ids(&page), [3, 1]);
+        let probes: i64 = db
+            .query_row("SELECT currval('probes')", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(probes, 4);
+    }
+
+    #[test]
+    fn position_page_keeps_filters_order_and_total() {
+        let db = position_fixture();
+        // Equal averages fall back to the newest id, across page borders.
+        let first = query_games(&db, &position_page(1, Some("A"))).unwrap();
+        assert_eq!((first.count, ids(&first)), (Some(3), vec![1, 0]));
+        let second = query_games(&db, &position_page(2, Some("A"))).unwrap();
+        assert_eq!((second.count, ids(&second)), (Some(3), vec![2]));
+
+        // An empty page still reports the total.
+        let beyond = query_games(&db, &position_page(3, Some("A"))).unwrap();
+        assert_eq!((beyond.count, ids(&beyond)), (Some(3), vec![]));
+        let none = query_games(&db, &position_page(1, Some("missing"))).unwrap();
+        assert_eq!((none.count, ids(&none)), (Some(0), vec![]));
+    }
+
+    #[test]
+    fn position_page_matches_the_unpaged_and_uncounted_queries() {
+        let db = position_fixture();
+        let mut query = position_page(1, Some("A"));
+        query.options.as_mut().unwrap().skip_count = true;
+        let uncounted = query_games(&db, &query).unwrap();
+        assert_eq!((uncounted.count, ids(&uncounted)), (None, vec![1, 0]));
+
+        query.options = Some(games_options(None, None, false));
+        let unpaged = query_games(&db, &query).unwrap();
+        assert_eq!((unpaged.count, ids(&unpaged)), (Some(3), vec![2, 1, 0]));
     }
 
     #[test]

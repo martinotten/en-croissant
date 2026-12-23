@@ -1,6 +1,6 @@
 # ec-practice
 
-UI-framework-free practice/repertoire training logic for En Croissant.
+UI-framework-free practice/repertoire training logic for Kingfisher.
 
 This crate ports the shipping React app's practice and repertoire training
 rules so `apps/ec-gpui` can implement the Practice panel (Train/Build tabs) and
@@ -129,8 +129,8 @@ Tree` stores flat node ids; helpers translate transparently.
   `build_responses`, `split_relevant_rare`, `gap_label`
 - `RepertoireNode` + `RepertoireTreeSource`: all repertoire helpers accept
   either an `ec_domain::Tree` (converted with `halfMoves` derived from root FEN
-  + depth) or a synthetic `RepertoireNode` with explicit `half_moves` (used to
-  port the TS unit tests faithfully).
+  - depth) or a synthetic `RepertoireNode` with explicit `half_moves` (used to
+    port the TS unit tests faithfully).
 
 ### Board hint shapes (`hints`)
 
@@ -263,7 +263,7 @@ Then run the Rust tests. `tests/parity.rs` replays `fixtures/practice.json`.
 Build:
 
 ```bash
-cd /Users/martinotten/projects/common/en-croissant
+cd <repository>
 NUM_JOBS=1 RUSTC_WRAPPER=/tmp/opencode/link.py \
 CARGO_TARGET_DIR=/tmp/opencode/tauri-target CARGO_PROFILE_DEV_DEBUG=0 \
 /root/.cargo/bin/cargo test -j1 --locked --manifest-path crates/ec-practice/Cargo.toml

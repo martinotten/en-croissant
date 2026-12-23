@@ -1,6 +1,6 @@
 # ec-game
 
-UI-framework-free live game service for En Croissant. This is the Phase 3
+UI-framework-free live game service for Kingfisher. This is the Phase 3
 "Play" port of `src-tauri/src/game/` and the game-specific parts of
 `src-tauri/src/engine/` (UCI process, `GoMode`, `EngineLog`, UCI/FEN helpers)
 and `src-tauri/src/chess`'s FEN parsing helpers. It has no dependency on
@@ -45,7 +45,7 @@ Key behaviours:
   `GameManager::with_clock`. Unit tests advance the clock explicitly and never
   sleep. `GameManager::tick_clock` exposes one clock check for deterministic
   tests and embedders.
-- **Premoves**: `set_premove` queues a UCI move for the side that is *not* to
+- **Premoves**: `set_premove` queues a UCI move for the side that is _not_ to
   move. After the opponent's next move (human or engine), the premove is
   attempted automatically; each applied move gets its own `Move` event and
   generation. An illegal premove is silently discarded and the position is
@@ -120,18 +120,18 @@ read, including take-back restoration and timeout checks.
 
 ### Module layout
 
-| File | Contents |
-| --- | --- |
-| `src/types.rs` | Data/config/state/result/event payload types and serde shapes |
-| `src/error.rs` | `GameError` with the game/chess/book/engine variants |
-| `src/clock.rs` | `GameClock`, `SystemClock`, `ManualClock` |
-| `src/events.rs` | Typed event envelope/sink, bounded channel sink |
-| `src/controller.rs` | Legality, clocks, history, repetition, premoves, take-back |
-| `src/book.rs` | EPD/PGN/Polyglot/ZIP opening books |
-| `src/engine.rs` | UCI process, configured spawn, engine task, game loop |
-| `src/manager.rs` | `GameManager` public API and lifecycle cleanup |
-| `src/uci.rs` | FEN parsing and UCI move normalization helpers |
-| `src/testutil.rs` | Shared test fixtures (scripts, books, manual clocks) |
+| File                | Contents                                                      |
+| ------------------- | ------------------------------------------------------------- |
+| `src/types.rs`      | Data/config/state/result/event payload types and serde shapes |
+| `src/error.rs`      | `GameError` with the game/chess/book/engine variants          |
+| `src/clock.rs`      | `GameClock`, `SystemClock`, `ManualClock`                     |
+| `src/events.rs`     | Typed event envelope/sink, bounded channel sink               |
+| `src/controller.rs` | Legality, clocks, history, repetition, premoves, take-back    |
+| `src/book.rs`       | EPD/PGN/Polyglot/ZIP opening books                            |
+| `src/engine.rs`     | UCI process, configured spawn, engine task, game loop         |
+| `src/manager.rs`    | `GameManager` public API and lifecycle cleanup                |
+| `src/uci.rs`        | FEN parsing and UCI move normalization helpers                |
+| `src/testutil.rs`   | Shared test fixtures (scripts, books, manual clocks)          |
 
 ## What was not reused from `ec-services`
 

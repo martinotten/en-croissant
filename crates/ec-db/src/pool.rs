@@ -34,7 +34,7 @@ pub(crate) struct DbInner {
     pub(crate) duckdb_connection_pool:
         dashmap::DashMap<String, Option<Arc<Pool<DuckdbConnectionManager>>>>,
     pub(crate) player_catalogs: dashmap::DashMap<String, Arc<Mutex<Option<duckdb::Connection>>>>,
-    pub(crate) position_caches: dashmap::DashMap<String, Arc<Mutex<PositionCache>>>,
+    pub(crate) position_caches: dashmap::DashMap<String, Arc<PositionCache>>,
     extension_path: Mutex<Option<PathBuf>>,
     /// Database files the shell asked to open with DuckDB's read-only access
     /// mode, so no operation can change them on disk.
@@ -256,11 +256,11 @@ pub(super) fn ensure_player_catalog<'a>(
     Ok(catalog)
 }
 
-pub(super) fn position_cache(inner: &DbInner, path: &Path) -> Arc<Mutex<PositionCache>> {
+pub(super) fn position_cache(inner: &DbInner, path: &Path) -> Arc<PositionCache> {
     inner
         .position_caches
         .entry(duckdb_pool_key(path))
-        .or_insert_with(|| Arc::new(Mutex::new(PositionCache::default())))
+        .or_default()
         .clone()
 }
 

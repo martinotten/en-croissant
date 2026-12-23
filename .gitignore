@@ -1,52 +1,40 @@
-# Logs
-logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
-
-aixchess.duckdb_extension
-node_modules
-coverage
-.stryker-tmp/
-reports/mutation/
+# Build output
+target/
+/aixchess.duckdb_extension
+/apps/ec-gpui/dist/
+coverage/
+/reports/mutation/
 /reports/quality/
 mutants.out*/
-dist
-dist-ssr
-*.local
-.next
-tsconfig.tsbuildinfo
+*.log
+__pycache__/
+
+# Left over in checkouts that built the former React/Tauri app
+/src-tauri/
+/e2e/
+/dist/
+/node_modules/
+/.stryker-tmp/
+/test-results/
+/playwright-report/
+/tsconfig.tsbuildinfo
+
+# Local tooling
 .repowise/*
 .claude/*
 .agent/*
 graphify-out/
 .archify/
+.pi/sandbox.json
+.worktrees/
 
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
 .idea
 .DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
+*.local
 *.sw?
 
-src-tauri/gen/
-
-# Local worktrees
-.worktrees/
-
-# Playwright E2E output
-/test-results/
-/playwright-report/
-.pi/sandbox.json
-.claude/CLAUDE.md
-src-tauri/lcov.info
-
-# Local GPUI performance reports (apps/ec-gpui/scripts/perf-mac.sh)
+# Local performance reports (apps/ec-gpui/scripts/perf-mac.sh)
 perf-results/

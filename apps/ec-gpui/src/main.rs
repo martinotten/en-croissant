@@ -42,7 +42,8 @@ mod practice_store;
 mod preferences;
 mod profile;
 mod profile_files;
-#[cfg(gpui_channel_stable)]
+// Tests build it in both channels, or the CI, which tests the preview, would skip its tests.
+#[cfg(any(gpui_channel_stable, test))]
 mod profile_migration;
 mod report;
 mod resources;
@@ -201,7 +202,6 @@ actions!(
         RenameTab,
         Reload,
         ToggleFullscreen,
-        OpenDocumentation,
         ClearSavedData,
         OpenLogs,
         CheckForUpdates,
@@ -295,6 +295,9 @@ struct Workspace {
     confirm: Option<tabs::ConfirmState>,
     file_dialog: Option<tabs::FileDialogState>,
     session_ready: bool,
+    /// Set when unreadable saved tabs could not be backed up: `tabs.json` is
+    /// then the only copy and must not be replaced.
+    session_writes_blocked: bool,
     session_generation: u64,
     session_save: Option<Task<()>>,
     auto_save_generation: u64,
@@ -612,6 +615,7 @@ impl Workspace {
             confirm: None,
             file_dialog: None,
             session_ready: false,
+            session_writes_blocked: false,
             session_generation: 0,
             session_save: None,
             auto_save_generation: 0,
@@ -714,8 +718,7 @@ impl Workspace {
         if san.is_empty() {
             return;
         }
-        let (capture, check) = sound::san_cue(san);
-        self.sound.play(capture, check);
+        self.sound.play(ec_sound::MoveCue::from_san(san));
     }
 
     pub(crate) fn set_sound_collection(&mut self, collection: &str, cx: &mut Context<Self>) {
@@ -727,7 +730,7 @@ impl Workspace {
         }
         self.preferences.sound_collection = collection.to_string();
         self.sound.set_collection(collection);
-        self.sound.play(false, false);
+        self.sound.play(ec_sound::MoveCue::default());
         self.persist(cx);
     }
 
@@ -738,7 +741,7 @@ impl Workspace {
         let volume = volume.clamp(0.0, 1.0);
         self.preferences.sound_volume = volume;
         self.sound.set_volume(volume);
-        self.sound.play(false, false);
+        self.sound.play(ec_sound::MoveCue::default());
         self.persist(cx);
     }
 
@@ -1143,8 +1146,7 @@ impl Workspace {
                     }
                 };
                 if !cue.is_empty() {
-                    let (capture, check) = sound::san_cue(&cue);
-                    self.sound.play(capture, check);
+                    self.sound.play(ec_sound::MoveCue::from_san(&cue));
                 }
                 if let Some((from, to, piece, revision, node, fen)) = moved {
                     let duration_ms =
@@ -1675,14 +1677,14 @@ impl Workspace {
                 if tree.current() != before {
                     tree.nodes()
                         .get(tree.current())
-                        .map(|node| sound::san_cue(&node.san))
+                        .map(|node| ec_sound::MoveCue::from_san(&node.san))
                 } else {
                     None
                 }
             }
         };
-        if let Some((capture, check)) = cue {
-            self.sound.play(capture, check);
+        if let Some(cue) = cue {
+            self.sound.play(cue);
         }
     }
     fn go_start(&mut self, _: &GoStart, window: &mut Window, cx: &mut Context<Self>) {
@@ -1972,6 +1974,14 @@ fn main() {
 #[cfg(test)]
 mod acceptance;
 
+/// Temporary directory under its real path. Opened files report canonical
+/// paths, which differ from the default on macOS (`/var` links to
+/// `/private/var`), so tests comparing paths have to start from this one.
+#[cfg(test)]
+pub(crate) fn canonical_tempdir() -> std::io::Result<tempfile::TempDir> {
+    tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir())?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2121,7 +2131,7 @@ mod tests {
 
         // Untitled tab: Ctrl/Cmd+S prompts Save As, then subsequent saves
         // write into that file in place and clear the dirty flag.
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::canonical_tempdir().unwrap();
         let path = dir.path().join("new.pgn");
         cx.simulate_keystrokes(shortcut!("s"));
         cx.simulate_new_path_selection(|_| Some(path.clone()));
@@ -2188,7 +2198,7 @@ mod tests {
     #[gpui::test]
     fn save_in_place_keeps_other_games_and_save_as_never_clobbers(cx: &mut gpui::TestAppContext) {
         let (workspace, cx) = open_test_workspace(cx);
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::canonical_tempdir().unwrap();
         let path = dir.path().join("multi.pgn");
         let first = "[Event \"One\"]\r\n[White \"A\"]\r\n[Result \"*\"]\r\n\r\n1. e4 {keep\r\ncomment} e5 *\r\n\r\n";
         let second =
@@ -2255,7 +2265,7 @@ mod tests {
     #[gpui::test]
     fn external_change_shows_conflict_dialog_and_overwrite_proceeds(cx: &mut gpui::TestAppContext) {
         let (workspace, cx) = open_test_workspace(cx);
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::canonical_tempdir().unwrap();
         let path = dir.path().join("game.pgn");
         std::fs::write(&path, "[White \"Alice\"]\n[Black \"Bob\"]\n\n1. e4 e5 *\n").unwrap();
         workspace.update(cx, |view, cx| view.load_game(Some(path.clone()), 0, cx));
@@ -2326,7 +2336,7 @@ mod tests {
     #[gpui::test]
     fn read_only_file_is_refused_and_offers_save_as(cx: &mut gpui::TestAppContext) {
         let (workspace, cx) = open_test_workspace(cx);
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::canonical_tempdir().unwrap();
         let path = dir.path().join("readonly.pgn");
         std::fs::write(&path, "[White \"Alice\"]\n\n1. e4 *\n").unwrap();
         workspace.update(cx, |view, cx| view.load_game(Some(path.clone()), 0, cx));
@@ -2369,7 +2379,7 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) {
         let (workspace, cx) = open_test_workspace(cx);
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::canonical_tempdir().unwrap();
         let path = dir.path().join("latin1.pgn");
         let mut original =
             b"[Event \"M\xfcller\"]\r\n[White \"A\"]\r\n\r\n1. e4 *\r\n\r\n".to_vec();
@@ -2439,7 +2449,7 @@ mod tests {
         workspace.update(cx, |view, cx| {
             let tree = view.tree(cx);
             assert_eq!(tree.nodes()[1].children[0], tree.current());
-            let dir = tempfile::tempdir().unwrap();
+            let dir = crate::canonical_tempdir().unwrap();
             let path = dir.path().join("tab.pgn");
             save::save_as(&path, tree).unwrap();
             let reopened = Collection::open(path).unwrap().parse(0).unwrap();
@@ -2942,7 +2952,7 @@ mod tests {
 
     #[gpui::test]
     fn launch_actions_open_pgn_files_and_report_bad_links(cx: &mut gpui::TestAppContext) {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::canonical_tempdir().unwrap();
         let pgn = dir.path().join("cli game.pgn");
         std::fs::write(&pgn, "[Event \"CLI\"]\n\n1. d4 d5 *").unwrap();
         let (workspace, cx) = cx.add_window_view(|window, cx| {
@@ -2951,7 +2961,13 @@ mod tests {
             view
         });
         cx.run_until_parked();
-        let url = format!("file://{}", pgn.display().to_string().replace(' ', "%20"));
+        // On Windows the canonical path is `\\?\C:\...`, the URL `file:///C:/...`.
+        let text = pgn.display().to_string();
+        let text = text.trim_start_matches(r"\\?\").replace('\\', "/");
+        let url = format!(
+            "file:///{}",
+            text.trim_start_matches('/').replace(' ', "%20")
+        );
         let actions = launch::parse_launch_args(&[std::ffi::OsString::from(url)], dir.path());
         workspace.update(cx, |view, cx| {
             view.handle_launch_actions(actions, cx);
@@ -2960,7 +2976,10 @@ mod tests {
         workspace.update(cx, |view, cx| {
             assert_eq!(view.documents.len(), 2);
             assert_eq!(view.tree(cx).nodes()[1].san, "d4");
-            assert_eq!(view.recent.first(), Some(&pgn));
+            assert_eq!(
+                std::fs::canonicalize(view.recent.first().unwrap()).unwrap(),
+                pgn
+            );
             assert_eq!(
                 view.documents[view.game].read(cx).path.as_deref(),
                 Some(pgn.as_path())
@@ -3144,7 +3163,7 @@ mod tests {
     #[gpui::test]
     fn drag_and_drop_opens_pgn_files_and_ignores_other_paths(cx: &mut gpui::TestAppContext) {
         cx.update(bind_keys);
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::canonical_tempdir().unwrap();
         let pgn = dir.path().join("dropped.pgn");
         std::fs::write(&pgn, "[White \"Alice\"]\n[Black \"Bob\"]\n\n1. d4 d5 *").unwrap();
         let txt = dir.path().join("notes.txt");
@@ -3183,7 +3202,7 @@ mod tests {
 
     #[gpui::test]
     fn window_state_attaches_and_records_bounds(cx: &mut gpui::TestAppContext) {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = crate::canonical_tempdir().unwrap();
         let profile = dir.path().to_path_buf();
         cx.update(bind_keys);
         let (workspace, cx) = cx.add_window_view(move |window, cx| {

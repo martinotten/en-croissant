@@ -1,5 +1,5 @@
 //! UI-framework-free puzzle database access and FSRS practice scheduling for
-//! En Croissant.
+//! Kingfisher.
 //!
 //! - [`puzzle`] ports the puzzle database commands from `src-tauri/src/puzzle.rs`
 //!   (using DuckDB and the shipping puzzle SQL schema) and adds a resumable

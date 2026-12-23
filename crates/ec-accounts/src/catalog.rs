@@ -190,10 +190,13 @@ pub fn platform_os() -> &'static str {
 /// the BMI2 instruction set, false everywhere else.
 pub fn is_bmi2_compatible() -> bool {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-    if is_x86_feature_detected!("bmi2") {
-        return true;
+    {
+        is_x86_feature_detected!("bmi2")
     }
-    false
+    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+    {
+        false
+    }
 }
 
 pub fn engine_catalog_url(os: &str, bmi2: bool) -> String {

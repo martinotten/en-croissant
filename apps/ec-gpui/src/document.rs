@@ -5,6 +5,7 @@ use crate::review::AnalysisTab;
 use ec_domain::{PgnOptions, Tree, TreeError};
 use ec_practice::PracticeSession;
 use gpui::{App, Entity};
+use serde::{Deserialize, Serialize};
 use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -20,6 +21,12 @@ pub enum AutoSaveFailure {
     ChangedOnDisk(PathBuf),
     ReadOnly(PathBuf),
     Encoding(PathBuf),
+    /// Saving would delete content of the original game that the move tree
+    /// cannot hold (see `save::SaveError::ContentLoss`).
+    ContentLoss {
+        path: PathBuf,
+        fragments: Vec<String>,
+    },
     Other {
         path: Option<PathBuf>,
         message: String,
@@ -28,12 +35,19 @@ pub enum AutoSaveFailure {
 
 impl AutoSaveFailure {
     pub fn can_overwrite(&self) -> bool {
-        matches!(self, Self::ChangedOnDisk(_))
+        matches!(self, Self::ChangedOnDisk(_) | Self::ContentLoss { .. })
     }
 }
 
+/// Identifies one background game switch and the edit state it started from.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct GameSwitch {
+    request: u64,
+    revision: u64,
+}
+
 /// Origin of a game opened from a DuckDB chess database.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DatabaseOrigin {
     pub path: PathBuf,
     pub game_id: i32,
@@ -100,6 +114,7 @@ pub struct Document {
     /// Drill branch loaded from migrated tab sessions (`practicePath`).
     pub practice_path: Option<Vec<usize>>,
     next_revision: u64,
+    switch_request: u64,
     undo: VecDeque<Snapshot>,
     redo: Vec<Snapshot>,
 }
@@ -225,7 +240,6 @@ impl Document {
         copy.file_state = self.file_state.clone();
         copy.custom_title = self.custom_title.clone();
         copy.new_tab = self.new_tab;
-        copy.saved_tab_id = self.saved_tab_id.clone();
         copy.flipped = self.flipped;
         copy.engine = self.engine.clone();
         copy.lines = self.lines;
@@ -269,8 +283,28 @@ impl Document {
         self.revision = 0;
         self.saved = 0;
         self.saving = false;
+        self.auto_save_paused = None;
         self.practice = None;
         self.practice_path = None;
+    }
+
+    /// Starts a background game switch and invalidates earlier ones, so a
+    /// slow parse can never replace the result of a later request.
+    pub(crate) fn begin_game_switch(&mut self) -> GameSwitch {
+        self.switch_request = self.switch_request.wrapping_add(1);
+        GameSwitch {
+            request: self.switch_request,
+            revision: self.revision,
+        }
+    }
+
+    pub(crate) fn is_latest_switch(&self, switch: GameSwitch) -> bool {
+        self.switch_request == switch.request
+    }
+
+    /// Whether the game was edited after `switch` started.
+    pub(crate) fn edited_since(&self, switch: GameSwitch) -> bool {
+        self.revision != switch.revision
     }
 
     /// Replaces the whole tree as one undoable edit (Edit Position in place).

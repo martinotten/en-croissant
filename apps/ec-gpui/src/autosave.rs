@@ -373,6 +373,9 @@ impl Workspace {
                     save::SaveError::ChangedOnDisk(path) => AutoSaveFailure::ChangedOnDisk(path),
                     save::SaveError::ReadOnly(path) => AutoSaveFailure::ReadOnly(path),
                     save::SaveError::Encoding(path) => AutoSaveFailure::Encoding(path),
+                    save::SaveError::ContentLoss { path, fragments } => {
+                        AutoSaveFailure::ContentLoss { path, fragments }
+                    }
                     save::SaveError::Other(message) => AutoSaveFailure::Other {
                         path: Some(meta.path),
                         message,
@@ -654,6 +657,9 @@ impl Workspace {
                 t("{path} is stored in a legacy text encoding that cannot represent some characters in this game. Use Save As to save a copy in UTF-8.")
                     .replace("{path}", &path.display().to_string())
             }
+            AutoSaveFailure::ContentLoss { path, fragments } => {
+                save::content_loss_message(path, fragments)
+            }
             AutoSaveFailure::Other { message, .. } => message.clone(),
         }
     }
@@ -809,8 +815,8 @@ mod tests {
 
     #[gpui::test]
     fn debounces_and_coalesces_multiple_edits(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let path = docs.path().join("game.pgn");
         let original =
             "[Event \"One\"]\n[White \"Alice\"]\n[Black \"Bob\"]\n[Result \"*\"]\n\n1. e4 *\n";
@@ -846,8 +852,8 @@ mod tests {
 
     #[gpui::test]
     fn multi_game_auto_save_keeps_other_games_byte_identical(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let path = docs.path().join("multi.pgn");
         let first = "[Event \"One\"]\r\n[White \"A\"]\r\n[Result \"*\"]\r\n\r\n1. e4 {keep\r\ncomment} e5 *\r\n\r\n";
         let second =
@@ -888,8 +894,8 @@ mod tests {
 
     #[gpui::test]
     fn external_change_pauses_with_notice_and_explicit_overwrite(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let path = docs.path().join("game.pgn");
         std::fs::write(&path, "[Event \"One\"]\n\n1. e4 *\n").unwrap();
         let (workspace, cx) = open_workspace(cx, profile.path());
@@ -950,8 +956,8 @@ mod tests {
 
     #[gpui::test]
     fn read_only_auto_save_pauses_without_dialog_or_write(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let path = docs.path().join("readonly.pgn");
         let original = "[Event \"One\"]\n\n1. e4 *\n";
         std::fs::write(&path, original).unwrap();
@@ -987,7 +993,7 @@ mod tests {
 
     #[gpui::test]
     fn untitled_tabs_are_never_auto_saved(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
         let (workspace, cx) = open_workspace(cx, profile.path());
         workspace.update(cx, |view, cx| view.play("e4", cx));
         advance(cx, 1500);
@@ -1018,8 +1024,8 @@ mod tests {
 
     #[gpui::test]
     fn toggle_off_stops_auto_save_and_keeps_dirty_close_prompt(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let path = docs.path().join("game.pgn");
         let original = "[Event \"One\"]\n\n1. e4 *\n";
         std::fs::write(&path, original).unwrap();
@@ -1068,8 +1074,8 @@ mod tests {
 
     #[gpui::test]
     fn close_and_game_switch_flush_without_prompt(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let path = docs.path().join("games.pgn");
         std::fs::write(
             &path,
@@ -1105,8 +1111,8 @@ mod tests {
 
     #[gpui::test]
     fn quit_flushes_all_dirty_file_tabs(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let first = docs.path().join("one.pgn");
         let second = docs.path().join("two.pgn");
         std::fs::write(&first, "[Event \"One\"]\n\n1. e4 *\n").unwrap();
@@ -1150,8 +1156,8 @@ mod tests {
     fn concurrent_edit_during_save_keeps_newer_revision_dirty_and_saves_it_next(
         cx: &mut TestAppContext,
     ) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let path = docs.path().join("game.pgn");
         let original = "[Event \"One\"]\n\n1. e4 *\n";
         std::fs::write(&path, original).unwrap();
@@ -1194,8 +1200,8 @@ mod tests {
 
     #[gpui::test]
     fn close_while_saving_waits_then_closes_without_prompt(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let path = docs.path().join("game.pgn");
         std::fs::write(&path, "[Event \"One\"]\n\n1. e4 *\n").unwrap();
         let (workspace, cx) = open_workspace(cx, profile.path());

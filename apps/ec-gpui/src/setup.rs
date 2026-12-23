@@ -1012,6 +1012,8 @@ impl Workspace {
                         let _ = tree.set_tag("Orientation", "black");
                     }
                     if let Some(target) = self.setup_board.in_place_target.take() {
+                        // A running report belongs to the replaced game.
+                        self.cancel_report_for(&target, cx);
                         target.update(cx, |doc, _cx| {
                             doc.flipped = flipped;
                             doc.replace_tree_undoable(tree);

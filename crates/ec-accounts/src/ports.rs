@@ -162,7 +162,7 @@ mod tests {
     fn resolve_account_path_joins_databases_dir() {
         assert_eq!(
             resolve_account_path(Path::new("/databases"), "lichess.pgn"),
-            "/databases/lichess.pgn"
+            format!("/databases{}lichess.pgn", std::path::MAIN_SEPARATOR)
         );
     }
 }

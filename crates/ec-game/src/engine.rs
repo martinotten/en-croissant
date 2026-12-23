@@ -76,7 +76,7 @@ impl UciEngine {
             tokio::spawn(async move {
                 let mut stderr_reader = BufReader::new(stderr).lines();
                 while let Ok(Some(line)) = stderr_reader.next_line().await {
-                    error!("Engine stderr: {}", line);
+                    info!("Engine stderr: {}", line);
                 }
             });
         }
@@ -890,7 +890,7 @@ mod tests {
         assert!(ctrl.moves.is_empty());
         drop(ctrl);
 
-        let log = engine_log(&log).await;
+        let log = engine_log_containing(&log, "uci").await;
         assert!(log.lines().any(|l| l == "uci"));
         assert!(!log.lines().any(|l| l.starts_with("position ")));
         assert!(!log.lines().any(|l| l.starts_with("go ")));
@@ -952,23 +952,19 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn game_loop_abandons_when_engine_task_fails() {
-        use std::os::unix::fs::PermissionsExt;
-
         let dir = tempfile::tempdir().unwrap();
         let script = dir.path().join("flaky-engine.sh");
-        std::fs::write(
+        write_script(
             &script,
             "#!/bin/sh\n\
              while read -r cmd; do\n\
              \tcase \"$cmd\" in\n\
              \tuci) printf 'id name Flaky\\nuciok\\n' ;;\n\
              \tisready) printf 'readyok\\n' ;;\n\
-             \tposition*) exit 0 ;;\n\
+             \tgo*) exit 0 ;;\n\
              \tesac\n\
              \tdone\n",
-        )
-        .unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        );
 
         let mut config = hvh_config();
         config.white = engine_at("Flaky", &script);
@@ -1009,6 +1005,17 @@ mod tests {
         assert!(!ctrl.engine_thinking);
         drop(ctrl);
         drop(dir);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn sending_to_an_exited_engine_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let (script, _log) = fake_engine_script(dir.path());
+        let mut engine = UciEngine::spawn(script).await.unwrap();
+        engine.send("quit").await.unwrap();
+        engine.child.wait().await.unwrap();
+        assert!(engine.send("isready").await.is_err());
     }
 
     #[cfg(unix)]

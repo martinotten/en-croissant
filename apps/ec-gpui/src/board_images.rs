@@ -1,6 +1,6 @@
 //! Embedded 2D board background textures and their licence notice.
 //!
-//! The 27 images in `public/board/` come from Lichess Lila's
+//! The 27 images in `assets/board/` come from Lichess Lila's
 //! `public/images/board` (see `assets/board/NOTICE-board-images`), which
 //! `COPYING.md` lists as AGPL-3.0-or-later by the lila authors and pirouetti.
 //! The removed 3D texture packs are not embedded or shipped.
@@ -14,7 +14,7 @@ macro_rules! board_images {
 
         pub fn load_board_images(out: &mut HashMap<String, Vec<u8>>) {
             $(
-                let bytes: &[u8] = include_bytes!(concat!("../../../public/board/", $file));
+                let bytes: &[u8] = include_bytes!(concat!("../assets/board/", $file));
                 let bytes = if $file.ends_with(".svg") {
                     sized_svg(bytes)
                 } else {
@@ -136,7 +136,7 @@ mod tests {
             assert!(!bytes.is_empty(), "empty {file}");
             assert!(
                 Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../public/board")
+                    .join("assets/board")
                     .join(file)
                     .is_file()
             );

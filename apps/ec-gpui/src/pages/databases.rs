@@ -2,8 +2,7 @@
 //!
 //! New databases live in the GPUI preview profile's `databases/` directory.
 //! Existing databases can be opened explicitly for browsing, but stay
-//! read-only at the GPUI layer until the migration gate allows writes to
-//! shared libraries (ec-db currently opens DuckDB pools read-write).
+//! read-only at the GPUI layer (ec-db opens DuckDB pools read-write).
 
 use crate::board::{index, piece_path, position};
 use crate::catalog::{self, CatalogPhase, InstallJob};
@@ -312,6 +311,12 @@ impl DatabaseService {
         Self::from_parts(db, extension, extension_error)
     }
 
+    /// A service without the AIX extension, whatever this machine has installed.
+    #[cfg(test)]
+    pub(crate) fn without_extension() -> Self {
+        Self::from_parts(DbService::default(), None, None)
+    }
+
     fn from_parts(
         db: DbService,
         extension: Option<PathBuf>,
@@ -394,7 +399,7 @@ impl DatabaseService {
 
 /// Resolves the packaged AIX extension through the shared installed-app
 /// resource resolver (`src/resources.rs`), including legacy `/usr/lib` and
-/// `/usr/libexec/en-croissant` copies and `EC_AIX_EXTENSION`.
+/// `/usr/libexec/kingfisher-chess` copies and `EC_AIX_EXTENSION`.
 fn resolve_aix_extension() -> Option<PathBuf> {
     crate::resources::aix_extension_path()
 }
@@ -1181,9 +1186,9 @@ impl Databases {
             player1: make(cx, "db-filter-player1", "Player 1", "Player 1"),
             player2: make(cx, "db-filter-player2", "Player 2", "Player 2"),
             elo1_min: make(cx, "db-filter-elo1-min", "Player 1 minimum ELO", "0"),
-            elo1_max: make(cx, "db-filter-elo1-max", "Player 1 maximum ELO", "3000"),
+            elo1_max: make(cx, "db-filter-elo1-max", "Player 1 maximum ELO", "4000"),
             elo2_min: make(cx, "db-filter-elo2-min", "Player 2 minimum ELO", "0"),
-            elo2_max: make(cx, "db-filter-elo2-max", "Player 2 maximum ELO", "3000"),
+            elo2_max: make(cx, "db-filter-elo2-max", "Player 2 maximum ELO", "4000"),
             event: make(cx, "db-filter-event", "Tournament or event", "Event"),
             from: make(cx, "db-filter-from", "From date", "From"),
             to: make(cx, "db-filter-to", "To date", "To"),
@@ -1647,6 +1652,10 @@ fn parse_elo_bound(value: &str, default: i32, label: &str) -> Result<i32, String
         .map_err(|_| format!("{}: {label}", t("Invalid ELO range")))
 }
 
+/// Upper bound used when a maximum ELO is left empty. Engine games go well
+/// beyond 3000.
+const MAX_ELO: i32 = 4000;
+
 /// Builds the local `search_position` / `query_games` GameQuery from the
 /// panel filters and the board position (React `fetchOpening` local branch).
 fn build_local_panel_query(
@@ -1659,19 +1668,19 @@ fn build_local_panel_query(
     let tournament = options.tournament.trim().to_string();
     let range1 = {
         let min = parse_elo_bound(&options.elo1_min, 0, t("Min ELO"))?;
-        let max = parse_elo_bound(&options.elo1_max, 3000, t("Max ELO"))?;
+        let max = parse_elo_bound(&options.elo1_max, MAX_ELO, t("Max ELO"))?;
         if min < 0 || max < 0 || min > max {
             return Err(t("Invalid ELO range").to_string());
         }
-        (min != 0 || max != 3000).then_some((min, max))
+        (min != 0 || max != MAX_ELO).then_some((min, max))
     };
     let range2 = {
         let min = parse_elo_bound(&options.elo2_min, 0, t("Min ELO"))?;
-        let max = parse_elo_bound(&options.elo2_max, 3000, t("Max ELO"))?;
+        let max = parse_elo_bound(&options.elo2_max, MAX_ELO, t("Max ELO"))?;
         if min < 0 || max < 0 || min > max {
             return Err(t("Invalid ELO range").to_string());
         }
-        (min != 0 || max != 3000).then_some((min, max))
+        (min != 0 || max != MAX_ELO).then_some((min, max))
     };
     let start_date = normalize_date(&options.start_date)?;
     let end_date = normalize_date(&options.end_date)?;
@@ -1848,7 +1857,7 @@ fn parse_elo_range(min: &str, max: &str) -> Result<Option<(i32, i32)>, String> {
             .map_err(|_| t("Invalid ELO range").to_string())?
     };
     let max = if max.is_empty() {
-        3000
+        MAX_ELO
     } else {
         max.parse::<i32>()
             .map_err(|_| t("Invalid ELO range").to_string())?
@@ -1856,7 +1865,7 @@ fn parse_elo_range(min: &str, max: &str) -> Result<Option<(i32, i32)>, String> {
     if min < 0 || max < 0 || min > max {
         return Err(t("Invalid ELO range").to_string());
     }
-    if min == 0 && max == 3000 {
+    if min == 0 && max == MAX_ELO {
         Ok(None)
     } else {
         Ok(Some((min, max)))
@@ -6998,28 +7007,6 @@ fn alert_box(message: String, color: gpui::Rgba, icon_name: Option<&'static str>
     row.child(div().flex_1().min_w_0().child(message))
 }
 
-fn databases_import_help_note() -> Div {
-    div()
-        .debug_selector(|| "db-import-help".into())
-        .flex()
-        .items_start()
-        .gap(px(8.))
-        .p(px(10.))
-        .rounded(px(theme::RADIUS_SM))
-        .border_1()
-        .border_color(theme::border())
-        .bg(theme::surface())
-        .child(icon("info-circle", 16., theme::dimmed()))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .text_size(px(theme::scaled_font(theme::FONT_XS)))
-                .text_color(theme::dimmed())
-                .child(t(crate::brand::TAURI_DATABASES_HELP)),
-        )
-}
-
 fn ellipsis_text(text: impl Into<String>, size: f32, color: gpui::Rgba) -> Div {
     div()
         .min_w_0()
@@ -7257,12 +7244,6 @@ impl Workspace {
                                 .text_size(px(theme::scaled_font(theme::FONT_XS)))
                                 .text_color(theme::dimmed())
                                 .child(t("Add a database to get started")),
-                        )
-                        .child(
-                            div()
-                                .w_full()
-                                .max_w(px(560.))
-                                .child(databases_import_help_note()),
                         )
                     }),
             );
@@ -7671,7 +7652,7 @@ impl Workspace {
                             format!(
                                 "{} {}",
                                 t("Read-only:"),
-                                t("opened outside the GPUI profile. Writing to shared libraries is disabled until the migration gate.")
+                                t("opened from outside this app's profile. The file is not modified.")
                             ),
                             theme::warning(),
                             Some("info-circle"),
@@ -8383,8 +8364,7 @@ impl Workspace {
                                     .child(t(
                                         "Opened files are remembered in the GPUI profile and can be converted from copies if they use the legacy format.",
                                     )),
-                            )
-                            .child(databases_import_help_note());
+                            );
                         if !self.databases.add_error.is_empty() {
                             content = content.child(alert_box(
                                 self.databases.add_error.clone(),
@@ -14711,6 +14691,52 @@ mod tests {
     }
 
     #[gpui::test]
+    fn restored_database_tab_keeps_auto_saving_to_its_database(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let pgn = write_fixture(scratch.path());
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        let db_path = start_import_and_wait(&workspace, cx, &pgn, "Restart DB", "");
+        let game = blocking_games(&workspace, cx, &db_path, all_games_query())
+            .into_iter()
+            .find(|game| game.white == "Carlsen" && game.black == "Kasparov")
+            .unwrap();
+        workspace.update(cx, |view, cx| {
+            view.open_database_game(&db_path, &game, true, "Restart DB", cx);
+            let tabs = view.session_snapshot(cx);
+            crate::session_store::write_saved_tabs(profile.path(), &tabs).unwrap();
+            view.databases.service.db.clear_all_caches();
+        });
+
+        let profile_dir = profile.path().to_path_buf();
+        let (restarted, cx) = cx.add_window_view(|window, cx| {
+            let view = Workspace::new_with_profile_dir(cx, profile_dir);
+            view.focus.focus(window, cx);
+            view
+        });
+        cx.run_until_parked();
+        restarted.update(cx, |view, cx| {
+            let doc = view.documents[view.game].clone();
+            doc.update(cx, |doc, _| {
+                while !doc.tree.nodes()[doc.tree.current()].children.is_empty() {
+                    doc.tree.forward();
+                }
+            });
+            view.play("Nf3", cx);
+            assert!(view.dirty(view.game, cx));
+        });
+        wait_until(cx, &restarted, |view, cx| {
+            let doc = view.documents[view.game].read(cx);
+            !doc.saving && !doc.dirty()
+        });
+        let saved = blocking_games(&restarted, cx, &db_path, all_games_query())
+            .into_iter()
+            .find(|saved| saved.id == game.id)
+            .unwrap();
+        assert!(saved.moves.contains("Nf3"), "moves: {}", saved.moves);
+    }
+
+    #[gpui::test]
     fn cancel_import_mid_way_and_reopen(cx: &mut TestAppContext) {
         let profile = tempfile::tempdir().unwrap();
         let scratch = tempfile::tempdir().unwrap();
@@ -14867,6 +14893,8 @@ mod tests {
             ))
             .unwrap();
         drop(runtime);
+        // Windows locks the file while the service has it open.
+        drop(service);
         let before = std::fs::read(&external).unwrap();
         let (workspace, cx) = open_workspace(cx, profile.path());
         workspace.update(cx, |view, cx| {
@@ -14941,6 +14969,7 @@ mod tests {
                 .block_on(db.edit_db_info(external.clone(), Some("Bypass".into()), None))
                 .is_err()
         );
+        db.clear_all_caches();
         assert_eq!(std::fs::read(&external).unwrap(), before);
     }
 
@@ -15784,6 +15813,43 @@ mod tests {
             ..options.clone()
         };
         assert!(build_local_panel_query(&invalid_elo, fen, None).is_err());
+        let engine_elo = LocalPanelOptions {
+            elo1_min: "3200".into(),
+            elo1_max: String::new(),
+            ..options.clone()
+        };
+        assert_eq!(
+            build_local_panel_query(&engine_elo, fen, None)
+                .unwrap()
+                .range1,
+            Some((3200, 4000))
+        );
+        // One bound is enough to filter, for either player.
+        let ranges = |min: &str, max: &str| {
+            let one = LocalPanelOptions {
+                elo1_min: min.into(),
+                elo1_max: max.into(),
+                elo2_min: String::new(),
+                elo2_max: String::new(),
+                ..options.clone()
+            };
+            let two = LocalPanelOptions {
+                elo1_min: String::new(),
+                elo1_max: String::new(),
+                elo2_min: min.into(),
+                elo2_max: max.into(),
+                ..options.clone()
+            };
+            let one = build_local_panel_query(&one, fen, None).unwrap();
+            let two = build_local_panel_query(&two, fen, None).unwrap();
+            assert_eq!((one.range2, two.range1), (None, None));
+            (one.range1, two.range2)
+        };
+        assert_eq!(ranges("3200", ""), (Some((3200, 4000)), Some((3200, 4000))));
+        assert_eq!(ranges("", "3000"), (Some((0, 3000)), Some((0, 3000))));
+        assert_eq!(parse_elo_range("3200", ""), Ok(Some((3200, 4000))));
+        assert_eq!(parse_elo_range("", "3000"), Ok(Some((0, 3000))));
+        assert_eq!(parse_elo_range("", ""), Ok(None));
         let ordered = LocalPanelOptions {
             start_date: "2026-02-01".into(),
             end_date: "2026-01-01".into(),
@@ -15816,6 +15882,8 @@ mod tests {
             ))
             .unwrap();
         drop(runtime);
+        // Windows locks the file while the service has it open.
+        drop(service);
         let db_bytes = std::fs::read(&source).unwrap();
         let catalog = serde_json::json!([{
             "title": "Catalog DB",
@@ -15880,6 +15948,7 @@ mod tests {
                 })
         });
         assert!(target.is_file());
+        workspace.read_with(cx, |view, _| view.databases.service.db.clear_all_caches());
         assert_eq!(std::fs::read(&target).unwrap(), db_bytes);
         assert_eq!(
             workspace.read_with(cx, |view, _| view
@@ -15919,28 +15988,5 @@ mod tests {
         workspace.read_with(cx, |view, _| {
             assert_eq!(view.databases.state.opened, vec![opened.clone()]);
         });
-    }
-    #[gpui::test]
-    fn databases_help_note_lists_tauri_paths_in_empty_state_and_open_dialog(
-        cx: &mut TestAppContext,
-    ) {
-        let profile = tempfile::tempdir().unwrap();
-        let (workspace, cx) = open_workspace(cx, profile.path());
-        cx.run_until_parked();
-        workspace.update(cx, |view, cx| view.show_databases_page(cx));
-        cx.run_until_parked();
-        assert!(cx.debug_bounds("db-import-help").is_some());
-        click_id(cx, "db-add-plus");
-        click_id(cx, "db-add-tab-open");
-        assert!(cx.debug_bounds("db-import-help").is_some());
-        crate::i18n::activate("de-DE");
-        let de = crate::i18n::text(crate::brand::TAURI_DATABASES_HELP);
-        assert!(de.starts_with("En Croissant (Tauri) speicherte"), "{de}");
-        assert!(de.contains("org.encroissant.app"));
-        crate::i18n::activate("fr-FR");
-        let fr = crate::i18n::text(crate::brand::TAURI_DATABASES_HELP);
-        assert!(fr.starts_with("En Croissant (Tauri) stockait"), "{fr}");
-        assert!(fr.contains("org.encroissant.app"));
-        crate::i18n::activate("en");
     }
 }

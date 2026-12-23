@@ -223,7 +223,7 @@ pub(crate) fn cloud_evaluation_lines(
         },
     };
     let turn = pos.turn();
-    let nodes = (evaluation.knodes * 1000.0).clamp(0.0, u32::MAX as f64) as u32;
+    let nodes = (evaluation.knodes * 1000.0).max(0.0) as u64;
     let depth = evaluation.depth.max(0.0).round() as u32;
     let mut lines = Vec::new();
     for (index, pv) in evaluation.pvs.iter().enumerate() {
@@ -387,7 +387,7 @@ pub(crate) struct AnalysisPanelState {
 
 // --- formatting helpers ----------------------------------------------------
 
-pub(crate) fn format_nodes(nodes: u32, decimals: usize) -> String {
+pub(crate) fn format_nodes(nodes: u64, decimals: usize) -> String {
     const UNITS: [&str; 5] = ["", "k", "M", "B", "T"];
     let mut value = nodes as f64;
     let mut unit = 0usize;
@@ -434,8 +434,9 @@ fn initials(name: &str) -> String {
 pub(crate) fn apply_uci_fen(fen: &str, uci: &str) -> Option<String> {
     use shakmaty::{CastlingMode, EnPassantMode, Position, fen::Fen, uci::UciMove};
     let parsed: Fen = fen.parse().ok()?;
+    let castling_mode = CastlingMode::detect(parsed.as_setup());
     let mut pos = parsed
-        .into_position::<shakmaty::Chess>(CastlingMode::Standard)
+        .into_position::<shakmaty::Chess>(castling_mode)
         .ok()?;
     let uci = UciMove::from_ascii(uci.as_bytes()).ok()?;
     let mv = uci.to_move(&pos).ok()?;
@@ -601,11 +602,14 @@ fn engine_progress(run: &EngineRun, now: Instant) -> f32 {
     }
 }
 
-fn thread_options(current: i64) -> Vec<i64> {
-    let max_threads = std::thread::available_parallelism()
+fn max_threads() -> i64 {
+    std::thread::available_parallelism()
         .map(|n| n.get() as i64)
         .unwrap_or(4)
-        .max(1);
+        .max(1)
+}
+
+fn thread_options(current: i64, max_threads: i64) -> Vec<i64> {
     let mut values = Vec::new();
     let mut value = 1i64;
     while value <= max_threads {
@@ -1678,8 +1682,7 @@ impl Workspace {
             });
         });
         if !last_san.is_empty() {
-            let (capture, check) = crate::sound::san_cue(&last_san);
-            self.sound.play(capture, check);
+            self.sound.play(ec_sound::MoveCue::from_san(&last_san));
         }
         self.refresh(true, cx);
     }
@@ -2161,7 +2164,7 @@ impl Workspace {
                         .tooltip(tooltip_owned(
                             t("How fast the engine is running").to_string(),
                         ))
-                        .child(format!("{}n/s", format_nodes(best.nps, 1))),
+                        .child(format!("{}n/s", format_nodes(u64::from(best.nps), 1))),
                 );
             }
         }
@@ -2614,7 +2617,7 @@ impl Workspace {
         if settings.has_setting("Threads") {
             let threads = settings.setting_i64("Threads", 1);
             let mut thread_segments = Vec::new();
-            for option in thread_options(threads) {
+            for option in thread_options(threads, max_threads()) {
                 let debug = format!("analysis-threads-{index}-{option}");
                 let seg = segment(SharedString::from(debug.clone()), "1", threads == option)
                     .debug_selector({
@@ -3196,6 +3199,7 @@ mod tests {
         assert_eq!(format_nodes(999, 2), "999.00");
         assert_eq!(format_nodes(1_500, 2), "1.50k");
         assert_eq!(format_nodes(1_234_567, 2), "1.23M");
+        assert_eq!(format_nodes(10_400_457_464, 2), "10.40B");
         assert_eq!(format_bytes(0, 2), "0 Bytes");
         assert_eq!(format_bytes(1024, 2), "1 KB");
         assert_eq!(format_bytes(256 * 1024 * 1024, 2), "256 MB");
@@ -3217,12 +3221,15 @@ mod tests {
 
     #[test]
     fn thread_options_are_powers_of_two_including_current() {
-        let options = thread_options(3);
-        assert_eq!(options.first(), Some(&1));
-        assert!(options.contains(&2));
-        assert!(options.contains(&3));
-        let options = thread_options(4);
-        assert_eq!(options, vec![1, 2, 4]);
+        assert_eq!(thread_options(3, 4), vec![1, 2, 3, 4]);
+        assert_eq!(thread_options(4, 4), vec![1, 2, 4]);
+        assert_eq!(thread_options(4, 16), vec![1, 2, 4, 8, 16]);
+        // A saved value above this machine's core count stays selectable.
+        assert_eq!(thread_options(16, 4), vec![1, 2, 4, 16]);
+        assert_eq!(
+            max_threads(),
+            std::thread::available_parallelism().unwrap().get() as i64
+        );
     }
 
     #[test]
@@ -3289,16 +3296,19 @@ mod tests {
         assert_eq!(effective.go, GoMode::Depth(18));
     }
 
+    /// A shell script, so tests using it only run on Unix.
+    #[cfg(unix)]
     struct ScriptEngine {
         path: PathBuf,
         _dir: tempfile::TempDir,
     }
 
+    #[cfg(unix)]
     fn scripted_engine() -> ScriptEngine {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("engine.sh");
-        std::fs::write(
-            &path,
+        let path = crate::acceptance::write_script(
+            dir.path(),
+            "engine.sh",
             r#"#!/bin/sh
 while IFS= read -r cmd; do
   case "$cmd" in
@@ -3313,15 +3323,7 @@ while IFS= read -r cmd; do
   esac
 done
 "#,
-        )
-        .unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perms = std::fs::metadata(&path).unwrap().permissions();
-            perms.set_mode(0o755);
-            std::fs::set_permissions(&path, perms).unwrap();
-        }
+        );
         ScriptEngine { path, _dir: dir }
     }
 
@@ -3437,6 +3439,7 @@ done
         }
     }
 
+    #[cfg(unix)]
     #[gpui::test]
     fn engines_do_not_auto_start_until_toggled_and_stream_multipv(cx: &mut gpui::TestAppContext) {
         let script = scripted_engine();
@@ -3566,6 +3569,7 @@ done
         assert!(cx.debug_bounds("analysis-go-value-0").is_some());
     }
 
+    #[cfg(unix)]
     #[gpui::test]
     fn multiple_engines_summary_strip_and_toggle_all(cx: &mut gpui::TestAppContext) {
         let script = scripted_engine();
@@ -3648,6 +3652,7 @@ done
         });
     }
 
+    #[cfg(unix)]
     #[gpui::test]
     fn threat_toggle_searches_swapped_position_and_builds_arrows(cx: &mut gpui::TestAppContext) {
         let script = scripted_engine();
@@ -4233,8 +4238,8 @@ done
         assert!(requests[1].url.contains("stable=1"));
         for request in &requests {
             let agent = request.headers.get("User-Agent").unwrap_or_default();
-            assert!(agent.contains("Tempozug/"), "{agent}");
-            assert!(agent.contains("github.com/martinotten/tempozug"));
+            assert!(agent.contains("Kingfisher/"), "{agent}");
+            assert!(agent.contains("github.com/martinotten/kingfisher-chess"));
         }
         workspace.read_with(cx, |view, _| {
             let run = view

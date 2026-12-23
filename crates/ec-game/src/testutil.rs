@@ -140,6 +140,32 @@ pub(crate) fn startpos_e4_book() -> (tempfile::NamedTempFile, String) {
     (tmp, path)
 }
 
+/// Writes an executable script.
+///
+/// A child process does the writing. If this process opened the file itself, a
+/// process started by a parallel test could inherit the open handle, and running
+/// the script would fail with "Text file busy" (ETXTBSY) on Linux.
+#[cfg(unix)]
+pub(crate) fn write_script(path: &std::path::Path, body: &str) {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let mut writer = Command::new("/bin/sh")
+        .args(["-c", r#"cat > "$0" && chmod 755 "$0""#])
+        .arg(path)
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Dropping the handle ends the script's input.
+    writer
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(body.as_bytes())
+        .unwrap();
+    assert!(writer.wait().unwrap().success());
+}
+
 /// A minimal UCI engine as a `/bin/sh` script: logs every command it
 /// receives into `engine.log` beside itself, answers `uci`/`isready`, and
 /// always replies `bestmove e2e4` to a `go`.
@@ -147,10 +173,8 @@ pub(crate) fn startpos_e4_book() -> (tempfile::NamedTempFile, String) {
 pub(crate) fn fake_engine_script(
     dir: &std::path::Path,
 ) -> (std::path::PathBuf, std::path::PathBuf) {
-    use std::os::unix::fs::PermissionsExt;
-
     let script = dir.join("fake-engine.sh");
-    std::fs::write(
+    write_script(
         &script,
         "#!/bin/sh\n\
          LOG=\"$(dirname \"$0\")/engine.log\"\n\
@@ -163,36 +187,28 @@ pub(crate) fn fake_engine_script(
          \tquit) exit 0 ;;\n\
          \tesac\n\
          \tdone\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    );
     (script, dir.join("engine.log"))
 }
 
 /// Reads the engine log, retrying briefly: a command is written to the pipe
 /// before the script appends it, so the newest line may lag.
-#[cfg(unix)]
-pub(crate) async fn engine_log(log: &std::path::Path) -> String {
-    for _ in 0..40 {
-        if let Ok(content) = tokio::fs::read_to_string(log).await {
-            return content;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    panic!("engine log {} was never created", log.display());
-}
-
+///
+/// Waits before each attempt, so the coverage of this loop does not depend on
+/// how fast the script was.
 #[cfg(unix)]
 pub(crate) async fn engine_log_containing(log: &std::path::Path, needle: &str) -> String {
-    let mut last = String::new();
-    for _ in 0..40 {
-        if let Ok(content) = tokio::fs::read_to_string(log).await {
-            if content.contains(needle) {
-                return content;
-            }
-            last = content;
+    let mut content = String::new();
+    for _ in 0..200 {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        content = tokio::fs::read_to_string(log).await.unwrap_or_default();
+        if content.contains(needle) {
+            break;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    panic!("engine log never contained {needle:?}; last content:\n{last}")
+    assert!(
+        content.contains(needle),
+        "engine log never contained {needle:?}; last content:\n{content}"
+    );
+    content
 }

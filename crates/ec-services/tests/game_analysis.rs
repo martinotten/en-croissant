@@ -1,9 +1,9 @@
 #![cfg(unix)]
 
+mod support;
+
 use std::{
     convert::Infallible,
-    fs,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -14,6 +14,7 @@ use ec_services::game_analysis::{
     GameAnalysisError, GoMode, NoveltyLookup,
 };
 use shakmaty::fen::Fen;
+use support::write_script as script;
 use tempfile::TempDir;
 
 const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -21,15 +22,6 @@ const QUEEN_LINE: [&str; 5] = ["e2e4", "e7e5", "d1h5", "b8c6", "h5f7"];
 
 fn s(moves: &[&str]) -> Vec<String> {
     moves.iter().map(|m| m.to_string()).collect()
-}
-
-fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
-    let path = dir.join(name);
-    fs::write(&path, body).unwrap();
-    let mut perms = fs::metadata(&path).unwrap().permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(&path, perms).unwrap();
-    path
 }
 
 fn analysis_engine(dir: &Path) -> (PathBuf, PathBuf) {
@@ -398,6 +390,48 @@ async fn honours_a_cancel_during_the_final_search() {
     let result = tokio::time::timeout(Duration::from_secs(10), task)
         .await
         .expect("analysis did not end within 10s")
+        .unwrap();
+    assert!(matches!(result, Err(GameAnalysisError::Cancelled)));
+}
+
+#[tokio::test]
+async fn cancel_interrupts_a_running_search() {
+    let dir = TempDir::new().unwrap();
+    let engine = script(
+        dir.path(),
+        "endless-engine.sh",
+        r#"#!/bin/sh
+LOG="$(dirname "$0")/engine.log"
+while IFS= read -r cmd; do
+  printf '%s\n' "$cmd" >> "$LOG"
+  case "$cmd" in
+    uci) printf 'uciok\n' ;;
+    isready) printf 'readyok\n' ;;
+    go*) sleep 30 ;;
+    quit) exit 0 ;;
+  esac
+done
+"#,
+    );
+    let cancel = CancelToken::new();
+    let cancel_task = cancel.clone();
+    let task = tokio::spawn(async move {
+        analyze_game::<FnNoveltyLookup<fn(&Fen) -> Result<bool, Infallible>>, _, Infallible>(
+            engine,
+            GoMode::Depth(1),
+            options(&["e2e4"], false, false),
+            Vec::new(),
+            cancel_task,
+            |_: AnalysisProgress| Ok(()),
+            None,
+        )
+        .await
+    });
+    engine_log_containing(&dir.path().join("engine.log"), "go depth 1").await;
+    cancel.cancel();
+    let result = tokio::time::timeout(Duration::from_secs(5), task)
+        .await
+        .expect("cancel waited for the running search")
         .unwrap();
     assert!(matches!(result, Err(GameAnalysisError::Cancelled)));
 }

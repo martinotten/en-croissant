@@ -49,9 +49,23 @@ pub(crate) type SaveCallback =
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum FileDialogKind {
-    ChangedOnDisk { index: usize, path: PathBuf },
-    ReadOnly { index: usize, path: PathBuf },
-    Encoding { index: usize, path: PathBuf },
+    ChangedOnDisk {
+        index: usize,
+        path: PathBuf,
+    },
+    ReadOnly {
+        index: usize,
+        path: PathBuf,
+    },
+    Encoding {
+        index: usize,
+        path: PathBuf,
+    },
+    ContentLoss {
+        index: usize,
+        path: PathBuf,
+        fragments: Vec<String>,
+    },
 }
 
 pub(crate) struct FileDialogState {
@@ -518,6 +532,21 @@ impl Workspace {
         self.switch_game_in_tab(tab, target, cx);
     }
 
+    /// The game was edited while the next one was loading: keep the edit and
+    /// let the user decide, as for any other unsaved change.
+    fn ask_before_switching_edited_game(
+        &mut self,
+        tab: usize,
+        target: usize,
+        cx: &mut Context<Self>,
+    ) {
+        self.message = t("The game was edited while another one was loading.").into();
+        if self.confirm.is_none() {
+            self.confirm = Some(ConfirmState::new(ConfirmKind::SwitchGame { tab, target }));
+        }
+        cx.notify();
+    }
+
     pub(crate) fn switch_game_in_tab(&mut self, tab: usize, target: usize, cx: &mut Context<Self>) {
         let Some(entity) = self.documents.get(tab).cloned() else {
             return;
@@ -532,6 +561,7 @@ impl Workspace {
         if tab == self.game && !self.remember_note(cx) {
             return;
         }
+        let switch = entity.update(cx, |doc, _| doc.begin_game_switch());
         let parse = cx.background_spawn(async move { source.parse(target) });
         cx.spawn(async move |this, cx| {
             let result = parse.await;
@@ -539,6 +569,17 @@ impl Workspace {
                 let Some(position) = view.documents.iter().position(|doc| *doc == entity) else {
                     return;
                 };
+                if !entity.read(cx).is_latest_switch(switch) {
+                    return;
+                }
+                // A comment still being typed counts as an edit too.
+                if view.game == position && !view.remember_note(cx) {
+                    return;
+                }
+                if result.is_ok() && entity.read(cx).edited_since(switch) {
+                    view.ask_before_switching_edited_game(position, target, cx);
+                    return;
+                }
                 match result {
                     Ok(tree) => {
                         view.cancel_report_for(&entity, cx);
@@ -701,6 +742,13 @@ impl Workspace {
             self.save_document_to_database_at(index, window, on_done, cx);
             return;
         }
+        // "Overwrite" after a content-loss warning accepts exactly that loss;
+        // external changes must still be detected.
+        let accept_loss = overwrite
+            && matches!(
+                target.read(cx).auto_save_paused,
+                Some(crate::document::AutoSaveFailure::ContentLoss { .. })
+            );
         let (path, expected, game_index, tree, revision) = {
             let doc = target.read(cx);
             let path = doc.path.clone().filter(|path| {
@@ -728,7 +776,9 @@ impl Workspace {
         cx.spawn_in(window, async move |view, cx| {
             let result = cx
                 .background_spawn(async move {
-                    let saved = if overwrite {
+                    let saved = if let Some(expected) = expected.as_ref().filter(|_| accept_loss) {
+                        save::save_in_place_accepting_loss(&path, expected, game_index, &tree)
+                    } else if overwrite {
                         save::overwrite_in_place(&path, game_index, &tree)
                     } else {
                         match expected.as_ref() {
@@ -816,6 +866,29 @@ impl Workspace {
                         .into();
                         view.file_dialog = Some(FileDialogState {
                             kind: FileDialogKind::Encoding { index, path },
+                            saving: false,
+                            error: None,
+                            on_done,
+                        });
+                        view.remember_dialog_opener(window, cx);
+                        view.focus_dialog_control(window, cx);
+                    }
+                    Err(save::SaveError::ContentLoss { path, fragments }) => {
+                        target.update(cx, |doc, _| {
+                            doc.saving = false;
+                            doc.auto_save_paused =
+                                Some(crate::document::AutoSaveFailure::ContentLoss {
+                                    path: path.clone(),
+                                    fragments: fragments.clone(),
+                                });
+                        });
+                        view.message = t("Saving would delete content").into();
+                        view.file_dialog = Some(FileDialogState {
+                            kind: FileDialogKind::ContentLoss {
+                                index,
+                                path,
+                                fragments,
+                            },
                             saving: false,
                             error: None,
                             on_done,
@@ -987,7 +1060,9 @@ impl Workspace {
         let Some(state) = self.file_dialog.take() else {
             return;
         };
-        let FileDialogKind::ChangedOnDisk { index, .. } = &state.kind else {
+        let (FileDialogKind::ChangedOnDisk { index, .. }
+        | FileDialogKind::ContentLoss { index, .. }) = &state.kind
+        else {
             self.file_dialog = Some(state);
             return;
         };
@@ -1002,7 +1077,8 @@ impl Workspace {
         let index = match state.kind {
             FileDialogKind::ChangedOnDisk { index, .. }
             | FileDialogKind::ReadOnly { index, .. }
-            | FileDialogKind::Encoding { index, .. } => index,
+            | FileDialogKind::Encoding { index, .. }
+            | FileDialogKind::ContentLoss { index, .. } => index,
         };
         self.save_as_document(index, false, window, state.on_done, cx);
     }
@@ -1021,6 +1097,13 @@ impl Workspace {
                 t("{path} is read-only. Use Save As to save a copy.")
                     .replace("{path}", &path.display().to_string()),
                 false,
+            ),
+            FileDialogKind::ContentLoss {
+                path, fragments, ..
+            } => (
+                "Saving would delete content",
+                save::content_loss_message(path, fragments),
+                true,
             ),
             FileDialogKind::Encoding { path, .. } => (
                 "Unsupported text encoding",
@@ -1849,5 +1932,162 @@ mod tests {
         let saved = crate::preferences::load_from_dir(profile.path()).unwrap();
         assert!(!saved.show_sidebar);
         assert!(saved.show_tab_bar);
+    }
+
+    /// Opens a three-game file on its first game with auto-save off.
+    fn open_three_games<'a>(
+        cx: &'a mut TestAppContext,
+        dir: &std::path::Path,
+    ) -> (Entity<Workspace>, &'a mut VisualTestContext) {
+        let path = dir.join("games.pgn");
+        std::fs::write(&path, "1. e4 *\n\n1. d4 *\n\n1. c4 *\n").unwrap();
+        let (workspace, cx) = open(cx);
+        workspace.update(cx, |view, cx| {
+            view.preferences.auto_save = false;
+            view.load_game(Some(path), 0, cx);
+        });
+        cx.run_until_parked();
+        (workspace, cx)
+    }
+
+    #[gpui::test]
+    fn edits_made_while_the_next_game_loads_are_kept(cx: &mut TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let (workspace, cx) = open_three_games(cx, dir.path());
+        let tab = workspace.update(cx, |view, cx| {
+            let tab = view.game;
+            view.switch_game_in_tab(tab, 1, cx);
+            // The parse has not run yet: this edit used to be thrown away.
+            view.play("Nf3", cx);
+            tab
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            let doc = view.documents[tab].read(cx);
+            assert_eq!(doc.index, 0);
+            assert!(doc.tree.nodes().iter().any(|node| node.san == "Nf3"));
+            assert_eq!(
+                view.confirm.as_ref().map(|state| state.kind),
+                Some(ConfirmKind::SwitchGame { tab, target: 1 })
+            );
+            // Discarding in the dialog switches as usual.
+            view.confirm = None;
+            view.switch_game_in_tab(tab, 1, cx);
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            let doc = view.documents[tab].read(cx);
+            assert_eq!((doc.index, doc.dirty()), (1, false));
+            assert_eq!(doc.tree.nodes()[1].san, "d4");
+        });
+    }
+
+    #[gpui::test]
+    fn a_comment_typed_while_the_next_game_loads_is_kept(cx: &mut TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let (workspace, cx) = open_three_games(cx, dir.path());
+        workspace.update(cx, |view, cx| {
+            view.switch_game_in_tab(view.game, 1, cx);
+            view.editor
+                .update(cx, |editor, cx| editor.set_text("half-typed".into(), cx));
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            let doc = view.documents[view.game].read(cx);
+            assert_eq!((doc.index, doc.note().as_str()), (0, "half-typed"));
+            assert!(view.confirm.is_some());
+        });
+    }
+
+    #[gpui::test]
+    fn a_later_game_switch_replaces_an_earlier_one(cx: &mut TestAppContext) {
+        let (workspace, cx) = open(cx);
+        workspace.update(cx, |view, cx| {
+            view.documents[view.game].update(cx, |doc, _| {
+                let first = doc.begin_game_switch();
+                assert!(doc.is_latest_switch(first));
+                let second = doc.begin_game_switch();
+                assert!(!doc.is_latest_switch(first));
+                assert!(doc.is_latest_switch(second));
+            });
+        });
+    }
+
+    #[gpui::test]
+    fn only_the_latest_game_switch_applies(cx: &mut TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let (workspace, cx) = open_three_games(cx, dir.path());
+        workspace.update(cx, |view, cx| {
+            view.switch_game_in_tab(view.game, 2, cx);
+            view.switch_game_in_tab(view.game, 1, cx);
+        });
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| {
+            let doc = view.documents[view.game].read(cx);
+            assert_eq!((doc.index, doc.tree.nodes()[1].san.as_str()), (1, "d4"));
+        });
+    }
+
+    #[gpui::test]
+    fn content_loss_dialog_overwrites_only_after_confirmation(cx: &mut TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("escape.pgn");
+        std::fs::write(&path, "1. e4\n% private\ne5 *\n").unwrap();
+        let (workspace, cx) = open(cx);
+        let opened = path.clone();
+        workspace.update(cx, |view, cx| view.load_game(Some(opened), 0, cx));
+        cx.run_until_parked();
+        workspace.update(cx, |view, cx| view.play("d4", cx));
+        // Auto-save pauses with the notice and leaves the file alone.
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(2));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("auto-save-notice").is_some());
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("% private")
+        );
+
+        cx.simulate_keystrokes(shortcut!("s"));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("file-dialog").is_some());
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("% private")
+        );
+        let overwrite = cx.debug_bounds("file-dialog-overwrite").unwrap().center();
+        cx.simulate_click(overwrite, Default::default());
+        cx.run_until_parked();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("d4") && !text.contains("% private"), "{text}");
+        workspace.update(cx, |view, cx| {
+            assert!(!view.dirty(view.game, cx));
+            assert!(
+                view.documents[view.game]
+                    .read(cx)
+                    .auto_save_paused
+                    .is_none()
+            );
+        });
+    }
+
+    #[gpui::test]
+    fn duplicated_tabs_get_their_own_saved_id(cx: &mut TestAppContext) {
+        let (workspace, cx) = open(cx);
+        workspace.update(cx, |view, cx| {
+            view.session_snapshot(cx);
+            let copy = view.documents[0].read(cx).duplicate().unwrap();
+            view.add_tab(copy, cx);
+            let ids: Vec<_> = view
+                .session_snapshot(cx)
+                .tabs
+                .into_iter()
+                .map(|tab| tab.id)
+                .collect();
+            assert_eq!(ids.len(), 2);
+            assert_ne!(ids[0], ids[1]);
+        });
     }
 }

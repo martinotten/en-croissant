@@ -2,24 +2,24 @@
 
 `apps/ec-gpui` is packaged with [`cargo-packager`](https://docs.crabnebula.dev/packager/)
 0.11.8 using the standalone [`apps/ec-gpui/Packager.toml`](../../apps/ec-gpui/Packager.toml)
-configuration. The shipping Tauri app (`src-tauri/tauri.conf.json`,
-`.github/workflows/release.yml`) is unchanged.
+configuration. The former Tauri app and its release workflow were
+removed ([ADR-016](../architecture/09_architecture_decisions.md#adr-016-remove-the-reacttauri-app-before-the-release-gates-pass)); comparisons with Tauri below refer to upstream.
 
 The build-time channel flag `EC_GPUI_CHANNEL=preview|stable` (default
-`preview`) selects the GPUI identity. Preview keeps the existing preview
-identity. **Stable is Tempozug** (decided 2026-12-20), with its own identity so
-it installs alongside Tauri and preview; it never reuses Tauri's
-`org.encroissant.app` / `En Croissant` / `encroissant://` / `en-croissant`:
+`preview`) selects the GPUI identity. Stable is
+**Kingfisher**, preview is **Kingfisher Preview** (ADR-017). The two have separate
+identities, so they install side by side, and neither uses an identifier of the
+upstream app:
 
-| Item | Tauri (shipping) | GPUI preview (default) | GPUI stable: Tempozug (`EC_GPUI_CHANNEL=stable`) |
-| --- | --- | --- | --- |
-| Product / short name | `en-croissant` | `En Croissant Preview` / `En Croissant` | `Tempozug` |
-| Bundle identifier | `org.encroissant.app` | `org.encroissant.preview` | `app.tempozug.desktop` |
-| URL scheme | `encroissant://` | `encroissant-preview://` (+ legacy `encroissant://`) | `tempozug://` |
-| Profile directory | Tauri app data dir (`org.encroissant.app`) | `ec-gpui-preview` in the OS config dir | `tempozug` in the OS config dir |
-| Release tag prefix | `v*` (Tauri `release.yml`) | `gpui-v*` | `tempozug-v*` |
-| Release repo | current Tauri repo | `martinotten/en-croissant` (unchanged until rename) | `martinotten/tempozug` (pending GitHub rename) |
-| Update feed | Tauri updater feed | none (`Check for updates` opens `gpui-v*` release page) | none (`Check for updates` opens `tempozug-v*` release page; in-app updater deferred) |
+| Item                 | GPUI preview (default)                                  | GPUI stable: Kingfisher (`EC_GPUI_CHANNEL=stable`)                                           |
+| -------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Product / short name | `Kingfisher Preview` / `Kingfisher`                 | `Kingfisher`                                                                                 |
+| Bundle identifier    | `io.github.martinotten.kingfisher-chess.preview`                               | `io.github.martinotten.kingfisher-chess`                                                     |
+| URL scheme           | `kingfisher-chess-preview://`     | `kingfisher-chess://`                                                                        |
+| Profile directory    | `kingfisher-chess-preview` in the OS config dir                  | `kingfisher-chess` in the OS config dir                                                      |
+| Release tag prefix   | `gpui-v*`                                               | `kingfisher-chess-v*`                                                                        |
+| Release repo         | `martinotten/kingfisher-chess`     | `martinotten/kingfisher-chess`                                       |
+| Update feed          | none (`Check for updates` opens `gpui-v*` release page) | none (`Check for updates` opens `kingfisher-chess-v*` release page; in-app updater deferred) |
 
 Nothing in the GPUI app touches Tauri's profile, URL scheme, updater key or
 update feed. Stable identity values live in the one `stable_identity` block in
@@ -29,10 +29,8 @@ name, release repo/endpoints, documents folder, and channel-specific
 user-facing strings); shared network identity/User-Agent/OAuth values live in
 `crates/ec-accounts/src/brand.rs`. The stable mirror in
 `scripts/gpui/configure-packager.mjs` matches `brand.rs` exactly. The committed
-`Packager.toml` remains preview. Preview release-repo values stay
-`martinotten/en-croissant` on purpose while the GitHub rename is pending
-(GitHub redirects old URLs; preview values can be updated after the rename).
-
+`Packager.toml` remains preview. Both channels use the release repo
+`martinotten/kingfisher-chess` (renamed from `martinotten/en-croissant` on 2026-12-22).
 
 ## Rebrand
 
@@ -44,94 +42,89 @@ The GPUI app's product identity lives in one Rust inventory:
   (`apps/ec-gpui/build.rs`, default `preview`):
   `DISPLAY_NAME`, `SHORT_NAME`, `BUNDLE_ID`, `PROFILE_DIR_NAME`,
   `DEEP_LINK_SCHEMES`/`DEEP_LINK_NAME`, `UPDATE_CHANNEL` (`Preview` for
-  `gpui-v*` tags vs `Stable` for `tempozug-v*` tags), `FILE_ASSOCIATION_NAME`,
+  `gpui-v*` tags vs `Stable` for `kingfisher-chess-v*` tags), `FILE_ASSOCIATION_NAME`,
   `FILE_ASSOCIATION_DESCRIPTION`, `PACKAGE_NAME`, `DOCUMENTS_FOLDER_NAME`,
   `RELEASES_REPO`/`RELEASES_ENDPOINT`/`RELEASES_BASE_URL`, `PROJECT_REPO_URL`,
   `WINDOW_TITLE`, `WELCOME_TITLE`, menu/About labels, telemetry/update/error
   messages and the update-empty message. The stable channel lives in
-  `pub mod stable_identity` (Tempozug, decided 2026-12-20) and re-exports the
+  `pub mod stable_identity` (Kingfisher, decided 2026-12-22) and re-exports the
   same names when `EC_GPUI_CHANNEL=stable`.
 - Shared, non-channel identity: upstream credit stays `En Croissant` by
   Francisco Salgueiro (`ABOUT_ATTRIBUTION = "Based on {name} by {author}"`).
-  Preview's own name remains `En Croissant Preview`; stable calls itself
-  `Tempozug` in the window title, About, welcome, menus and update/error
-  messages.
+  The window title is `Kingfisher Preview` or `Kingfisher`; About, welcome, menus
+  and messages say `Kingfisher` in both channels.
 - `crates/ec-accounts/src/brand.rs` holds the UI-free network/service identity:
-  `HTTP_USER_AGENT_TOKEN = "Tempozug"`, `HTTP_REPO_URL =
-  "https://github.com/martinotten/tempozug"`, `LICHESS_OAUTH_CLIENT_ID =
-  "app.tempozug.desktop"`. `KEYRING_SERVICE_NAME` stays
-  `org.encroissant.accounts` and all catalog hosts/URLs stay unchanged so saved
-  logins and upstream-hosted catalog downloads keep working; the keychain
-  rename is a later explicit migration.
+  `HTTP_USER_AGENT_TOKEN = "Kingfisher"`, `HTTP_REPO_URL =
+  "https://github.com/martinotten/kingfisher-chess"`, `LICHESS_OAUTH_CLIENT_ID =
+  "io.github.martinotten.kingfisher-chess"`. `KEYRING_SERVICE_NAME` is
+  `io.github.martinotten.kingfisher-chess.accounts` for both channels. All catalog
+  hosts/URLs stay unchanged so upstream-hosted catalog downloads keep working.
 - `apps/ec-gpui/Packager.toml` mirrors the preview `DISPLAY_NAME`/`BUNDLE_ID`
   and primary deep-link scheme in `product-name`, `identifier`,
   `[[deep-link-protocols]]`, file-association names/description and deb
   package name. CI rewrites the checkout copy for stable with
-  `node scripts/gpui/configure-packager.mjs --channel stable` (Tempozug mirror:
-  `Tempozug`, `app.tempozug.desktop`, `tempozug`, Tempozug link/file-association
-  names, `tempozug` package). `brand.rs` does not generate the TOML.
+  `node scripts/gpui/configure-packager.mjs --channel stable` (Kingfisher mirror:
+  `Kingfisher`, `io.github.martinotten.kingfisher-chess`, `kingfisher-chess`, Kingfisher link/file-association
+  names, `kingfisher-chess` package). `brand.rs` does not generate the TOML.
   `STABLE_IDENTITY_PENDING` is now `false`, so the stable guard passes; the
   script and workflow guard still fail clearly if `STABLE_IDENTITY_PENDING` is
   set back to `true` or a placeholder is reintroduced.
-- The En Croissant (Tauri) importer, exporter snapshot/folder import, welcome
+- The old Tauri app's importer, exporter snapshot/folder import, welcome
   Tauri detection and GPUI profile export were removed by decision 2026-12-21
   (ADR-014); existing preview profile JSON stores stay compatible
-  (`existing_preview_*` tests). Preview's release-repo values remain
-  `martinotten/en-croissant` until the user renames the GitHub repository;
-  GitHub redirects make them safe to update after the rename.
+  (`existing_preview_*` tests).
 
 ### When the final stable name is chosen
 
-**Decided 2026-12-20: the stable channel is Tempozug** (German chess term for
-a waiting/tempo move). The identity is filled in `brand::stable_identity`
+**Decided 2026-12-22: the stable channel is Kingfisher**, with the technical
+name `kingfisher-chess` (see
+[ADR-017](../architecture/09_architecture_decisions.md#adr-017-rename-the-stable-channel-to-kingfisher)). The identity is filled in `brand::stable_identity`
 (`STABLE_IDENTITY_PENDING = false`) and mirrored in
 `scripts/gpui/configure-packager.mjs`:
 
-| Identity / value | Stable Tempozug | Preview (unchanged) |
-| --- | --- | --- |
-| Display / short name | `Tempozug` | `En Croissant Preview` / `En Croissant` |
-| Bundle identifier | `app.tempozug.desktop` | `org.encroissant.preview` |
-| Domain | `tempozug.app` (user to register) | — |
-| Lichess OAuth client id | `app.tempozug.desktop` | shared value now Tempozug |
-| Deep-link scheme / name | `tempozug://` / `Tempozug link` | `encroissant-preview://` + legacy `encroissant://` / `En Croissant Preview link` |
-| Profile directory | `tempozug` | `ec-gpui-preview` |
-| Package / deb / installer | `tempozug` | `en-croissant-preview` |
-| Documents folder | `Tempozug` | `EnCroissant` |
-| File association | `Tempozug PGN chess game` / `Tempozug Portable Game Notation chess game` | `PGN chess game` / `Portable Game Notation chess game` |
-| Release repo / endpoints | `martinotten/tempozug` | `martinotten/en-croissant` (leave until rename; redirects work) |
-| Release tag prefix | `tempozug-v*` | `gpui-v*` |
-| User-Agent token / repo | `Tempozug` / `https://github.com/martinotten/tempozug` | same shared ec-accounts values |
-| Keyring service | kept `org.encroissant.accounts` (later migration) | unchanged |
-| Catalog hosts/endpoints | kept `www.encroissant.org` etc. | unchanged |
+| Identity / value          | Stable Kingfisher | Preview                                                              |
+| ------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Display / short name      | `Kingfisher`                                                                 | `Kingfisher Preview` / `Kingfisher`                                          |
+| Bundle identifier         | `io.github.martinotten.kingfisher-chess`                                     | `io.github.martinotten.kingfisher-chess.preview`                                                        |
+| Lichess OAuth client id   | `io.github.martinotten.kingfisher-chess`                                     | shared value now Kingfisher                                                      |
+| Deep-link scheme / name   | `kingfisher-chess://` / `Kingfisher link`                                    | `kingfisher-chess-preview://`  / `Kingfisher Preview link` |
+| Profile directory         | `kingfisher-chess`                                                           | `kingfisher-chess-preview`                                                                |
+| Package / deb / installer | `kingfisher-chess`                                                           | `kingfisher-chess-preview`                                                           |
+| Documents folder          | `Kingfisher`                                                                 | `Kingfisher Preview`                                                                    |
+| File association          | `Kingfisher PGN chess game` / `Kingfisher Portable Game Notation chess game` | `Kingfisher Preview PGN chess game` / `Kingfisher Preview Portable Game Notation chess game`                           |
+| Release repo / endpoints  | `martinotten/kingfisher-chess`                                               | `martinotten/kingfisher-chess`                  |
+| Release tag prefix        | `kingfisher-chess-v*`                                                        | `gpui-v*`                                                                        |
+| User-Agent token / repo   | `Kingfisher` / `https://github.com/martinotten/kingfisher-chess`             | same shared ec-accounts values                                                   |
+| Keyring service           | `io.github.martinotten.kingfisher-chess.accounts`                            | same shared ec-accounts value                                                                        |
+| Catalog hosts/endpoints   | kept `www.encroissant.org` etc.                                              | unchanged                                                                        |
 
 Remaining **user actions** outside this code change:
 
-1. **Register `tempozug.app`** (bundle id `app.tempozug.desktop` is already in
-   `brand.rs`/`configure-packager.mjs`/`ec-accounts`) and configure the Lichess
-   OAuth application/client id `app.tempozug.desktop`.
-2. **Rename the GitHub repository** from `martinotten/en-croissant` to
-   `martinotten/tempozug`. Stable release repo/endpoints already point at
-   `martinotten/tempozug`; preview values deliberately stay
-   `martinotten/en-croissant` and can be updated after the rename (GitHub
-   redirects old release/repo URLs).
-3. **TMview trademark check** for "Tempozug" (and the app icon/name) before
-   publishing signed binaries; this documentation/code does not clear legal
-   trademark availability.
+1. **Try the Lichess sign-in** with the client id `io.github.martinotten.kingfisher-chess`. No
+   domain is needed: the bundle id uses the GitHub account's namespace.
+2. **GitHub repository (done 2026-12-22):** renamed from `martinotten/en-croissant` to
+   `martinotten/kingfisher-chess`; both channels point at the new name.
+3. **Trademark question**: handled by the maintainer outside this repository;
+   this documentation/code does not clear legal trademark availability.
 4. **Signing / notarisation — deferred to a later version (2026-12-21).**
    The first stable releases are ad-hoc signed (macOS, not notarised) and
    unsigned (Windows/Linux); the workflow already falls back to that without
    secrets. Mention it in the release notes, and still run the installed-build
    gates before making stable the default. The 60 Hz frame-pacing gate is
    likewise deferred (see `docs/gpui/parity-checklist.md`).
-5. **Stable release tag:** create `tempozug-v*` (for example
-   `tempozug-v0.1.0`) when cutting a stable release. The release workflow is
+5. **Stable release tag:** create `kingfisher-chess-v*` (for example
+   `kingfisher-chess-v0.1.0`) when cutting a stable release. The release workflow is
    still manual-only (`workflow_dispatch` `channel: stable`); there is no
-   automatic `tempozug-v*`/`v*` push trigger yet because the perf and
+   automatic `kingfisher-chess-v*`/`v*` push trigger yet because the perf and
    installed-build gates are not green.
-6. **Keychain rename (later migration):** `KEYRING_SERVICE_NAME` remains
-   `org.encroissant.accounts`; when renamed, ship a credential migration that
-   reads the old service once and verifies new writes before deleting old
-   entries. Catalog host/URL values intentionally remain upstream.
+6. **Keychain (done 2026-12-22):** the service was renamed from
+   `org.encroissant.accounts` without a credential migration
+   ([ADR-017](../architecture/09_architecture_decisions.md#adr-017-rename-the-stable-channel-to-kingfisher)).
+   Users sign in once more. Catalog host/URL values intentionally remain upstream.
+
+Both channels use the icons in `apps/ec-gpui/assets/app-icons/kingfisher/` and
+name the fork's maintainer as publisher. `authors`, licence and the About
+attribution keep crediting upstream.
 
 No stable placeholder values remain; the packaging guards still protect
 against reintroducing `STABLE_IDENTITY_PENDING = true` or stable placeholders.
@@ -161,12 +154,12 @@ unless the new version migrates old data. Each migration must read the old
 location **once**, copy/move into the new location safely, and then use only
 the new location (never fall back forever to the old name).
 
-| Value | Current value | One-time migration requirements |
-| --- | --- | --- |
-| Profile directory | preview `ec-gpui-preview`; stable `tempozug` (`PROFILE_DIR_NAME`) | On first stable launch, if the stable `tempozug` profile is missing/empty and the preview directory exists, the known stores (`preferences.json`, `window.json`, `engines.json`, `tabs.json`, `puzzles.json`, `databases.json`, `directories.json`, `accounts.json`, `practice/`) are staged, fsynced, verified (JSON parse + size/hash) and atomically renamed into `tempozug`, with a `profile_migration.json` marker (source + time); preview stays untouched as backup and errors fall back to the welcome screen. Never read the Tauri profile automatically. |
-| Keyring service | kept `org.encroissant.accounts` (`KEYRING_SERVICE`) for Tempozug too | Saved logins keep working. A keychain rename is a later migration: on first credential-store use, if a new service has no token, look up the old service once, write/verify the new entry, and delete the old only after success. Never log or write tokens to plain files. |
-| Default documents folder | preview `Documents/EnCroissant`; stable `Documents/Tempozug` (fallback `$HOME/Tempozug`, `DOCUMENTS_FOLDER_NAME`) | Stable starts with its own `Tempozug` folder and leaves preview/Tauri folders untouched; if a custom `document-dir` is saved it stays as-is. |
-| Deep-link schemes | preview `encroissant-preview://` (plus legacy `encroissant://`); stable `tempozug://` | Stable registers/parses only its own `tempozug://` scheme (never Tauri's `encroissant://` or preview's schemes, so the apps coexist without protocol-handler conflicts). Preview remains unchanged. |
+| Value                    | Current value                                                                                                         | One-time migration requirements                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Profile directory        | preview `kingfisher-chess-preview`; stable `kingfisher-chess` (`PROFILE_DIR_NAME`)                                             | On first stable launch, if the stable `kingfisher-chess` profile is missing/empty and the preview directory exists, the known stores (`preferences.json`, `window.json`, `engines.json`, `tabs.json`, `puzzles.json`, `databases.json`, `directories.json`, `accounts.json`, `practice/`) are staged, fsynced, verified (JSON parse + size/hash) and atomically renamed into `kingfisher-chess`, with a `profile_migration.json` marker (source + time); preview stays untouched as backup and errors fall back to the welcome screen. Never read the Tauri profile automatically. |
+| Keyring service          | `io.github.martinotten.kingfisher-chess.accounts` (`KEYRING_SERVICE`)                                                | Renamed before the first stable release without a migration (ADR-017). After a stable release, a further rename needs one: on first credential-store use, if a new service has no token, look up the old service once, write/verify the new entry, and delete the old only after success. Never log or write tokens to plain files.                                                                                                                                                                                                                                                                                                        |
+| Default documents folder | preview `Documents/Kingfisher Preview`; stable `Documents/Kingfisher` (fallback `$HOME/Kingfisher`, `DOCUMENTS_FOLDER_NAME`) | Stable starts with its own `Kingfisher` folder and leaves preview/Tauri folders untouched; if a custom `document-dir` is saved it stays as-is.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Deep-link schemes        | preview `kingfisher-chess-preview://`; stable `kingfisher-chess://`                         | Stable registers/parses only its own `kingfisher-chess://` scheme (never preview's scheme, so the apps coexist without protocol-handler conflicts).                                                                                                                                                                                                                                                                                                                                                                        |
 
 ## Local build
 
@@ -203,8 +196,8 @@ Path resolution matters:
 - cargo-packager 0.11.8 changes its working directory to the directory
   containing `Packager.toml` before packaging. All paths in `Packager.toml`
   are therefore relative to `apps/ec-gpui/`: resources are `../../sound` and
-  `../../aixchess.duckdb_extension`, icons are `../../src-tauri/icons/*`, and
-  entitlements are `../../src-tauri/Entitlements.plist`. The ChessQ vision
+  `../../aixchess.duckdb_extension`, icons are `assets/app-icons/*`, and
+  entitlements are `Entitlements.plist`. The ChessQ vision
   model is not a packaged resource (ADR-013).
 - `binaries-dir = "target/release"` is relative to `apps/ec-gpui/` and the
   binary is `ec-gpui` (cargo-packager appends `.exe` for Windows NSIS).
@@ -221,18 +214,18 @@ Path resolution matters:
 
 `Packager.toml` mirrors `src-tauri/tauri.conf.json`:
 
-- macOS: `.app` (bundle `En Croissant Preview.app`) and `.dmg`.
+- macOS: `.app` (bundle `Kingfisher Preview.app`) and `.dmg`.
 - Windows: NSIS installer (`ec-gpui_<version>_x64-setup.exe`), current-user
   install mode (default).
-- Linux: `.deb` (`en-croissant-preview`) and `.AppImage`.
+- Linux: `.deb` (`kingfisher-chess-preview`) and `.AppImage`.
 - Resources: `sound/` → `sound/`, `aixchess.duckdb_extension` →
-  `aixchess.duckdb_extension`, and the Tauri icons from `src-tauri/icons`.
+  `aixchess.duckdb_extension`, and the icons from `apps/ec-gpui/assets/app-icons`.
   The 63 MB ChessQ board-recognition model is deliberately **not** packaged;
   GPUI installers contain only free assets, and CI's preview artifact no longer
-  copies `src-tauri/resources/vision/`.
+  copies `apps/ec-gpui/resources/vision/`.
 - File association: `.pgn` (`application/x-chess-pgn`). Tauri does **not**
   register `.pgn` in `tauri.conf.json` or an Info.plist; the preview adds it.
-- Deep link: `encroissant-preview://` (not Tauri's `encroissant://`).
+- Deep link: `kingfisher-chess-preview://`.
 - UI assets: pieces and Tabler icons are embedded in the `ec-gpui` binary via
   GPUI's `AssetSource` (`apps/ec-gpui/src/board.rs`); translations and the
   ChessQ/DINOv2 notice and licence texts (`apps/ec-gpui/assets/vision/`) are
@@ -240,11 +233,11 @@ Path resolution matters:
 
 ## Signing, notarization and updates
 
-| Target | Default | With repository secrets in `.github/workflows/gpui-release.yml` |
-| --- | --- | --- |
-| macOS `.app` / `.dmg` | Ad-hoc signed with `src-tauri/Entitlements.plist` (`signing-identity = "-"`), same entitlement as Tauri (`com.apple.security.cs.disable-library-validation`). Not notarized. | `APPLE_CERTIFICATE` + `APPLE_CERTIFICATE_PASSWORD` import the p12 into a temporary keychain; `APPLE_SIGNING_IDENTITY` replaces `"-"` in `Packager.toml`; `APPLE_ID` + `APPLE_PASSWORD` + `APPLE_TEAM_ID` enable `notarytool` notarization of the `.app` (cargo-packager signs the `.dmg` after creating it). |
-| Windows NSIS | Unsigned. | Optional `WINDOWS_CERTIFICATE` (base64 PFX) + `WINDOWS_CERTIFICATE_PASSWORD` are imported into `Cert:\CurrentUser\My`; `WINDOWS_CERTIFICATE_THUMBPRINT` (or the imported certificate's thumbprint) is written into a temporary `[windows]` table so cargo-packager invokes `signtool.exe` (SHA-256, `http://timestamp.digicert.com` by default, override with `WINDOWS_TIMESTAMP_URL`). |
-| Linux deb / AppImage | Unsigned (no Linux signing configured). | Unsigned. |
+| Target                | Default                                                                                                                                                                      | With repository secrets in `.github/workflows/gpui-release.yml`                                                                                                                                                                                                                                                                                                                         |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS `.app` / `.dmg` | Ad-hoc signed with `apps/ec-gpui/Entitlements.plist` (`signing-identity = "-"`), same entitlement as Tauri (`com.apple.security.cs.disable-library-validation`). Not notarized. | `APPLE_CERTIFICATE` + `APPLE_CERTIFICATE_PASSWORD` import the p12 into a temporary keychain; `APPLE_SIGNING_IDENTITY` replaces `"-"` in `Packager.toml`; `APPLE_ID` + `APPLE_PASSWORD` + `APPLE_TEAM_ID` enable `notarytool` notarization of the `.app` (cargo-packager signs the `.dmg` after creating it).                                                                            |
+| Windows NSIS          | Unsigned.                                                                                                                                                                    | Optional `WINDOWS_CERTIFICATE` (base64 PFX) + `WINDOWS_CERTIFICATE_PASSWORD` are imported into `Cert:\CurrentUser\My`; `WINDOWS_CERTIFICATE_THUMBPRINT` (or the imported certificate's thumbprint) is written into a temporary `[windows]` table so cargo-packager invokes `signtool.exe` (SHA-256, `http://timestamp.digicert.com` by default, override with `WINDOWS_TIMESTAMP_URL`). |
+| Linux deb / AppImage  | Unsigned (no Linux signing configured).                                                                                                                                      | Unsigned.                                                                                                                                                                                                                                                                                                                                                                               |
 
 Empty or missing secrets are skipped: the workflow only exports the Apple
 environment variables to cargo-packager when non-empty (cargo-packager treats
@@ -257,10 +250,10 @@ created and no update signing key is used.
 There is **no in-app updater** and no GPUI update feed of its own. Help →
 Check for updates (`apps/ec-gpui/src/updates.rs`) only runs when the user asks
 and network access is enabled. It reads the public GitHub releases list of the
-configured `brand::RELEASES_REPO`/endpoints (`martinotten/en-croissant` for
-preview; `martinotten/tempozug` for stable Tempozug), picks the newest
+configured `brand::RELEASES_REPO`/endpoints (`martinotten/kingfisher-chess`
+for both channels), picks the newest
 published release matching the channel tag prefix (`gpui-v*` for preview;
-`tempozug-v*` only for stable, see [Default switch](#default-switch)) and
+`kingfisher-chess-v*` only for stable, see [Default switch](#default-switch)) and
 offers to open its release page. It never downloads or installs anything.
 The first stable release keeps this check → open release page flow; in-app
 updater download/install/rollback is deferred until after the first stable
@@ -302,7 +295,7 @@ cargo-packager 0.11.8 places mapped resources as follows:
 - macOS `.app`: `Contents/Resources/<target>`, executable at
   `Contents/MacOS/ec-gpui`.
 - Windows NSIS: next to the executable in `$INSTDIR` (current-user default
-  `%LOCALAPPDATA%\En Croissant Preview\`).
+  `%LOCALAPPDATA%\Kingfisher Preview\`).
 - Linux `.deb`: executable `/usr/bin/ec-gpui`, resources
   `/usr/lib/<main-binary-name>/<target>` = `/usr/lib/ec-gpui/...`.
 - Linux AppImage: same deb-style AppDir layout (`usr/bin/ec-gpui`,
@@ -322,46 +315,45 @@ Runtime lookup has two parts:
   resolves the optional vision model in this order:
   1. `EC_VISION_MODEL` override (when it points at a readable file);
   2. `<profile>/models/chessq-lite-v4.safetensors`;
-  3. the repository copy `src-tauri/resources/vision/chessq-lite-v4.safetensors`
+  3. the repository copy `apps/ec-gpui/resources/vision/chessq-lite-v4.safetensors`
      **only in debug builds** (`cfg(debug_assertions)`); release builds never
      use repository paths.
-  Nothing is downloaded automatically. When recognition is requested and the
-  model is missing, a modal explains the feature, 63 MB size, PolyForm
-  Noncommercial 1.0.0 licence, notice and pinned upstream source; Download is
-  the only action that starts a request and respects Settings → Data → Network
-  access (ADR-012). The download uses the shared `ec-accounts` HTTP stack
-  (`HttpClient`/`NetworkClient` stream, `run_in_tokio`, User-Agent,
-  cancellation and progress), writes a temporary file in `<profile>/models/`,
-  fsyncs, verifies the exact size (63,147,914 bytes) and SHA-256
-  (`fd269bcfdefe6208b75490d7ac72524c0970f8212470a88012ce755b5f092d10`), and
-  atomically renames it without overwriting an existing model; a mismatch
-  deletes the temp file. `NOTICE-ChessQ`, `LICENSE-ChessQ` and `LICENSE-DINOv2`
-  are written next to the installed model. The pinned URL is
-  `https://raw.githubusercontent.com/franciscoBSalgueiro/en-croissant/dcfd4fcc5e52e434007656e1c4e56f6a3fcda2ac/src-tauri/resources/vision/chessq-lite-v4.safetensors`
-  (may later move to a Tempozug release asset). Settings → Data shows the
-  "Board recognition model" row with status (installed size or not installed)
-  and Download/Remove buttons.
+     Nothing is downloaded automatically. When recognition is requested and the
+     model is missing, a modal explains the feature, 63 MB size, PolyForm
+     Noncommercial 1.0.0 licence, notice and pinned upstream source; Download is
+     the only action that starts a request and respects Settings → Data → Network
+     access (ADR-012). The download uses the shared `ec-accounts` HTTP stack
+     (`HttpClient`/`NetworkClient` stream, `run_in_tokio`, User-Agent,
+     cancellation and progress), writes a temporary file in `<profile>/models/`,
+     fsyncs, verifies the exact size (63,147,914 bytes) and SHA-256
+     (`fd269bcfdefe6208b75490d7ac72524c0970f8212470a88012ce755b5f092d10`), and
+     atomically renames it without overwriting an existing model; a mismatch
+     deletes the temp file. `NOTICE-ChessQ`, `LICENSE-ChessQ` and `LICENSE-DINOv2`
+     are written next to the installed model. The pinned URL is
+     `https://raw.githubusercontent.com/franciscoBSalgueiro/en-croissant/dcfd4fcc5e52e434007656e1c4e56f6a3fcda2ac/src-tauri/resources/vision/chessq-lite-v4.safetensors`
+     (may later move to a Kingfisher release asset). Settings → Data shows the
+     "Board recognition model" row with status (installed size or not installed)
+     and Download/Remove buttons.
 
-| Resource | Platform / format | Packaged location | Runtime lookup result | Status |
-| --- | --- | --- | --- | --- |
-| Sound | macOS `.app` | `Contents/Resources/sound/...` | `Contents/MacOS/../Resources/sound` | Packaged |
-| Sound | Windows NSIS | `<install dir>\sound\...` | `<exe dir>/sound` | Packaged |
-| Sound | Linux `.deb` | `/usr/lib/ec-gpui/sound/...` | `<exe dir>/../lib/ec-gpui/sound` = `/usr/lib/ec-gpui/sound` | Packaged |
-| Sound | Linux AppImage | `<mount>/usr/lib/ec-gpui/sound/...` | `<mount>/usr/bin/../lib/ec-gpui/sound` / `$APPDIR/usr/lib/ec-gpui/sound` | Packaged |
-| AIX extension | macOS `.app` | `Contents/Resources/aixchess.duckdb_extension` | `<exe dir>/../Resources/aixchess.duckdb_extension` | Packaged |
-| AIX extension | Windows NSIS | `<install dir>\aixchess.duckdb_extension` | `<exe dir>/aixchess.duckdb_extension` | Packaged |
-| AIX extension | Linux `.deb` | `/usr/lib/ec-gpui/aixchess.duckdb_extension` | `<exe dir>/../lib/ec-gpui/aixchess.duckdb_extension` | Packaged (legacy deb compatibility copy removed) |
-| AIX extension | Linux AppImage | Canonical `<mount>/usr/lib/ec-gpui/aixchess.duckdb_extension`; `[appimage.files]` copy at `<mount>/usr/libexec/en-croissant/aixchess.duckdb_extension` | canonical path first; legacy `<mount>/usr/libexec/en-croissant/...` fallback | Packaged; AppImage compatibility copy retained |
-| ChessQ vision model | All (optional) | Not packaged; downloaded on explicit click to `<profile>/models/chessq-lite-v4.safetensors` (+ notice/licence files) | `EC_VISION_MODEL` → profile model → repo path (debug only) | Optional download (ADR-013) |
+| Resource            | Platform / format | Packaged location                                                                                                                                      | Runtime lookup result                                                        | Status                                           |
+| ------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------------------------ |
+| Sound               | macOS `.app`      | `Contents/Resources/sound/...`                                                                                                                         | `Contents/MacOS/../Resources/sound`                                          | Packaged                                         |
+| Sound               | Windows NSIS      | `<install dir>\sound\...`                                                                                                                              | `<exe dir>/sound`                                                            | Packaged                                         |
+| Sound               | Linux `.deb`      | `/usr/lib/ec-gpui/sound/...`                                                                                                                           | `<exe dir>/../lib/ec-gpui/sound` = `/usr/lib/ec-gpui/sound`                  | Packaged                                         |
+| Sound               | Linux AppImage    | `<mount>/usr/lib/ec-gpui/sound/...`                                                                                                                    | `<mount>/usr/bin/../lib/ec-gpui/sound` / `$APPDIR/usr/lib/ec-gpui/sound`     | Packaged                                         |
+| AIX extension       | macOS `.app`      | `Contents/Resources/aixchess.duckdb_extension`                                                                                                         | `<exe dir>/../Resources/aixchess.duckdb_extension`                           | Packaged                                         |
+| AIX extension       | Windows NSIS      | `<install dir>\aixchess.duckdb_extension`                                                                                                              | `<exe dir>/aixchess.duckdb_extension`                                        | Packaged                                         |
+| AIX extension       | Linux `.deb`      | `/usr/lib/ec-gpui/aixchess.duckdb_extension`                                                                                                           | `<exe dir>/../lib/ec-gpui/aixchess.duckdb_extension`                         | Packaged (legacy deb compatibility copy removed) |
+| AIX extension       | Linux AppImage    | Canonical `<mount>/usr/lib/ec-gpui/aixchess.duckdb_extension`; `[appimage.files]` copy at `<mount>/usr/libexec/kingfisher-chess/aixchess.duckdb_extension` | canonical path first; legacy `<mount>/usr/libexec/kingfisher-chess/...` fallback | Packaged; AppImage compatibility copy retained   |
+| ChessQ vision model | All (optional)    | Not packaged; downloaded on explicit click to `<profile>/models/chessq-lite-v4.safetensors` (+ notice/licence files)                                   | `EC_VISION_MODEL` → profile model → repo path (debug only)                   | Optional download (ADR-013)                      |
 
 The Linux AIX AppImage compatibility copy stays in `Packager.toml`
-(`[appimage.files]` → `/usr/libexec/en-croissant/aixchess.duckdb_extension`):
+(`[appimage.files]` → `/usr/libexec/kingfisher-chess/aixchess.duckdb_extension`):
 linuxdeploy rewrites ELF files under `usr/lib`, which corrupts DuckDB
 extension footers. The resolver now checks `/usr/lib/ec-gpui` first and falls
-back to `/usr/libexec/en-croissant`, so this copy can be removed once an
+back to `/usr/libexec/kingfisher-chess`, so this copy can be removed once an
 AppImage build has been verified not to rewrite/corrupt the extension. The
-`[deb.files]` `/usr/lib/en-croissant` copy was removed; the resolver still
-accepts that legacy path.
+resolver also accepts `/usr/lib/kingfisher-chess`.
 
 ### Installed runtime handling (phase 1 follow-ups completed)
 
@@ -369,8 +361,7 @@ accepts that legacy path.
   paths resolved against the process cwd, `--` to stop option parsing, and
   `file://` URLs (percent-decoded, `localhost`/empty authority only, Windows
   drive paths normalised) are parsed into open-file actions.
-- **Deep links**: `encroissant-preview://import?url=<game URL>` (and legacy
-  `encroissant://` spelling) mirrors Tauri's `handleDeepLink` →
+- **Deep links**: `kingfisher-chess-preview://import?url=<game URL>` mirrors Tauri's `handleDeepLink` →
   `importDeepLink`: only the `import` host is accepted, the `url` query
   parameter is required and must be `http(s)`, the game PGN is fetched with
   `ec-accounts::get_game_from_url` and opened in a new analysis tab; missing
@@ -392,8 +383,8 @@ accepts that legacy path.
 ### Remaining installed-build checks
 
 1. Verify on macOS arm64/x64, Windows x64 and Linux x64 (X11, Wayland, AppImage)
-   that a desktop `.pgn` launch passes `file://`/`%U` or `%1` correctly, an
-   `encroissant-preview://import?url=...` link opens an analysis tab, and a
+   that a desktop `.pgn` launch passes `file://`/`%U` or `%1` correctly, a
+   `kingfisher-chess-preview://import?url=...` link opens an analysis tab, and a
    second launch forwards to the first while rejecting other local users.
 2. Verify the AppImage AIX extension loads without the `/usr/libexec` copy
    after checking linuxdeploy behaviour; then remove `[appimage.files]`.
@@ -404,7 +395,7 @@ accepts that legacy path.
 
 The GPUI profile is **not** derived from the bundle identifier:
 `apps/ec-gpui/src/preferences.rs` uses `brand::PROFILE_DIR_NAME` (preview
-`ec-gpui-preview`; stable `tempozug`, never Tauri's or the preview directory):
+`kingfisher-chess-preview`; stable `kingfisher-chess`, never Tauri's or the preview directory):
 
 - Windows: `%APPDATA%\<profile-dir>` (fallback `%LOCALAPPDATA%`)
 - macOS: `~/Library/Application Support/<profile-dir>`
@@ -413,8 +404,8 @@ The GPUI profile is **not** derived from the bundle identifier:
 - `EC_GPUI_PROFILE` overrides the directory (and disables the automatic
   preview-to-stable migration).
 
-On the first stable launch, if the stable profile is missing/empty and an
-`ec-gpui-preview` profile exists, the known stores (`preferences.json`,
+On the first stable launch, if the stable profile is missing/empty and a
+`kingfisher-chess-preview` profile exists, the known stores (`preferences.json`,
 `window.json`, `engines.json`, `tabs.json`, `puzzles.json`, `databases.json`,
 `directories.json`, `accounts.json`, `practice/`) are copied to a private
 staging directory next to the stable profile, fsynced, verified by JSON parse
@@ -424,30 +415,25 @@ directory is never modified and remains the rollback source. Any failure
 leaves the stable profile untouched, logs the error and falls back to the
 first-run welcome screen. The Tauri profile is never read automatically.
 
-Tauri's app data directory is separate (its `org.encroissant.app` identifier).
-Changing the GPUI bundle identifier alone will not move `ec-gpui-preview` and
+Changing the GPUI bundle identifier alone will not move `kingfisher-chess-preview` and
 will not read or write Tauri's profile. On a first launch with no
 `preferences.json`, the GPUI app shows a welcome screen with language/theme
 selection and **Start fresh** only; there is no Tauri detection or automatic
 import (decision 2026-12-21). The marker is `first_run_done` in the GPUI
 profile, and a seeded `preferences.json` or `EC_GPUI_PERF` perf run skips the
-welcome. Users coming from Tauri add their databases manually: the Databases
-page help note points to the Tauri app-data folder for `org.encroissant.app`
-(`db/` and `puzzles/` subfolders; per-OS paths shown in the note), and **Add
+welcome. Users load their games as PGN databases, and **Add
 database → Open database** opens an external database read-only and remembers
-its path (there is no copy-into-library option). OAuth tokens in both shells
-use the keyring service `brand::KEYRING_SERVICE` (currently
-`org.encroissant.accounts`, defined in `crates/ec-accounts/src/brand.rs`), which
+its path (there is no copy-into-library option). OAuth tokens use
+the keyring service `brand::KEYRING_SERVICE`
+(`io.github.martinotten.kingfisher-chess.accounts`, defined in `crates/ec-accounts/src/brand.rs`), which
 is also independent of the bundle identifier.
 
 ### Decision
 
-Preview remains `org.encroissant.preview` / `En Croissant Preview` / profile
-`ec-gpui-preview`. Stable is **Tempozug** with its own identity
-(`app.tempozug.desktop`, `tempozug://`, profile `tempozug`, package `tempozug`,
-repo `martinotten/tempozug`, tag prefix `tempozug-v*`) so it installs alongside
-Tauri and preview. It never takes over Tauri's `org.encroissant.app` /
-`En Croissant` / `encroissant://` / `en-croissant` identity. First stable
+Preview is `io.github.martinotten.kingfisher-chess.preview` / `Kingfisher Preview` / profile
+`kingfisher-chess-preview`. Stable is **Kingfisher** with its own identity
+(`io.github.martinotten.kingfisher-chess`, `kingfisher-chess://`, profile `kingfisher-chess`, package `kingfisher-chess`,
+repo `martinotten/kingfisher-chess`, tag prefix `kingfisher-chess-v*`) so it installs alongside preview. First stable
 launch copies an existing preview profile (`profile_migration::tests::*`);
 otherwise it shows the clean language/theme + Start fresh welcome screen.
 There is no Tauri import (removed 2026-12-21); Tauri users add databases
@@ -458,26 +444,24 @@ stable release and never uses Tauri's updater keys/feed.
 
 ### Switch-over checklist
 
-- [x] Stable identity chosen and filled (**Tempozug**, 2026-12-20) in
-  `brand::stable_identity` and the `configure-packager.mjs` mirror; tests
-  enforce distinctness from Tauri and preview.
+- [x] Stable identity chosen and filled (**Kingfisher**, 2026-12-22) in
+      `brand::stable_identity` and the `configure-packager.mjs` mirror; tests
+      enforce distinctness from Tauri and preview.
 - [x] Stable profile migration, stable-specific welcome/update strings, and
-  update-channel tag matching (`gpui-v*` preview vs `tempozug-v*` stable only).
+      update-channel tag matching (`gpui-v*` preview vs `kingfisher-chess-v*` stable only).
 - [x] Stable packaging guards pass with the final identity and still reject
-  `STABLE_IDENTITY_PENDING = true` or placeholders.
-- [ ] Register `tempozug.app`, rename GitHub repo `martinotten/en-croissant` →
-  `martinotten/tempozug` (preview values can follow after redirects), complete
-  TMview trademark check.
+      `STABLE_IDENTITY_PENDING = true` or placeholders.
+- [x] GitHub repo renamed to `martinotten/kingfisher-chess` (2026-12-22).
+- [ ] Try the Lichess sign-in.
 - [ ] Installed-build rehearsal, performance gates (60 Hz frame pacing
-  deferred), and stable draft release
-  (`tempozug-v*` tag, manual `workflow_dispatch` `channel: stable`; no
-  automatic tag trigger yet).
-- [ ] Later: in-app updater download/install/rollback and keychain service
-  rename migration (`org.encroissant.accounts` stays for now).
+      deferred), and stable draft release
+      (`kingfisher-chess-v*` tag, manual `workflow_dispatch` `channel: stable`; no
+      automatic tag trigger yet).
+- [ ] Later: in-app updater download/install/rollback.
 
 ## Default switch
 
-This is the exact runbook for making Tempozug (stable) the default GPUI
+This is the exact runbook for making Kingfisher (stable) the default GPUI
 release. Nothing here flips automatically: `EC_GPUI_CHANNEL` defaults to
 `preview`, and the release workflow keeps stable manual-only until the gates
 below are green.
@@ -502,77 +486,66 @@ below are green.
    `EC_GPUI_CHANNEL=stable` GPUI fmt/clippy/tests, `ec-accounts` tests, Tauri
    tests, and a packaged (ad-hoc/unsigned) dry run after
    `node scripts/gpui/configure-packager.mjs --channel stable`.
-4. Complete the remaining Tempozug user actions in
+4. Complete the remaining Kingfisher user actions in
    [When the final stable name is chosen](#when-the-final-stable-name-is-chosen):
-   register `tempozug.app` + Lichess OAuth client `app.tempozug.desktop`, rename
-   GitHub `martinotten/en-croissant` → `martinotten/tempozug` (preview values
-   stay old until then; redirects work), and TMview trademark check. Signing
+   try the Lichess sign-in with client id `io.github.martinotten.kingfisher-chess`. Signing
    secrets/certificates are deferred to a later version.
 
 ### 2. Build, tag and flip the release path
 
 1. Preview remains the local default (`EC_GPUI_CHANNEL` unset/`preview`).
-   Stable builds use `EC_GPUI_CHANNEL=stable` and the Tempozug identity.
+   Stable builds use `EC_GPUI_CHANNEL=stable` and the Kingfisher identity.
    `configure-packager.mjs --channel stable` rewrites the checkout copy of
-   `Packager.toml` to `Tempozug` / `app.tempozug.desktop` / `tempozug://` /
-   `tempozug`; committed `Packager.toml` stays preview. The workflow guard and
+   `Packager.toml` to `Kingfisher` / `io.github.martinotten.kingfisher-chess` / `kingfisher-chess://` /
+   `kingfisher-chess`; committed `Packager.toml` stays preview. The workflow guard and
    script guard pass now and still fail if `STABLE_IDENTITY_PENDING = true` or
    any `replace[-_]stable` placeholder is reintroduced.
 2. Keep stable packaging **manual-only** via `workflow_dispatch` input
    `channel: stable`. Do **not** add an automatic tag push trigger yet (the
    perf and installed-build gates are not green, and Tauri's `release.yml`
    still owns `v*` tags/updater keys/feed). When creating a stable release,
-   create the tag **`tempozug-v*`** (for example `tempozug-v0.1.0`). Stable
-   update checks match only `tempozug-v*` — never `v*` or `gpui-v*` and never
+   create the tag **`kingfisher-chess-v*`** (for example `kingfisher-chess-v0.1.0`). Stable
+   update checks match only `kingfisher-chess-v*` — never `v*` or `gpui-v*` and never
    Tauri's feed/keys.
 3. Updater policy: the first stable release keeps **Check for updates → open
-   the GitHub release page** (`updates.rs::STABLE_TAG_PREFIX = "tempozug-v"`,
-   repo `martinotten/tempozug`). In-app updater download/install/rollback and
+   the GitHub release page** (`updates.rs::STABLE_TAG_PREFIX = "kingfisher-chess-v"`,
+   repo `martinotten/kingfisher-chess`). In-app updater download/install/rollback and
    any updater key/feed decision are deferred until after the first stable
    release; never reuse Tauri's updater keys/feed while Tauri ships.
 4. Only after the gates, user actions and a successful stable manual release
    are done, flip the default release path in `.github/workflows/gpui-release.yml`
-   (change the channel/tag trigger/default to stable for `tempozug-v*`, keeping
+   (change the channel/tag trigger/default to stable for `kingfisher-chess-v*`, keeping
    preview on manual `channel: preview` or `gpui-v*`) and continue building
    preview from the same commit for rollback.
-5. Preview release-repo values stay `martinotten/en-croissant` until the user
-   renames the GitHub repo; after the rename update preview's `RELEASES_REPO`,
-   endpoints, `PROJECT_REPO_URL` (and docs) if desired — old URLs redirect.
 
 ### 3. How users upgrade
 
-- **Preview users:** install Tempozug alongside preview (`app.tempozug.desktop`
-  vs `org.encroissant.preview`, `tempozug://` vs `encroissant-preview://`,
-  profile `tempozug` vs `ec-gpui-preview`). On first stable launch, if the
-  `tempozug` profile is missing/empty and an `ec-gpui-preview` profile exists,
+- **Preview users:** install Kingfisher alongside preview (`io.github.martinotten.kingfisher-chess`
+  vs `io.github.martinotten.kingfisher-chess.preview`, `kingfisher-chess://` vs `kingfisher-chess-preview://`,
+  profile `kingfisher-chess` vs `kingfisher-chess-preview`). On first stable launch, if the
+  `kingfisher-chess` profile is missing/empty and a `kingfisher-chess-preview` profile exists,
   GPUI migrates the known stores: staged in a private dir, fsynced, verified
   (JSON parse + size/hash), atomically renamed, and `profile_migration.json`
   records source + time. The preview profile stays untouched as backup/rollback
   source; failures log and fall back to the welcome screen.
-- **Tauri users:** install Tempozug alongside Tauri (separate bundle id,
+- **Tauri users:** install Kingfisher alongside Tauri (separate bundle id,
   scheme, profile and package names, so no collision). Nothing is migrated
   automatically from the Tauri profile and the welcome screen has no import
-  button; start fresh with language/theme, then add databases manually. The
-  Databases page help note lists the Tauri app-data `org.encroissant.app`
-  paths and its `db/` and `puzzles/` subfolders (macOS
-  `~/Library/Application Support/org.encroissant.app`, Windows
-  `%APPDATA%\org.encroissant.app`, Linux
-  `~/.local/share/org.encroissant.app`), and **Add database → Open database**
+  button; start fresh with language/theme, then load PGN databases.
+  **Add database → Open database**
   opens an external database read-only and remembers it in `databases.json`.
   The Tauri profile stays intact for rollback.
-- **Fresh users:** empty `tempozug` profile shows welcome with language/theme
+- **Fresh users:** empty `kingfisher-chess` profile shows welcome with language/theme
   and **Start fresh** only.
 
 ### 4. Roll back
 
-- **Back to preview:** uninstall/close Tempozug and launch the previous preview
-  installer; `ec-gpui-preview` was never modified and Tempozug has the separate
-  `tempozug` profile. Copy known stores back from `tempozug` to preview if
+- **Back to preview:** uninstall/close Kingfisher and launch the previous preview
+  installer; `kingfisher-chess-preview` was never modified and Kingfisher has the separate
+  `kingfisher-chess` profile. Copy known stores back from `kingfisher-chess` to preview if
   post-migration edits must be rescued.
 - **No return to Tauri is planned** (decided 2026-12-21): React/Tauri are
-  removed together with the default switch. Tempozug still never touches
-  Tauri's app data, `org.encroissant.app`, `encroissant://` registration or
-  updater feed, so an existing Tauri installation keeps working for users who
+  removed together with the default switch. Kingfisher never touches the Tauri app's data, URL scheme registration or updater feed, so an existing Tauri installation keeps working for users who
   have it.
 - In CI revert the workflow default/tag change to preview and stop publishing
   stable drafts; existing `gpui-v*` preview releases remain the fallback.
@@ -581,13 +554,13 @@ below are green.
 
 `.github/workflows/gpui-release.yml` runs on manual dispatch (`channel`
 input `preview` or `stable`, default `preview`) and on `gpui-v*` tags (always
-preview). Stable Tempozug is manual-only via `channel: stable`; there is
-intentionally no automatic `v*`/`tempozug-v*` push trigger yet because the
+preview). Stable Kingfisher is manual-only via `channel: stable`; there is
+intentionally no automatic `v*`/`kingfisher-chess-v*` push trigger yet because the
 perf/installed-build gates are not green and Tauri's `release.yml` still owns
-`v*` tags/updater feed/keys. Stable releases use the `tempozug-v*` tag prefix
+`v*` tags/updater feed/keys. Stable releases use the `kingfisher-chess-v*` tag prefix
 for update checks. The build job's early guard refuses stable dispatch while
 `STABLE_IDENTITY_PENDING` is true or placeholders are reintroduced (the
-Tempozug fill currently passes). It mirrors `release.yml`'s platform/AIX
+Kingfisher fill currently passes). It mirrors `release.yml`'s platform/AIX
 targets: macOS arm64 (`macos-latest`), macOS x64 (`macos-15-intel`), Ubuntu
 24.04 (`linux_amd64`) and Windows x64 (`windows_amd64`). It installs the GPUI
 Linux build dependencies (including `libasound2-dev`), checks `Packager.toml`'s
@@ -617,7 +590,8 @@ cargo packager --release --formats deb \
 
 The last command succeeded and produced
 `/tmp/opencode/gpui-packager-out/ec-gpui_0.1.0_arm64.deb` (69.4 MB). Inspecting
-the archive confirmed:
+the archive confirmed (values from before the rename to
+Kingfisher):
 
 - control: `Package: en-croissant-preview`, `Version: 0.1.0`, `Maintainer:
   Francisco Salgueiro <fgcdbs@gmail.com>`, all GPUI dependencies, description
@@ -636,7 +610,7 @@ the archive confirmed:
   deb contains only `/usr/lib/ec-gpui/...`;
 - `usr/share/applications/ec-gpui.desktop` with `Exec=ec-gpui %U`,
   `MimeType=application/x-chess-pgn;x-scheme-handler/encroissant-preview`;
-- hicolor icons from `src-tauri/icons`.
+- hicolor icons from `apps/ec-gpui/assets/app-icons`.
 
 `cargo-packager` has no `--dry-run` flag; the deb package run was the config
 parse/validation. The existing `apps/ec-gpui/target/release/ec-gpui` file on

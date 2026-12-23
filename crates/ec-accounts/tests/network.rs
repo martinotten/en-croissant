@@ -954,8 +954,8 @@ async fn chessdb_queries_position_and_best_pv_with_brand_user_agent() {
     assert!(requests[1].url.contains("stable=1"));
     for request in &requests {
         assert_eq!(request.headers.get("User-Agent"), Some(agent.as_str()));
-        assert!(agent.contains("Tempozug"));
-        assert!(agent.contains("github.com/martinotten/tempozug"));
+        assert!(agent.contains("Kingfisher"));
+        assert!(agent.contains("github.com/martinotten/kingfisher-chess"));
     }
 
     // React's tablebase thresholds: strict comparisons and the +1 mate rounding.

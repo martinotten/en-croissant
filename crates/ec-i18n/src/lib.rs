@@ -1,6 +1,6 @@
-//! Interface translations shared with the React/Tauri app.
+//! Interface translations, taken over from the React/Tauri app.
 //!
-//! The 16 catalogs under `src/translation/*.json` are embedded verbatim. Keys
+//! The 17 catalogs under `translations/*.json` are embedded verbatim. Keys
 //! use the React names (`Settings.Appearance.Theme`) and values use
 //! `{{placeholder}}` syntax; lookups also support English source strings so
 //! the GPUI preview can translate its existing English literals without
@@ -20,6 +20,7 @@ pub const LANGUAGES: &[(&str, &str)] = &[
     ("it-IT", "Italiano"),
     ("pt-PT", "Português"),
     ("pl-PL", "Polski"),
+    ("cs-CZ", "Čeština"),
     ("ru-RU", "Русский"),
     ("uk-UA", "Українська"),
     ("be-BY", "Беларуская"),
@@ -32,26 +33,27 @@ pub const LANGUAGES: &[(&str, &str)] = &[
 
 /// Base language codes accepted in stored locale tags.
 pub const SUPPORTED_LANGUAGE_BASES: &[&str] = &[
-    "en", "de", "fr", "es", "it", "pt", "pl", "ru", "uk", "be", "nb", "tr", "ko", "zh",
+    "en", "de", "fr", "es", "it", "pt", "pl", "cs", "ru", "uk", "be", "nb", "tr", "ko", "zh",
 ];
 
 const RAW: &[(&str, &str)] = &[
-    ("en-US", include_str!("../../../src/translation/en-US.json")),
-    ("en-GB", include_str!("../../../src/translation/en-GB.json")),
-    ("de-DE", include_str!("../../../src/translation/de-DE.json")),
-    ("fr-FR", include_str!("../../../src/translation/fr-FR.json")),
-    ("es-ES", include_str!("../../../src/translation/es-ES.json")),
-    ("it-IT", include_str!("../../../src/translation/it-IT.json")),
-    ("pt-PT", include_str!("../../../src/translation/pt-PT.json")),
-    ("pl-PL", include_str!("../../../src/translation/pl-PL.json")),
-    ("ru-RU", include_str!("../../../src/translation/ru-RU.json")),
-    ("uk-UA", include_str!("../../../src/translation/uk-UA.json")),
-    ("be-BY", include_str!("../../../src/translation/be-BY.json")),
-    ("nb-NO", include_str!("../../../src/translation/nb-NO.json")),
-    ("tr-TR", include_str!("../../../src/translation/tr-TR.json")),
-    ("ko-KR", include_str!("../../../src/translation/ko-KR.json")),
-    ("zh-CN", include_str!("../../../src/translation/zh-CN.json")),
-    ("zh-TW", include_str!("../../../src/translation/zh-TW.json")),
+    ("en-US", include_str!("../translations/en-US.json")),
+    ("en-GB", include_str!("../translations/en-GB.json")),
+    ("de-DE", include_str!("../translations/de-DE.json")),
+    ("fr-FR", include_str!("../translations/fr-FR.json")),
+    ("es-ES", include_str!("../translations/es-ES.json")),
+    ("it-IT", include_str!("../translations/it-IT.json")),
+    ("pt-PT", include_str!("../translations/pt-PT.json")),
+    ("pl-PL", include_str!("../translations/pl-PL.json")),
+    ("cs-CZ", include_str!("../translations/cs-CZ.json")),
+    ("ru-RU", include_str!("../translations/ru-RU.json")),
+    ("uk-UA", include_str!("../translations/uk-UA.json")),
+    ("be-BY", include_str!("../translations/be-BY.json")),
+    ("nb-NO", include_str!("../translations/nb-NO.json")),
+    ("tr-TR", include_str!("../translations/tr-TR.json")),
+    ("ko-KR", include_str!("../translations/ko-KR.json")),
+    ("zh-CN", include_str!("../translations/zh-CN.json")),
+    ("zh-TW", include_str!("../translations/zh-TW.json")),
 ];
 
 struct Catalog {
@@ -146,6 +148,7 @@ pub fn canonical_tag(locale: &str) -> Option<&'static str> {
         "it" => Some("it-IT"),
         "pt" => Some("pt-PT"),
         "pl" => Some("pl-PL"),
+        "cs" => Some("cs-CZ"),
         "ru" => Some("ru-RU"),
         "uk" => Some("uk-UA"),
         "be" => Some("be-BY"),
@@ -206,6 +209,7 @@ pub fn map_locale(value: &str) -> Result<Option<&'static str>, String> {
         "it" | "it-it" => Some("it-IT"),
         "pt" | "pt-pt" => Some("pt-PT"),
         "pl" | "pl-pl" => Some("pl-PL"),
+        "cs" | "cs-cz" => Some("cs-CZ"),
         "ru" | "ru-ru" => Some("ru-RU"),
         "uk" | "uk-ua" => Some("uk-UA"),
         "be" | "be-by" => Some("be-BY"),
@@ -336,12 +340,12 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
-    fn embeds_all_sixteen_react_locales() {
-        assert_eq!(LANGUAGES.len(), 16);
-        assert_eq!(RAW.len(), 16);
-        assert_eq!(catalogs().len(), 16);
+    fn embeds_all_seventeen_locales() {
+        assert_eq!(LANGUAGES.len(), 17);
+        assert_eq!(RAW.len(), 17);
+        assert_eq!(catalogs().len(), 17);
         let unique: BTreeSet<_> = RAW.iter().map(|(tag, _)| *tag).collect();
-        assert_eq!(unique.len(), 16);
+        assert_eq!(unique.len(), 17);
         for (tag, _) in RAW {
             let catalog = catalog_for(tag).unwrap();
             assert_eq!(catalog.tag, *tag);
@@ -361,6 +365,7 @@ mod tests {
         assert_eq!(translate_key("es-ES", "SideBar.Settings"), "Configuración");
         assert_eq!(translate_key("it-IT", "SideBar.Settings"), "Impostazioni");
         assert_eq!(translate_key("pl-PL", "SideBar.Settings"), "Ustawienia");
+        assert_eq!(translate_key("cs-CZ", "SideBar.Settings"), "Nastavení");
         assert_eq!(translate_key("ru-RU", "SideBar.Settings"), "Настройки");
         assert_eq!(translate_key("uk-UA", "SideBar.Settings"), "Налаштування");
         assert_eq!(translate_key("zh-CN", "SideBar.Settings"), "设置");
@@ -397,6 +402,8 @@ mod tests {
         assert_eq!(map_locale("en-GB"), Ok(Some("en-GB")));
         assert_eq!(map_locale("es-ES"), Ok(Some("es-ES")));
         assert_eq!(map_locale("nb-NO"), Ok(Some("nb-NO")));
+        assert_eq!(canonical_tag("cs"), Some("cs-CZ"));
+        assert_eq!(map_locale("cs_CZ"), Ok(Some("cs-CZ")));
         assert_eq!(map_locale("ja-JP"), Ok(None));
         assert!(map_locale("not a tag").is_err());
         for (code, _) in LANGUAGES {
@@ -456,6 +463,33 @@ mod tests {
             index += 1;
         }
         found
+    }
+
+    #[test]
+    fn upstream_completed_catalogs_are_nearly_complete_with_matching_placeholders() {
+        let english = english_catalog();
+        for tag in ["es-ES", "it-IT", "ko-KR", "pt-PT", "cs-CZ"] {
+            let catalog = catalog_for(tag).expect("catalog exists");
+            let mut translated = 0;
+            let mut mismatched = Vec::new();
+            for (key, english_value) in &english.by_key {
+                let Some(value) = catalog.by_key.get(key).filter(|value| !value.is_empty()) else {
+                    continue;
+                };
+                translated += 1;
+                if placeholders(value) != placeholders(english_value) {
+                    mismatched.push(key.clone());
+                }
+            }
+            assert!(
+                translated * 100 >= english.by_key.len() * 90,
+                "{tag} only has {translated} translated keys"
+            );
+            assert!(
+                mismatched.is_empty(),
+                "{tag} placeholder mismatches: {mismatched:?}"
+            );
+        }
     }
 
     #[test]

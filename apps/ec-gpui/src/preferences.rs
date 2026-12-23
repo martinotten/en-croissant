@@ -2,7 +2,7 @@
 //!
 //! Preferences live in `preferences.json` inside the per-OS
 //! channel-specific configuration directory (`brand::PROFILE_DIR_NAME`: preview
-//! `ec-gpui-preview`; stable Tempozug `tempozug`):
+//! `kingfisher-chess-preview`; stable Kingfisher `kingfisher-chess`):
 //!
 //! - Windows: `%APPDATA%\<profile-dir>` (or `%LOCALAPPDATA%` as fallback)
 //! - macOS: `~/Library/Application Support/<profile-dir>`
@@ -1880,8 +1880,8 @@ mod tests {
 
         preferences = Preferences::default();
         for locale in [
-            "en", "en-US", "en-GB", "de_AT", "FR-ca", "es-ES", "it-IT", "pt-PT", "pl-PL", "ru-RU",
-            "uk-UA", "be-BY", "nb-NO", "tr-TR", "ko-KR", "zh-CN", "zh-TW",
+            "en", "en-US", "en-GB", "de_AT", "FR-ca", "es-ES", "it-IT", "pt-PT", "pl-PL", "cs-CZ",
+            "ru-RU", "uk-UA", "be-BY", "nb-NO", "tr-TR", "ko-KR", "zh-CN", "zh-TW",
         ] {
             preferences.locale = locale.to_string();
             preferences.validate().unwrap();
@@ -2072,6 +2072,7 @@ mod tests {
     #[test]
     fn resolves_platform_default_directories() {
         let home = tempfile::tempdir().unwrap();
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         let xdg = tempfile::tempdir().unwrap();
 
         #[cfg(target_os = "windows")]

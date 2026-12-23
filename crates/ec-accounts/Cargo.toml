@@ -3,7 +3,7 @@ name = "ec-accounts"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-only"
-description = "UI-framework-free accounts, OAuth, credential store and network imports for En Croissant"
+description = "UI-framework-free accounts, OAuth, credential store and network imports for Kingfisher"
 
 [dependencies]
 async-trait = "0.1"

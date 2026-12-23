@@ -1,5 +1,5 @@
 //! UI-framework-free accounts, OAuth, credential store and network imports
-//! for En Croissant.
+//! for Kingfisher.
 //!
 //! This crate ports the account and network-import logic that ships in both
 //! `src-tauri/src/oauth.rs` / `download_file` and the TypeScript

@@ -317,8 +317,8 @@ mod tests {
         tempfile::TempDir,
         tempfile::TempDir,
     ) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         files::set_document_dir(profile.path(), docs.path()).unwrap();
         cx.update(bind_keys);
         let profile_dir = profile.path().to_path_buf();

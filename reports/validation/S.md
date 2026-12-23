@@ -166,15 +166,15 @@ The cited declarations register at component scope and include the stated practi
 
 ## Contrast — guarded claims
 
-| Report line | Validation |
-| --- | --- |
-| 825 | Confirmed: both `tabValue` paths throw; tests exercise both (S-8). |
-| 826 | Narrow: sync repairs malformed JSON and schema violations; async repairs schema violations only (S-23). |
-| 827 | Confirmed for read-time invalid-entry filtering and duplicate-ID replacement; UUID uniqueness remains unchecked (S-17). |
-| 828 | Confirmed for a sole placeholder followed by a non-`new` tab (S-7). |
-| 829 | Confirmed for adapter pending-first reads and registered flush handlers; successful writes and event delivery are preconditions (S-30). |
-| 830 | Confirmed: `referenceDbAtom` returns the path only on successful `getDatabaseInfo`; error, legacy and pending cases resolve/fall back to `null` (S-20). |
-| 831 | Narrow: the recorder caps output and removes matches for the incoming path; it does not enforce global uniqueness, ordering or valid hydration (S-35). |
-| 832 | Confirmed: `Assert<Equal<…>>` checks schema/type structural equivalence (S-36). |
+| Report line | Validation                                                                                                                                              |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 825         | Confirmed: both `tabValue` paths throw; tests exercise both (S-8).                                                                                      |
+| 826         | Narrow: sync repairs malformed JSON and schema violations; async repairs schema violations only (S-23).                                                 |
+| 827         | Confirmed for read-time invalid-entry filtering and duplicate-ID replacement; UUID uniqueness remains unchecked (S-17).                                 |
+| 828         | Confirmed for a sole placeholder followed by a non-`new` tab (S-7).                                                                                     |
+| 829         | Confirmed for adapter pending-first reads and registered flush handlers; successful writes and event delivery are preconditions (S-30).                 |
+| 830         | Confirmed: `referenceDbAtom` returns the path only on successful `getDatabaseInfo`; error, legacy and pending cases resolve/fall back to `null` (S-20). |
+| 831         | Narrow: the recorder caps output and removes matches for the incoming path; it does not enforce global uniqueness, ordering or valid hydration (S-35).  |
+| 832         | Confirmed: `Assert<Equal<…>>` checks schema/type structural equivalence (S-36).                                                                         |
 
 **Headline accounting:** The 37 numbered slots stand if S-33 is narrowed to preloaded content. If S-35’s numbered global claim was counted as guarded, reclassifying it alone gives **249 catalogued / 229 unenforced / 20 guarded**; retaining the recorder’s narrower cap/per-path rule as a guard is a separate accounting choice. S-29 mixes guarded and unchecked storage, and contrast rows repeat numbered entries and other sections, so confirm the baseline 228/21 split against an explicit per-ID tally.

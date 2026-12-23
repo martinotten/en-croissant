@@ -607,7 +607,6 @@ impl Workspace {
                 &should_abort,
                 &mut query,
             );
-            drop(query);
             if let Ok(mut slot) = worker_slot.lock() {
                 *slot = Some(CoverageOutcome {
                     result,
@@ -3321,6 +3320,10 @@ mod tests {
         let played = sound.as_ref().map(|(_, played, _)| played.clone());
         let (workspace, cx) = cx.add_window_view(move |window, cx| {
             let mut view = Workspace::new_with_profile_dir(cx, profile_dir.clone());
+            // A checkout prepared for the Tauri app has the extension in its
+            // root, so don't depend on whether it is found.
+            view.databases.service =
+                std::sync::Arc::new(crate::pages::databases::DatabaseService::without_extension());
             if let Some(player) = player {
                 view.set_sound(player);
             }
@@ -3349,8 +3352,8 @@ mod tests {
 
     #[gpui::test]
     fn deck_builds_grades_and_persists_across_correct_and_incorrect(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let pgn = create_repertoire(
             docs.path(),
             "repertoire",
@@ -3473,8 +3476,8 @@ mod tests {
 
     #[gpui::test]
     fn existing_practice_deck_and_settings_load(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let pgn = create_repertoire(
             docs.path(),
             "imported",
@@ -3531,8 +3534,8 @@ mod tests {
 
     #[gpui::test]
     fn build_view_presets_mark_start_and_before_start_paper(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let preset_pgn = create_repertoire(
             docs.path(),
             "build-presets",
@@ -3617,8 +3620,8 @@ mod tests {
 
     #[gpui::test]
     fn build_rows_rare_toggle_gaps_and_move_clicks(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let pgn = create_repertoire(
             docs.path(),
             "build-rows",
@@ -3740,8 +3743,8 @@ mod tests {
 
     #[gpui::test]
     fn build_response_rows_and_no_moves_state(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         let pgn = create_repertoire(
             docs.path(),
             "build-responses",

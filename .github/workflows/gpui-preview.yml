@@ -1,16 +1,20 @@
 name: GPUI preview
 on:
   workflow_dispatch:
+  # Branches are often merged locally, so master itself has to be checked too.
+  push:
+    branches: [master]
+    paths:
+      - 'apps/ec-gpui/**'
+      - 'crates/**'
+      - 'tests/gpui/**'
+      - 'sound/**'
+      - '.github/workflows/gpui-preview.yml'
   pull_request:
     paths:
       - 'apps/ec-gpui/**'
       - 'crates/**'
       - 'tests/gpui/**'
-      - 'scripts/gpui/**'
-      - 'src/domain/**'
-      - 'src/translation/**'
-      - 'public/pieces/cburnett.css'
-      - 'public/pieces/staunty.css'
       - 'sound/**'
       - '.github/workflows/gpui-preview.yml'
 
@@ -18,18 +22,6 @@ permissions:
   contents: read
 
 jobs:
-  fixtures:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm dlx tsx@4.21.0 scripts/gpui/export-pgn-fixtures.ts
-      - run: git diff --exit-code -- tests/gpui/fixtures/pgn/cases.json
   preview:
     strategy:
       fail-fast: false

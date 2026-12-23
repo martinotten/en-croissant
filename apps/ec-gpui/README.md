@@ -1,14 +1,12 @@
-# En Croissant · native preview / Tempozug stable
+# Kingfisher app
 
-This is a single-window analysis app. Preview builds keep the `En Croissant
-Preview` identity and `ec-gpui-preview` profile; the stable channel
-(`EC_GPUI_CHANNEL=stable`, default `preview`) is **Tempozug** with its own
-identity (`app.tempozug.desktop`, `tempozug://`, profile `tempozug`, package
-`tempozug`, release repo `martinotten/tempozug`, tag prefix `tempozug-v*`);
+This is a single-window analysis app. Preview builds keep the `Kingfisher Preview` identity and `kingfisher-chess-preview` profile; the stable channel
+(`EC_GPUI_CHANNEL=stable`, default `preview`) is **Kingfisher** with its own
+identity (`io.github.martinotten.kingfisher-chess`, `kingfisher-chess://`, profile `kingfisher-chess`, package
+`kingfisher-chess`, release repo `martinotten/kingfisher-chess`, tag prefix `kingfisher-chess-v*`);
 see [packaging docs](../../docs/gpui/packaging.md#when-the-final-stable-name-is-chosen).
-Tauri remains the release app until the default-switch gates in
-[`docs/gpui/packaging.md`](../../docs/gpui/packaging.md#default-switch) are
-green. UTF-8 and legacy Windows-1252/Latin-1 PGNs are supported. Auto-save is on by
+The first stable release waits for the gates in
+[`docs/gpui/packaging.md`](../../docs/gpui/packaging.md#default-switch). UTF-8 and legacy Windows-1252/Latin-1 PGNs are supported. Auto-save is on by
 default for analysis tabs with a PGN file or database origin: changes are saved
 in place after a short debounce and flushed on tab close, game switch and quit;
 failures pause auto-save for that tab with a non-modal notice offering Save As…
@@ -18,14 +16,12 @@ is an explicit **Save As** that creates a new file and never overwrites an
 existing file or symlink. Recent files, engine paths, board colors, language,
 sound collection/volume, PV lines, report settings (engine, go mode/value,
 reversed, novelty, variations) and shortcuts are saved in a
-separate preview profile (`ec-gpui-preview` in the OS config directory, or
+separate preview profile (`kingfisher-chess-preview` in the OS config directory, or
 `EC_GPUI_PROFILE`). The live tab session is stored in `<profile>/tabs.json`
 and restored on startup. On a first launch with no `preferences.json`, a
 welcome screen offers language and theme selection plus **Start fresh** only.
-There is no automatic import from En Croissant (Tauri) (removed by decision
-2026-12-21): users coming from Tauri add their databases manually, guided by
-the help note on the Databases page (Tauri app-data folder for
-`org.encroissant.app`, `db/` and `puzzles/` subfolders with per-OS paths).
+There is no automatic import from Tauri (removed by decision
+2026-12-21): users load their games as PGN databases.
 Preview→stable profile copy is handled by `profile_migration.rs`. Saved
 engines are never started automatically. There is no in-app update feed.
 
@@ -66,12 +62,12 @@ records, and `assets/vision/` notice/licence texts are embedded in the combined
   paths for dev builds; unit-tested per OS layout).
 - `src/vision_model.rs`, `vision_model_state.rs`, `vision_model_ui.rs`: optional
   ChessQ board-recognition model download (pinned URL/size/SHA-256), temp file
-  + fsync + verification + atomic rename, embedded `assets/vision/` notices,
-  resolution order `EC_VISION_MODEL` → `<profile>/models/…` → debug-only repo
-  path, explicit-consent modal with progress/cancel, and Settings → Data row.
+  - fsync + verification + atomic rename, embedded `assets/vision/` notices,
+    resolution order `EC_VISION_MODEL` → `<profile>/models/…` → debug-only repo
+    path, explicit-consent modal with progress/cancel, and Settings → Data row.
 - `src/sound.rs`: one workspace-wide `ec_sound::SoundPlayer`; SAN cue helper
   and settings application; tests inject a recording sink/manual clock.
-- `src/launch.rs`: CLI / `file://` / `encroissant-preview://` deep-link parsing
+- `src/launch.rs`: CLI / `file://` / `kingfisher-chess-preview://` deep-link parsing
   and the workspace launch inbox (mirrors Tauri's `encroissant://import?url=`
   game import; rejects unsupported hosts/schemes).
 - `src/instance.rs`: single-instance forwarding over a loopback socket with a
@@ -122,7 +118,7 @@ records, and `assets/vision/` notice/licence texts are embedded in the combined
   and positions/logs modals, settings and `practice/decks.json` persistence.
 - `src/board.rs`: combined asset source (pieces and icons) and board helpers.
 - `pages/play.rs`: Play tab (`PlayTab`) and shared `PlayService` Tokio runtime
-  + `ec-game::GameManager`; setup form, clocks, live board and analysis handoff.
+  - `ec-game::GameManager`; setup form, clocks, live board and analysis handoff.
 - `pages/puzzles.rs`: DuckDB puzzle databases through `ec-puzzles`, solving
   flow, persisted puzzle settings/session, puzzle board and the Add Database
   catalog/file dialogs.
@@ -163,7 +159,7 @@ cargo run --locked --release --manifest-path apps/ec-gpui/Cargo.toml -- path/to/
 Or unpack the matching unsigned CI archive and launch `preview/ec-gpui`
 (`ec-gpui.exe` on Windows). The file argument is optional; plain paths,
 `file://` URLs (Linux `%U` desktop launches), `--` and
-`encroissant-preview://import?url=…` deep links are parsed. A second launch
+`kingfisher-chess-preview://import?url=…` deep links are parsed. A second launch
 forwards its arguments to the running instance and exits. On Linux, GPUI uses
 Wayland if `WAYLAND_DISPLAY` is set; unset it to test X11. The file picker
 requires a desktop portal with a file chooser backend.
@@ -172,7 +168,7 @@ Resources resolve through `resources.rs` for packaged `sound/` and the AIX
 extension: `EC_SOUND_DIR` and `EC_AIX_EXTENSION` override; packaged locations
 are beside the executable (Windows/dev), `Contents/Resources` (macOS `.app`),
 `/usr/lib/ec-gpui` (Linux deb/AppImage, plus `$APPDIR`), legacy AIX paths
-`/usr/lib/en-croissant` and `/usr/libexec/en-croissant`, then repo paths for
+`/usr/lib/kingfisher-chess` and `/usr/libexec/kingfisher-chess`, then repo paths for
 development builds. The optional ChessQ model resolves separately
 (`vision_model.rs`): `EC_VISION_MODEL` → `<profile>/models/chessq-lite-v4.safetensors`
 → repository dev copy in debug builds only (never in release).
@@ -358,8 +354,8 @@ development builds. The optional ChessQ model resolves separately
   PV-line defaults and links to the Engines page.
 - **Files** (sidebar **Files**, `files` icon): browses the document directory
   resolved from `<profile>/directories.json` (`document-dir`, written by
-  Settings → Directories) or the default `Documents/EnCroissant` (fallback
-  `~/EnCroissant`). The scan is recursive and sort directories before files
+  Settings → Directories) or the default `Documents/Kingfisher Preview` (fallback
+  `~/Kingfisher Preview`). The scan is recursive and sort directories before files
   alphabetically; PGNs carry optional `.info` sidecars in the Tauri format
   (`{"type":"game|repertoire|tournament|puzzle|other","tags":[]}`) and game
   counts. Search, type filter chips, arrow-key selection, Enter to open in a
@@ -446,7 +442,7 @@ development builds. The optional ChessQ model resolves separately
   About shows the GPUI/OS version, `Based on {name} by {author}` attribution
   and website; Open logs writes and opens `<profile>/logs/ec-gpui.log`. There
   is no in-app update download/install feed: Help → Check for updates opens
-  the newest `gpui-v*` preview or `tempozug-v*` stable release page.
+  the newest `gpui-v*` preview or `kingfisher-chess-v*` stable release page.
 - **Sound**: Settings → **Sound** selects one of `ec_sound::collections()`
   (Futuristic, Lisp, NES, Piano, Robot, SFX, Standard, WoodLand) and a volume
   slider (0–100%, marks at 20/50/80, mouse and arrow/Home/End keys) with
@@ -455,7 +451,6 @@ development builds. The optional ChessQ model resolves separately
   navigation (matching React `makeMove`/`goToNextNode`), Play moves for both
   sides, and puzzle solve/reply/replay; one workspace player owns the throttle
   and decode cache.
-
 
 ## Verify
 
@@ -690,8 +685,9 @@ build and uses an existing binary (useful for testing the script under Xvfb).
 
 If `/Applications/En Croissant.app` exists and is not already running, a
 single non-repeat run also reports the best-effort Tauri cold start (`open -a`
-+ window poll; may need Accessibility permission) and sampled peak RSS (`ps -o
-rss`), clearly labelled as informational.
+
+- window poll; may need Accessibility permission) and sampled peak RSS (`ps -o
+  rss`), clearly labelled as informational.
 
 ### Direct invocation
 
@@ -748,9 +744,9 @@ directory at quit, else `"unknown"`).
   Percentiles use linear interpolation; the >16.7 ms percentage is strictly
   greater than 16.7. Empty categories report `count: 0` and zeroes (pacing
   fields are `null` when the display refresh interval is unknown).
-- **Jitter-tolerant pacing rule**: an interval is *late* when it is longer
+- **Jitter-tolerant pacing rule**: an interval is _late_ when it is longer
   than one refresh period but shorter than two periods minus 1.5 ms; it is
-  merged with the immediately following *fast* interval (shorter than one
+  merged with the immediately following _fast_ interval (shorter than one
   refresh period) when their sum is within ±1.5 ms of an integer multiple `k`
   of the refresh period. The pair contributes one paced interval of `sum / k`
   (for 60 Hz jitter pairs like 22 + 11.3 ms this is 16.67 ms). Genuine
@@ -803,12 +799,23 @@ directory at quit, else `"unknown"`).
   "synthetic_autodrag": false,
   "summary": {
     "dragging_and_analysing": {
-      "count": 1800, "mean_ms": 9.4, "p50_ms": 8.4, "p95_ms": 15.2,
-      "p99_ms": 17.1, "max_ms": 22.0, "pct_over_16_7": 4.2,
-      "cpu_mean_ms": 2.1, "cpu_p50_ms": 1.9, "cpu_p95_ms": 4.0,
-      "cpu_p99_ms": 5.5, "cpu_max_ms": 9.0,
-      "refresh_interval_ms": 8.333, "expected_frames": 1800.0,
-      "missed_frames": 0, "missed_pct": 0.0, "p95_paced_ms": 8.4
+      "count": 1800,
+      "mean_ms": 9.4,
+      "p50_ms": 8.4,
+      "p95_ms": 15.2,
+      "p99_ms": 17.1,
+      "max_ms": 22.0,
+      "pct_over_16_7": 4.2,
+      "cpu_mean_ms": 2.1,
+      "cpu_p50_ms": 1.9,
+      "cpu_p95_ms": 4.0,
+      "cpu_p99_ms": 5.5,
+      "cpu_max_ms": 9.0,
+      "refresh_interval_ms": 8.333,
+      "expected_frames": 1800.0,
+      "missed_frames": 0,
+      "missed_pct": 0.0,
+      "p95_paced_ms": 8.4
     },
     "dragging": { "…": "…" },
     "analysing": { "…": "…" },
@@ -825,7 +832,14 @@ directory at quit, else `"unknown"`).
     }
   },
   "frames": [
-    { "t_ms": 412.3, "interval_ms": 16.7, "cpu_ms": 1.2, "dragging": false, "analysing": false, "scrolling": false }
+    {
+      "t_ms": 412.3,
+      "interval_ms": 16.7,
+      "cpu_ms": 1.2,
+      "dragging": false,
+      "analysing": false,
+      "scrolling": false
+    }
   ]
 }
 ```

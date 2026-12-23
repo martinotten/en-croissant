@@ -1,4 +1,8 @@
-# En Croissant: GPUI migration plan
+# GPUI migration plan
+
+> **Historical.** The React/Tauri app was removed on 2026-12-22
+> ([ADR-016](docs/architecture/09_architecture_decisions.md#adr-016-remove-the-reacttauri-app-before-the-release-gates-pass)).
+> Paths under `src/` and `src-tauri/` refer to the upstream repository.
 
 **Proposal:** Build a second desktop executable alongside the shipping Tauri app.
 Keep React as the release default and behavior reference until the native app
@@ -12,12 +16,12 @@ profiles, read-only inputs, and in-memory edits for this milestone.
 
 ## What moves where
 
-| Current implementation | Proposed owner |
-| --- | --- |
-| `src/domain`, `src/application`, `src/state/store/tree.ts`, chessops | `crates/ec-domain`: pure Rust move tree, PGN semantics, annotations, navigation, undo and training rules. Use the existing shakmaty and pgn-reader dependencies where behavior matches. |
-| `src-tauri/src/main.rs` (`AppState`, `build_specta`), `chess`, `engine`, `game`, `db`, `pgn`, `puzzle`, `vision` | `crates/ec-services`: reusable Rust services, typed requests, errors and events. Extract one use case at a time. Leave Tauri commands, Specta exports and plugin calls in `src-tauri`. |
-| React routes, Mantine, Jotai/Zustand, Mosaic, Chessground, Tiptap and charts | `apps/ec-gpui`: GPUI views, actions, focus, layout, board, editor and plots. Reuse compatible assets and translation catalogs. |
-| Tauri plugins, browser APIs and platform startup | Shell-specific adapters for paths, dialogs, clipboard, audio, URLs, credentials, window state, updates and application lifecycle. |
+| Current implementation                                                                                           | Proposed owner                                                                                                                                                                          |
+| ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/domain`, `src/application`, `src/state/store/tree.ts`, chessops                                             | `crates/ec-domain`: pure Rust move tree, PGN semantics, annotations, navigation, undo and training rules. Use the existing shakmaty and pgn-reader dependencies where behavior matches. |
+| `src-tauri/src/main.rs` (`AppState`, `build_specta`), `chess`, `engine`, `game`, `db`, `pgn`, `puzzle`, `vision` | `crates/ec-services`: reusable Rust services, typed requests, errors and events. Extract one use case at a time. Leave Tauri commands, Specta exports and plugin calls in `src-tauri`.  |
+| React routes, Mantine, Jotai/Zustand, Mosaic, Chessground, Tiptap and charts                                     | `apps/ec-gpui`: GPUI views, actions, focus, layout, board, editor and plots. Reuse compatible assets and translation catalogs.                                                          |
+| Tauri plugins, browser APIs and platform startup                                                                 | Shell-specific adapters for paths, dialogs, clipboard, audio, URLs, credentials, window state, updates and application lifecycle.                                                       |
 
 Use Cargo path dependencies initially so existing Tauri build commands and
 lockfile paths stay valid. Both executables call the same Rust services directly.
@@ -106,12 +110,12 @@ keyboard-only play and screen readers on installed builds.
 
 After phase 2, these areas can proceed independently:
 
-| Area | Acceptance scenario |
-| --- | --- |
-| Databases | Import a PGN into a disposable DuckDB database, search a position, browse players and tournaments, edit a game, export a collection, cancel a long job and reopen. Test legacy conversion on copies. |
-| Play | Start a timed game with an engine, exercise premoves, takeback, resignation and timeout, then close during engine thinking. Verify clocks, sounds and cleanup. |
-| Puzzles and practice | Load a puzzle database, filter themes, solve and resume. Compare review schedules with fixed-time `ts-fsrs` fixtures. |
-| Accounts and imports | Sign in, handle OAuth callback, import Lichess and Chess.com games, retry a failed request and sign out. Verify privacy preferences. |
+| Area                 | Acceptance scenario                                                                                                                                                                                  |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Databases            | Import a PGN into a disposable DuckDB database, search a position, browse players and tournaments, edit a game, export a collection, cancel a long job and reopen. Test legacy conversion on copies. |
+| Play                 | Start a timed game with an engine, exercise premoves, takeback, resignation and timeout, then close during engine thinking. Verify clocks, sounds and cleanup.                                       |
+| Puzzles and practice | Load a puzzle database, filter themes, solve and resume. Compare review schedules with fixed-time `ts-fsrs` fixtures.                                                                                |
+| Accounts and imports | Sign in, handle OAuth callback, import Lichess and Chess.com games, retry a failed request and sign out. Verify privacy preferences.                                                                 |
 
 ## Data migration and rollback
 

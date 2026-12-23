@@ -5,17 +5,13 @@
 //! playback errors never surface to the UI.
 
 use crate::preferences::Preferences;
+#[cfg(test)]
+use ec_sound::MoveCue;
 use ec_sound::SoundPlayer;
 #[cfg(test)]
 use ec_sound::SoundSink;
 use std::path::PathBuf;
 use std::sync::Arc;
-
-/// Returns `(capture, check)` cues from a SAN move, matching the shipping
-/// app's `san.includes("x")` / `san.includes("+")` calls.
-pub(crate) fn san_cue(san: &str) -> (bool, bool) {
-    (san.contains('x'), san.contains('+'))
-}
 
 /// Applies persisted sound preferences to the shared player.
 pub(crate) fn apply_preferences(player: &SoundPlayer, preferences: &Preferences) {
@@ -84,20 +80,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn san_cues_match_react_includes_checks() {
-        assert_eq!(san_cue("e4"), (false, false));
-        assert_eq!(san_cue("exd5"), (true, false));
-        assert_eq!(san_cue("Qh5+"), (false, true));
-        assert_eq!(san_cue("Qxd7+"), (true, true));
-        assert_eq!(san_cue("Qh5#"), (false, false));
-        assert_eq!(san_cue("O-O"), (false, false));
-    }
-
-    #[test]
     fn recording_player_captures_requests_and_throttles() {
         let (player, played, clock) = recording_player();
         player.set_collection("piano");
-        assert!(player.play(true, false));
+        assert!(player.play(MoveCue::from_san("exd5")));
         assert_eq!(played.lock().unwrap().len(), 1);
         {
             let played_guard = played.lock().unwrap();
@@ -107,10 +93,10 @@ mod tests {
             assert_eq!(request.volume, 0.8);
         }
         // 75 ms throttle.
-        assert!(!player.play(false, false));
+        assert!(!player.play(MoveCue::from_san("e4")));
         assert_eq!(played.lock().unwrap().len(), 1);
         clock.advance(std::time::Duration::from_millis(100));
-        assert!(player.play(false, false));
+        assert!(player.play(MoveCue::from_san("e4")));
         assert_eq!(played.lock().unwrap().len(), 2);
     }
 }

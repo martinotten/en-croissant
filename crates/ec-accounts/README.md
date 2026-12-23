@@ -1,7 +1,7 @@
 # ec-accounts
 
 UI-framework-free accounts, OAuth, credential-store and network-import service
-for En Croissant. This is the Phase 3 **Accounts and imports** port of:
+for Kingfisher. This is the Phase 3 **Accounts and imports** port of:
 
 - Rust: `src-tauri/src/oauth.rs` (Lichess OAuth, PKCE, loopback callback) and
   `download_file` in `src-tauri/src/fs.rs`.
@@ -51,20 +51,20 @@ let service = AccountsService::new(
 .with_network_policy(NetworkPolicy::none());
 ```
 
-| Tauri/TS source | Rust API |
-| --- | --- |
-| `execute_command("authenticate")`, `src-tauri/src/oauth.rs` | `AccountsService::start_lichess_auth(username, cancel)` → `PendingLichessAuth { auth_url(), wait() }`, `complete_lichess_auth(pending, cancel)`, `AuthState::authorize_url`, `AuthState::with_config` |
-| `getChessComAccount` / `getLichessAccount` | `AccountsService::lookup_chess_com_account`, `lookup_lichess_account` (adapters: `ChessComAccountAdapter`, `LichessAccountAdapter`; use cases: `lookup_chess_com_account`, `lookup_lichess_account`) |
-| `getStats` | `ec_accounts::get_stats(&ChessComStats)` (`ChessComStatEntry`, Bullet/Blitz/Rapid/Daily order) |
-| `downloadChessCom` | `AccountsService::download_chess_com_games(username, timestamp_ms, cancel)` → `ChessComDownloadReport` (`pgn`, `path`, `filtered_archives`, `fetched_archives`, `games_count`, `failed_archive`) |
-| `downloadLichess` + `tauriLichessDownload` | `AccountsService::download_lichess_games(username, timestamp_ms, games, token, cancel)` → `LichessDownloadReport` (`url`, `total_size`, `path`, `pgn`); `build_lichess_games_url`, `download_lichess_games` + `LichessDownloadPort`, `FileLichessDownloadPort` |
-| `execute_command("download_file")` | `AccountsService::download_file`, free `ec_accounts::download_file(http, id, url, path, token, finalize, total_size, progress, log, cancel)`; `ArchiveKind` detection and `.zip`/`.tar`/`.tar.gz` extraction |
-| `getGameFromUrl`, `getChessComGameFromUrl`, `getLichessGame` | `AccountsService::{get_game_from_url, get_chess_com_game_from_url, get_lichess_game}`, `get_game_from_url`, `get_chess_com_game_from_url`, `ChessComGameAdapter`, `LichessGameAdapter`, `decode_tcn` |
-| `src/utils/lichess/api.tsx` / `explorer.ts` | `get_lichess_games`, `get_master_games`, `get_lichess_games_query_params`, `get_master_games_query_params`, `LichessGamesOptions` (`LichessExplorerOptions`), `MasterGamesOptions` (`MastersExplorerOptions`), `LichessVariant`, `LichessGameSpeed`, `LichessRating`, `PlayerColor`, `PositionData` / `ExplorerResponse`; new `ExplorerClient` (see below); also `get_tablebase_info`, `get_fide_player`, `get_cloud_evaluation` |
-| `src/adapters/tauri/openingLookup.ts` | `get_opening(root, position, lookup)` + `OpeningTreeNode`/`OpeningLookupPort` traits (shell implements lookup using `ec_db::opening::get_opening_from_fens`) |
-| `tauriAccountFiles`, `tauriAccountProgress`, `tauriAccountLog` | `AccountDownloadFilePort` / `LocalAccountFiles`, `ProgressSink` / `ProgressEvent` / `channel_sink`, `LogSink` |
-| `FeedbackPort` messages | `FeedbackSink`, `FeedbackMessage`, `FeedbackText`, `FeedbackTone`, `FeedbackIcon` and constructors (`chess_com_account_not_found`, `chess_com_games_not_found`, …) with the same `Feedback.*` keys/params wire shape |
-| `auth.session` / `src/utils/session.ts` | `LichessSession`, `ChessComSession`, `Session` (`camelCase` serde; `accessToken` is `#[serde(skip)]`) |
+| Tauri/TS source                                                | Rust API                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `execute_command("authenticate")`, `src-tauri/src/oauth.rs`    | `AccountsService::start_lichess_auth(username, cancel)` → `PendingLichessAuth { auth_url(), wait() }`, `complete_lichess_auth(pending, cancel)`, `AuthState::authorize_url`, `AuthState::with_config`                                                                                                                                                                                                                            |
+| `getChessComAccount` / `getLichessAccount`                     | `AccountsService::lookup_chess_com_account`, `lookup_lichess_account` (adapters: `ChessComAccountAdapter`, `LichessAccountAdapter`; use cases: `lookup_chess_com_account`, `lookup_lichess_account`)                                                                                                                                                                                                                             |
+| `getStats`                                                     | `ec_accounts::get_stats(&ChessComStats)` (`ChessComStatEntry`, Bullet/Blitz/Rapid/Daily order)                                                                                                                                                                                                                                                                                                                                   |
+| `downloadChessCom`                                             | `AccountsService::download_chess_com_games(username, timestamp_ms, cancel)` → `ChessComDownloadReport` (`pgn`, `path`, `filtered_archives`, `fetched_archives`, `games_count`, `failed_archive`)                                                                                                                                                                                                                                 |
+| `downloadLichess` + `tauriLichessDownload`                     | `AccountsService::download_lichess_games(username, timestamp_ms, games, token, cancel)` → `LichessDownloadReport` (`url`, `total_size`, `path`, `pgn`); `build_lichess_games_url`, `download_lichess_games` + `LichessDownloadPort`, `FileLichessDownloadPort`                                                                                                                                                                   |
+| `execute_command("download_file")`                             | `AccountsService::download_file`, free `ec_accounts::download_file(http, id, url, path, token, finalize, total_size, progress, log, cancel)`; `ArchiveKind` detection and `.zip`/`.tar`/`.tar.gz` extraction                                                                                                                                                                                                                     |
+| `getGameFromUrl`, `getChessComGameFromUrl`, `getLichessGame`   | `AccountsService::{get_game_from_url, get_chess_com_game_from_url, get_lichess_game}`, `get_game_from_url`, `get_chess_com_game_from_url`, `ChessComGameAdapter`, `LichessGameAdapter`, `decode_tcn`                                                                                                                                                                                                                             |
+| `src/utils/lichess/api.tsx` / `explorer.ts`                    | `get_lichess_games`, `get_master_games`, `get_lichess_games_query_params`, `get_master_games_query_params`, `LichessGamesOptions` (`LichessExplorerOptions`), `MasterGamesOptions` (`MastersExplorerOptions`), `LichessVariant`, `LichessGameSpeed`, `LichessRating`, `PlayerColor`, `PositionData` / `ExplorerResponse`; new `ExplorerClient` (see below); also `get_tablebase_info`, `get_fide_player`, `get_cloud_evaluation` |
+| `src/adapters/tauri/openingLookup.ts`                          | `get_opening(root, position, lookup)` + `OpeningTreeNode`/`OpeningLookupPort` traits (shell implements lookup using `ec_db::opening::get_opening_from_fens`)                                                                                                                                                                                                                                                                     |
+| `tauriAccountFiles`, `tauriAccountProgress`, `tauriAccountLog` | `AccountDownloadFilePort` / `LocalAccountFiles`, `ProgressSink` / `ProgressEvent` / `channel_sink`, `LogSink`                                                                                                                                                                                                                                                                                                                    |
+| `FeedbackPort` messages                                        | `FeedbackSink`, `FeedbackMessage`, `FeedbackText`, `FeedbackTone`, `FeedbackIcon` and constructors (`chess_com_account_not_found`, `chess_com_games_not_found`, …) with the same `Feedback.*` keys/params wire shape                                                                                                                                                                                                             |
+| `auth.session` / `src/utils/session.ts`                        | `LichessSession`, `ChessComSession`, `Session` (`camelCase` serde; `accessToken` is `#[serde(skip)]`)                                                                                                                                                                                                                                                                                                                            |
 
 Errors are plain enums: `AccountsError` (serializes as its display string like
 `ec_db::DbError`), `HttpError` (`Transport`, `Timeout`, `Cancelled`,
@@ -204,8 +204,8 @@ pub trait CredentialStore: Send + Sync {
 ```
 
 - `KeyringCredentialStore::new()` stores entries in the OS credential store
-  under service `org.encroissant.accounts` and user key `lichess:<username>` /
-  `chesscom:<username>`. It uses `keyring = { version = "4.2", default-features
+  under service `io.github.martinotten.kingfisher-chess.accounts` and user key
+  `lichess:<username>` / `chesscom:<username>`. It uses `keyring = { version = "4.2", default-features
   = false, features = ["v1"] }`: macOS Keychain Services, Windows Credential
   Manager, and the pure-Rust `zbus-secret-service` store on Linux/BSD. No
   libdbus or OpenSSL development libraries are needed; at runtime Linux needs
@@ -320,25 +320,25 @@ React's `join(enginesDir, ...engine.path.split("/"))`. Unsafe relative paths
 
 ## Files
 
-| File | Contents |
-| --- | --- |
-| `src/service.rs` | `AccountsService`, builder options, OAuth/session/credential helpers, explorer and download wiring |
-| `src/oauth.rs` | `AuthState`, `LichessOAuthConfig`, `PendingLichessAuth`, PKCE/CSRF, loopback callback server, token exchange |
-| `src/credentials.rs` | `CredentialStore`, `InMemoryCredentialStore`, `KeyringCredentialStore`, `AccountProvider` |
-| `src/http.rs` | `HttpHeaders`, `HttpRequest`, `HttpResponse`, `HttpStream`, `HttpClient`, `ReqwestHttpClient`, `NetworkClient`, retry/rate-limit policies |
-| `src/feedback.rs`, `src/ports.rs` | `FeedbackSink`/messages, `LogSink`, `ProgressSink`/`ProgressEvent`/`channel_sink`, file and Lichess download ports |
-| `src/secret.rs`, `src/cancel.rs`, `src/error.rs` | Redacted `AccessToken`, `CancelToken`, `AccountsError`/`HttpError` |
-| `src/models.rs` | Lichess/Chess.com account, session, result and report DTOs |
-| `src/accounts.rs` | Account/archive adapters, lookup/download use cases, `FileLichessDownloadPort` |
-| `src/network.rs` | TCN decoder, Chess.com/Lichess game adapters, `getGameFromUrl` |
-| `src/lichess.rs` | Explorer query builders/options validation/defaults, `ExplorerOpening`, explorer/tablebase/FIDE/cloud-eval HTTP |
-| `src/explorer.rs` | `ExplorerClient`, endpoint/URL builders, response parser, `ExplorerError`, TTL/LRU cache policy |
-| `src/download.rs` | Streaming `download_file`, archive detection/extraction, `unzip_file`, `extract_archive_file` |
-| `src/catalog.rs` | Puzzle/database/engine catalog fetch DTOs, platform/BMI2 helpers, safe temp-file install helpers and `CatalogClient` |
-| `src/opening.rs` | Pure `get_opening` FEN walker + `OpeningTreeNode`/`OpeningLookupPort` |
-| `src/headers.rs`, `src/lib.rs` | `apiHeaders`/user-agent helpers and re-exports |
-| `fixtures/*` | Recorded JSON/HTML fixtures copied from the TS tests or fetched once from the live explorer |
-| `tests/{accounts,network,service,catalog,explorer}.rs`, `tests/common/mod.rs` | Ported TS cases + OAuth/reqwest/retry/cancellation/service, catalog install and explorer client/cache/error integration tests |
+| File                                                                          | Contents                                                                                                                                  |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/service.rs`                                                              | `AccountsService`, builder options, OAuth/session/credential helpers, explorer and download wiring                                        |
+| `src/oauth.rs`                                                                | `AuthState`, `LichessOAuthConfig`, `PendingLichessAuth`, PKCE/CSRF, loopback callback server, token exchange                              |
+| `src/credentials.rs`                                                          | `CredentialStore`, `InMemoryCredentialStore`, `KeyringCredentialStore`, `AccountProvider`                                                 |
+| `src/http.rs`                                                                 | `HttpHeaders`, `HttpRequest`, `HttpResponse`, `HttpStream`, `HttpClient`, `ReqwestHttpClient`, `NetworkClient`, retry/rate-limit policies |
+| `src/feedback.rs`, `src/ports.rs`                                             | `FeedbackSink`/messages, `LogSink`, `ProgressSink`/`ProgressEvent`/`channel_sink`, file and Lichess download ports                        |
+| `src/secret.rs`, `src/cancel.rs`, `src/error.rs`                              | Redacted `AccessToken`, `CancelToken`, `AccountsError`/`HttpError`                                                                        |
+| `src/models.rs`                                                               | Lichess/Chess.com account, session, result and report DTOs                                                                                |
+| `src/accounts.rs`                                                             | Account/archive adapters, lookup/download use cases, `FileLichessDownloadPort`                                                            |
+| `src/network.rs`                                                              | TCN decoder, Chess.com/Lichess game adapters, `getGameFromUrl`                                                                            |
+| `src/lichess.rs`                                                              | Explorer query builders/options validation/defaults, `ExplorerOpening`, explorer/tablebase/FIDE/cloud-eval HTTP                           |
+| `src/explorer.rs`                                                             | `ExplorerClient`, endpoint/URL builders, response parser, `ExplorerError`, TTL/LRU cache policy                                           |
+| `src/download.rs`                                                             | Streaming `download_file`, archive detection/extraction, `unzip_file`, `extract_archive_file`                                             |
+| `src/catalog.rs`                                                              | Puzzle/database/engine catalog fetch DTOs, platform/BMI2 helpers, safe temp-file install helpers and `CatalogClient`                      |
+| `src/opening.rs`                                                              | Pure `get_opening` FEN walker + `OpeningTreeNode`/`OpeningLookupPort`                                                                     |
+| `src/headers.rs`, `src/lib.rs`                                                | `apiHeaders`/user-agent helpers and re-exports                                                                                            |
+| `fixtures/*`                                                                  | Recorded JSON/HTML fixtures copied from the TS tests or fetched once from the live explorer                                               |
+| `tests/{accounts,network,service,catalog,explorer}.rs`, `tests/common/mod.rs` | Ported TS cases + OAuth/reqwest/retry/cancellation/service, catalog install and explorer client/cache/error integration tests             |
 
 ## Tests
 

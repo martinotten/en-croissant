@@ -1,4 +1,4 @@
-//! Shared non-UI services for En Croissant shells.
+//! Shared non-UI services for Kingfisher shells.
 //!
 //! Phase 1 exposes the non-blocking UCI analysis stream consumed by the GPUI
 //! client. Tauri keeps its existing command and binding surface.
@@ -6,6 +6,9 @@
 mod analysis;
 pub mod game_analysis;
 pub mod report;
+#[cfg(all(test, unix))]
+#[path = "../tests/support/mod.rs"]
+mod test_support;
 pub mod uci;
 #[cfg(feature = "vision")]
 pub mod vision;

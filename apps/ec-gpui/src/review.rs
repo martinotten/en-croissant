@@ -115,6 +115,8 @@ pub(crate) struct ReportJob {
     pub(crate) id: u64,
     pub(crate) target: Entity<Document>,
     pub(crate) token: CancelToken,
+    /// Main line the engine analyses; the tree may change meanwhile.
+    analysed_fens: Vec<String>,
     pub(crate) total: usize,
     pub(crate) done: usize,
     pub(crate) progress: f32,
@@ -215,17 +217,6 @@ pub(crate) fn mainline_uci_moves(tree: &Tree) -> Vec<String> {
         id = next;
     }
     moves
-}
-
-fn mainline_node_count(tree: &Tree) -> usize {
-    let nodes = tree.nodes();
-    let mut count = 1usize;
-    let mut id = 0usize;
-    while let Some(&next) = nodes[id].children.first() {
-        count += 1;
-        id = next;
-    }
-    count
 }
 
 impl Workspace {
@@ -435,12 +426,12 @@ impl Workspace {
         }
         let reference_path = self.report_reference_db();
         let annotate_novelties = novelty && reference_path.is_some();
-        let (root_fen, moves, total) = {
+        let (root_fen, moves, analysed_fens) = {
             let tree = self.tree(cx);
             (
                 tree.nodes()[0].fen.clone(),
                 mainline_uci_moves(tree),
-                mainline_node_count(tree),
+                tree.mainline_fens(),
             )
         };
         let settings = ReportSettings {
@@ -473,7 +464,8 @@ impl Workspace {
             id: job_id,
             target: target.clone(),
             token: token.clone(),
-            total,
+            total: analysed_fens.len(),
+            analysed_fens,
             done: 0,
             progress: 0.0,
             show_variations: variations,
@@ -640,11 +632,14 @@ impl Workspace {
             Ok(report) => {
                 let steps: Vec<AnalysisStep> = report.iter().map(AnalysisStep::from).collect();
                 let target = job.target.clone();
+                let mut complete = true;
                 let changed = target.update(cx, |doc, _| {
                     let mut changed = false;
                     let _ = doc.edit(|tree| {
+                        let matching = tree.matching_analysis(&steps, &job.analysed_fens);
+                        complete = matching.len() == steps.len();
                         changed = tree.apply_analysis(
-                            &steps,
+                            matching,
                             ApplyOptions {
                                 show_variations: job.show_variations,
                             },
@@ -669,7 +664,12 @@ impl Workspace {
                 {
                     self.report_error = None;
                 }
-                self.message = t("Report generated").to_string();
+                self.message = if complete {
+                    t("Report generated").to_string()
+                } else {
+                    t("The moves changed during the report. Only the unchanged part was evaluated.")
+                        .to_string()
+                };
                 cx.notify();
             }
             Err(failure) => match failure {
@@ -1264,7 +1264,7 @@ mod tests {
                 "e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6", "e1g1"
             ]
         );
-        assert_eq!(mainline_node_count(&tree), 10);
+        assert_eq!(tree.mainline_fens().len(), 10);
     }
 
     #[test]
@@ -1282,19 +1282,12 @@ mod tests {
 #[cfg(all(test, unix))]
 mod flow_tests {
     use super::*;
+    use crate::acceptance::write_script;
     use crate::bind_keys;
     use crate::pages::engines::EngineProfile;
     use gpui::{App, Entity, TestAppContext, VisualTestContext};
-    use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
-
-    fn write_script(dir: &Path, name: &str, body: &str) -> PathBuf {
-        let path = dir.join(name);
-        std::fs::write(&path, body).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        path
-    }
 
     fn report_engine(dir: &Path) -> PathBuf {
         write_script(
@@ -1565,6 +1558,69 @@ done
         workspace.update(cx, |view, cx| {
             assert_eq!(*view.tree(cx), before);
             assert!(view.report_error.is_none());
+        });
+    }
+
+    #[gpui::test]
+    fn moves_changed_during_a_report_keep_foreign_evals_out(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let script = slow_report_engine(scratch.path());
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        workspace.update(cx, |view, cx| {
+            seed_engine(view, "slow", "Slow Engine", script);
+            view.play("e4", cx);
+            view.play("e5", cx);
+        });
+        cx.simulate_keystrokes("f12");
+        cx.run_until_parked();
+        click(cx, "report-analyze");
+        wait_until(cx, &workspace, |view, _| !view.report_jobs.is_empty());
+        workspace.update(cx, |view, cx| {
+            view.documents[0].update(cx, |doc, _| {
+                doc.replace_tree_undoable(Tree::parse("1. e4 c5 2. Nf3 *").unwrap());
+            });
+        });
+        wait_until(cx, &workspace, |view, _| view.report_jobs.is_empty());
+        workspace.update(cx, |view, cx| {
+            let evals: Vec<bool> = view
+                .tree(cx)
+                .nodes()
+                .iter()
+                .map(|node| ec_domain::report::node_score(node).is_some())
+                .collect();
+            // The start position was analysed. The scripted engine has no
+            // legal line for Black after 1.e4, and 1...c5 was never analysed.
+            assert_eq!(evals, [true, false, false, false]);
+            assert_eq!(
+                view.message,
+                t("The moves changed during the report. Only the unchanged part was evaluated.")
+            );
+        });
+    }
+
+    #[gpui::test]
+    fn applying_a_new_position_cancels_the_report(cx: &mut TestAppContext) {
+        let profile = tempfile::tempdir().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let script = slow_report_engine(scratch.path());
+        let (workspace, cx) = open_workspace(cx, profile.path());
+        workspace.update(cx, |view, cx| {
+            seed_engine(view, "slow", "Slow Engine", script);
+            view.play("e4", cx);
+        });
+        cx.simulate_keystrokes("f12");
+        cx.run_until_parked();
+        click(cx, "report-analyze");
+        wait_until(cx, &workspace, |view, _| !view.report_jobs.is_empty());
+        workspace.update(cx, |view, cx| {
+            let token = view.report_jobs[0].token.clone();
+            view.setup_board = crate::setup::Setup::new("4k3/8/8/8/8/8/8/4K2R w K - 0 1");
+            view.setup_board.in_place_target = Some(view.documents[0].clone());
+            view.setup_apply(cx);
+            assert!(token.is_cancelled());
+            assert!(view.report_jobs.is_empty());
+            assert_eq!(view.tree(cx).nodes().len(), 1);
         });
     }
 

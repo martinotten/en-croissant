@@ -13,7 +13,7 @@
 - **Migration and release path.** React/Tauri stays the release default until
   functional parity, installed-build, preview-profile migration/rollback and
   performance gates are green. Only then does the native app become the default (stable channel
-  **Tempozug**). As soon as parity is reached the default switches to GPUI and
+  **Kingfisher**). As soon as parity is reached the default switches to GPUI and
   the React frontend, bindings and Tauri packaging are removed; there is no
   Tauri fallback window and no planned return to Tauri (maintainer decision,
   2026-12-21) ([`GPUI-MIGRATION.md`](../../GPUI-MIGRATION.md),
@@ -34,10 +34,10 @@
 - **Release control.** Tauri releases are built by `.github/workflows/release.yml`
   on `v*` tags and own that tag namespace, updater keys and update feed.
   Preview GPUI releases build from `gpui-v*` tags and attach installers to a
-  **draft** GitHub release; publishing the draft is manual. Stable Tempozug
+  **draft** GitHub release; publishing the draft is manual. Stable Kingfisher
   releases are **manual only** (`workflow_dispatch` with `channel: stable`) and
-  must use the `tempozug-v*` tag prefix; there is intentionally no automatic
-  `tempozug-v*` trigger yet. The workflow guard rejects stable packaging while
+  must use the `kingfisher-chess-v*` tag prefix; there is intentionally no automatic
+  `kingfisher-chess-v*` trigger yet. The workflow guard rejects stable packaging while
   `STABLE_IDENTITY_PENDING` is true or placeholders are reintroduced
   ([`.github/workflows/gpui-release.yml`](../../.github/workflows/gpui-release.yml),
   [packaging](../gpui/packaging.md#default-switch)).
@@ -47,10 +47,8 @@
   `gpui/stream-c`, `gpui/perf`, see [Teams](10_teams.md)). Stream work is
   merged into `master` locally and the stream branches are fast-forwarded to
   `master` afterwards.
-- **User-only gates and decisions.** Registering `tempozug.app` and the Lichess
-  OAuth client `app.tempozug.desktop`, renaming the GitHub repository
-  `martinotten/en-croissant` → `martinotten/tempozug`, the TMview trademark
-  check for "Tempozug", signing secrets, installed-build checks on real
+- **User-only gates and decisions.** Checking the Lichess
+  sign-in with client id `io.github.martinotten.kingfisher-chess`, signing secrets, installed-build checks on real
   hardware and performance runs require the maintainer
   ([packaging](../gpui/packaging.md#when-the-final-stable-name-is-chosen),
   [parity checklist](../gpui/parity-checklist.md#default-switch-readiness)).
@@ -91,15 +89,13 @@
   that coalesces evaluations but keeps terminal results). Saved engines are
   never started automatically; only the active tab runs analysis and the user
   selects engines for analysis, play or reports.
-- **Compatibility with existing profile formats and PGN.** En Croissant
-  (Tauri) import/export was removed by decision 2026-12-21
+- **Compatibility with existing profile formats and PGN.** Tauri import/export was removed by decision 2026-12-21
   ([ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant));
-  the Tauri profile is never read or written and users add old databases
-  manually via the Databases help note/Open database. Existing preview profile
+  the Tauri profile is never read or written and users load their games as PGN
+  databases. Existing preview profile
   JSON stays loadable: `preferences.json` (including play preference types),
   `tabs.json` v1/v2 and layout, `databases.json`, `puzzles.json`, and
-  `practice/` stores, while the keychain service `org.encroissant.accounts`
-  and upstream catalog hosts are kept for now
+  `practice/` stores, while upstream catalog hosts are kept for now
   ([ADR-006](../architecture/09_architecture_decisions.md),
   [ADR-008](../architecture/09_architecture_decisions.md)). PGN round-trip
   parity is checked against fixtures exported from the TypeScript
@@ -115,12 +111,12 @@
   [`apps/ec-gpui/src/save.rs`](../../apps/ec-gpui/src/save.rs)).
 - **Separate identity per channel.** A build-time flag
   `EC_GPUI_CHANNEL=preview|stable` (default `preview`) selects the product
-  identity. Preview is `org.encroissant.preview` / `ec-gpui-preview` /
-  `encroissant-preview://` / `gpui-v*`; stable is **Tempozug**
-  (`app.tempozug.desktop` / profile `tempozug` / `tempozug://` / package
-  `tempozug` / repo `martinotten/tempozug` / `tempozug-v*`). Neither reuses
-  Tauri's `org.encroissant.app`, `En Croissant` or `encroissant://`. Network
-  identity (User-Agent `Tempozug/<version> (repo)`, OAuth id) lives in
+  identity. Preview is `io.github.martinotten.kingfisher-chess.preview` / `kingfisher-chess-preview` /
+  `kingfisher-chess-preview://` / `gpui-v*`; stable is **Kingfisher**
+  (`io.github.martinotten.kingfisher-chess` / profile `kingfisher-chess` / `kingfisher-chess://` / package
+  `kingfisher-chess` / repo `martinotten/kingfisher-chess` / `kingfisher-chess-v*`). Neither reuses
+  the identity of the upstream app. Network
+  identity (User-Agent `Kingfisher/<version> (repo)`, OAuth id) lives in
   [`crates/ec-accounts/src/brand.rs`](../../crates/ec-accounts/src/brand.rs)
   ([ADR-006](../architecture/09_architecture_decisions.md)).
 - **Asset licences.** Only assets with recorded licence notices are bundled:

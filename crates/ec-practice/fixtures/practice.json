@@ -174,9 +174,7 @@
     {
       "name": "white-start-after-e4",
       "color": "white",
-      "start": [
-        0
-      ],
+      "start": [0],
       "positions": [
         {
           "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
@@ -267,10 +265,7 @@
     {
       "name": "black-start-after-e4-e5",
       "color": "black",
-      "start": [
-        0,
-        0
-      ],
+      "start": [0, 0],
       "positions": [
         {
           "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
@@ -333,11 +328,7 @@
     {
       "name": "white-start-after-e4-e5-nf3",
       "color": "white",
-      "start": [
-        0,
-        0,
-        0
-      ],
+      "start": [0, 0, 0],
       "positions": [
         {
           "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
@@ -779,10 +770,7 @@
             "streak": 0,
             "bestStreak": 0
           },
-          "practicePath": [
-            0,
-            0
-          ],
+          "practicePath": [0, 0],
           "deck": {
             "positions": [
               {
@@ -897,10 +885,7 @@
             "streak": 0,
             "bestStreak": 0
           },
-          "practicePath": [
-            0,
-            0
-          ],
+          "practicePath": [0, 0],
           "deck": {
             "positions": [
               {
@@ -1013,12 +998,7 @@
             "streak": 1,
             "bestStreak": 1
           },
-          "practicePath": [
-            0,
-            0,
-            0,
-            0
-          ],
+          "practicePath": [0, 0, 0, 0],
           "deck": {
             "positions": [
               {
@@ -1147,12 +1127,7 @@
             "streak": 1,
             "bestStreak": 1
           },
-          "practicePath": [
-            0,
-            0,
-            0,
-            0
-          ],
+          "practicePath": [0, 0, 0, 0],
           "deck": {
             "positions": [
               {
@@ -1279,14 +1254,7 @@
             "streak": 2,
             "bestStreak": 2
           },
-          "practicePath": [
-            0,
-            0,
-            0,
-            0,
-            0,
-            1
-          ],
+          "practicePath": [0, 0, 0, 0, 0, 1],
           "deck": {
             "positions": [
               {
@@ -1428,14 +1396,7 @@
             "streak": 2,
             "bestStreak": 2
           },
-          "practicePath": [
-            0,
-            0,
-            0,
-            0,
-            0,
-            1
-          ],
+          "practicePath": [0, 0, 0, 0, 0, 1],
           "deck": {
             "positions": [
               {
@@ -1575,10 +1536,7 @@
             "streak": 3,
             "bestStreak": 3
           },
-          "practicePath": [
-            0,
-            0
-          ],
+          "practicePath": [0, 0],
           "deck": {
             "positions": [
               {
@@ -1734,10 +1692,7 @@
             "streak": 0,
             "bestStreak": 3
           },
-          "practicePath": [
-            0,
-            0
-          ],
+          "practicePath": [0, 0],
           "deck": {
             "positions": [
               {
@@ -1901,12 +1856,7 @@
             "streak": 0,
             "bestStreak": 3
           },
-          "practicePath": [
-            0,
-            0,
-            0,
-            0
-          ],
+          "practicePath": [0, 0, 0, 0],
           "deck": {
             "positions": [
               {
@@ -2073,12 +2023,7 @@
             "streak": 0,
             "bestStreak": 3
           },
-          "practicePath": [
-            0,
-            0,
-            0,
-            0
-          ],
+          "practicePath": [0, 0, 0, 0],
           "deck": {
             "positions": [
               {
@@ -2243,10 +2188,7 @@
             "streak": 1,
             "bestStreak": 3
           },
-          "practicePath": [
-            0,
-            0
-          ],
+          "practicePath": [0, 0],
           "deck": {
             "positions": [
               {
@@ -2681,23 +2623,13 @@
           },
           "stats": {
             "mode": "full",
-            "remainingPositions": [
-              0,
-              1,
-              2,
-              3,
-              4,
-              5
-            ],
+            "remainingPositions": [0, 1, 2, 3, 4, 5],
             "correct": 0,
             "incorrect": 0,
             "streak": 0,
             "bestStreak": 0
           },
-          "practicePath": [
-            0,
-            0
-          ],
+          "practicePath": [0, 0],
           "deck": {
             "positions": [
               {
@@ -2806,23 +2738,13 @@
           },
           "stats": {
             "mode": "full",
-            "remainingPositions": [
-              0,
-              1,
-              2,
-              3,
-              4,
-              5
-            ],
+            "remainingPositions": [0, 1, 2, 3, 4, 5],
             "correct": 0,
             "incorrect": 0,
             "streak": 0,
             "bestStreak": 0
           },
-          "practicePath": [
-            0,
-            0
-          ],
+          "practicePath": [0, 0],
           "deck": {
             "positions": [
               {
@@ -2928,24 +2850,13 @@
           },
           "stats": {
             "mode": "full",
-            "remainingPositions": [
-              1,
-              2,
-              3,
-              4,
-              5
-            ],
+            "remainingPositions": [1, 2, 3, 4, 5],
             "correct": 1,
             "incorrect": 0,
             "streak": 1,
             "bestStreak": 1
           },
-          "practicePath": [
-            0,
-            0,
-            0,
-            0
-          ],
+          "practicePath": [0, 0, 0, 0],
           "deck": {
             "positions": [
               {
@@ -3055,24 +2966,13 @@
           },
           "stats": {
             "mode": "full",
-            "remainingPositions": [
-              1,
-              2,
-              3,
-              4,
-              5
-            ],
+            "remainingPositions": [1, 2, 3, 4, 5],
             "correct": 1,
             "incorrect": 1,
             "streak": 0,
             "bestStreak": 1
           },
-          "practicePath": [
-            0,
-            0,
-            0,
-            0
-          ],
+          "practicePath": [0, 0, 0, 0],
           "deck": {
             "positions": [
               {
@@ -3178,25 +3078,13 @@
           },
           "stats": {
             "mode": "full",
-            "remainingPositions": [
-              2,
-              3,
-              4,
-              5
-            ],
+            "remainingPositions": [2, 3, 4, 5],
             "correct": 1,
             "incorrect": 1,
             "streak": 0,
             "bestStreak": 1
           },
-          "practicePath": [
-            0,
-            0,
-            0,
-            0,
-            0,
-            1
-          ],
+          "practicePath": [0, 0, 0, 0, 0, 1],
           "deck": {
             "positions": [
               {
@@ -3305,25 +3193,13 @@
           },
           "stats": {
             "mode": "full",
-            "remainingPositions": [
-              2,
-              3,
-              4,
-              5
-            ],
+            "remainingPositions": [2, 3, 4, 5],
             "correct": 1,
             "incorrect": 1,
             "streak": 0,
             "bestStreak": 1
           },
-          "practicePath": [
-            0,
-            0,
-            0,
-            0,
-            0,
-            1
-          ],
+          "practicePath": [0, 0, 0, 0, 0, 1],
           "deck": {
             "positions": [
               {
@@ -3429,20 +3305,13 @@
           },
           "stats": {
             "mode": "full",
-            "remainingPositions": [
-              3,
-              4,
-              5
-            ],
+            "remainingPositions": [3, 4, 5],
             "correct": 2,
             "incorrect": 1,
             "streak": 1,
             "bestStreak": 1
           },
-          "practicePath": [
-            0,
-            1
-          ],
+          "practicePath": [0, 1],
           "deck": {
             "positions": [
               {
@@ -3548,21 +3417,13 @@
           },
           "stats": {
             "mode": "full",
-            "remainingPositions": [
-              4,
-              5
-            ],
+            "remainingPositions": [4, 5],
             "correct": 2,
             "incorrect": 1,
             "streak": 1,
             "bestStreak": 1
           },
-          "practicePath": [
-            0,
-            1,
-            0,
-            0
-          ],
+          "practicePath": [0, 1, 0, 0],
           "deck": {
             "positions": [
               {
@@ -3662,9 +3523,7 @@
       "position": [],
       "practicePath": null,
       "expected": {
-        "position": [
-          0
-        ],
+        "position": [0],
         "sound": {
           "capture": false,
           "check": false
@@ -3674,38 +3533,25 @@
     {
       "name": "drill-branch",
       "position": [],
-      "practicePath": [
-        1
-      ],
+      "practicePath": [1],
       "expected": {
         "position": []
       }
     },
     {
       "name": "practice-boundary",
-      "position": [
-        1
-      ],
-      "practicePath": [
-        1
-      ],
+      "position": [1],
+      "practicePath": [1],
       "expected": {
-        "position": [
-          1
-        ]
+        "position": [1]
       }
     },
     {
       "name": "stale-position",
-      "position": [
-        4
-      ],
+      "position": [4],
       "practicePath": null,
       "expected": {
-        "position": [
-          4,
-          0
-        ],
+        "position": [4, 0],
         "sound": {
           "capture": false,
           "check": false

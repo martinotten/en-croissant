@@ -1,62 +1,34 @@
 // Quality metrics, collected per file and rule so the ratchet can compare them with the baseline.
 // The parsers are pure (unit-tested in quality.test.mjs); the collectors run the tools.
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 
 // direction "max": a count of violations, may only go down. "min": a percentage, may only go up.
 export const METRICS = {
-  oxlint: { area: "ts", direction: "max" },
-  "tsc-strict": { area: "ts", direction: "max" },
-  suppressions: { area: "ts", direction: "max" },
-  duplication: { area: "ts", direction: "max" },
-  "coverage-ts": { area: "ts", direction: "min" },
-  clippy: { area: "rust", direction: "max" },
-  "rust-suppressions": { area: "rust", direction: "max" },
-  "coverage-rust": { area: "rust", direction: "min" },
+  clippy: { direction: "max" },
+  "rust-suppressions": { direction: "max" },
+  "coverage-rust": { direction: "min" },
 };
 
-export const AREAS = ["ts", "rust"];
-
-const TS_ROOTS = ["src", "e2e", "scripts"];
-const TS_EXT = /\.(ts|tsx|mjs|js)$/;
-const TS_EXCLUDE =
-  /(^|\/)(node_modules|fixtures)\/|^src\/bindings\/generated\.ts$|^src\/routeTree\.gen\.ts$/;
+// The native app and every shared crate. There is no Cargo workspace, so each is measured alone.
+export const crates = () => [
+  "apps/ec-gpui",
+  ...readdirSync("crates")
+    .filter((name) => existsSync(`crates/${name}/Cargo.toml`))
+    .sort()
+    .map((name) => `crates/${name}`),
+];
+export const COVERAGE_DIR = "coverage/rust";
 
 function bump(counts, file, rule) {
   counts[file] ??= {};
   counts[file][rule] = (counts[file][rule] ?? 0) + 1;
 }
 
-export function parseOxlintJson(text) {
-  const counts = {};
-  for (const d of JSON.parse(text).diagnostics ?? []) bump(counts, d.filename, d.code);
-  return counts;
-}
-
-export function parseTscOutput(text) {
-  const counts = {};
-  for (const m of text.matchAll(/^(.+?)\(\d+,\d+\): error (TS\d+):/gm)) bump(counts, m[1], m[2]);
-  return counts;
-}
-
 // A suppression is justified when it carries a reason:
-//   // oxlint-disable-next-line rule -- reason      // @ts-expect-error reason
-//   // Stryker disable next-line all: reason        // v8 ignore next -- reason
 //   #[allow(clippy::x, reason = "...")]             #[expect(clippy::x, reason = "...")]
-const TS_SUPPRESSION =
-  /(?:eslint|oxlint)-disable(?:-next-line|-line)?|@ts-(?:ignore|expect-error|nocheck)|Stryker disable|(?:v8|c8|istanbul) ignore/;
 const RUST_SUPPRESSION = /#!?\[(?:allow|expect)\(|#\[mutants::skip\]/;
-
-export function tsSuppressionJustified(line) {
-  const m = line.match(TS_SUPPRESSION);
-  if (!m) return true;
-  const rest = line.slice(m.index + m[0].length);
-  if (m[0].startsWith("@ts-")) return /^\s*[-:]?\s*\w.{8,}/.test(rest);
-  if (m[0] === "Stryker disable") return /:\s*\S.{8,}/.test(rest);
-  return /\s--\s+\S.{8,}/.test(rest);
-}
 
 // The whole attribute starting at line i: rustfmt wraps long ones over several lines.
 function rustAttribute(lines, i) {
@@ -69,69 +41,20 @@ function rustSuppressionJustified(lines, i) {
   return /reason\s*=\s*"[^"]{8,}"/.test(rustAttribute(lines, i));
 }
 
-// Only comments suppress in TS; the same words in code or a string literal (this scanner) do not.
-function isSuppression(line, kind) {
-  const pattern = kind === "rust" ? RUST_SUPPRESSION : TS_SUPPRESSION;
-  if (!pattern.test(line)) return false;
-  const before = line.slice(0, line.search(pattern));
-  return kind === "rust" ? !/\/\//.test(before) : /\/\/|\/\*|^\s*\*/.test(before);
+function isSuppression(line) {
+  const at = line.search(RUST_SUPPRESSION);
+  return at >= 0 && !line.slice(0, at).includes("//");
 }
 
-export function scanSuppressions(file, text, kind) {
+export function scanSuppressions(file, text) {
   const found = { unjustified: 0, justified: [] };
   const lines = text.split("\n");
   lines.forEach((line, i) => {
-    if (!isSuppression(line, kind)) return;
-    const ok = kind === "rust" ? rustSuppressionJustified(lines, i) : tsSuppressionJustified(line);
-    if (ok) found.justified.push(`${file}:${i + 1}`);
+    if (!isSuppression(line)) return;
+    if (rustSuppressionJustified(lines, i)) found.justified.push(`${file}:${i + 1}`);
     else found.unjustified++;
   });
   return found;
-}
-
-// Duplicated code: every window of `window` consecutive normalized lines that also appears
-// elsewhere. The count per file is the number of its lines inside such windows.
-const normalize = (l) => l.trim().replace(/\s+/g, " ");
-const IGNORED_LINE = /^(\/\/|\*|\/\*|import |} from |export \{)/;
-
-function codeLines(text) {
-  return text
-    .split("\n")
-    .map((l, i) => ({ t: normalize(l), n: i }))
-    .filter((l) => l.t && !IGNORED_LINE.test(l.t));
-}
-
-// hash of each window -> where it occurs
-function windows(files, { window, minChars }) {
-  const seen = new Map();
-  for (const { file, text } of files) {
-    const code = codeLines(text);
-    for (let i = 0; i + window <= code.length; i++) {
-      const chunk = code
-        .slice(i, i + window)
-        .map((l) => l.t)
-        .join("\n");
-      if (chunk.length < minChars) continue;
-      const h = createHash("sha1").update(chunk).digest("hex");
-      if (!seen.has(h)) seen.set(h, []);
-      seen.get(h).push({ file, from: code[i].n, to: code[i + window - 1].n });
-    }
-  }
-  return seen;
-}
-
-export function findDuplication(files, { window = 10, minChars = 200 } = {}) {
-  const dupLines = new Map();
-  for (const hits of windows(files, { window, minChars }).values()) {
-    if (hits.length < 2) continue;
-    for (const { file, from, to } of hits) {
-      if (!dupLines.has(file)) dupLines.set(file, new Set());
-      for (let n = from; n <= to; n++) dupLines.get(file).add(n);
-    }
-  }
-  const out = {};
-  for (const [file, set] of dupLines) out[file] = { "duplicated-lines": set.size };
-  return out;
 }
 
 // One clippy warning from a `--message-format=json` line, or null.
@@ -141,11 +64,11 @@ function clippyWarning(line) {
   const m = msg.reason === "compiler-message" ? msg.message : null;
   if (m?.level !== "warning" || !m.code?.code) return null;
   const span = m.spans.find((s) => s.is_primary) ?? m.spans[0];
-  if (!span || span.file_name.startsWith("/")) return null; // dependencies and std
+  if (!span || /^(\/|\.\.)/.test(span.file_name)) return null; // dependencies and std
   return { code: m.code.code, file: span.file_name, at: `${span.line_start}:${span.column_start}` };
 }
 
-export function parseClippyJson(text, prefix = "src-tauri/") {
+export function parseClippyJson(text, prefix) {
   const counts = {};
   const seen = new Set();
   for (const line of text.split("\n")) {
@@ -160,23 +83,12 @@ export function parseClippyJson(text, prefix = "src-tauri/") {
 
 const round = (n) => Math.round(n * 100) / 100;
 
-export function parseVitestSummary(text) {
-  const t = JSON.parse(text).total;
-  return {
-    "*": Object.fromEntries(
-      ["lines", "branches", "functions", "statements"].map((k) => [k, round(t[k].pct)]),
-    ),
-  };
-}
-
 export function parseLlvmCovSummary(text) {
   const t = JSON.parse(text).data[0].totals;
   return {
-    "*": {
-      lines: round(t.lines.percent),
-      functions: round(t.functions.percent),
-      regions: round(t.regions.percent),
-    },
+    lines: round(t.lines.percent),
+    functions: round(t.functions.percent),
+    regions: round(t.regions.percent),
   };
 }
 
@@ -188,78 +100,47 @@ function run(cmd, args, opts = {}) {
   return r;
 }
 
-export function listFiles(roots, ext, exclude) {
+function listFiles(roots) {
   const r = run("git", ["ls-files", "--cached", "--others", "--exclude-standard", ...roots]);
-  return r.stdout.split("\n").filter((f) => f && ext.test(f) && !exclude.test(f) && existsSync(f));
+  return r.stdout.split("\n").filter((f) => f.endsWith(".rs") && existsSync(f));
 }
 
-export function collectTs(config, { coverageSummary = "coverage/coverage-summary.json" } = {}) {
-  const values = {};
-  const lint = run("pnpm", [
-    "exec",
-    "oxlint",
-    "-c",
-    "quality/oxlintrc.json",
-    "--type-aware",
-    "-f",
-    "json",
-    // Generated code and fixtures that must fail; the list lives in quality/config.json so the guard
-    // sees it (oxlint's own ignorePatterns resolve against the config directory).
-    ...config.oxlintIgnore.flatMap((p) => ["--ignore-pattern", p]),
-    ...TS_ROOTS,
-  ]);
-  if (!lint.stdout.trim().startsWith("{")) throw new Error(`oxlint failed:\n${lint.stderr}`);
-  values.oxlint = parseOxlintJson(lint.stdout);
-
-  const flags = config.tsStrictFlags.map((f) => `--${f}`);
-  const tsc = run("pnpm", ["exec", "tsc", "--noEmit", "-p", "tsconfig.json", ...flags]);
-  values["tsc-strict"] = parseTscOutput(tsc.stdout);
-
-  const files = listFiles(TS_ROOTS, TS_EXT, TS_EXCLUDE);
-  values.suppressions = {};
-  const justified = [];
-  const sources = [];
-  for (const file of files) {
-    const text = readFileSync(file, "utf8");
-    // The scanner's own docs and tests quote suppressions on purpose.
-    const s = file.startsWith("scripts/quality/")
-      ? { unjustified: 0, justified: [] }
-      : scanSuppressions(file, text, "ts");
-    if (s.unjustified) values.suppressions[file] = { unjustified: s.unjustified };
-    justified.push(...s.justified);
-    if (!/\.test\.tsx?$/.test(file)) sources.push({ file, text });
-  }
-  values.duplication = findDuplication(sources, config.duplication);
-
-  if (!existsSync(coverageSummary))
-    throw new Error(`${coverageSummary} missing: run vitest with coverage first`);
-  values["coverage-ts"] = parseVitestSummary(readFileSync(coverageSummary, "utf8"));
-  return { values, justified };
-}
-
-export function collectRust(config, { llvmCovSummary = "coverage/rust/summary.json" } = {}) {
-  const values = {};
+function clippyCounts(config, cwd, { args = [], env = {} } = {}) {
   const lints = config.clippy.warn.flatMap((l) => ["-W", l]);
-  const clippy = run(
+  const r = run(
     "cargo",
-    ["clippy", "--all-targets", "--locked", "--message-format=json", "--", ...lints],
-    {
-      cwd: "src-tauri",
-    },
+    ["clippy", "--all-targets", "--locked", ...args, "--message-format=json", "--", ...lints],
+    { cwd, env: { ...process.env, ...env } },
   );
-  if (clippy.status !== 0) throw new Error(`cargo clippy failed:\n${clippy.stderr.slice(-4000)}`);
-  values.clippy = parseClippyJson(clippy.stdout);
+  if (r.status !== 0) throw new Error(`cargo clippy failed in ${cwd}:\n${r.stderr.slice(-4000)}`);
+  return parseClippyJson(r.stdout, `${cwd}/`);
+}
 
-  values["rust-suppressions"] = {};
+function rustSuppressions(roots) {
+  const counts = {};
   const justified = [];
-  for (const file of listFiles(["src-tauri/src"], /\.rs$/, /^$/)) {
-    const s = scanSuppressions(file, readFileSync(file, "utf8"), "rust");
-    if (s.unjustified) values["rust-suppressions"][file] = { unjustified: s.unjustified };
+  for (const file of listFiles(roots)) {
+    const s = scanSuppressions(file, readFileSync(file, "utf8"));
+    if (s.unjustified) counts[file] = { unjustified: s.unjustified };
     justified.push(...s.justified);
   }
+  return { counts, justified };
+}
 
-  if (!existsSync(llvmCovSummary))
-    throw new Error(`${llvmCovSummary} missing: run cargo llvm-cov first`);
-  values["coverage-rust"] = parseLlvmCovSummary(readFileSync(join(llvmCovSummary), "utf8"));
+function llvmCovTotals(path) {
+  if (!existsSync(path)) throw new Error(`${path} missing: measure the Rust coverage first`);
+  return parseLlvmCovSummary(readFileSync(path, "utf8"));
+}
+
+// Coverage is kept per crate: one total would let a well-tested crate hide a loss in another.
+export function collect(config, { coverageDir = COVERAGE_DIR } = {}) {
+  const { counts, justified } = rustSuppressions(crates().map((c) => `${c}/src`));
+  const values = { clippy: {}, "rust-suppressions": counts, "coverage-rust": {} };
+  // The limits apply to this measurement only, not to the plain `cargo clippy -D warnings`.
+  const options = { args: ["--all-features"], env: { CLIPPY_CONF_DIR: resolve("quality") } };
+  for (const crate of crates()) {
+    values["coverage-rust"][crate] = llvmCovTotals(join(coverageDir, `${basename(crate)}.json`));
+    Object.assign(values.clippy, clippyCounts(config, crate, options));
+  }
   return { values, justified };
 }

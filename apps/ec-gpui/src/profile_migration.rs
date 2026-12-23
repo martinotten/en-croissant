@@ -1,7 +1,7 @@
 //! One-time stable-channel migration of the preview profile.
 //!
 //! When a stable build starts with a missing/empty stable profile and an
-//! existing `ec-gpui-preview` profile, the known stores are copied into a
+//! existing `kingfisher-chess-preview` profile, the known stores are copied into a
 //! private staging directory next to the stable profile, flushed, verified
 //! (JSON parse plus size/hash equality), and atomically renamed into place.
 //! A marker records the source path and time. The preview directory is never
@@ -35,9 +35,12 @@ const KNOWN_PROFILE_DIRS: &[&str] = &["practice"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ProfileMigrationOutcome {
-    Migrated { files: usize },
+    Migrated {
+        files: usize,
+    },
     AlreadyInitialized,
     NoSource,
+    #[cfg(gpui_channel_stable)]
     OverrideSkipped,
 }
 
@@ -426,6 +429,8 @@ where
         .map_err(|error| format!("failed to write migration marker: {error}"))?;
     file.sync_all()
         .map_err(|error| format!("failed to flush migration marker: {error}"))?;
+    // Windows does not rename a directory while a file in it is still open.
+    drop(file);
     for directory in staged_dirs.iter().rev() {
         sync_directory(directory);
     }
@@ -453,6 +458,8 @@ where
                 target.display()
             ));
         }
+        // Release the directory handle too, for the same reason.
+        drop(entries);
         if let Err(error) = fs::remove_dir(target) {
             cleanup_directory(&staged_path);
             return Err(format!(
@@ -479,6 +486,7 @@ where
 
 /// Stable startup hook. Runs before single-instance binding so the stable
 /// profile is still missing/empty if a migration is due.
+#[cfg(gpui_channel_stable)]
 pub(crate) fn prepare_stable_profile_on_startup() -> Result<ProfileMigrationOutcome, String> {
     if crate::preferences::profile_override_active() {
         return Ok(ProfileMigrationOutcome::OverrideSkipped);
@@ -564,7 +572,7 @@ mod tests {
     #[test]
     fn happy_path_copies_verifies_marks_and_preserves_preview() {
         let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("ec-gpui-preview");
+        let source = root.path().join("kingfisher-chess-preview");
         let target = root.path().join("stable-profile");
         fixture_source(&source);
         let before = tree(&source);
@@ -607,7 +615,7 @@ mod tests {
     #[test]
     fn interrupted_copy_leaves_nothing_half_written() {
         let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("ec-gpui-preview");
+        let source = root.path().join("kingfisher-chess-preview");
         let target = root.path().join("stable-profile");
         fixture_source(&source);
         fs::create_dir_all(&target).unwrap();
@@ -630,7 +638,7 @@ mod tests {
     #[test]
     fn corrupt_source_json_fails_cleanly_and_falls_back_to_welcome() {
         let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("ec-gpui-preview");
+        let source = root.path().join("kingfisher-chess-preview");
         let target = root.path().join("stable-profile");
         fixture_source(&source);
         write_json(&source.join("engines.json"), "{ not valid json");
@@ -650,7 +658,7 @@ mod tests {
     #[test]
     fn already_migrated_or_populated_target_is_left_untouched() {
         let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("ec-gpui-preview");
+        let source = root.path().join("kingfisher-chess-preview");
         let target = root.path().join("stable-profile");
         fixture_source(&source);
         migrate_preview_profile_if_needed(&target, &source).unwrap();
@@ -678,7 +686,7 @@ mod tests {
     #[test]
     fn verifies_staged_copy_and_rejects_mismatch() {
         let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("ec-gpui-preview");
+        let source = root.path().join("kingfisher-chess-preview");
         let target = root.path().join("stable-profile");
         fixture_source(&source);
         fs::create_dir_all(&target).unwrap();
@@ -703,7 +711,7 @@ mod tests {
     #[test]
     fn existing_empty_stable_profile_is_migrated() {
         let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("ec-gpui-preview");
+        let source = root.path().join("kingfisher-chess-preview");
         let target = root.path().join("stable-profile");
         fixture_source(&source);
         fs::create_dir_all(&target).unwrap();
@@ -717,7 +725,7 @@ mod tests {
     #[test]
     fn both_empty_or_missing_profiles_are_a_noop() {
         let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("ec-gpui-preview");
+        let source = root.path().join("kingfisher-chess-preview");
         let target = root.path().join("stable-profile");
         assert_eq!(
             migrate_preview_profile_if_needed(&target, &source).unwrap(),

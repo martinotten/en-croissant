@@ -539,10 +539,7 @@ mod tests {
     #[cfg(unix)]
     mod scripted {
         use super::*;
-        use std::{
-            fs, os::unix::fs::PermissionsExt, path::Path, process::Stdio, thread::sleep,
-            time::Instant,
-        };
+        use std::{fs, path::Path, process::Stdio, thread::sleep, time::Instant};
         use tempfile::TempDir;
 
         const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -552,12 +549,7 @@ mod tests {
         const STALEMATE_FEN: &str = "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1";
 
         fn script(dir: &Path, body: &str) -> PathBuf {
-            let path = dir.join("engine.sh");
-            fs::write(&path, body).unwrap();
-            let mut perms = fs::metadata(&path).unwrap().permissions();
-            perms.set_mode(0o755);
-            fs::set_permissions(&path, perms).unwrap();
-            path
+            crate::test_support::write_script(dir, "engine.sh", body)
         }
 
         fn drain_until<F>(

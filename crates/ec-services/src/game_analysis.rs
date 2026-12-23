@@ -42,6 +42,9 @@ use crate::uci::{parse_uci_attrs, ParsedInfo};
 
 const SETUP_TIMEOUT: Duration = Duration::from_secs(10);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(150);
+/// How often a running search checks its [`CancelToken`]. The token wraps a
+/// plain flag that shells may set directly, so there is nothing to await.
+const CANCEL_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 /// Cooperative cancellation token shared by report callers and workers.
 #[derive(Clone, Debug, Default)]
@@ -73,6 +76,13 @@ impl CancelToken {
 
     pub fn is_cancelled(&self) -> bool {
         self.flag.load(Ordering::SeqCst)
+    }
+
+    /// Resolves once cancellation was requested.
+    async fn cancelled(&self) {
+        while !self.is_cancelled() {
+            tokio::time::sleep(CANCEL_POLL_INTERVAL).await;
+        }
     }
 }
 
@@ -132,7 +142,7 @@ impl GoMode {
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BestMoves {
-    pub nodes: u32,
+    pub nodes: u64,
     pub depth: u32,
     pub score: Score,
     pub uci_moves: Vec<String>,
@@ -482,7 +492,11 @@ where
         }
     }
 
-    let mut session = EngineSession::new(engine).await?;
+    let mut session = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => return Err(GameAnalysisError::Cancelled),
+        session = EngineSession::new(engine) => session?,
+    };
     let search_result: Result<Vec<MoveAnalysis>, GameAnalysisError<E>> = async {
         let mut analysis = Vec::new();
         for (i, (_, moves, _)) in fens.iter().enumerate() {
@@ -501,7 +515,17 @@ where
             session.go(&go_mode).await?;
 
             let mut current_analysis = MoveAnalysis::default();
-            while let Ok(Some(line)) = session.reader.next_line().await {
+            loop {
+                // `Lines::next_line` is cancel safe, and the engine is shut
+                // down below, so an abandoned search needs no `stop`.
+                let line = tokio::select! {
+                    biased;
+                    _ = cancel.cancelled() => return Err(GameAnalysisError::Cancelled),
+                    line = session.reader.next_line() => line,
+                };
+                let Ok(Some(line)) = line else {
+                    break;
+                };
                 match parse_one(&line) {
                     UciMessage::Info(attrs) => {
                         if let Ok(best_moves) = parse_uci_attrs(attrs, &fen, moves) {
@@ -535,8 +559,8 @@ where
             analysis.push(current_analysis);
         }
 
-        // Cancellation is cooperative between searches: honour a cancel that
-        // landed during the final search instead of returning success.
+        // Honour a cancel that landed after the final search's last line
+        // instead of returning success.
         if cancel.is_cancelled() {
             return Err(GameAnalysisError::Cancelled);
         }

@@ -1,4 +1,4 @@
-//! UI-free practice and repertoire training logic for En Croissant.
+//! UI-free practice and repertoire training logic for Kingfisher.
 //!
 //! Ports the practice/repertoire domain logic from the shipping React app:
 //! building practice decks from repertoire trees (`src/components/files/opening.ts`),

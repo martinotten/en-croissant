@@ -1,11 +1,11 @@
-//! UI-framework-free move sound selection and playback for En Croissant.
+//! UI-framework-free move sound selection and playback for Kingfisher.
 //!
 //! This is a direct port of `src/utils/sound.ts` and
 //! `src/state/atoms/preferences/sound.ts`:
 //!
 //! - collections live in `sound/<collection>/`;
-//! - `capture` selects `Capture`, otherwise `Move`; non-`standard` collections
-//!   use `Check` when the move gives check;
+//! - a [`MoveCue`] picks `Checkmate`, `Castles`, `Check`, `Capture` or `Move`,
+//!   falling back to the next best sound the collection has;
 //! - at most one sound plays per 75 ms;
 //! - volume is `0.0..=1.0` (default `0.8`) and the default collection is
 //!   `standard`;
@@ -24,9 +24,7 @@ mod selection;
 pub use backend::{PlayRequest, RodioSink, SoundSink};
 pub use clock::{ManualClock, SoundClock, SystemClock};
 pub use decode::{decode_mp3, DecodedAudio};
-pub use selection::{
-    collections, resolve_kind, select_kind, SoundCollection, SoundKind, COLLECTIONS,
-};
+pub use selection::{collections, resolve_kind, MoveCue, SoundCollection, SoundKind, COLLECTIONS};
 
 use selection::sound_file;
 use std::{
@@ -176,12 +174,12 @@ impl SoundPlayer {
         };
     }
 
-    /// Plays the sound for a move, matching `playSound(capture, check)`.
+    /// Plays the sound for a move.
     ///
     /// Returns `true` when a decoded sound was dispatched to the sink. The
     /// 75 ms throttle is consumed even when no sound file is found, matching
     /// the shipping app setting `lastTime` before resolving resources.
-    pub fn play(&self, capture: bool, check: bool) -> bool {
+    pub fn play(&self, cue: MoveCue) -> bool {
         let mut state = self.lock();
         let now = self.clock.now();
         if let Some(last) = state.last_played {
@@ -193,13 +191,9 @@ impl SoundPlayer {
 
         let collection = state.collection.clone();
         let volume = state.volume;
-        let Some((kind, audio)) = Self::load_audio(
-            &self.sound_dir,
-            &mut state.cache,
-            &collection,
-            capture,
-            check,
-        ) else {
+        let Some((kind, audio)) =
+            Self::load_audio(&self.sound_dir, &mut state.cache, &collection, cue)
+        else {
             return false;
         };
         drop(state);
@@ -217,15 +211,10 @@ impl SoundPlayer {
         sound_dir: &Path,
         cache: &mut HashMap<(String, SoundKind), Option<CacheEntry>>,
         collection: &str,
-        capture: bool,
-        check: bool,
+        cue: MoveCue,
     ) -> Option<(SoundKind, Arc<DecodedAudio>)> {
-        let requested = select_kind(collection, capture, check);
-        let Some(kind) = resolve_kind(sound_dir, collection, capture, check) else {
-            log::debug!(
-                "Move sound unavailable: collection `{collection}`, kind `{}`",
-                requested.as_str()
-            );
+        let Some(kind) = resolve_kind(sound_dir, collection, cue) else {
+            log::debug!("Move sound unavailable: collection `{collection}`, {cue:?}");
             return None;
         };
 

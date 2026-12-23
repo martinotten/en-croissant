@@ -1,9 +1,9 @@
 //! LAN formatting and board-move helpers ported from React's
 //! `src/domain/chess/lan.ts` and `src/components/boards/boardMoves.ts`.
 
-use shakmaty::{uci::UciMove, Move};
+use shakmaty::Move;
 
-use crate::{parse_move, position_from_fen};
+use crate::{parse_move, position_from_fen, uci_in_position};
 
 fn square_name(square: shakmaty::Square) -> String {
     let file = (b'a' + square.file() as u8) as char;
@@ -69,11 +69,11 @@ pub fn move_endpoints(before_fen: &str, san: &str) -> Option<(String, String)> {
     Some((square_name(from), square_name(mv.to())))
 }
 
-/// Standard UCI move for a SAN move played from `before_fen`.
+/// UCI move for a SAN move played from `before_fen`.
 pub fn move_uci(before_fen: &str, san: &str) -> Option<String> {
     let pos = position_from_fen(before_fen).ok()?;
     let mv = parse_move(&pos, san).ok()?;
-    Some(UciMove::from_standard(mv).to_string())
+    Some(uci_in_position(&pos, mv))
 }
 
 /// Port of React `forceEnPassant(dests, pos)`: when the position has an en

@@ -57,8 +57,7 @@ flowchart TB
 ```
 
 The edges are the direct Cargo dependencies declared in
-[`apps/ec-gpui/Cargo.toml`](../../apps/ec-gpui/Cargo.toml),
-[`src-tauri/Cargo.toml`](../../src-tauri/Cargo.toml) and each
+[`apps/ec-gpui/Cargo.toml`](../../apps/ec-gpui/Cargo.toml) and each
 [`crates/*/Cargo.toml`](../../crates). There is no root Cargo workspace:
 shared crates are referenced by path and carry no `tauri` or `gpui` dependency
 ([ADR-003](09_architecture_decisions.md)).
@@ -81,18 +80,18 @@ without touching the core.
 
 ### Contained Building Blocks
 
-| Building block | Location | Responsibility | Interfaces / key types |
-|---|---|---|---|
-| `ec-gpui` | [`apps/ec-gpui`](../../apps/ec-gpui) | Native desktop client: GPUI workspace, pages, board, persistence, desktop integration, background jobs | `Workspace`, `Document`, `save_in_place`, `LaunchInbox`, `InstanceServer`; profile persistence modules `layout_state`, `play_preferences`, `practice_store`, `profile_files`, `session_store`, `profile_migration` |
-| `ec-domain` | [`crates/ec-domain`](../../crates/ec-domain) | Pure chess tree, PGN parse/export, annotations, navigation helpers, analysis/report formulas, eval arrows, material | `Tree`, `Node`, `TreeError`, `PgnOptions`, `build_eval_arrows`, report functions |
-| `ec-services` | [`crates/ec-services`](../../crates/ec-services) | UCI analysis stream, game-analysis/report engine loop, optional vision recognizer | `Analysis`, `AnalysisEvent`, `analyze_game`, `Report`, `recognize` (feature `vision`) |
-| `ec-db` | [`crates/ec-db`](../../crates/ec-db) | DuckDB database service, PGN import/export, searches, players, tournaments, collections, legacy conversion | `DbService`, `DbConfig`, `DbProgressSink`, `CancelToken`, `PgnService` |
-| `ec-game` | [`crates/ec-game`](../../crates/ec-game) | Live game manager, clocks, opening books, engine play | `GameManager`, `GameConfig`, `GameState`, `GameEvent`, `GameEventSink` |
-| `ec-accounts` | [`crates/ec-accounts`](../../crates/ec-accounts) | Lichess/Chess.com accounts, OAuth, keyring credentials, HTTP abstraction, explorer/tablebase/ChessDB/cloud lookups, network downloads, catalogs | `AccountsService`, `HttpClient`, `CredentialStore`, `NetworkClient`, `CatalogClient`, `ExplorerClient` |
-| `ec-puzzles` | [`crates/ec-puzzles`](../../crates/ec-puzzles) | Puzzle database access and FSRS scheduling | `PuzzleService`, `PuzzleSession`, `Fsrs`, `Card`, `Grade` |
-| `ec-practice` | [`crates/ec-practice`](../../crates/ec-practice) | Repertoire deck building, due-card selection, drill state machine, coverage/gaps, deck storage keys | `PracticeData`, `PracticeSession`, `build_deck`, `sync_deck`, `PracticeState`, `parse_deck_storage_key` |
-| `ec-i18n` | [`crates/ec-i18n`](../../crates/ec-i18n) | Embedded translations from the React catalogs (16 locales) with English fallback and locale mapping | `translate_key`, `translate_english`, `LANGUAGES`, `map_locale`, `canonical_tag` |
-| `ec-sound` | [`crates/ec-sound`](../../crates/ec-sound) | Move-sound selection, throttling, MP3 decode cache and rodio playback | `SoundPlayer`, `SoundSink`, `PlayRequest`, `resolve_sound_dir` |
+| Building block | Location                                         | Responsibility                                                                                                                                  | Interfaces / key types                                                                                                                                                                                             |
+| -------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ec-gpui`      | [`apps/ec-gpui`](../../apps/ec-gpui)             | Native desktop client: GPUI workspace, pages, board, persistence, desktop integration, background jobs                                          | `Workspace`, `Document`, `save_in_place`, `LaunchInbox`, `InstanceServer`; profile persistence modules `layout_state`, `play_preferences`, `practice_store`, `profile_files`, `session_store`, `profile_migration` |
+| `ec-domain`    | [`crates/ec-domain`](../../crates/ec-domain)     | Pure chess tree, PGN parse/export, annotations, navigation helpers, analysis/report formulas, eval arrows, material                             | `Tree`, `Node`, `TreeError`, `PgnOptions`, `build_eval_arrows`, report functions                                                                                                                                   |
+| `ec-services`  | [`crates/ec-services`](../../crates/ec-services) | UCI analysis stream, game-analysis/report engine loop, optional vision recognizer                                                               | `Analysis`, `AnalysisEvent`, `analyze_game`, `Report`, `recognize` (feature `vision`)                                                                                                                              |
+| `ec-db`        | [`crates/ec-db`](../../crates/ec-db)             | DuckDB database service, PGN import/export, searches, players, tournaments, collections, legacy conversion                                      | `DbService`, `DbConfig`, `DbProgressSink`, `CancelToken`, `PgnService`                                                                                                                                             |
+| `ec-game`      | [`crates/ec-game`](../../crates/ec-game)         | Live game manager, clocks, opening books, engine play                                                                                           | `GameManager`, `GameConfig`, `GameState`, `GameEvent`, `GameEventSink`                                                                                                                                             |
+| `ec-accounts`  | [`crates/ec-accounts`](../../crates/ec-accounts) | Lichess/Chess.com accounts, OAuth, keyring credentials, HTTP abstraction, explorer/tablebase/ChessDB/cloud lookups, network downloads, catalogs | `AccountsService`, `HttpClient`, `CredentialStore`, `NetworkClient`, `CatalogClient`, `ExplorerClient`                                                                                                             |
+| `ec-puzzles`   | [`crates/ec-puzzles`](../../crates/ec-puzzles)   | Puzzle database access and FSRS scheduling                                                                                                      | `PuzzleService`, `PuzzleSession`, `Fsrs`, `Card`, `Grade`                                                                                                                                                          |
+| `ec-practice`  | [`crates/ec-practice`](../../crates/ec-practice) | Repertoire deck building, due-card selection, drill state machine, coverage/gaps, deck storage keys                                             | `PracticeData`, `PracticeSession`, `build_deck`, `sync_deck`, `PracticeState`, `parse_deck_storage_key`                                                                                                            |
+| `ec-i18n`      | [`crates/ec-i18n`](../../crates/ec-i18n)         | Embedded translations from the React catalogs (17 locales) with English fallback and locale mapping                                             | `translate_key`, `translate_english`, `LANGUAGES`, `map_locale`, `canonical_tag`                                                                                                                                   |
+| `ec-sound`     | [`crates/ec-sound`](../../crates/ec-sound)       | Move-sound selection, throttling, MP3 decode cache and rodio playback                                                                           | `SoundPlayer`, `SoundSink`, `PlayRequest`, `resolve_sound_dir`                                                                                                                                                     |
 
 ### ec-gpui (native application)
 
@@ -303,7 +302,7 @@ without touching the core.
   ([`credentials.rs`](../../crates/ec-accounts/src/credentials.rs)):
   `set_token`/`get_token`/`delete_token` keyed by provider and username.
   `KeyringCredentialStore` uses the OS keychain service
-  `org.encroissant.accounts`; `InMemoryCredentialStore` is for tests.
+  `io.github.martinotten.kingfisher-chess.accounts`; `InMemoryCredentialStore` is for tests.
 
 ## Level 2
 
@@ -363,25 +362,25 @@ flowchart TB
   main --> logs2
 ```
 
-| Module(s) | Layer | Responsibility |
-|---|---|---|
-| `main.rs` | Shell | `Workspace` state, actions, keybindings, startup wiring, quit handling, tests |
-| `shell.rs`, `tabs.rs`, `layout.rs`, `split.rs` | Shell | Sidebar, tab bar, status line, root layout, tab rename/menu/confirmation dialogs, split panes and persisted Mosaic layout |
-| `menus.rs`, `shortcuts.rs`, `key_actions.rs` | Shell | Native menus and in-app fallback, editable shortcut overrides with conflict detection, keymap action handlers |
-| `ui.rs`, `text_input.rs`, `theme.rs`, `fonts.rs`, `brand.rs` | Shell / theme | Mantine dark-theme tokens, shared controls and toasts, single-line inputs, bundled math font fallback, product identity |
-| `pages/board.rs`, `pages/analysis_panel.rs`, `pages/eval_arrows.rs`, `pages/tablebase.rs`, `pages/fen_editor.rs` | Pages | Board page composition, multi-engine Analysis panel and cloud engines, evaluation arrows overlay, tablebase card, FEN editor helpers |
-| `pages/home.rs`, `pages/new_tab.rs`, `pages/files.rs`, `pages/settings.rs`, `pages/info.rs` | Pages | Home actions, per-tab New Tab chooser, document directory browser, Settings sections/search, editable game info and FIDE lookup |
-| `pages/engines.rs`, `pages/puzzles.rs`, `pages/practice.rs`, `pages/databases.rs` | Pages | Engine library and UCI handshake/options, puzzle databases and solving flow, spaced-repetition training UI, DuckDB database browser/import/panel/records |
-| `pages/play.rs`, `pages/accounts.rs`, `pages/accounts_import.rs` | Pages | Live play tabs with `PlayService` Tokio runtime and `GameManager`, account cards/OAuth/downloads, import textarea helpers |
-| `pages/mod.rs` | Pages | Module list and page registration rule |
-| `board.rs`, `pieces.rs`, `board_images.rs`, `shapes.rs`, `setup.rs`, `diagram.rs`, `image_export.rs` | Board and notation | Embedded asset source (icons, pieces, board images), board geometry, drawing shapes, position setup/board-image import, SVG export and read-only SVG metadata import |
-| `document.rs`, `notation.rs`, `comment.rs`, `navigation.rs`, `collection.rs` | Document model | Per-tab `Document` (tree, origin, revision/dirty, undo/redo, auto-save state), notation tree/table layout, rich comment editor, move-tree navigation helpers, PGN file collection indexing |
-| `preferences.rs`, `play_preferences.rs`, `profile.rs`, `profile_files.rs`, `session.rs`, `session_store.rs`, `practice_store.rs` | Persistence | Versioned `preferences.json` load/save and profile directory resolution, play-preference serde types, atomic profile-file helpers, live `tabs.json` snapshot/restore with ordered background writes, `practice/` settings and deck storage |
-| `save.rs`, `autosave.rs`, `files.rs` | Persistence | Round-trip-verified PGN export, no-clobber Save As, atomic in-place save with fingerprint checks, auto-save debounce/flush/conflict pause, document-directory file browser helpers |
-| `layout_state.rs`, `layout.rs`, `window_state.rs`, `profile_migration.rs`, `welcome.rs`, `data.rs` | Persistence / onboarding | Persisted Mosaic layout model and UI, window geometry persistence/display clamping, one-time preview→stable profile copy (stable builds), first-run welcome (language/theme + Start fresh only), log/clear-data/About helpers |
-| `launch.rs`, `instance.rs`, `resources.rs`, `sound.rs`, `i18n.rs`, `system.rs` | Platform integration | CLI/`file://`/deep-link parsing and launch inbox, single-instance loopback forwarding, packaged resource resolution, app-wide sound player, GPUI translation tables, host memory/hash-size info |
-| `catalog.rs`, `updates.rs`, `fide.rs`, `info.rs`, `player_card.rs`, `review.rs`, `report.rs` | Online and reports | Download-catalog state/UI, GitHub release check (opens release page only), FIDE lookup, game info panel, player profile card, report generation dialog/jobs, report chart/summary |
-| `logs.rs`, `perf.rs` | Diagnostics | Analysis → Logs view and filtering, opt-in frame-time/startup/memory recorder (`EC_GPUI_PERF`) |
+| Module(s)                                                                                                                        | Layer                    | Responsibility                                                                                                                                                                                                                             |
+| -------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `main.rs`                                                                                                                        | Shell                    | `Workspace` state, actions, keybindings, startup wiring, quit handling, tests                                                                                                                                                              |
+| `shell.rs`, `tabs.rs`, `layout.rs`, `split.rs`                                                                                   | Shell                    | Sidebar, tab bar, status line, root layout, tab rename/menu/confirmation dialogs, split panes and persisted Mosaic layout                                                                                                                  |
+| `menus.rs`, `shortcuts.rs`, `key_actions.rs`                                                                                     | Shell                    | Native menus and in-app fallback, editable shortcut overrides with conflict detection, keymap action handlers                                                                                                                              |
+| `ui.rs`, `text_input.rs`, `theme.rs`, `fonts.rs`, `brand.rs`                                                                     | Shell / theme            | Mantine dark-theme tokens, shared controls and toasts, single-line inputs, bundled math font fallback, product identity                                                                                                                    |
+| `pages/board.rs`, `pages/analysis_panel.rs`, `pages/eval_arrows.rs`, `pages/tablebase.rs`, `pages/fen_editor.rs`                 | Pages                    | Board page composition, multi-engine Analysis panel and cloud engines, evaluation arrows overlay, tablebase card, FEN editor helpers                                                                                                       |
+| `pages/home.rs`, `pages/new_tab.rs`, `pages/files.rs`, `pages/settings.rs`, `pages/info.rs`                                      | Pages                    | Home actions, per-tab New Tab chooser, document directory browser, Settings sections/search, editable game info and FIDE lookup                                                                                                            |
+| `pages/engines.rs`, `pages/puzzles.rs`, `pages/practice.rs`, `pages/databases.rs`                                                | Pages                    | Engine library and UCI handshake/options, puzzle databases and solving flow, spaced-repetition training UI, DuckDB database browser/import/panel/records                                                                                   |
+| `pages/play.rs`, `pages/accounts.rs`, `pages/accounts_import.rs`                                                                 | Pages                    | Live play tabs with `PlayService` Tokio runtime and `GameManager`, account cards/OAuth/downloads, import textarea helpers                                                                                                                  |
+| `pages/mod.rs`                                                                                                                   | Pages                    | Module list and page registration rule                                                                                                                                                                                                     |
+| `board.rs`, `pieces.rs`, `board_images.rs`, `shapes.rs`, `setup.rs`, `diagram.rs`, `image_export.rs`                             | Board and notation       | Embedded asset source (icons, pieces, board images), board geometry, drawing shapes, position setup/board-image import, SVG export and read-only SVG metadata import                                                                       |
+| `document.rs`, `notation.rs`, `comment.rs`, `navigation.rs`, `collection.rs`                                                     | Document model           | Per-tab `Document` (tree, origin, revision/dirty, undo/redo, auto-save state), notation tree/table layout, rich comment editor, move-tree navigation helpers, PGN file collection indexing                                                 |
+| `preferences.rs`, `play_preferences.rs`, `profile.rs`, `profile_files.rs`, `session.rs`, `session_store.rs`, `practice_store.rs` | Persistence              | Versioned `preferences.json` load/save and profile directory resolution, play-preference serde types, atomic profile-file helpers, live `tabs.json` snapshot/restore with ordered background writes, `practice/` settings and deck storage |
+| `save.rs`, `autosave.rs`, `files.rs`                                                                                             | Persistence              | Round-trip-verified PGN export, no-clobber Save As, atomic in-place save with fingerprint checks, auto-save debounce/flush/conflict pause, document-directory file browser helpers                                                         |
+| `layout_state.rs`, `layout.rs`, `window_state.rs`, `profile_migration.rs`, `welcome.rs`, `data.rs`                               | Persistence / onboarding | Persisted Mosaic layout model and UI, window geometry persistence/display clamping, one-time preview→stable profile copy (stable builds), first-run welcome (language/theme + Start fresh only), log/clear-data/About helpers              |
+| `launch.rs`, `instance.rs`, `resources.rs`, `sound.rs`, `i18n.rs`, `system.rs`                                                   | Platform integration     | CLI/`file://`/deep-link parsing and launch inbox, single-instance loopback forwarding, packaged resource resolution, app-wide sound player, GPUI translation tables, host memory/hash-size info                                            |
+| `catalog.rs`, `updates.rs`, `fide.rs`, `info.rs`, `player_card.rs`, `review.rs`, `report.rs`                                     | Online and reports       | Download-catalog state/UI, GitHub release check (opens release page only), FIDE lookup, game info panel, player profile card, report generation dialog/jobs, report chart/summary                                                          |
+| `logs.rs`, `perf.rs`                                                                                                             | Diagnostics              | Analysis → Logs view and filtering, opt-in frame-time/startup/memory recorder (`EC_GPUI_PERF`)                                                                                                                                             |
 
 ### White Box ec-db
 
@@ -402,25 +401,25 @@ flowchart LR
   svc --> events["events + progress + cancel"]
 ```
 
-| Module | Responsibility |
-|---|---|
-| `service.rs` | Public async `DbService` API; blocking work dispatched to Tokio's blocking pool |
-| `pool.rs` | Per-file DuckDB connection pools, read-only mode, AIX extension loading, cache invalidation |
-| `schema.rs` | `games` table schema, appenders, row mapping, `db_info` key-value helpers |
-| `import.rs` | PGN file import with progress events and cooperative cancellation |
-| `games.rs` | Paginated game queries, single-game edits, deletion, player merge |
-| `search.rs` | Position search with cache and cancellation |
-| `filters.rs` | SQL WHERE/order/pagination builders shared by game and position queries |
-| `scoutfish.rs` | Scoutfish advanced-search JSON query builder and duplicate-rule checks |
-| `export.rs` | Whole-database PGN export |
-| `collection.rs` | Selected-game collection export, copy and exact deletion |
-| `annotations.rs` | New-format compressed move/annotation rendering |
-| `players.rs`, `tournaments.rs`, `stats.rs` | Player catalogs, tournament lists, per-player stats |
-| `info.rs`, `maintenance.rs` | Database metadata, delete/compact/cleanup operations |
-| `legacy.rs`, `legacy_encoding.rs` | Read-only SQLite legacy format reader and compressed move decoding |
-| `pgn.rs`, `pgn_format.rs` | PGN file indexing/range reads and format-preserving in-place replacement |
-| `opening.rs`, `parse.rs` | Opening-name lookup ports and parsing helpers |
-| `models.rs`, `error.rs`, `cancel.rs`, `events.rs`, `progress.rs` | DTOs, errors, cancellation token, typed progress sink and progress store |
+| Module                                                           | Responsibility                                                                              |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `service.rs`                                                     | Public async `DbService` API; blocking work dispatched to Tokio's blocking pool             |
+| `pool.rs`                                                        | Per-file DuckDB connection pools, read-only mode, AIX extension loading, cache invalidation |
+| `schema.rs`                                                      | `games` table schema, appenders, row mapping, `db_info` key-value helpers                   |
+| `import.rs`                                                      | PGN file import with progress events and cooperative cancellation                           |
+| `games.rs`                                                       | Paginated game queries, single-game edits, deletion, player merge                           |
+| `search.rs`                                                      | Position search with cache and cancellation                                                 |
+| `filters.rs`                                                     | SQL WHERE/order/pagination builders shared by game and position queries                     |
+| `scoutfish.rs`                                                   | Scoutfish advanced-search JSON query builder and duplicate-rule checks                      |
+| `export.rs`                                                      | Whole-database PGN export                                                                   |
+| `collection.rs`                                                  | Selected-game collection export, copy and exact deletion                                    |
+| `annotations.rs`                                                 | New-format compressed move/annotation rendering                                             |
+| `players.rs`, `tournaments.rs`, `stats.rs`                       | Player catalogs, tournament lists, per-player stats                                         |
+| `info.rs`, `maintenance.rs`                                      | Database metadata, delete/compact/cleanup operations                                        |
+| `legacy.rs`, `legacy_encoding.rs`                                | Read-only SQLite legacy format reader and compressed move decoding                          |
+| `pgn.rs`, `pgn_format.rs`                                        | PGN file indexing/range reads and format-preserving in-place replacement                    |
+| `opening.rs`, `parse.rs`                                         | Opening-name lookup ports and parsing helpers                                               |
+| `models.rs`, `error.rs`, `cancel.rs`, `events.rs`, `progress.rs` | DTOs, errors, cancellation token, typed progress sink and progress store                    |
 
 ### White Box ec-accounts
 
@@ -440,20 +439,20 @@ flowchart LR
   service --> headers["headers + brand + models + feedback + cancel"]
 ```
 
-| Module | Responsibility |
-|---|---|
-| `service.rs` | `AccountsService` facade wiring HTTP, credential store, OAuth and imports |
-| `oauth.rs` | Lichess OAuth2 authorization-code flow with PKCE and a loopback callback server |
-| `credentials.rs`, `secret.rs` | `CredentialStore` trait, OS keyring and in-memory stores, redacted `AccessToken` |
-| `http.rs` | `HttpClient` trait, `ReqwestHttpClient`, `NetworkClient` with retry/backoff, rate limiting, cancellation and `run_in_tokio` fallback |
-| `accounts.rs` | Lichess/Chess.com lookup and incremental game-download use cases and adapters |
-| `network.rs` | Game URL parsing/import adapters and TCN move decoding |
-| `download.rs` | Streaming downloads with progress/cancellation and archive extraction |
-| `lichess.rs` | Lichess opening explorer, masters explorer, tablebase, FIDE and cloud-evaluation HTTP helpers |
-| `chessdb.rs` | ChessDB position and best-move queries |
-| `explorer.rs`, `opening.rs` | Explorer client/cache policy and FEN path opening lookup |
-| `catalog.rs` | Puzzle/database/engine catalog fetch and safe install helpers |
-| `ports.rs`, `feedback.rs`, `headers.rs`, `cancel.rs`, `models.rs`, `error.rs`, `brand.rs` | Progress/log/file ports, feedback messages, User-Agent/header helpers, cancellation, DTOs, errors, shared identity constants |
+| Module                                                                                    | Responsibility                                                                                                                       |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `service.rs`                                                                              | `AccountsService` facade wiring HTTP, credential store, OAuth and imports                                                            |
+| `oauth.rs`                                                                                | Lichess OAuth2 authorization-code flow with PKCE and a loopback callback server                                                      |
+| `credentials.rs`, `secret.rs`                                                             | `CredentialStore` trait, OS keyring and in-memory stores, redacted `AccessToken`                                                     |
+| `http.rs`                                                                                 | `HttpClient` trait, `ReqwestHttpClient`, `NetworkClient` with retry/backoff, rate limiting, cancellation and `run_in_tokio` fallback |
+| `accounts.rs`                                                                             | Lichess/Chess.com lookup and incremental game-download use cases and adapters                                                        |
+| `network.rs`                                                                              | Game URL parsing/import adapters and TCN move decoding                                                                               |
+| `download.rs`                                                                             | Streaming downloads with progress/cancellation and archive extraction                                                                |
+| `lichess.rs`                                                                              | Lichess opening explorer, masters explorer, tablebase, FIDE and cloud-evaluation HTTP helpers                                        |
+| `chessdb.rs`                                                                              | ChessDB position and best-move queries                                                                                               |
+| `explorer.rs`, `opening.rs`                                                               | Explorer client/cache policy and FEN path opening lookup                                                                             |
+| `catalog.rs`                                                                              | Puzzle/database/engine catalog fetch and safe install helpers                                                                        |
+| `ports.rs`, `feedback.rs`, `headers.rs`, `cancel.rs`, `models.rs`, `error.rs`, `brand.rs` | Progress/log/file ports, feedback messages, User-Agent/header helpers, cancellation, DTOs, errors, shared identity constants         |
 
 ## Level 3
 

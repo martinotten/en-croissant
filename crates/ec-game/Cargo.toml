@@ -3,7 +3,7 @@ name = "ec-game"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-only"
-description = "UI-framework-free live game manager, clocks, opening books and engine play for En Croissant"
+description = "UI-framework-free live game manager, clocks, opening books and engine play for Kingfisher"
 
 [dependencies]
 dashmap = "6.0.1"

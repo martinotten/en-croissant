@@ -131,7 +131,7 @@ impl Workspace {
         if let Some(dir) = &self.profile_dir {
             let line = format!(
                 "{} gpui {} started ({} {})",
-                crate::brand::LEGACY_SLUG,
+                crate::brand::PACKAGE_NAME,
                 env!("CARGO_PKG_VERSION"),
                 std::env::consts::OS,
                 std::env::consts::ARCH

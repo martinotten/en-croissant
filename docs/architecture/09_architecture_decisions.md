@@ -4,27 +4,30 @@ The table indexes the important decisions; each entry below records status,
 context, decision and consequences. Evidence links point to the implementation,
 tests or workflow that enforce the decision.
 
-| ID | Decision | Status |
-|---|---|---|
-| [ADR-001](#adr-001-native-gpui-executable-next-to-the-tauri-app) | Build a native GPUI executable next to the Tauri app; React stays default until gates pass, then is removed | Accepted, migration in progress |
-| [ADR-002](#adr-002-pin-gpui-and-gpui_platform-to-030) | Pin `gpui` and `gpui_platform` to `=0.3.0` | Accepted |
-| [ADR-003](#adr-003-ui-framework-free-shared-crates-as-path-dependencies) | UI-framework-free shared crates as path dependencies (no root workspace) | Accepted |
-| [ADR-004](#adr-004-service-owned-tokio-runtimes-and-http-via-run_in_tokio) | Service-owned Tokio runtimes; HTTP always via `run_in_tokio`; UI state only on the GPUI foreground thread | Accepted |
-| [ADR-005](#adr-005-safe-saving-rule) | Safe saving rule: atomic in-place Ctrl/Cmd+S and auto-save, no-clobber Save As, auto-save on by default | Accepted |
-| [ADR-006](#adr-006-separate-identity-per-channel-stable-name-tempozug) | Separate identity per channel; stable name Tempozug; preview→stable profile migration; Tauri profile read-only | Accepted (2026-12-20) |
-| [ADR-007](#adr-007-remove-3d-board-mode) | Remove 3D board mode (non-free piece set) | Accepted |
-| [ADR-008](#adr-008-keep-upstream-catalog-hosts-and-keychain-service-name-for-now) | Keep upstream catalog hosts and the keychain service name for now | Accepted, later migration |
-| [ADR-009](#adr-009-performance-gate-definition-defer-judging-60-hz-frame-pacing) | Define the performance gate; defer judging GPUI 60 Hz frame pacing | Accepted (2026-12-21) |
-| [ADR-010](#adr-010-first-stable-releases-ad-hocunsigned-check-opens-release-page) | First stable releases ad-hoc/unsigned; update check opens the release page (no in-app updater yet) | Accepted (2026-12-21) |
-| [ADR-011](#adr-011-session-persistence-off-the-main-thread-with-sequence-ordered-writes) | Session persistence off the main thread with sequence-ordered writes | Accepted |
-| [ADR-012](#adr-012-never-start-engines-or-download-without-explicit-user-action) | Never start engines or download without explicit user action; network kill switch | Accepted |
-| [ADR-013](#adr-013-non-commercial-asset-licensing-keep-all-piece-sets-default-cburnett-vision-model-as-optional-download) | Non-commercial asset licensing: keep all piece sets, default Cburnett, vision model as optional download | Accepted (2026-12-21) |
-| [ADR-014](#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant) | Remove Tauri import; no automatic migration from En Croissant; keep preview→stable copy | Accepted (2026-12-21) |
+| ID                                                                                                                        | Decision                                                                                                       | Status                          |
+| ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| [ADR-001](#adr-001-native-gpui-executable-next-to-the-tauri-app)                                                          | Build a native GPUI executable next to the Tauri app; React stays default until gates pass, then is removed    | Superseded in part by ADR-016 |
+| [ADR-002](#adr-002-pin-gpui-and-gpui_platform-to-030)                                                                     | Pin `gpui` and `gpui_platform` to `=0.3.0`                                                                     | Accepted                        |
+| [ADR-003](#adr-003-ui-framework-free-shared-crates-as-path-dependencies)                                                  | UI-framework-free shared crates as path dependencies (no root workspace)                                       | Accepted                        |
+| [ADR-004](#adr-004-service-owned-tokio-runtimes-and-http-via-run_in_tokio)                                                | Service-owned Tokio runtimes; HTTP always via `run_in_tokio`; UI state only on the GPUI foreground thread      | Accepted                        |
+| [ADR-005](#adr-005-safe-saving-rule)                                                                                      | Safe saving rule: atomic in-place Ctrl/Cmd+S and auto-save, no-clobber Save As, auto-save on by default        | Accepted                        |
+| [ADR-006](#adr-006-separate-identity-per-channel-stable-name-tempozug)                                                    | Separate identity per channel; stable name Tempozug; preview→stable profile migration; Tauri profile read-only | Name superseded by ADR-017      |
+| [ADR-007](#adr-007-remove-3d-board-mode)                                                                                  | Remove 3D board mode (non-free piece set)                                                                      | Accepted                        |
+| [ADR-008](#adr-008-keep-upstream-catalog-hosts-and-keychain-service-name-for-now)                                         | Keep upstream catalog hosts and the keychain service name for now                                              | Accepted; keychain part superseded by ADR-017       |
+| [ADR-009](#adr-009-performance-gate-definition-defer-judging-60-hz-frame-pacing)                                          | Define the performance gate; defer judging GPUI 60 Hz frame pacing                                             | Accepted (2026-12-21)           |
+| [ADR-010](#adr-010-first-stable-releases-ad-hocunsigned-check-opens-release-page)                                         | First stable releases ad-hoc/unsigned; update check opens the release page (no in-app updater yet)             | Accepted (2026-12-21)           |
+| [ADR-011](#adr-011-session-persistence-off-the-main-thread-with-sequence-ordered-writes)                                  | Session persistence off the main thread with sequence-ordered writes                                           | Accepted                        |
+| [ADR-012](#adr-012-never-start-engines-or-download-without-explicit-user-action)                                          | Never start engines or download without explicit user action; network kill switch                              | Accepted                        |
+| [ADR-013](#adr-013-non-commercial-asset-licensing-keep-all-piece-sets-default-cburnett-vision-model-as-optional-download) | Non-commercial asset licensing: keep all piece sets, default Cburnett, vision model as optional download       | Accepted (2026-12-21)           |
+| [ADR-014](#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)                                          | Remove Tauri import; no automatic migration from En Croissant; keep preview→stable copy                        | Accepted (2026-12-21)           |
+| [ADR-015](#adr-015-never-lose-pgn-content-silently)                                                                       | Never lose PGN content silently: refuse null moves, ask before a save deletes unsupported text                 | Accepted (2026-12-22)           |
+| [ADR-016](#adr-016-remove-the-reacttauri-app-before-the-release-gates-pass) | Remove the React/Tauri app before the release gates pass; upstream is the behaviour reference | Accepted (2026-12-22) |
+| [ADR-017](#adr-017-rename-the-stable-channel-to-kingfisher) | Rename the stable channel from Tempozug to Kingfisher; technical name `kingfisher-chess` | Accepted (2026-12-22) |
 
 ## ADR-001: Native GPUI executable next to the Tauri app
 
-**Status:** Accepted; React/Tauri remains the release default until the gates
-pass, then is removed.
+**Status:** Accepted, superseded in part by [ADR-016](#adr-016-remove-the-reacttauri-app-before-the-release-gates-pass):
+the React/Tauri app is removed before the gates pass.
 
 **Context.** The repository is a fork of En Croissant, shipping a React 19 +
 TypeScript UI in a Tauri 2 host (`src/`, `src-tauri/`). The migration target is
@@ -133,7 +136,9 @@ byte ranges and no-clobber Save As.
 
 ## ADR-006: Separate identity per channel; stable name Tempozug
 
-**Status:** Accepted (decided 2026-12-20).
+**Status:** Accepted (decided 2026-12-20). Name and identity values superseded by
+[ADR-017](#adr-017-rename-the-stable-channel-to-kingfisher); the separation of
+channels stays.
 
 **Context.** The native app must install and run alongside the Tauri app and
 the preview channel without sharing profiles, schemes or installers. The stable
@@ -176,17 +181,19 @@ their NOTICE/licence records.
 
 ## ADR-008: Keep upstream catalog hosts and keychain service name for now
 
-**Status:** Accepted; rename deferred to a later migration.
+**Status:** Accepted for the catalog hosts. The keychain part is superseded by
+[ADR-017](#adr-017-rename-the-stable-channel-to-kingfisher) (2026-12-22): the
+service was renamed without a credential migration.
 
 **Context.** Existing saved logins and catalog downloads must keep working
-across the fork and the Tempozug rename. Changing credential service or download
+across the fork and the Kingfisher rename. Changing credential service or download
 hosts would strand saved tokens or break downloads.
 
 **Decision.** Keep `KEYRING_SERVICE_NAME = "org.encroissant.accounts"` and the
 upstream catalog hosts/URLs (`www.encroissant.org`, `db.encroissant.org`) in
 [`crates/ec-accounts/src/brand.rs`](../../crates/ec-accounts/src/brand.rs),
 while updating non-persisted metadata (User-Agent token/repo, OAuth client id)
-to Tempozug values.
+to Kingfisher values.
 
 **Consequences.** Existing tokens remain readable and hosted catalogs keep
 working. A keychain rename later requires a one-time credential migration
@@ -276,7 +283,7 @@ Nothing downloads without explicit user action
 Network access (`preferences.network_enabled`) is the kill switch checked
 before explorer, tablebase, cloud, ChessDB, catalog and update requests; when
 it is off those features refuse or cancel requests. The app identifies itself
-with `User-Agent: Tempozug/<version> (https://github.com/martinotten/tempozug)`
+with `User-Agent: Kingfisher/<version> (https://github.com/martinotten/kingfisher-chess)`
 and has no telemetry client.
 
 **Consequences.** Some workflows need an explicit start/download click (mirroring
@@ -296,6 +303,7 @@ The maintainer decision resolves [R-11](../architecture/11_technical_risks.md)
 and [RISK-12](../requirements/12_risks-assumptions.md).
 
 **Decision.**
+
 - Keep all 25 licensed 2D piece sets, including the non-commercial Staunty set,
   with their `assets/pieces/NOTICE-*` records; change the default piece set to
   Cburnett (`f4c57716`), which is freely licensed. Other sets remain selectable
@@ -318,7 +326,7 @@ and [RISK-12](../requirements/12_risks-assumptions.md).
   atomically rename without overwriting an existing model; mismatches delete
   the temp file. The pinned URL is
   `https://raw.githubusercontent.com/franciscoBSalgueiro/en-croissant/dcfd4fcc5e52e434007656e1c4e56f6a3fcda2ac/src-tauri/resources/vision/chessq-lite-v4.safetensors`
-  and can later move to a Tempozug release asset with the same checksum.
+  and can later move to a Kingfisher release asset with the same checksum.
 - Update requirements and architecture docs so IF-14, Feature 8.3, QR-22 and
   RISK-12 reflect this accepted resolution; the app remains GPL-3.0 with the
   recorded upstream attribution.
@@ -373,3 +381,101 @@ an exporter snapshot or imports any Tauri state. Related architecture,
 requirements, parity checklist and packaging documentation mark the removed
 epic/features/risks accordingly; the real-Tauri-profile migration rehearsal
 gate is dropped.
+
+**Amendment (2026-12-22).** The help note on the Databases page is removed in all
+languages. The app gives no migration support or hints for the Tauri app; users
+load their games as PGN databases.
+
+## ADR-015: Never lose PGN content silently
+
+**Status:** Accepted (2026-12-22).
+
+**Context.** In-place saves (ADR-005) rewrite a game from its parsed tree. The
+save check compared that tree only with its own export, so anything lost while
+parsing went unnoticed. A variation repeating the main-line move even became
+the main line.
+
+**Decision.**
+
+- The parser never merges moves. Only playing a move on the board reuses an
+  existing one.
+- Games with null moves (`--`, `Z0`) are refused with a clear message, because
+  the tree cannot represent them. Skipping them, as React does, would delete
+  the rest of the line on the next save. Supporting them is a possible later
+  feature.
+- `;` comments are kept and written as `{}` comments.
+- `ec_domain::unsupported_content` lists what parsing drops (`%` lines, NAGs
+  above 255, unknown tokens). Saving such a game asks first; auto-save pauses
+  with its usual notice. Accepting still refuses externally changed files.
+- The parser is compared with React's on a large corpus
+  ([pgn-fixtures.md](../gpui/pgn-fixtures.md#parser-corpus)).
+
+**Consequences.** Annotated files that use null moves can't be opened in the
+native app yet. Users see one extra question per game with unsupported content.
+
+## ADR-016: Remove the React/Tauri app before the release gates pass
+
+**Status:** Accepted (2026-12-22). Supersedes the removal condition of
+[ADR-001](#adr-001-native-gpui-executable-next-to-the-tauri-app).
+
+**Context.** The fork carried two apps. The old one took effort (failing TypeScript
+gates, slow CI) without being developed further, and its code stays available
+in the [upstream repository](https://github.com/franciscoBSalgueiro/en-croissant).
+
+**Decision.**
+- Delete the React/Tauri app with its tests, tooling and release workflow. The
+  repository contains only the Rust app and the shared crates.
+- Use upstream as the behaviour reference.
+- Files the native app needs moved next to their users: translations to
+  `crates/ec-i18n/translations`, board images, piece sets and app icons to
+  `apps/ec-gpui/assets`, the vision model to `apps/ec-gpui/resources/vision`.
+- The quality gates apply to the whole repository. Raise test coverage and
+  mutation scores before the first stable release; exceptions need a reason.
+
+**Consequences.** This fork can't build a release of the old app any more. The
+gates for the first stable release stay as they are. The PGN, practice and
+spaced-repetition fixtures generated from the TypeScript code stay as
+regression tests but can only be regenerated from an older commit; the live
+comparison of 20,000 generated games with React's parser is gone
+([pgn-fixtures.md](../gpui/pgn-fixtures.md)).
+
+## ADR-017: Rename the stable channel to Kingfisher
+
+**Status:** Accepted (2026-12-22). Supersedes the name and identity values of
+[ADR-006](#adr-006-separate-identity-per-channel-stable-name-tempozug).
+
+**Context.** The maintainer prefers the name Kingfisher. No stable release was
+published under the name Tempozug, so the identity can still change without an
+update path. Other software already uses the bare name `kingfisher`, for example
+[MongoDB's secret scanner](https://mongodb.github.io/kingfisher/).
+
+**Decision.**
+
+- Visible name, documents folder and User-Agent token: `Kingfisher`.
+- Technical name: `kingfisher-chess` for the profile, package, `kingfisher-chess://`
+  scheme, release repository and `kingfisher-chess-v*` tags. Bundle id and Lichess
+  client id: `io.github.martinotten.kingfisher-chess`, which needs no domain.
+- Stable packages use the Kingfisher app icons and name the fork's maintainer as
+  publisher. Upstream stays the author, and the About attribution, licence and
+  upstream links are unchanged.
+- The keyring service of both channels is `io.github.martinotten.kingfisher-chess.accounts`,
+  because the OS shows this name in its keychain prompt. Entries under the former
+  name `org.encroissant.accounts` are neither read, copied nor deleted.
+- The preview channel is called `Kingfisher Preview`: bundle id
+  `io.github.martinotten.kingfisher-chess.preview`, scheme
+  `kingfisher-chess-preview://`, profile and package `kingfisher-chess-preview`,
+  documents folder `Documents/Kingfisher Preview`. Both channels share icons and
+  publisher. The `gpui-v*` tags stay.
+- The app names En Croissant only as the project it was forked from (About
+  dialog and the source of the optional vision model). Links to its website,
+  documentation and Discord server are removed.
+- The catalog hosts don't change
+  ([ADR-008](#adr-008-keep-upstream-catalog-hosts-and-keychain-service-name-for-now)).
+
+**Consequences.** Builds that used the `tempozug` or `ec-gpui-preview`
+profile start with a new profile. Those folders, `Documents/Tempozug` and
+`Documents/EnCroissant` are left untouched, and nothing is copied from them. The GitHub repository was renamed to
+`martinotten/kingfisher-chess` on 2026-12-22, and both channels use it for update
+checks. Renaming again after a stable release
+would need a profile migration. Users sign in to Lichess once more; until then a
+linked account works as a public account.

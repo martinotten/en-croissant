@@ -389,29 +389,30 @@ pub(crate) fn open_external_url(url: &str) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err(format!("invalid URL: {url}"));
     }
-    #[cfg(target_os = "windows")]
-    {
-        return Command::new("cmd")
-            .args(["/C", "start", "", url])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map(|_| ())
-            .map_err(|error| format!("failed to open browser: {error}"));
-    }
-    #[cfg(target_os = "macos")]
-    let mut command = Command::new("open");
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    let mut command = Command::new("xdg-open");
-    command
-        .arg(url)
+    browser_command(url)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map(|_| ())
         .map_err(|error| format!("failed to open browser: {error}"))
+}
+
+fn browser_command(url: &str) -> Command {
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        // Not `cmd /C start`: cmd ends the URL at the first `&`, which every
+        // OAuth URL contains, and runs the rest as another command.
+        let mut command = Command::new("rundll32");
+        command.arg("url.dll,FileProtocolHandler");
+        command
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = Command::new("open");
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let mut command = Command::new("xdg-open");
+    command.arg(url);
+    command
 }
 
 fn spawn_runtime_call<T, Fut>(
@@ -2086,7 +2087,7 @@ impl Workspace {
     }
 
     /// Imports a game from a URL into a new analysis tab (used by
-    /// `encroissant-preview://import?url=…` deep links, mirroring Tauri's
+    /// `kingfisher-chess://import?url=…` deep links, mirroring Tauri's
     /// `handleDeepLink` → `importGameFromUrl` flow).
     pub(crate) fn import_game_url_to_tab(&mut self, url: String, cx: &mut Context<Self>) {
         let url = url.trim().to_string();
@@ -3696,6 +3697,13 @@ mod tests {
     use std::path::Path;
     use std::time::Instant;
 
+    #[test]
+    fn only_web_links_are_opened_in_the_browser() {
+        for url in ["file:///etc/hosts", "games.pgn", "javascript:alert(1)", ""] {
+            assert_eq!(open_external_url(url), Err(format!("invalid URL: {url}")));
+        }
+    }
+
     struct FideHttp;
 
     #[async_trait]
@@ -3928,7 +3936,7 @@ mod tests {
 
     #[gpui::test]
     fn add_chesscom_download_incremental_and_sign_out(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
         let http = MockHttp::new(vec![MockReply::json(chesscom_stats())]);
         let store = Arc::new(InMemoryCredentialStore::new());
         let (workspace, cx) =
@@ -4075,7 +4083,7 @@ mod tests {
 
     #[gpui::test]
     fn lichess_token_sign_in_stores_token_and_sign_out_removes_it(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
         let http = MockHttp::new(vec![MockReply::json(serde_json::json!({
             "id": "alice",
             "username": "alice",
@@ -4169,7 +4177,7 @@ mod tests {
 
     #[gpui::test]
     fn public_accounts_work_without_a_keychain(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
         let http = MockHttp::new(vec![
             MockReply::json(lichess_profile()),
             MockReply::json(lichess_profile()),
@@ -4210,7 +4218,7 @@ mod tests {
 
     #[gpui::test]
     fn token_sign_in_without_a_keychain_explains_the_fix(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
         let http = MockHttp::new(vec![MockReply::json(lichess_profile())]);
         let store: Arc<dyn CredentialStore> = Arc::new(UnavailableKeychain);
         let (workspace, cx) = open_accounts_workspace(cx, profile.path(), http, store);
@@ -4237,7 +4245,7 @@ mod tests {
 
     #[gpui::test]
     fn cancelling_a_download_leaves_no_database(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
         let http = MockHttp::new(vec![MockReply::json(chesscom_stats())]);
         let store = Arc::new(InMemoryCredentialStore::new());
         let (workspace, cx) =
@@ -4291,7 +4299,7 @@ mod tests {
 
     #[gpui::test]
     fn deep_link_import_opens_game_tab(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
         let http = MockHttp::new(vec![MockReply::text(&pgn(
             "Alice",
             "Bob",
@@ -4322,7 +4330,7 @@ mod tests {
 
     #[gpui::test]
     fn import_game_from_url_on_home_dialog(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
         let http = MockHttp::new(vec![MockReply::text(&pgn(
             "Alice",
             "Bob",
@@ -4364,8 +4372,8 @@ mod tests {
 
     #[gpui::test]
     fn import_dialog_pgn_paste_validation_save_and_overwrite_guard(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         files::set_document_dir(profile.path(), docs.path()).unwrap();
         let http = MockHttp::new(Vec::new());
         let store = Arc::new(InMemoryCredentialStore::new());
@@ -4509,10 +4517,10 @@ mod tests {
 
     #[gpui::test]
     fn import_dialog_file_selection_and_fen_tab(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
-        let docs = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
+        let docs = crate::canonical_tempdir().unwrap();
         files::set_document_dir(profile.path(), docs.path()).unwrap();
-        let source_dir = tempfile::tempdir().unwrap();
+        let source_dir = crate::canonical_tempdir().unwrap();
         let source = source_dir.path().join("chosen.pgn");
         std::fs::write(
             &source,
@@ -4607,7 +4615,7 @@ mod tests {
 
     #[gpui::test]
     fn personal_card_tabs_selectors_fide_header_openings_and_alias_rename(cx: &mut TestAppContext) {
-        let profile = tempfile::tempdir().unwrap();
+        let profile = crate::canonical_tempdir().unwrap();
         let http = MockHttp::new(vec![MockReply::json(chesscom_stats())]);
         let store = Arc::new(InMemoryCredentialStore::new());
         let (workspace, cx) =
@@ -4780,5 +4788,13 @@ mod tests {
         assert_eq!(get_time_control("Lichess", "600+5"), "rapid");
         assert_eq!(get_time_control("Lichess", "1/2"), "daily");
         assert_eq!(get_time_control("Lichess", "-"), "correspondence");
+    }
+
+    #[test]
+    fn browser_receives_the_whole_url_without_a_shell() {
+        let url = "https://lichess.org/oauth?response_type=code&state=a&scope=b";
+        let command = browser_command(url);
+        assert_ne!(command.get_program(), "cmd");
+        assert_eq!(command.get_args().last(), Some(std::ffi::OsStr::new(url)));
     }
 }

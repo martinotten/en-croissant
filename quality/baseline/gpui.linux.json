@@ -1,0 +1,921 @@
+{
+  "values": {
+    "clippy": {
+      "apps/ec-gpui/build.rs": {
+        "clippy::panic": 1
+      },
+      "apps/ec-gpui/src/acceptance/analysis.rs": {
+        "clippy::cognitive_complexity": 2,
+        "clippy::too_many_lines": 3
+      },
+      "apps/ec-gpui/src/acceptance/databases.rs": {
+        "clippy::too_many_lines": 1
+      },
+      "apps/ec-gpui/src/acceptance/play.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::too_many_lines": 2
+      },
+      "apps/ec-gpui/src/acceptance/puzzles.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::redundant_clone": 2,
+        "clippy::too_many_lines": 3
+      },
+      "apps/ec-gpui/src/autosave.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::excessive_nesting": 15,
+        "clippy::indexing_slicing": 2,
+        "clippy::redundant_clone": 2,
+        "clippy::too_many_lines": 6
+      },
+      "apps/ec-gpui/src/board.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::excessive_nesting": 3,
+        "clippy::indexing_slicing": 4,
+        "clippy::unwrap_used": 2
+      },
+      "apps/ec-gpui/src/board_images.rs": {
+        "clippy::cognitive_complexity": 1
+      },
+      "apps/ec-gpui/src/brand.rs": {
+        "clippy::cognitive_complexity": 2,
+        "clippy::excessive_nesting": 9,
+        "clippy::too_many_lines": 2
+      },
+      "apps/ec-gpui/src/catalog.rs": {
+        "clippy::excessive_nesting": 5,
+        "clippy::expect_used": 1,
+        "clippy::indexing_slicing": 1,
+        "clippy::needless_pass_by_value": 3,
+        "clippy::redundant_clone": 3,
+        "clippy::too_many_arguments": 1,
+        "clippy::too_many_lines": 2,
+        "clippy::unwrap_used": 1
+      },
+      "apps/ec-gpui/src/collection.rs": {
+        "clippy::indexing_slicing": 1,
+        "clippy::needless_pass_by_value": 1
+      },
+      "apps/ec-gpui/src/comment.rs": {
+        "clippy::cognitive_complexity": 7,
+        "clippy::excessive_nesting": 10,
+        "clippy::indexing_slicing": 33,
+        "clippy::too_many_arguments": 6,
+        "clippy::too_many_lines": 16,
+        "clippy::unwrap_used": 2
+      },
+      "apps/ec-gpui/src/data.rs": {
+        "clippy::redundant_clone": 2,
+        "clippy::too_many_lines": 1
+      },
+      "apps/ec-gpui/src/diagram.rs": {
+        "clippy::excessive_nesting": 1,
+        "clippy::indexing_slicing": 1
+      },
+      "apps/ec-gpui/src/document.rs": {
+        "clippy::indexing_slicing": 1
+      },
+      "apps/ec-gpui/src/fide.rs": {
+        "clippy::excessive_nesting": 2,
+        "clippy::redundant_clone": 2,
+        "clippy::too_many_arguments": 1,
+        "clippy::too_many_lines": 1
+      },
+      "apps/ec-gpui/src/files.rs": {
+        "clippy::cognitive_complexity": 3,
+        "clippy::needless_pass_by_value": 1,
+        "clippy::too_many_arguments": 1
+      },
+      "apps/ec-gpui/src/i18n.rs": {
+        "clippy::cognitive_complexity": 2,
+        "clippy::excessive_nesting": 4,
+        "clippy::too_many_lines": 1
+      },
+      "apps/ec-gpui/src/image_export.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::excessive_nesting": 2,
+        "clippy::indexing_slicing": 1,
+        "clippy::redundant_clone": 2,
+        "clippy::too_many_arguments": 1,
+        "clippy::too_many_lines": 2,
+        "clippy::unwrap_used": 2
+      },
+      "apps/ec-gpui/src/info.rs": {
+        "clippy::cognitive_complexity": 9,
+        "clippy::excessive_nesting": 32,
+        "clippy::indexing_slicing": 42,
+        "clippy::needless_pass_by_value": 3,
+        "clippy::redundant_clone": 7,
+        "clippy::too_many_arguments": 2,
+        "clippy::too_many_lines": 9,
+        "clippy::unwrap_used": 9
+      },
+      "apps/ec-gpui/src/instance.rs": {
+        "clippy::excessive_nesting": 2,
+        "clippy::indexing_slicing": 2,
+        "clippy::needless_pass_by_value": 2,
+        "clippy::redundant_clone": 3,
+        "clippy::too_many_lines": 2
+      },
+      "apps/ec-gpui/src/key_actions.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::indexing_slicing": 10,
+        "clippy::redundant_clone": 1,
+        "clippy::too_many_lines": 2
+      },
+      "apps/ec-gpui/src/launch.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::indexing_slicing": 8,
+        "clippy::too_many_lines": 2
+      },
+      "apps/ec-gpui/src/layout.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::redundant_clone": 2,
+        "clippy::too_many_arguments": 6,
+        "clippy::too_many_lines": 4
+      },
+      "apps/ec-gpui/src/logs.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::excessive_nesting": 4,
+        "clippy::indexing_slicing": 5,
+        "clippy::too_many_arguments": 1,
+        "clippy::too_many_lines": 1
+      },
+      "apps/ec-gpui/src/main.rs": {
+        "clippy::cognitive_complexity": 6,
+        "clippy::excessive_nesting": 33,
+        "clippy::indexing_slicing": 28,
+        "clippy::redundant_clone": 5,
+        "clippy::too_many_arguments": 2,
+        "clippy::too_many_lines": 13,
+        "clippy::unwrap_used": 2
+      },
+      "apps/ec-gpui/src/menus.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::excessive_nesting": 3,
+        "clippy::indexing_slicing": 12,
+        "clippy::redundant_clone": 1,
+        "clippy::too_many_lines": 5
+      },
+      "apps/ec-gpui/src/navigation.rs": {
+        "clippy::indexing_slicing": 15
+      },
+      "apps/ec-gpui/src/notation.rs": {
+        "clippy::cognitive_complexity": 5,
+        "clippy::excessive_nesting": 14,
+        "clippy::indexing_slicing": 17,
+        "clippy::too_many_arguments": 4,
+        "clippy::too_many_lines": 5
+      },
+      "apps/ec-gpui/src/pages/accounts.rs": {
+        "clippy::cognitive_complexity": 5,
+        "clippy::excessive_nesting": 45,
+        "clippy::expect_used": 1,
+        "clippy::needless_pass_by_value": 7,
+        "clippy::redundant_clone": 15,
+        "clippy::too_many_arguments": 2,
+        "clippy::too_many_lines": 21,
+        "clippy::unwrap_used": 2
+      },
+      "apps/ec-gpui/src/pages/accounts_import.rs": {
+        "clippy::needless_pass_by_value": 1,
+        "clippy::too_many_arguments": 1,
+        "clippy::too_many_lines": 4
+      },
+      "apps/ec-gpui/src/pages/analysis_panel.rs": {
+        "clippy::cognitive_complexity": 9,
+        "clippy::excessive_nesting": 34,
+        "clippy::indexing_slicing": 26,
+        "clippy::needless_pass_by_value": 12,
+        "clippy::redundant_clone": 23,
+        "clippy::too_many_arguments": 8,
+        "clippy::too_many_lines": 17
+      },
+      "apps/ec-gpui/src/pages/board.rs": {
+        "clippy::cognitive_complexity": 5,
+        "clippy::excessive_nesting": 26,
+        "clippy::indexing_slicing": 34,
+        "clippy::redundant_clone": 5,
+        "clippy::too_many_arguments": 3,
+        "clippy::too_many_lines": 11
+      },
+      "apps/ec-gpui/src/pages/databases.rs": {
+        "clippy::cognitive_complexity": 17,
+        "clippy::excessive_nesting": 161,
+        "clippy::expect_used": 3,
+        "clippy::indexing_slicing": 27,
+        "clippy::needless_pass_by_value": 13,
+        "clippy::redundant_clone": 33,
+        "clippy::too_many_arguments": 28,
+        "clippy::too_many_lines": 65,
+        "clippy::unwrap_used": 7
+      },
+      "apps/ec-gpui/src/pages/engines.rs": {
+        "clippy::cognitive_complexity": 7,
+        "clippy::excessive_nesting": 48,
+        "clippy::expect_used": 1,
+        "clippy::indexing_slicing": 1,
+        "clippy::needless_pass_by_value": 5,
+        "clippy::redundant_clone": 10,
+        "clippy::too_many_arguments": 4,
+        "clippy::too_many_lines": 16
+      },
+      "apps/ec-gpui/src/pages/eval_arrows.rs": {
+        "clippy::indexing_slicing": 4,
+        "clippy::too_many_lines": 1
+      },
+      "apps/ec-gpui/src/pages/fen_editor.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::excessive_nesting": 3,
+        "clippy::indexing_slicing": 3,
+        "clippy::needless_pass_by_value": 1,
+        "clippy::redundant_clone": 3,
+        "clippy::too_many_arguments": 1,
+        "clippy::too_many_lines": 1
+      },
+      "apps/ec-gpui/src/pages/files.rs": {
+        "clippy::cognitive_complexity": 4,
+        "clippy::excessive_nesting": 24,
+        "clippy::indexing_slicing": 3,
+        "clippy::needless_pass_by_value": 2,
+        "clippy::redundant_clone": 3,
+        "clippy::too_many_arguments": 1,
+        "clippy::too_many_lines": 10
+      },
+      "apps/ec-gpui/src/pages/home.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::redundant_clone": 2,
+        "clippy::too_many_lines": 3
+      },
+      "apps/ec-gpui/src/pages/new_tab.rs": {
+        "clippy::needless_pass_by_value": 1,
+        "clippy::redundant_clone": 3,
+        "clippy::too_many_lines": 3
+      },
+      "apps/ec-gpui/src/pages/play.rs": {
+        "clippy::cognitive_complexity": 5,
+        "clippy::excessive_nesting": 75,
+        "clippy::expect_used": 1,
+        "clippy::indexing_slicing": 9,
+        "clippy::needless_pass_by_value": 1,
+        "clippy::redundant_clone": 13,
+        "clippy::too_many_arguments": 9,
+        "clippy::too_many_lines": 19
+      },
+      "apps/ec-gpui/src/pages/practice.rs": {
+        "clippy::cognitive_complexity": 7,
+        "clippy::excessive_nesting": 25,
+        "clippy::indexing_slicing": 27,
+        "clippy::needless_pass_by_value": 5,
+        "clippy::redundant_clone": 6,
+        "clippy::too_many_arguments": 3,
+        "clippy::too_many_lines": 15
+      },
+      "apps/ec-gpui/src/pages/puzzles.rs": {
+        "clippy::cognitive_complexity": 3,
+        "clippy::excessive_nesting": 48,
+        "clippy::indexing_slicing": 6,
+        "clippy::needless_pass_by_value": 3,
+        "clippy::redundant_clone": 6,
+        "clippy::too_many_arguments": 4,
+        "clippy::too_many_lines": 13
+      },
+      "apps/ec-gpui/src/pages/settings.rs": {
+        "clippy::cognitive_complexity": 2,
+        "clippy::excessive_nesting": 8,
+        "clippy::indexing_slicing": 3,
+        "clippy::needless_pass_by_value": 1,
+        "clippy::redundant_clone": 3,
+        "clippy::too_many_lines": 4
+      },
+      "apps/ec-gpui/src/pages/tablebase.rs": {
+        "clippy::excessive_nesting": 6,
+        "clippy::indexing_slicing": 1,
+        "clippy::too_many_arguments": 2,
+        "clippy::too_many_lines": 4
+      },
+      "apps/ec-gpui/src/perf.rs": {
+        "clippy::cognitive_complexity": 10,
+        "clippy::excessive_nesting": 57,
+        "clippy::indexing_slicing": 23,
+        "clippy::redundant_clone": 2,
+        "clippy::too_many_lines": 9
+      },
+      "apps/ec-gpui/src/pieces.rs": {
+        "clippy::cognitive_complexity": 1
+      },
+      "apps/ec-gpui/src/play_preferences.rs": {
+        "clippy::excessive_nesting": 1,
+        "clippy::too_many_lines": 2
+      },
+      "apps/ec-gpui/src/player_card.rs": {
+        "clippy::cognitive_complexity": 3,
+        "clippy::excessive_nesting": 7,
+        "clippy::expect_used": 2,
+        "clippy::indexing_slicing": 1,
+        "clippy::needless_pass_by_value": 2,
+        "clippy::redundant_clone": 17,
+        "clippy::too_many_arguments": 3,
+        "clippy::too_many_lines": 7
+      },
+      "apps/ec-gpui/src/preferences.rs": {
+        "clippy::cognitive_complexity": 4,
+        "clippy::too_many_arguments": 2,
+        "clippy::too_many_lines": 11
+      },
+      "apps/ec-gpui/src/profile.rs": {
+        "clippy::excessive_nesting": 1
+      },
+      "apps/ec-gpui/src/profile_migration.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::excessive_nesting": 3,
+        "clippy::indexing_slicing": 1,
+        "clippy::too_many_lines": 2
+      },
+      "apps/ec-gpui/src/report.rs": {
+        "clippy::cognitive_complexity": 7,
+        "clippy::excessive_nesting": 14,
+        "clippy::indexing_slicing": 25,
+        "clippy::redundant_clone": 2,
+        "clippy::too_many_arguments": 3,
+        "clippy::too_many_lines": 4,
+        "clippy::unwrap_used": 1
+      },
+      "apps/ec-gpui/src/resources.rs": {
+        "clippy::redundant_clone": 1,
+        "clippy::too_many_lines": 1
+      },
+      "apps/ec-gpui/src/review.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::excessive_nesting": 13,
+        "clippy::expect_used": 1,
+        "clippy::indexing_slicing": 29,
+        "clippy::panic": 1,
+        "clippy::redundant_clone": 4,
+        "clippy::too_many_lines": 7
+      },
+      "apps/ec-gpui/src/save.rs": {
+        "clippy::cognitive_complexity": 2,
+        "clippy::too_many_arguments": 1,
+        "clippy::too_many_lines": 1
+      },
+      "apps/ec-gpui/src/session.rs": {
+        "clippy::cognitive_complexity": 5,
+        "clippy::excessive_nesting": 8,
+        "clippy::indexing_slicing": 4,
+        "clippy::redundant_clone": 10,
+        "clippy::too_many_lines": 5
+      },
+      "apps/ec-gpui/src/session_store.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::excessive_nesting": 1,
+        "clippy::indexing_slicing": 1,
+        "clippy::too_many_lines": 2
+      },
+      "apps/ec-gpui/src/setup.rs": {
+        "clippy::cognitive_complexity": 3,
+        "clippy::excessive_nesting": 14,
+        "clippy::indexing_slicing": 5,
+        "clippy::needless_pass_by_value": 4,
+        "clippy::redundant_clone": 5,
+        "clippy::too_many_arguments": 2,
+        "clippy::too_many_lines": 6,
+        "clippy::unwrap_used": 2
+      },
+      "apps/ec-gpui/src/shapes.rs": {
+        "clippy::excessive_nesting": 3,
+        "clippy::indexing_slicing": 3
+      },
+      "apps/ec-gpui/src/shell.rs": {
+        "clippy::excessive_nesting": 10,
+        "clippy::indexing_slicing": 3,
+        "clippy::redundant_clone": 5,
+        "clippy::too_many_arguments": 1,
+        "clippy::too_many_lines": 4,
+        "clippy::unwrap_used": 1
+      },
+      "apps/ec-gpui/src/shortcuts.rs": {
+        "clippy::cognitive_complexity": 4,
+        "clippy::excessive_nesting": 1,
+        "clippy::indexing_slicing": 9,
+        "clippy::redundant_clone": 1,
+        "clippy::too_many_lines": 5
+      },
+      "apps/ec-gpui/src/split.rs": {
+        "clippy::excessive_nesting": 5,
+        "clippy::indexing_slicing": 4,
+        "clippy::too_many_lines": 1
+      },
+      "apps/ec-gpui/src/tabs.rs": {
+        "clippy::cognitive_complexity": 2,
+        "clippy::excessive_nesting": 37,
+        "clippy::expect_used": 1,
+        "clippy::indexing_slicing": 26,
+        "clippy::redundant_clone": 1,
+        "clippy::too_many_arguments": 3,
+        "clippy::too_many_lines": 10
+      },
+      "apps/ec-gpui/src/text_input.rs": {
+        "clippy::needless_pass_by_value": 2,
+        "clippy::too_many_lines": 1
+      },
+      "apps/ec-gpui/src/theme.rs": {
+        "clippy::indexing_slicing": 1,
+        "clippy::too_many_lines": 1
+      },
+      "apps/ec-gpui/src/ui.rs": {
+        "clippy::too_many_arguments": 3,
+        "clippy::too_many_lines": 2
+      },
+      "apps/ec-gpui/src/updates.rs": {
+        "clippy::cognitive_complexity": 2,
+        "clippy::excessive_nesting": 4,
+        "clippy::expect_used": 1,
+        "clippy::redundant_clone": 1,
+        "clippy::too_many_lines": 3
+      },
+      "apps/ec-gpui/src/vision_model.rs": {
+        "clippy::indexing_slicing": 1,
+        "clippy::needless_pass_by_value": 1,
+        "clippy::too_many_arguments": 4
+      },
+      "apps/ec-gpui/src/vision_model_state.rs": {
+        "clippy::excessive_nesting": 3
+      },
+      "apps/ec-gpui/src/vision_model_tests.rs": {
+        "clippy::excessive_nesting": 1
+      },
+      "apps/ec-gpui/src/welcome.rs": {
+        "clippy::excessive_nesting": 2,
+        "clippy::too_many_arguments": 1,
+        "clippy::too_many_lines": 2
+      },
+      "apps/ec-gpui/src/window_state.rs": {
+        "clippy::too_many_lines": 1,
+        "clippy::unwrap_used": 2
+      },
+      "apps/ec-gpui/tests/parity.rs": {
+        "clippy::cognitive_complexity": 3,
+        "clippy::excessive_nesting": 5,
+        "clippy::too_many_lines": 1
+      },
+      "crates/ec-accounts/src/accounts.rs": {
+        "clippy::expect_used": 2,
+        "clippy::indexing_slicing": 2,
+        "clippy::too_many_arguments": 3,
+        "clippy::too_many_lines": 1
+      },
+      "crates/ec-accounts/src/catalog.rs": {
+        "clippy::excessive_nesting": 1,
+        "clippy::redundant_clone": 1,
+        "clippy::too_many_arguments": 5,
+        "clippy::too_many_lines": 2
+      },
+      "crates/ec-accounts/src/chessdb.rs": {
+        "clippy::too_many_arguments": 1
+      },
+      "crates/ec-accounts/src/credentials.rs": {
+        "clippy::expect_used": 4
+      },
+      "crates/ec-accounts/src/download.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::excessive_nesting": 1,
+        "clippy::too_many_lines": 1
+      },
+      "crates/ec-accounts/src/explorer.rs": {
+        "clippy::expect_used": 2,
+        "clippy::redundant_clone": 2,
+        "clippy::too_many_arguments": 4,
+        "clippy::too_many_lines": 2
+      },
+      "crates/ec-accounts/src/http.rs": {
+        "clippy::excessive_nesting": 6,
+        "clippy::expect_used": 2,
+        "clippy::needless_pass_by_value": 1,
+        "clippy::panic": 1
+      },
+      "crates/ec-accounts/src/lichess.rs": {
+        "clippy::cognitive_complexity": 2,
+        "clippy::excessive_nesting": 1,
+        "clippy::too_many_arguments": 3,
+        "clippy::too_many_lines": 1
+      },
+      "crates/ec-accounts/src/models.rs": {
+        "clippy::too_many_lines": 1
+      },
+      "crates/ec-accounts/src/network.rs": {
+        "clippy::indexing_slicing": 2,
+        "clippy::too_many_arguments": 1
+      },
+      "crates/ec-accounts/src/oauth.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::expect_used": 5,
+        "clippy::indexing_slicing": 1,
+        "clippy::too_many_arguments": 1
+      },
+      "crates/ec-accounts/src/service.rs": {
+        "clippy::needless_pass_by_value": 1,
+        "clippy::too_many_arguments": 3
+      },
+      "crates/ec-accounts/tests/accounts.rs": {
+        "clippy::too_many_lines": 3
+      },
+      "crates/ec-accounts/tests/catalog.rs": {
+        "clippy::too_many_lines": 1
+      },
+      "crates/ec-accounts/tests/common/mod.rs": {
+        "clippy::excessive_nesting": 3
+      },
+      "crates/ec-accounts/tests/explorer.rs": {
+        "clippy::cognitive_complexity": 3,
+        "clippy::too_many_lines": 5
+      },
+      "crates/ec-accounts/tests/network.rs": {
+        "clippy::cognitive_complexity": 2,
+        "clippy::too_many_lines": 4
+      },
+      "crates/ec-accounts/tests/service.rs": {
+        "clippy::too_many_lines": 3
+      },
+      "crates/ec-db/src/annotations.rs": {
+        "clippy::expect_used": 1,
+        "clippy::too_many_lines": 1,
+        "clippy::unwrap_used": 1
+      },
+      "crates/ec-db/src/collection.rs": {
+        "clippy::too_many_arguments": 1
+      },
+      "crates/ec-db/src/games.rs": {
+        "clippy::cognitive_complexity": 1
+      },
+      "crates/ec-db/src/legacy.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::needless_pass_by_value": 1,
+        "clippy::too_many_lines": 1
+      },
+      "crates/ec-db/src/legacy_encoding.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::excessive_nesting": 5,
+        "clippy::indexing_slicing": 7,
+        "clippy::redundant_clone": 1,
+        "clippy::too_many_lines": 2
+      },
+      "crates/ec-db/src/opening.rs": {
+        "clippy::expect_used": 5,
+        "clippy::needless_pass_by_value": 1,
+        "clippy::redundant_clone": 1,
+        "clippy::unwrap_used": 1
+      },
+      "crates/ec-db/src/parse.rs": {
+        "clippy::redundant_clone": 1
+      },
+      "crates/ec-db/src/pgn.rs": {
+        "clippy::excessive_nesting": 4,
+        "clippy::indexing_slicing": 1,
+        "clippy::needless_pass_by_value": 5,
+        "clippy::too_many_lines": 1,
+        "clippy::unwrap_used": 2
+      },
+      "crates/ec-db/src/pgn_format.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::indexing_slicing": 9
+      },
+      "crates/ec-db/src/players.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::too_many_lines": 1
+      },
+      "crates/ec-db/src/pool.rs": {
+        "clippy::excessive_nesting": 1,
+        "clippy::expect_used": 1
+      },
+      "crates/ec-db/src/progress.rs": {
+        "clippy::too_many_arguments": 1
+      },
+      "crates/ec-db/src/scoutfish.rs": {
+        "clippy::cognitive_complexity": 3,
+        "clippy::indexing_slicing": 5,
+        "clippy::too_many_lines": 2
+      },
+      "crates/ec-db/src/search.rs": {
+        "clippy::redundant_clone": 1,
+        "clippy::too_many_arguments": 1,
+        "clippy::too_many_lines": 1
+      },
+      "crates/ec-db/src/service.rs": {
+        "clippy::too_many_arguments": 2
+      },
+      "crates/ec-db/src/service_tests.rs": {
+        "clippy::excessive_nesting": 1,
+        "clippy::too_many_lines": 5
+      },
+      "crates/ec-db/src/stats.rs": {
+        "clippy::too_many_lines": 1
+      },
+      "crates/ec-db/src/tests.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::too_many_lines": 2
+      },
+      "crates/ec-domain/src/analysis.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::excessive_nesting": 1,
+        "clippy::indexing_slicing": 26,
+        "clippy::too_many_arguments": 2
+      },
+      "crates/ec-domain/src/eval_arrows.rs": {
+        "clippy::indexing_slicing": 5,
+        "clippy::too_many_arguments": 1
+      },
+      "crates/ec-domain/src/lib.rs": {
+        "clippy::cognitive_complexity": 10,
+        "clippy::excessive_nesting": 11,
+        "clippy::expect_used": 7,
+        "clippy::indexing_slicing": 51,
+        "clippy::needless_pass_by_value": 2,
+        "clippy::redundant_clone": 1,
+        "clippy::too_many_arguments": 4,
+        "clippy::too_many_lines": 4
+      },
+      "crates/ec-domain/src/material.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::too_many_lines": 1
+      },
+      "crates/ec-domain/src/report.rs": {
+        "clippy::cognitive_complexity": 9,
+        "clippy::excessive_nesting": 3,
+        "clippy::expect_used": 1,
+        "clippy::indexing_slicing": 10,
+        "clippy::redundant_clone": 2,
+        "clippy::too_many_lines": 4
+      },
+      "crates/ec-game/src/book.rs": {
+        "clippy::excessive_nesting": 1,
+        "clippy::indexing_slicing": 1,
+        "clippy::needless_pass_by_value": 2
+      },
+      "crates/ec-game/src/clock.rs": {
+        "clippy::expect_used": 1
+      },
+      "crates/ec-game/src/controller.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::excessive_nesting": 2,
+        "clippy::too_many_lines": 1
+      },
+      "crates/ec-game/src/engine.rs": {
+        "clippy::cognitive_complexity": 2,
+        "clippy::excessive_nesting": 2,
+        "clippy::too_many_arguments": 1,
+        "clippy::too_many_lines": 1
+      },
+      "crates/ec-game/src/manager.rs": {
+        "clippy::excessive_nesting": 3,
+        "clippy::too_many_lines": 2
+      },
+      "crates/ec-i18n/src/lib.rs": {
+        "clippy::cognitive_complexity": 2,
+        "clippy::excessive_nesting": 7,
+        "clippy::expect_used": 6
+      },
+      "crates/ec-practice/src/deck.rs": {
+        "clippy::indexing_slicing": 4,
+        "clippy::too_many_arguments": 1
+      },
+      "crates/ec-practice/src/moves.rs": {
+        "clippy::too_many_arguments": 2,
+        "clippy::too_many_lines": 1
+      },
+      "crates/ec-practice/src/repertoire.rs": {
+        "clippy::excessive_nesting": 4,
+        "clippy::indexing_slicing": 10,
+        "clippy::redundant_clone": 6,
+        "clippy::too_many_arguments": 4,
+        "clippy::too_many_lines": 1,
+        "clippy::unwrap_used": 1
+      },
+      "crates/ec-practice/src/session.rs": {
+        "clippy::indexing_slicing": 3,
+        "clippy::too_many_arguments": 4
+      },
+      "crates/ec-practice/src/tree_utils.rs": {
+        "clippy::indexing_slicing": 7
+      },
+      "crates/ec-practice/tests/deck.rs": {
+        "clippy::cognitive_complexity": 1
+      },
+      "crates/ec-practice/tests/parity.rs": {
+        "clippy::cognitive_complexity": 2,
+        "clippy::too_many_lines": 2
+      },
+      "crates/ec-practice/tests/repertoire.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::too_many_lines": 1
+      },
+      "crates/ec-practice/tests/session.rs": {
+        "clippy::cognitive_complexity": 6
+      },
+      "crates/ec-puzzles/src/fsrs.rs": {
+        "clippy::indexing_slicing": 1,
+        "clippy::too_many_arguments": 5,
+        "clippy::too_many_lines": 1
+      },
+      "crates/ec-puzzles/src/seedrandom.rs": {
+        "clippy::indexing_slicing": 12
+      },
+      "crates/ec-puzzles/tests/fsrs_parity.rs": {
+        "clippy::cognitive_complexity": 2,
+        "clippy::too_many_lines": 1
+      },
+      "crates/ec-puzzles/tests/puzzles.rs": {
+        "clippy::cognitive_complexity": 3,
+        "clippy::redundant_clone": 1,
+        "clippy::too_many_lines": 2
+      },
+      "crates/ec-services/src/../tests/support/mod.rs": {
+        "clippy::unwrap_used": 3
+      },
+      "crates/ec-services/src/analysis.rs": {
+        "clippy::cognitive_complexity": 2,
+        "clippy::excessive_nesting": 1,
+        "clippy::indexing_slicing": 1,
+        "clippy::needless_pass_by_value": 1,
+        "clippy::too_many_arguments": 3,
+        "clippy::too_many_lines": 2
+      },
+      "crates/ec-services/src/game_analysis.rs": {
+        "clippy::cognitive_complexity": 2,
+        "clippy::excessive_nesting": 3,
+        "clippy::indexing_slicing": 2,
+        "clippy::too_many_arguments": 1,
+        "clippy::too_many_lines": 2,
+        "clippy::unwrap_used": 2
+      },
+      "crates/ec-services/src/report.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::excessive_nesting": 6,
+        "clippy::too_many_arguments": 1,
+        "clippy::too_many_lines": 2
+      },
+      "crates/ec-services/src/uci.rs": {
+        "clippy::needless_pass_by_value": 1
+      },
+      "crates/ec-services/src/vision.rs": {
+        "clippy::excessive_nesting": 4,
+        "clippy::indexing_slicing": 12,
+        "clippy::needless_pass_by_value": 4
+      },
+      "crates/ec-services/tests/game_analysis.rs": {
+        "clippy::too_many_lines": 1
+      },
+      "crates/ec-services/tests/scripted.rs": {
+        "clippy::cognitive_complexity": 1,
+        "clippy::excessive_nesting": 3,
+        "clippy::too_many_lines": 1
+      },
+      "crates/ec-sound/src/lib.rs": {
+        "clippy::excessive_nesting": 1
+      }
+    },
+    "coverage-rust": {
+      "apps/ec-gpui": {
+        "functions": 78.76,
+        "lines": 81.57,
+        "regions": 81.82
+      },
+      "crates/ec-accounts": {
+        "functions": 81.09,
+        "lines": 83.65,
+        "regions": 82
+      },
+      "crates/ec-db": {
+        "functions": 88.23,
+        "lines": 91.14,
+        "regions": 87.67
+      },
+      "crates/ec-domain": {
+        "functions": 97.62,
+        "lines": 96.4,
+        "regions": 96.99
+      },
+      "crates/ec-game": {
+        "functions": 97.01,
+        "lines": 95.93,
+        "regions": 94.74
+      },
+      "crates/ec-i18n": {
+        "functions": 91.67,
+        "lines": 85.52,
+        "regions": 88.89
+      },
+      "crates/ec-practice": {
+        "functions": 91.3,
+        "lines": 93.98,
+        "regions": 90.66
+      },
+      "crates/ec-puzzles": {
+        "functions": 79,
+        "lines": 87.91,
+        "regions": 84.79
+      },
+      "crates/ec-services": {
+        "functions": 76.87,
+        "lines": 78.07,
+        "regions": 72.6
+      },
+      "crates/ec-sound": {
+        "functions": 68.63,
+        "lines": 75.83,
+        "regions": 72.67
+      }
+    },
+    "rust-suppressions": {
+      "apps/ec-gpui/src/brand.rs": {
+        "unjustified": 5
+      },
+      "apps/ec-gpui/src/catalog.rs": {
+        "unjustified": 2
+      },
+      "apps/ec-gpui/src/comment.rs": {
+        "unjustified": 1
+      },
+      "apps/ec-gpui/src/i18n.rs": {
+        "unjustified": 1
+      },
+      "apps/ec-gpui/src/info.rs": {
+        "unjustified": 1
+      },
+      "apps/ec-gpui/src/main.rs": {
+        "unjustified": 1
+      },
+      "apps/ec-gpui/src/pages/accounts.rs": {
+        "unjustified": 4
+      },
+      "apps/ec-gpui/src/pages/accounts_import.rs": {
+        "unjustified": 1
+      },
+      "apps/ec-gpui/src/pages/analysis_panel.rs": {
+        "unjustified": 2
+      },
+      "apps/ec-gpui/src/pages/board.rs": {
+        "unjustified": 1
+      },
+      "apps/ec-gpui/src/pages/databases.rs": {
+        "unjustified": 4
+      },
+      "apps/ec-gpui/src/pages/engines.rs": {
+        "unjustified": 1
+      },
+      "apps/ec-gpui/src/pages/practice.rs": {
+        "unjustified": 2
+      },
+      "apps/ec-gpui/src/pages/settings.rs": {
+        "unjustified": 1
+      },
+      "apps/ec-gpui/src/perf.rs": {
+        "unjustified": 1
+      },
+      "apps/ec-gpui/src/play_preferences.rs": {
+        "unjustified": 1
+      },
+      "apps/ec-gpui/src/practice_store.rs": {
+        "unjustified": 1
+      },
+      "apps/ec-gpui/src/resources.rs": {
+        "unjustified": 1
+      },
+      "apps/ec-gpui/src/shell.rs": {
+        "unjustified": 2
+      },
+      "apps/ec-gpui/src/text_input.rs": {
+        "unjustified": 1
+      },
+      "apps/ec-gpui/src/theme.rs": {
+        "unjustified": 3
+      },
+      "apps/ec-gpui/src/ui.rs": {
+        "unjustified": 1
+      },
+      "crates/ec-accounts/src/accounts.rs": {
+        "unjustified": 12
+      },
+      "crates/ec-accounts/src/catalog.rs": {
+        "unjustified": 3
+      },
+      "crates/ec-accounts/src/download.rs": {
+        "unjustified": 1
+      },
+      "crates/ec-accounts/src/service.rs": {
+        "unjustified": 1
+      },
+      "crates/ec-db/src/import.rs": {
+        "unjustified": 1
+      },
+      "crates/ec-db/src/service.rs": {
+        "unjustified": 1
+      },
+      "crates/ec-domain/src/analysis.rs": {
+        "unjustified": 1
+      },
+      "crates/ec-services/src/analysis.rs": {
+        "unjustified": 1
+      }
+    }
+  }
+}

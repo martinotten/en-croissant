@@ -1,6 +1,6 @@
 //! Formatting-preserving in-place replacement of one game in a PGN file.
 //!
-//! The readers in En Croissant accept UTF-8 PGNs directly and GPUI decodes
+//! The readers in Kingfisher accept UTF-8 PGNs directly and GPUI decodes
 //! legacy files as Windows-1252/Latin-1 so PGNs containing names such as
 //! `Müller` can be opened. In-place saves therefore preserve the on-disk byte
 //! layout of the file:
@@ -314,6 +314,16 @@ pub fn replace_game_in_bytes(
     game_index: usize,
     pgn: &str,
 ) -> Result<Vec<u8>, PgnFormatError> {
+    replace_game_with_original(bytes, game_index, pgn).map(|(updated, _)| updated)
+}
+
+/// Like [`replace_game_in_bytes`], but also returns the decoded text of the
+/// game being replaced so callers can check what the replacement would lose.
+pub fn replace_game_with_original(
+    bytes: &[u8],
+    game_index: usize,
+    pgn: &str,
+) -> Result<(Vec<u8>, String), PgnFormatError> {
     let has_bom = bytes.starts_with(&UTF8_BOM);
     let encoding = detect_encoding(bytes);
     let ending = dominant_line_ending(bytes);
@@ -328,7 +338,7 @@ pub fn replace_game_in_bytes(
             out.extend_from_slice(&UTF8_BOM);
         }
         out.extend_from_slice(&encode_text(pgn, encoding)?);
-        return Ok(out);
+        return Ok((out, String::new()));
     }
 
     let ranges = game_ranges(bytes).map_err(PgnFormatError::InvalidPgn)?;
@@ -360,7 +370,13 @@ pub fn replace_game_in_bytes(
     out.extend_from_slice(&bytes[..start]);
     out.extend_from_slice(&encoded);
     out.extend_from_slice(&bytes[end..]);
-    Ok(out)
+    // Decode with the whole file's encoding: one game alone may be plain ASCII
+    // or valid UTF-8 by accident.
+    let original = match encoding {
+        TextEncoding::Utf8 => String::from_utf8_lossy(&bytes[start..end]).into_owned(),
+        TextEncoding::Windows1252 => decode_windows_1252(&bytes[start..end]),
+    };
+    Ok((out, original))
 }
 
 #[cfg(test)]

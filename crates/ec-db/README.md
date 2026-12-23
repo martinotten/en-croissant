@@ -1,6 +1,6 @@
 # ec-db
 
-UI-framework-free DuckDB chess database service for En Croissant. This crate is
+UI-framework-free DuckDB chess database service for Kingfisher. This crate is
 the Phase 3 **Databases** port of `src-tauri/src/db/` plus the database-facing
 parts of `src-tauri/src/pgn.rs`, `src-tauri/src/opening.rs` and
 `src-tauri/src/progress.rs`. It has no dependency on `tauri`, `specta` or
@@ -29,31 +29,31 @@ let service = DbService::new(DbConfig {
 // or: DbService::default() / DbService::with_extension_path(path)
 ```
 
-| Tauri command | `DbService` method |
-| --- | --- |
-| `convert_pgn` | `convert_pgn(files, db_path, timestamp, title, description, progress, cancel)` |
-| `convert_legacy_database` | `convert_legacy_database(file, dest_file, progress, cancel)` |
-| `compact_database` | `compact_database(file)` |
-| `edit_db_info` | `edit_db_info(file, title, description)` |
-| `get_db_info` | `get_db_info(file)` |
-| `delete_database` | `delete_database(file)` |
-| `delete_db_game` | `delete_db_game(file, game_id)` |
-| `write_db_game` | `write_db_game(file, game_id, pgn)` |
-| `delete_duplicated_games` | `delete_duplicated_games(file)` |
-| `delete_empty_games` | `delete_empty_games(file)` |
-| `merge_players` | `merge_players(file, player1_name, player2_name)` |
-| `get_games` | `get_games(file, query)` |
-| `get_players` | `get_players(file, query)` |
-| `get_tournaments` | `get_tournaments(file, query)` |
-| `search_position` | `search_position(file, query, cancel)` (the unused `tab_id` argument is omitted) |
-| `is_position_in_db` | `is_position_in_db(file, query)` |
-| `get_players_game_info` | `get_players_game_info(file, player, progress)` |
-| `export_to_pgn` | `export_to_pgn(file, dest_file)` |
-| `collection_ids` | `collection_ids(file, query)` |
-| `export_collection` | `export_collection(file, ids, destination)` |
-| `copy_collection` | `copy_collection(file, ids, destination, create)` |
-| `delete_collection` | `delete_collection(file, ids)` |
-| cache clearing (writes already invalidate caches) | `clear_caches(file)` / `clear_all_caches()` |
+| Tauri command                                     | `DbService` method                                                               |
+| ------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `convert_pgn`                                     | `convert_pgn(files, db_path, timestamp, title, description, progress, cancel)`   |
+| `convert_legacy_database`                         | `convert_legacy_database(file, dest_file, progress, cancel)`                     |
+| `compact_database`                                | `compact_database(file)`                                                         |
+| `edit_db_info`                                    | `edit_db_info(file, title, description)`                                         |
+| `get_db_info`                                     | `get_db_info(file)`                                                              |
+| `delete_database`                                 | `delete_database(file)`                                                          |
+| `delete_db_game`                                  | `delete_db_game(file, game_id)`                                                  |
+| `write_db_game`                                   | `write_db_game(file, game_id, pgn)`                                              |
+| `delete_duplicated_games`                         | `delete_duplicated_games(file)`                                                  |
+| `delete_empty_games`                              | `delete_empty_games(file)`                                                       |
+| `merge_players`                                   | `merge_players(file, player1_name, player2_name)`                                |
+| `get_games`                                       | `get_games(file, query)`                                                         |
+| `get_players`                                     | `get_players(file, query)`                                                       |
+| `get_tournaments`                                 | `get_tournaments(file, query)`                                                   |
+| `search_position`                                 | `search_position(file, query, cancel)` (the unused `tab_id` argument is omitted) |
+| `is_position_in_db`                               | `is_position_in_db(file, query)`                                                 |
+| `get_players_game_info`                           | `get_players_game_info(file, player, progress)`                                  |
+| `export_to_pgn`                                   | `export_to_pgn(file, dest_file)`                                                 |
+| `collection_ids`                                  | `collection_ids(file, query)`                                                    |
+| `export_collection`                               | `export_collection(file, ids, destination)`                                      |
+| `copy_collection`                                 | `copy_collection(file, ids, destination, create)`                                |
+| `delete_collection`                               | `delete_collection(file, ids)`                                                   |
+| cache clearing (writes already invalidate caches) | `clear_caches(file)` / `clear_all_caches()`                                      |
 
 There was no `clear_games` Tauri command in `src-tauri/src/main.rs`; game-table
 cleanup is covered by `delete_empty_games`, `delete_duplicated_games`,
@@ -116,7 +116,9 @@ from any thread):
 - `convert_legacy_database` checks per row; cancellation discards the private
   temporary file and never publishes or overwrites the destination.
 - `search_position` checks before opening/locking/computing and returns
-  `Err(DbError::Cancelled)` without caching partial results.
+  `Err(DbError::Cancelled)` without caching partial results. Searches in one
+  database run one at a time, so a cancelled search that is still waiting never
+  starts; positions that are already cached are answered without waiting.
 
 A shell can keep one token per database job (for example in a map keyed by a
 GPUI request/tab id), call `token.cancel()` from a cancel button/tab close, and
@@ -128,7 +130,7 @@ The AIX extension provides `matches_fen`, `next_move_at_fen` and
 `scoutfish_query` used by position filtering/search. Extension loading is no
 longer a global process setting: the caller passes the path in `DbConfig`
 (Tauri resolves `resource_dir/aixchess.duckdb_extension`, with the Linux
-`../../libexec/en-croissant/aixchess.duckdb_extension` fallback; packaging
+`../../libexec/kingfisher-chess/aixchess.duckdb_extension` fallback; packaging
 fetches/builds it via `scripts/prepare-aix-extension.mjs`). Every acquired
 connection runs `LOAD '<path>';` with unsigned extensions enabled, exactly as
 before. A missing path is allowed: `None` skips the customizer so non-position
@@ -146,23 +148,23 @@ returns without deleting the test.
 
 ## Files
 
-| File | Contents |
-| --- | --- |
-| `src/service.rs` | `DbConfig`, `DbService` public API + blocking pool dispatch |
-| `src/models.rs` | Plain serde request/response DTOs, progress payloads |
-| `src/error.rs` | `DbError` enum and string serialization |
-| `src/cancel.rs` | `CancelToken` |
-| `src/events.rs` | `DbProgressSink`, `DbProgressEvent`, channel/noop sinks |
-| `src/pool.rs` | `DbInner` pools, extension loading, caches, compaction guard |
-| `src/schema.rs`, `src/init-database.sql` | Existing `games`/`db_info` schema and row mapper |
-| `src/filters.rs` | SQL clause builders (game/position queries) |
-| `src/games.rs`, `src/players.rs`, `src/tournaments.rs`, `src/stats.rs`, `src/info.rs` | Catalog reads and game edits |
-| `src/import.rs`, `src/export.rs`, `src/maintenance.rs`, `src/collection.rs` | File-level import/export, cleanup, collections |
-| `src/search.rs` | Position stats cache, search and membership checks |
-| `src/annotations.rs`, `src/parse.rs` | Annotation encoding and PGN processing |
-| `src/legacy.rs`, `src/legacy_encoding.rs` | Legacy SQLite detection/conversion and move decoder |
-| `src/opening.rs`, `src/pgn.rs`, `src/progress.rs` | Ported supporting helpers |
-| `src/tests.rs`, `src/service_tests.rs`, `src/testutil.rs` | Cross-module round-trips, service end-to-end tests, fixtures |
+| File                                                                                  | Contents                                                     |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `src/service.rs`                                                                      | `DbConfig`, `DbService` public API + blocking pool dispatch  |
+| `src/models.rs`                                                                       | Plain serde request/response DTOs, progress payloads         |
+| `src/error.rs`                                                                        | `DbError` enum and string serialization                      |
+| `src/cancel.rs`                                                                       | `CancelToken`                                                |
+| `src/events.rs`                                                                       | `DbProgressSink`, `DbProgressEvent`, channel/noop sinks      |
+| `src/pool.rs`                                                                         | `DbInner` pools, extension loading, caches, compaction guard |
+| `src/schema.rs`, `src/init-database.sql`                                              | Existing `games`/`db_info` schema and row mapper             |
+| `src/filters.rs`                                                                      | SQL clause builders (game/position queries)                  |
+| `src/games.rs`, `src/players.rs`, `src/tournaments.rs`, `src/stats.rs`, `src/info.rs` | Catalog reads and game edits                                 |
+| `src/import.rs`, `src/export.rs`, `src/maintenance.rs`, `src/collection.rs`           | File-level import/export, cleanup, collections               |
+| `src/search.rs`                                                                       | Position stats cache, search and membership checks           |
+| `src/annotations.rs`, `src/parse.rs`                                                  | Annotation encoding and PGN processing                       |
+| `src/legacy.rs`, `src/legacy_encoding.rs`                                             | Legacy SQLite detection/conversion and move decoder          |
+| `src/opening.rs`, `src/pgn.rs`, `src/progress.rs`                                     | Ported supporting helpers                                    |
+| `src/tests.rs`, `src/service_tests.rs`, `src/testutil.rs`                             | Cross-module round-trips, service end-to-end tests, fixtures |
 
 ## Tests
 

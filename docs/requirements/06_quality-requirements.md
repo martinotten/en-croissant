@@ -19,7 +19,7 @@ maintainability/separability.** Known open gates are tracked as R.1–R.9 in
 
 ### QR-1: Workflow parity before the default switch
 
-**Scenario.** Before Tempozug becomes the default, the product owner reviews
+**Scenario.** Before Kingfisher becomes the default, the product owner reviews
 every workflow row in the [parity checklist](../gpui/parity-checklist.md#routes-and-user-workflows)
 (Routes 1–17, BoardsPage behaviors, 37 keymap actions, Tauri command/event
 groups).
@@ -138,21 +138,20 @@ Epic [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation)
 
 ### QR-8: Coexistence with Tauri and preview; upgrade and rollback
 
-**Scenario.** A user has the shipping En Croissant (Tauri) app and/or the GPUI
-preview installed and installs stable **Tempozug**; later they roll back to
-preview or an earlier Tempozug build while the Tauri app remains unaffected.
-**Measure.** Stable uses distinct bundle id `app.tempozug.desktop`, scheme
-`tempozug://` only, profile `tempozug`, package `tempozug`, repo
-`martinotten/tempozug` and tags `tempozug-v*`; preview keeps
-`org.encroissant.preview`/`ec-gpui-preview`/`encroissant-preview://`; Tauri
-keeps `org.encroissant.app`/`encroissant://`/`v*` and its updater feed/keys.
+**Scenario.** A user has the old Tauri app app and/or the GPUI
+preview installed and installs stable **Kingfisher**; later they roll back to
+preview or an earlier Kingfisher build while the Tauri app remains unaffected.
+**Measure.** Stable uses distinct bundle id `io.github.martinotten.kingfisher-chess`, scheme
+`kingfisher-chess://` only, profile `kingfisher-chess`, package `kingfisher-chess`, repo
+`martinotten/kingfisher-chess` and tags `kingfisher-chess-v*`; preview keeps
+`io.github.martinotten.kingfisher-chess.preview`/`kingfisher-chess-preview`/`kingfisher-chess-preview://`; Tauri
+keeps its own identity, `v*` tags and its updater feed/keys.
 The first stable launch copies the preview profile via a staged, fsynced,
 JSON/size/hash-verified atomic copy with `profile_migration.json`, leaving
 preview untouched as backup; the Tauri profile is never read or written and
-there is no Tauri import (users add databases manually, guided by the
-Databases help note and read-only Open database); installed coexistence and
+there is no Tauri import (users load their games as PGN databases); installed coexistence and
 rollback rehearsals are open (R.2).
-**Links.** Epic [9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri),
+**Links.** Epic [9](04_product-backlog.md#epic-9-migration-from-the-old-tauri-app),
 Epic [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation);
 scope [IF-13](03_scope.md#interfaces); [ADR-006](../architecture/09_architecture_decisions.md),
 [ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant).
@@ -162,9 +161,9 @@ scope [IF-13](03_scope.md#interfaces); [ADR-006](../architecture/09_architecture
 **Scenario.** The app calls Lichess, Chess.com, chessdb.cn, FIDE, the
 encroissant.org catalogs or GitHub releases.
 **Measure.** Every request uses the identifiable User-Agent
-`Tempozug/<version> (https://github.com/martinotten/tempozug)` and
+`Kingfisher/<version> (https://github.com/martinotten/kingfisher-chess)` and
 `run_in_tokio` HTTP transport; Lichess OAuth uses PKCE client
-`app.tempozug.desktop`; explorer requests debounce (50 ms), cache and drop
+`io.github.martinotten.kingfisher-chess`; explorer requests debounce (50 ms), cache and drop
 stale responses; rate-limit (with `Retry-After`), 401 and network errors show
 React-style feedback; Lichess explorer requires an available token; upstream
 catalog hosts remain unchanged ([ADR-008](../architecture/09_architecture_decisions.md));
@@ -199,20 +198,20 @@ Epic [5](04_product-backlog.md#epic-5-play-against-engines), Epic
 [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation)
 (Feature 10.5); scope [IF-1](03_scope.md#interfaces), [IF-12](03_scope.md#interfaces).
 
-### QR-11: Localisation in 16 locales with safe fallback
+### QR-11: Localisation in 17 locales with safe fallback
 
 **Scenario.** A user selects any supported interface language or an existing
 preview profile has a stored locale; a key is missing from a catalog or a
 GPUI-only string is not translated.
-**Measure.** All **16** locales embedded verbatim from `src/translation/*.json`
-(en, en-GB, de, fr, es-ES, it-IT, pt-PT, pl-PL, ru-RU, uk-UA, be-BY, nb-NO,
+**Measure.** All **17** locales embedded verbatim from `src/translation/*.json`
+(en, en-GB, de, fr, es-ES, it-IT, pt-PT, pl-PL, cs-CZ, ru-RU, uk-UA, be-BY, nb-NO,
 tr-TR, ko-KR, zh-CN, zh-TW) are listed and usable; locale tags such as `de-AT`
 or `fr_FR` canonicalise; missing keys and unknown locales fall back to English
 without empty strings; GPUI-only strings use `fallback_pairs()` for en/de/fr
 otherwise English; the choice persists in `preferences.locale` and is
 validated/mapped when preferences load
 (`ec_i18n::tests::embeds_all_sixteen_react_locales`, `i18n::tests::*`).
-**Links.** Epic [9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri),
+**Links.** Epic [9](04_product-backlog.md#epic-9-migration-from-the-old-tauri-app),
 Epic [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation)
 (Feature 10.4); scope [IF-1](03_scope.md#interfaces).
 
@@ -224,8 +223,8 @@ shortcuts, or restarts with a saved window position on a changed display.
 **Measure.** Window state persists in `window.json` and clamps to a visible
 display; a second launch forwards arguments over the loopback socket with a
 random token file (mode 0600/0700 on Unix, validated size/argument/cwd limits,
-no shell) and exits; CLI/`file://` and `tempozug://import?url=…` /
-`encroissant-preview://import` links parse strictly and reject unsupported
+no shell) and exits; CLI/`file://` and `kingfisher-chess://import?url=…` /
+`kingfisher-chess-preview://import` links parse strictly and reject unsupported
 hosts/schemes; all 37 Tauri keymap actions are mapped, editable with conflict
 validation and applied live, with text inputs suppressing global shortcuts;
 native menus on macOS plus in-app fallback cover the same actions; `.pgn`
@@ -258,7 +257,7 @@ outside `<profile>/databases` are read-only; the Tauri profile is never read
 or modified.
 **Links.** Epics [3](04_product-backlog.md#epic-3-files-sessions-and-safe-saving),
 [4](04_product-backlog.md#epic-4-game-databases),
-[9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri); scope
+[9](04_product-backlog.md#epic-9-migration-from-the-old-tauri-app); scope
 [IF-2](03_scope.md#interfaces)–[IF-3](03_scope.md#interfaces),
 [IF-13](03_scope.md#interfaces); [ADR-005](../architecture/09_architecture_decisions.md);
 top quality goal 1 in [architecture section 1](../architecture/01_introduction_and_goals.md#quality-goals).
@@ -284,13 +283,13 @@ quit; profile writes are chained so they land in order.
 
 ### QR-15: Preview→stable profile migration safety and rollback
 
-**Scenario.** An existing preview user upgrades to stable Tempozug; the
+**Scenario.** An existing preview user upgrades to stable Kingfisher; the
 preview profile is missing, partial, has legacy JSON or an interrupted copy
-happens. En Croissant (Tauri) import/export was removed by decision 2026-12-21
+happens. Tauri import/export was removed by decision 2026-12-21
 (ADR-014).
 **Measure.** Preview→stable copies known stores via a private staging
 directory, fsync, JSON/size/hash verification and atomic rename with a
-`profile_migration.json` marker, leaving `ec-gpui-preview` untouched; any
+`profile_migration.json` marker, leaving `kingfisher-chess-preview` untouched; any
 failure leaves the target profile untouched and falls back to the clean welcome
 screen; existing preview profile JSON (`preferences.json`, `databases.json`,
 `puzzles.json`, `practice/*`, `tabs.json`/layout) still loads
@@ -298,7 +297,7 @@ screen; existing preview profile JSON (`preferences.json`, `databases.json`,
 there is no Tauri import/exporter snapshot; rollback runbook is documented in
 [`packaging.md#default-switch`](../gpui/packaging.md#default-switch); the real
 Tauri-profile rehearsal gate was removed with the import.
-**Links.** Epic [9](04_product-backlog.md#epic-9-migration-from-en-croissant-tauri);
+**Links.** Epic [9](04_product-backlog.md#epic-9-migration-from-the-old-tauri-app);
 scope [IF-13](03_scope.md#interfaces); [ADR-006](../architecture/09_architecture_decisions.md),
 [ADR-014](../architecture/09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant);
 [`GPUI-MIGRATION.md`](../../GPUI-MIGRATION.md#data-migration-and-rollback).
@@ -352,13 +351,13 @@ scope [IF-5](03_scope.md#interfaces)–[IF-13](03_scope.md#interfaces);
 **Scenario.** A user signs in to Lichess/Chess.com or stores a personal token;
 the OS credential store is unavailable; the user signs out.
 **Measure.** Tokens are stored only through `KeyringCredentialStore` under
-service `org.encroissant.accounts` (kept for now, [ADR-008](../architecture/09_architecture_decisions.md));
+service `io.github.martinotten.kingfisher-chess.accounts` ([ADR-017](../architecture/09_architecture_decisions.md));
 if the OS keychain is unavailable the UI explains the fix and never falls back
 to plaintext; `accounts.json` contains token-free sessions
 (`access_token` skipped by serde); sign-out deletes the credential from the
 store and removes the account; profile stores stay token-free and no migration
 snapshot/export exists to carry credentials; public accounts work without a
-keychain; the Lichess OAuth client id is `app.tempozug.desktop`.
+keychain; the Lichess OAuth client id is `io.github.martinotten.kingfisher-chess`.
 **Links.** Epic [7](04_product-backlog.md#epic-7-online-accounts-and-imports);
 scope [IF-5](03_scope.md#interfaces), [IF-11](03_scope.md#interfaces).
 
@@ -408,7 +407,7 @@ mutation ratchets, shared-crate and GPUI fmt/clippy/tests, and the PGN fixture
 parity runner; quality limits for new code: complexity ≤ 10, ≤ 50
 lines/function, files ≤ 400 lines, no `unwrap` outside tests in `src-tauri`,
 diff coverage ≥ 90 %, mutation ≥ 95 % (`quality/README.md`,
-`MUTATION-TESTING.md`); GPUI tests (≈452 preview / ≈459 stable unit tests plus
+`quality/README.md`); GPUI tests (≈452 preview / ≈459 stable unit tests plus
 acceptance and parity fixtures) cover analysis, databases, Play, puzzles/
 practice, preview-profile compatibility, saving and settings; acceptance scenarios in
 [`acceptance.md`](../gpui/acceptance.md) are kept green. Open gaps: the Rust
@@ -416,7 +415,7 @@ Linux baseline file is missing and quality/coverage/mutation ratchets do not
 yet cover `apps/ec-gpui`/shared crates (R.5).
 **Links.** Epics [1](04_product-backlog.md#epic-1-analyse-and-annotate-games)–[10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation);
 [`quality/README.md`](../../quality/README.md);
-[`MUTATION-TESTING.md`](../../MUTATION-TESTING.md); `.github/workflows/test.yml`,
+[`quality/README.md`](../../quality/README.md); `.github/workflows/gpui-quality.yml`,
 `.github/workflows/gpui-preview.yml`.
 
 ## Licensing and Attribution Compliance (Q42)
@@ -439,7 +438,7 @@ written beside the installed model. References: Tabler icons MIT
 Staunton 3D set is removed from both apps and stale preferences normalise to
 licensed 2D defaults ([ADR-007](../architecture/09_architecture_decisions.md));
 the project stays GPL-3.0 with upstream credit "Based on En Croissant by
-Francisco Salgueiro" in About/attribution; TMview trademark clearance for the
-Tempozug name is an open user action (R.6).
+Francisco Salgueiro" in About/attribution; the trademark question for
+the Kingfisher name is handled by the maintainer outside this repository.
 **Links.** Scope [IF-14](03_scope.md#interfaces); Epic [10](04_product-backlog.md#epic-10-desktop-integration-and-personalisation);
 [`README.md`](../../README.md); [`docs/requirements/09_assets.md`](09_assets.md).

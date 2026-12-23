@@ -843,11 +843,11 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn abort_during_engine_thinking_reaps_engine_processes() {
-        use std::{fs, os::unix::fs::PermissionsExt, time::Instant};
+        use std::{fs, time::Instant};
 
         let dir = tempfile::tempdir().unwrap();
         let script = dir.path().join("slow-engine.sh");
-        fs::write(
+        write_script(
             &script,
             "#!/bin/sh\n\
              DIR=\"$(dirname \"$0\")\"\n\
@@ -865,9 +865,7 @@ mod tests {
              \tquit) exit 0 ;;\n\
              \tesac\n\
              \tdone\n",
-        )
-        .unwrap();
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        );
 
         let mut config = hvh_config();
         config.white = engine_at("Slow", &script);

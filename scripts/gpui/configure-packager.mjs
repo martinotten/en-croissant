@@ -81,39 +81,33 @@ function replaceFieldInSection(header, label, pattern, replacement) {
 }
 
 // Stable identity mirrors apps/ec-gpui/src/brand.rs stable_identity block
-// (Tempozug, decided 2026-12-20). The committed Packager.toml keeps preview
+// (Kingfisher, decided 2026-12-22). The committed Packager.toml keeps preview
 // values; --channel stable is still refused if STABLE_IDENTITY_PENDING is
 // true or any stable placeholder/identity regression is reintroduced.
 const identities = {
   preview: {
-    productName: "En Croissant Preview",
-    identifier: "org.encroissant.preview",
-    fileAssociationDescription: "Portable Game Notation chess game",
-    fileAssociationName: "PGN chess game",
-    deepLinkScheme: "encroissant-preview",
-    deepLinkName: "En Croissant Preview link",
-    debPackageName: "en-croissant-preview",
+    productName: "Kingfisher Preview",
+    identifier: "io.github.martinotten.kingfisher-chess.preview",
+    fileAssociationDescription: "Kingfisher Preview Portable Game Notation chess game",
+    fileAssociationName: "Kingfisher Preview PGN chess game",
+    deepLinkScheme: "kingfisher-chess-preview",
+    deepLinkName: "Kingfisher Preview link",
+    debPackageName: "kingfisher-chess-preview",
   },
   stable: {
-    productName: "Tempozug",
-    identifier: "app.tempozug.desktop",
-    fileAssociationDescription: "Tempozug Portable Game Notation chess game",
-    fileAssociationName: "Tempozug PGN chess game",
-    deepLinkScheme: "tempozug",
-    deepLinkName: "Tempozug link",
-    debPackageName: "tempozug",
+    productName: "Kingfisher",
+    identifier: "io.github.martinotten.kingfisher-chess",
+    fileAssociationDescription: "Kingfisher Portable Game Notation chess game",
+    fileAssociationName: "Kingfisher PGN chess game",
+    deepLinkScheme: "kingfisher-chess",
+    deepLinkName: "Kingfisher link",
+    debPackageName: "kingfisher-chess",
   },
 };
 
 if (channel === "stable") {
-  const brandSource = readFileSync(
-    join(repoRoot, "apps", "ec-gpui", "src", "brand.rs"),
-    "utf8",
-  );
-  const pending =
-    /^pub const STABLE_IDENTITY_PENDING:\s*bool\s*=\s*true\s*;$/m.test(
-      brandSource,
-    );
+  const brandSource = readFileSync(join(repoRoot, "apps", "ec-gpui", "src", "brand.rs"), "utf8");
+  const pending = /^pub const STABLE_IDENTITY_PENDING:\s*bool\s*=\s*true\s*;$/m.test(brandSource);
   const brandPlaceholder = /replace[-_]stable/i.test(brandSource);
   const placeholder = Object.values(identities.stable).some((value) =>
     /replace[-_]stable/i.test(value),
@@ -121,7 +115,7 @@ if (channel === "stable") {
   if (pending || brandPlaceholder || placeholder) {
     throw new Error(
       "Stable packaging is blocked: STABLE_IDENTITY_PENDING is true or stable identity placeholders were reintroduced in apps/ec-gpui/src/brand.rs or scripts/gpui/configure-packager.mjs. " +
-        "Restore the Tempozug identity in apps/ec-gpui/src/brand.rs, crates/ec-accounts/src/brand.rs, " +
+        "Restore the Kingfisher identity in apps/ec-gpui/src/brand.rs, crates/ec-accounts/src/brand.rs, " +
         "scripts/gpui/configure-packager.mjs and docs/gpui/packaging.md#when-the-final-stable-name-is-chosen, and set STABLE_IDENTITY_PENDING = false. " +
         "Local dev builds with EC_GPUI_CHANNEL=stable are still allowed.",
     );
@@ -182,15 +176,13 @@ if (appleIdentity) {
   );
   console.log("Using macOS signing identity from APPLE_SIGNING_IDENTITY.");
 } else {
-  console.log("APPLE_SIGNING_IDENTITY not set; keeping ad-hoc macOS signing (\"-\").");
+  console.log('APPLE_SIGNING_IDENTITY not set; keeping ad-hoc macOS signing ("-").');
 }
 
 const windowsThumbprint =
-  nonEmpty("WINDOWS_CERTIFICATE_THUMBPRINT") ??
-  nonEmpty("IMPORTED_WINDOWS_CERTIFICATE_THUMBPRINT");
+  nonEmpty("WINDOWS_CERTIFICATE_THUMBPRINT") ?? nonEmpty("IMPORTED_WINDOWS_CERTIFICATE_THUMBPRINT");
 if (windowsThumbprint) {
-  const timestampUrl =
-    nonEmpty("WINDOWS_TIMESTAMP_URL") ?? "http://timestamp.digicert.com";
+  const timestampUrl = nonEmpty("WINDOWS_TIMESTAMP_URL") ?? "http://timestamp.digicert.com";
   const sectionPattern = /^\[windows\]\s*$/m;
   if (!sectionPattern.test(content)) {
     content = `${content.trimEnd()}\n\n[windows]\ncertificate-thumbprint = ${JSON.stringify(windowsThumbprint)}\ndigest-algorithm = "sha256"\ntimestamp-url = ${JSON.stringify(timestampUrl)}\n`;
@@ -198,10 +190,7 @@ if (windowsThumbprint) {
     const sectionStart = content.indexOf("[windows]");
     const afterHeader = content.slice(sectionStart);
     const nextHeader = afterHeader.slice("[windows]".length).search(/\n\[/);
-    const end =
-      nextHeader === -1
-        ? content.length
-        : sectionStart + "[windows]".length + nextHeader;
+    const end = nextHeader === -1 ? content.length : sectionStart + "[windows]".length + nextHeader;
     let section = content.slice(sectionStart, end);
     const thumbprintPattern = /^certificate-thumbprint\s*=\s*"[^"\n]*"$/m;
     if (thumbprintPattern.test(section)) {

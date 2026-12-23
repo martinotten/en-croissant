@@ -1,18 +1,14 @@
 #!/usr/bin/env node
 // Diff coverage: the share of changed executable lines and branches that some test executes.
 //   node scripts/quality/diff-coverage.mjs <base-sha> <lcov>...
-// Merges all lcov reports (unit, E2E, Rust), so a line counts as covered if any suite runs it.
+// Merges all lcov reports (one per crate), so a line counts as covered if any suite runs it.
 // Thresholds: quality/config.json thresholds.diffCoverage. See quality/README.md.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export const isSource = (f) =>
-  /^(src\/.+\.tsx?|src-tauri\/src\/.+\.rs)$/.test(f) &&
-  !/\.test\.tsx?$|\/tests\/|\.d\.ts$|^src\/bindings\/generated\.ts$|^src\/routeTree\.gen\.ts$/.test(
-    f,
-  );
+export const isSource = (f) => /^(apps\/ec-gpui|crates\/[^/]+)\/src\/.+\.rs$/.test(f);
 
 const normalize = (file, root) => {
   const abs = resolve(root, file.replace(/^file:\/\//, ""));
@@ -22,8 +18,7 @@ const normalize = (file, root) => {
 const max = (map, key, hits) => map.set(key, Math.max(map.get(key) ?? 0, hits));
 
 // Applies one lcov record line to the record `rec` ({ cov, ordinals }).
-// Branches are keyed by line and their order on that line, not by the report's block id: the unit
-// (vitest SSR) and E2E (Vite client) transforms number the same source branch differently.
+// Branches are keyed by line and their order on that line, not by the report's block id.
 function lcovLine(rec, line) {
   if (line.startsWith("DA:")) {
     const [n, hits] = line.slice(3).split(",");
@@ -91,7 +86,16 @@ function countFile(result, { file, set, cov }) {
   }
 }
 
-export function diffCoverage(coverage, changed, { isSource: src = isSource } = {}) {
+// Whether a Rust file can contain executable code at all. A file with only constants, types or
+// re-exports never shows up in a coverage report. Macro calls count, they may expand to functions.
+export const hasCode = (source) =>
+  /\bfn\b|\b\w+!/.test(source.replace(/^\s*\/\/.*$/gm, ""));
+
+export function diffCoverage(
+  coverage,
+  changed,
+  { isSource: src = isSource, read = (f) => readFileSync(f, "utf8") } = {},
+) {
   const result = {
     lines: { covered: 0, total: 0 },
     branches: { covered: 0, total: 0 },
@@ -102,7 +106,7 @@ export function diffCoverage(coverage, changed, { isSource: src = isSource } = {
     if (!src(file)) continue;
     const cov = coverage.get(file);
     if (cov) countFile(result, { file, set, cov });
-    else result.missingFiles.push(file);
+    else if (hasCode(read(file))) result.missingFiles.push(file);
   }
   return result;
 }
@@ -132,7 +136,8 @@ function summary(r, t, fail) {
   ].join("\n");
 }
 
-function main([base, ...reports]) {
+function main(args) {
+  const [base, ...reports] = args;
   if (!base || !reports.length) {
     console.error("usage: diff-coverage.mjs <base-sha> <lcov>...");
     return 2;
@@ -151,8 +156,8 @@ function main([base, ...reports]) {
       "--dst-prefix=b/",
       `${base}...HEAD`,
       "--",
-      "src",
-      "src-tauri/src",
+      "apps/ec-gpui/src",
+      "crates",
     ],
     {
       encoding: "utf8",

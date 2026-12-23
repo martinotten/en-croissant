@@ -7,6 +7,7 @@ use shakmaty::{
 use std::{
     collections::{HashMap, VecDeque},
     path::Path,
+    sync::{Mutex, MutexGuard},
 };
 
 use duckdb::Connection;
@@ -15,18 +16,28 @@ use crate::cancel::CancelToken;
 use crate::error::DbError;
 use crate::models::*;
 
-use super::filters::{build_position_where_clauses, sql_literal};
+use super::filters::{build_position_where_clauses, sql_literal, where_clauses_sql};
 use super::pool::{get_duckdb_pool, position_cache, DbInner};
 
 const POSITION_CACHE_CAPACITY: usize = 4096;
 
+/// Position statistics of one database.
+///
+/// Searches run one at a time: `searching` is held for the whole query, so a
+/// superseded search that is still waiting can be cancelled before it costs
+/// anything. `stats` is only held for a lookup or an insert, so known
+/// positions are answered while another position is being searched.
 #[derive(Default)]
 pub(crate) struct PositionCache {
-    entries: HashMap<String, Vec<PositionStats>>,
-    order: VecDeque<String>,
+    searching: Mutex<()>,
+    stats: Mutex<StatsCache>,
 }
 
 impl PositionCache {
+    fn get(&self, key: &str) -> Result<Option<Vec<PositionStats>>, DbError> {
+        Ok(lock(&self.stats)?.entries.get(key).cloned())
+    }
+
     /// Computes `stats` on a cache miss and records it.
     ///
     /// Key granularity (R-15): the key is the position's EPD plus the literal
@@ -36,27 +47,52 @@ impl PositionCache {
     /// queries differing only in clocks therefore share one entry, harmless
     /// today; if `next_move_at_fen` ever became clock-sensitive, the cache
     /// would silently return wrong stats.
-    ///
-    /// Invariant (R-15): `entries` and `order` must be mutated together —
-    /// every read and write of the cache funnels through this method so the
-    /// two structures stay in sync.
     fn get_or_compute(
-        &mut self,
+        &self,
         key: String,
+        cancel: &CancelToken,
         compute: impl FnOnce() -> Result<Vec<PositionStats>, DbError>,
     ) -> Result<Vec<PositionStats>, DbError> {
-        if let Some(stats) = self.entries.get(&key) {
-            return Ok(stats.clone());
+        if let Some(stats) = self.get(&key)? {
+            return Ok(stats);
+        }
+        let _searching = lock(&self.searching)?;
+        cancel.check()?;
+        // The search we waited for may have been for this very position.
+        if let Some(stats) = self.get(&key)? {
+            return Ok(stats);
         }
         let stats = compute()?;
-        if self.entries.len() == POSITION_CACHE_CAPACITY {
+        lock(&self.stats)?.insert(key, stats.clone());
+        Ok(stats)
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> Result<MutexGuard<'_, T>, DbError> {
+    Ok(mutex
+        .lock()
+        .map_err(|_| std::io::Error::other("position cache mutex poisoned"))?)
+}
+
+/// Invariant (R-15): `entries` and `order` must be mutated together — every
+/// write funnels through `insert` so the two structures stay in sync.
+#[derive(Default)]
+struct StatsCache {
+    entries: HashMap<String, Vec<PositionStats>>,
+    order: VecDeque<String>,
+}
+
+impl StatsCache {
+    fn insert(&mut self, key: String, stats: Vec<PositionStats>) {
+        if self.entries.insert(key.clone(), stats).is_some() {
+            return;
+        }
+        self.order.push_back(key);
+        if self.entries.len() > POSITION_CACHE_CAPACITY {
             if let Some(oldest) = self.order.pop_front() {
                 self.entries.remove(&oldest);
             }
         }
-        self.order.push_back(key.clone());
-        self.entries.insert(key, stats.clone());
-        Ok(stats)
     }
 }
 
@@ -66,6 +102,12 @@ fn position_cache_key(position: &Chess, where_sql: &str) -> String {
         Epd::from_position(position, EnPassantMode::Legal),
         where_sql
     )
+}
+
+fn reference_position(fen: &str) -> Result<Chess, DbError> {
+    let setup = Fen::from_ascii(fen.as_bytes())?.into_setup();
+    let castling_mode = CastlingMode::detect(&setup);
+    Ok(setup.position(castling_mode)?)
 }
 
 fn uci_to_san(uci_move: &str, position: &Chess) -> String {
@@ -99,10 +141,7 @@ pub(crate) fn search_position_inner(
         return Ok((vec![], vec![]));
     }
 
-    let fen = Fen::from_ascii(position_query.fen.as_bytes())?;
-    let setup = fen.into_setup();
-    let castling_mode = CastlingMode::detect(&setup);
-    let reference_position: Chess = setup.position(castling_mode)?;
+    let reference_position = reference_position(&position_query.fen)?;
 
     let db_pool = get_duckdb_pool(inner, file)?;
     // Bounded staleness (R-13, by design): the cache `Arc` is cloned here.
@@ -113,13 +152,7 @@ pub(crate) fn search_position_inner(
     // call.
     let cache = position_cache(inner, file);
 
-    let where_clauses = build_position_where_clauses(query, None);
-
-    let where_sql = if where_clauses.is_empty() {
-        String::new()
-    } else {
-        format!("WHERE {}", where_clauses.join(" AND "))
-    };
+    let where_sql = where_clauses_sql(&build_position_where_clauses(query, None));
 
     let matching_positions = format!(
         "SELECT result, next_move_at_fen(movedata, {}, fen) AS next_move FROM games {where_sql}",
@@ -127,12 +160,7 @@ pub(crate) fn search_position_inner(
     );
 
     let key = position_cache_key(&reference_position, &where_sql);
-    let mut cache = cache
-        .lock()
-        .map_err(|_| std::io::Error::other("position cache mutex poisoned"))?;
-    cancel.check()?;
-    let openings = cache.get_or_compute(key, || {
-        cancel.check()?;
+    let openings = cache.get_or_compute(key, cancel, || {
         let db = db_pool.get()?;
         let openings = query_position_stats(&db, &matching_positions)?
             .into_iter()
@@ -152,8 +180,10 @@ fn query_position_stats(
     db: &Connection,
     matching_positions: &str,
 ) -> Result<Vec<PositionStats>, DbError> {
+    // Materializing this narrow projection lets DuckDB drop NULL moves without
+    // evaluating next_move_at_fen a second time for every matching game.
     let sql = format!(
-        "WITH matching_positions AS ({matching_positions})
+        "WITH matching_positions AS MATERIALIZED ({matching_positions})
         SELECT next_move,
             COUNT(*) AS total_games,
             SUM(CASE WHEN result = '1-0' THEN 1 ELSE 0 END) AS white_wins,
@@ -192,16 +222,21 @@ pub(crate) fn is_position_in_db_inner(
         return Ok(false);
     }
 
+    let position = reference_position(&position_query.fen)?;
     let db_pool = get_duckdb_pool(inner, file)?;
+
+    // A finished position search already knows the answer.
+    let filters = where_clauses_sql(&build_position_where_clauses(query, None));
+    let key = position_cache_key(&position, &filters);
+    if let Some(stats) = position_cache(inner, file).get(&key)? {
+        return Ok(!stats.is_empty());
+    }
+
     let db = db_pool.get()?;
-
-    let where_clauses = build_position_where_clauses(query, Some(&position_query.fen));
-
-    let where_sql = if where_clauses.is_empty() {
-        String::new()
-    } else {
-        format!("WHERE {}", where_clauses.join(" AND "))
-    };
+    let where_sql = where_clauses_sql(&build_position_where_clauses(
+        query,
+        Some(&position_query.fen),
+    ));
 
     let sql = format!(
         "SELECT EXISTS(SELECT 1 FROM games {where_clause} LIMIT 1);",
@@ -284,43 +319,82 @@ mod tests {
 
     #[test]
     fn position_cache_reuses_computed_stats() {
-        let mut cache = PositionCache::default();
-        let mut calls = 0;
+        let cache = PositionCache::default();
+        let cancel = CancelToken::new();
         let computed = cache
-            .get_or_compute("key".to_string(), || {
-                calls += 1;
+            .get_or_compute("key".to_string(), &cancel, || {
                 Ok(vec![stats("e4", 1, 1, 0, 0)])
             })
             .unwrap();
-        assert_eq!(calls, 1);
         assert_eq!(computed, vec![stats("e4", 1, 1, 0, 0)]);
 
         let cached = cache
-            .get_or_compute("key".to_string(), || {
-                calls += 1;
-                Ok(vec![])
-            })
+            .get_or_compute("key".to_string(), &cancel, || panic!("computed twice"))
             .unwrap();
-        assert_eq!(calls, 1);
         assert_eq!(cached, computed);
     }
 
     #[test]
+    fn position_cache_retries_after_a_failed_search() {
+        let cache = PositionCache::default();
+        let cancel = CancelToken::new();
+        assert!(cache
+            .get_or_compute("key".to_string(), &cancel, || Err(DbError::Cancelled))
+            .is_err());
+        assert_eq!(cache.get("key").unwrap(), None);
+        cache
+            .get_or_compute("key".to_string(), &cancel, || Ok(vec![]))
+            .unwrap();
+        assert_eq!(cache.get("key").unwrap(), Some(vec![]));
+    }
+
+    #[test]
     fn position_cache_evicts_oldest_entry_at_capacity() {
-        let mut cache = PositionCache::default();
+        let mut cache = StatsCache::default();
         for i in 0..POSITION_CACHE_CAPACITY {
-            cache
-                .get_or_compute(format!("key-{i}"), || Ok(vec![stats("e4", 1, 1, 0, 0)]))
-                .unwrap();
+            cache.insert(format!("key-{i}"), vec![]);
         }
         assert_eq!(cache.entries.len(), POSITION_CACHE_CAPACITY);
+        assert!(cache.entries.contains_key("key-0"));
 
-        cache
-            .get_or_compute("new-key".to_string(), || Ok(vec![stats("e4", 1, 1, 0, 0)]))
-            .unwrap();
+        cache.insert("new-key".to_string(), vec![]);
         assert_eq!(cache.entries.len(), POSITION_CACHE_CAPACITY);
+        assert_eq!(cache.order.len(), POSITION_CACHE_CAPACITY);
         assert!(!cache.entries.contains_key("key-0"));
         assert!(cache.entries.contains_key("new-key"));
+    }
+
+    #[test]
+    fn known_positions_are_answered_during_another_search() {
+        let cache = PositionCache::default();
+        let cancel = CancelToken::new();
+        lock(&cache.stats)
+            .unwrap()
+            .insert("known".to_string(), vec![stats("e4", 1, 1, 0, 0)]);
+        cache
+            .get_or_compute("slow".to_string(), &cancel, || {
+                let known = cache
+                    .get_or_compute("known".to_string(), &cancel, || panic!("not cached"))
+                    .unwrap();
+                assert_eq!(known.len(), 1);
+                Ok(vec![])
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn cancelled_search_never_starts_after_waiting() {
+        let cache = PositionCache::default();
+        let cancel = CancelToken::new();
+        std::thread::scope(|scope| {
+            let searching = lock(&cache.searching).unwrap();
+            let waiting = scope.spawn(|| {
+                cache.get_or_compute("key".to_string(), &cancel, || panic!("must not run"))
+            });
+            cancel.cancel();
+            drop(searching);
+            assert!(matches!(waiting.join().unwrap(), Err(DbError::Cancelled)));
+        });
     }
 
     #[test]
@@ -331,7 +405,9 @@ mod tests {
                 UNION ALL
                 SELECT '1/2-1/2', 'e2e4'
                 UNION ALL
-                SELECT '0-1', 'd2d4') t";
+                SELECT '0-1', 'd2d4'
+                UNION ALL
+                SELECT '1-0', NULL) t";
         let stats = query_position_stats(&db, matching).unwrap();
         assert_eq!(stats.len(), 2);
         let e4 = stats.iter().find(|s| s.move_ == "e2e4").unwrap();
@@ -418,6 +494,118 @@ mod tests {
             &query_with_position(initial_fen().as_str(), "fuzzy"),
         )
         .unwrap());
+    }
+
+    #[test]
+    fn is_position_in_db_inner_rejects_invalid_fen() {
+        let inner = DbInner::new(None);
+        assert!(is_position_in_db_inner(
+            &inner,
+            Path::new("unused.duckdb"),
+            &query_with_position("not a fen", "exact"),
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn is_position_in_db_inner_uses_a_finished_search() {
+        // No database exists here, so only the cache can answer.
+        let inner = DbInner::new(None);
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("empty.duckdb");
+        let cache = position_cache(&inner, &path);
+        let query = query_with_position(INITIAL_FEN, "exact");
+        let key = position_cache_key(&Chess::default(), "");
+        lock(&cache.stats)
+            .unwrap()
+            .insert(key.clone(), vec![stats("e4", 1, 1, 0, 0)]);
+        assert!(is_position_in_db_inner(&inner, &path, &query).unwrap());
+
+        lock(&cache.stats).unwrap().insert(key, vec![]);
+        assert!(!is_position_in_db_inner(&inner, &path, &query).unwrap());
+
+        // Other filters are another question, and `games` does not exist.
+        let filtered = GameQuery {
+            outcome: Some("1-0".into()),
+            ..query
+        };
+        assert!(is_position_in_db_inner(&inner, &path, &filtered).is_err());
+    }
+
+    /// Both searches must agree for standard and custom starts, for the
+    /// final position of a game and for positions no game reached.
+    #[test]
+    fn position_searches_agree_with_each_other() {
+        let Some(extension) =
+            crate::testutil::loadable_aixchess_extension("position_searches_agree_with_each_other")
+        else {
+            return;
+        };
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("games.duckdb");
+        let inner = DbInner::new(Some(extension.clone()));
+        const CUSTOM: &str = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1";
+        {
+            let pool = get_duckdb_pool(&inner, &path).unwrap();
+            let db = pool.get().unwrap();
+            db.execute_batch(include_str!("init-database.sql")).unwrap();
+            let mut appender = crate::schema::game_appender(&db).unwrap();
+            for pgn in [
+                "[Result \"1-0\"]\n\n1. e4 e5 2. Nf3 1-0".to_string(),
+                "[Result \"0-1\"]\n\n1. d4 d5 0-1".to_string(),
+                format!("[SetUp \"1\"]\n[FEN \"{CUSTOM}\"]\n[Result \"*\"]\n\n1. e4 *"),
+            ] {
+                let game = crate::parse::parse_single_game(&pgn).unwrap();
+                appender
+                    .append_row(duckdb::appender_params_from_iter(game.database_values()))
+                    .unwrap();
+            }
+            appender.flush().unwrap();
+        }
+        for (fen, expected) in [
+            (INITIAL_FEN, 2),
+            // Final position of the first game.
+            (
+                "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+                1,
+            ),
+            (CUSTOM, 1),
+            ("4k3/8/8/8/4P3/8/8/4K3 b - - 0 1", 1),
+            (
+                "rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq - 0 1",
+                0,
+            ),
+        ] {
+            let query = GameQuery {
+                options: Some(QueryOptions {
+                    page: Some(1),
+                    page_size: Some(1),
+                    ..Default::default()
+                }),
+                ..query_with_position(fen, "exact")
+            };
+            // Uncached first, then answered from the finished search.
+            assert_eq!(
+                is_position_in_db_inner(&inner, &path, &query).unwrap(),
+                expected > 0,
+                "{fen}"
+            );
+            let (stats, _) =
+                search_position_inner(&inner, &path, &query, &CancelToken::new()).unwrap();
+            assert_eq!(
+                stats.iter().map(|s| s.total).sum::<i32>(),
+                expected,
+                "{fen}"
+            );
+            assert_eq!(
+                is_position_in_db_inner(&inner, &path, &query).unwrap(),
+                expected > 0,
+                "{fen}"
+            );
+            let page = crate::games::get_games(&inner, &path, &query).unwrap();
+            assert_eq!(page.count, Some(expected), "{fen}");
+            assert_eq!(page.data.len(), expected.min(1) as usize, "{fen}");
+        }
     }
 
     #[test]

@@ -1,0 +1,197 @@
+name: GPUI quality
+# Quality gates for the native app and the shared crates; see quality/README.md.
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: &paths
+      - "apps/ec-gpui/**"
+      - "crates/**"
+      - "tests/gpui/**"
+      - "sound/**"
+      - "quality/**"
+      - "scripts/quality/**"
+      - ".github/workflows/gpui-quality.yml"
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+env:
+  # Line numbers for coverage don't need debug info, and it would fill the runner's disk.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  LINUX_PACKAGES: libfontconfig-dev libwayland-dev libxkbcommon-dev libxcb1-dev libxkbcommon-x11-dev libvulkan1 libasound2-dev
+
+jobs:
+  gpui-quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610 # v3
+        with:
+          node-version: "24"
+
+      - name: Test quality tooling
+        run: node --test scripts/quality/quality.test.mjs
+
+      - name: Quality gates may only get stricter
+        if: ${{ github.event_name == 'pull_request' }}
+        run: node scripts/quality/quality.mjs guard "$(git merge-base "origin/${{ github.base_ref }}" HEAD)"
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $LINUX_PACKAGES
+
+      - name: Rust setup
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          components: clippy, llvm-tools-preview
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-llvm-cov
+
+      # The two crates that compile DuckDB; the others build quickly.
+      - name: Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            ./apps/ec-gpui -> target
+            ./crates/ec-db -> target
+
+      - name: Run tests with coverage
+        run: node scripts/quality/coverage.mjs
+
+      - name: Quality ratchet
+        id: ratchet
+        run: node scripts/quality/quality.mjs check
+
+      - name: Upload measured metrics
+        if: ${{ !cancelled() && steps.ratchet.outcome != 'skipped' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: quality-measured-gpui
+          path: reports/quality/
+          retention-days: 7
+
+      - name: Diff coverage
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.ratchet.outcome != 'skipped' }}
+        run: |
+          base="$(git merge-base "origin/${{ github.base_ref }}" HEAD)"
+          node scripts/quality/diff-coverage.mjs "$base" coverage/rust/*.lcov
+
+  gpui-mutants:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: crates
+            crates: crates/*
+          - name: app-1
+            crates: apps/ec-gpui
+            shard: 0/3
+          - name: app-2
+            crates: apps/ec-gpui
+            shard: 1/3
+          - name: app-3
+            crates: apps/ec-gpui
+            shard: 2/3
+    name: gpui-mutants (${{ matrix.name }})
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Check for changes
+        id: changes
+        run: |
+          base="$(git merge-base "origin/${{ github.base_ref }}" HEAD)"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          changed="$(git diff --name-only "$base...HEAD" -- ${{ matrix.crates }} | grep -c '/src/.*\.rs$' || true)"
+          echo "rust=$([ "$changed" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Install system dependencies
+        if: ${{ steps.changes.outputs.rust == 'true' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $LINUX_PACKAGES
+
+      - name: Rust setup
+        if: ${{ steps.changes.outputs.rust == 'true' }}
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+
+      - name: Rust cache
+        if: ${{ steps.changes.outputs.rust == 'true' }}
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "./apps/ec-gpui -> target"
+
+      - name: Install cargo-mutants
+        if: ${{ steps.changes.outputs.rust == 'true' }}
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-mutants
+
+      - name: Setup Node
+        if: ${{ steps.changes.outputs.rust == 'true' }}
+        uses: actions/setup-node@3235b876344d2a9aa001b8d1453c930bba69e610 # v3
+        with:
+          node-version: "24"
+
+      - name: Mutation testing of the changed code
+        if: ${{ steps.changes.outputs.rust == 'true' }}
+        env:
+          MUTATION_SHARD: ${{ matrix.shard }}
+          MUTATION_RESULT: mutation-${{ matrix.name }}.json
+        run: node scripts/quality/mutation.mjs changed "${{ steps.changes.outputs.base }}" ${{ matrix.crates }}
+
+      - name: Upload result
+        if: ${{ !cancelled() && steps.changes.outputs.rust == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutation-${{ matrix.name }}
+          path: mutation-${{ matrix.name }}.json
+          retention-days: 7
+
+  gpui-mutation:
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    needs: gpui-mutants
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Download results
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: mutation-*
+          path: results
+          merge-multiple: true
+
+      - name: Apply the gate to all parts together
+        run: |
+          if [ "${{ needs.gpui-mutants.result }}" != "success" ]; then
+            echo "Some mutants were not tested, see the gpui-mutants jobs."
+            exit 1
+          fi
+          shopt -s nullglob
+          results=(results/*.json)
+          if [ "${#results[@]}" -eq 0 ]; then echo "No changed Rust code."; exit 0; fi
+          node scripts/quality/mutation.mjs combine "${results[@]}"

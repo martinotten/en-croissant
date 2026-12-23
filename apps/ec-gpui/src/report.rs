@@ -680,7 +680,8 @@ fn point_annotation_color(point: &EvalChartPoint) -> Option<Rgba> {
 }
 
 fn tooltip_eval_lines(point: &EvalChartPoint, mode: EvalChartMode) -> Vec<String> {
-    if let Some(score) = point.score {
+    // A `#0` on a checkmated position says "Checkmate", not "M0".
+    if let Some(score) = point.score.filter(|_| point.terminal.is_none()) {
         match mode {
             EvalChartMode::Cp => {
                 return vec![format!("{}: {}", t("Advantage"), format_score(score, 2))];

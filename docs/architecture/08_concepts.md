@@ -94,7 +94,7 @@ lexer API and broad malformed-input fuzzing remain open
   database listing in [`pages/databases.rs`](../../apps/ec-gpui/src/pages/databases.rs)
   and session snapshots in [`session.rs`](../../apps/ec-gpui/src/session.rs).
   Concurrent effects with an ordering requirement (session writes) additionally
-  carry a sequence number (see *Persistence and data safety*).
+  carry a sequence number (see _Persistence and data safety_).
 - **Panic consequence.** The release profile does not set `panic = "abort"`,
   but GPUI's background executor runs tasks through platform callbacks (GCD on
   macOS) that a Rust panic cannot unwind through, so a panic in a background
@@ -102,14 +102,13 @@ lexer API and broad malformed-input fuzzing remain open
   ended in `SIGABRT` this way). Background code therefore propagates `Result`
   values and surfaces them as UI notices instead of panicking. The Rust quality
   ratchet that forbids `unwrap`/`expect`/`panic!`/indexing outside tests
-  currently covers `src-tauri` only, not `apps/ec-gpui` or the shared crates
-  ([`quality/README.md`](../../quality/README.md), TD in
-  [Section 11](11_technical_risks.md)).
+  covers the app and the shared crates
+  ([`quality/README.md`](../../quality/README.md)).
 
 ## Persistence and Data Safety
 
-**Profile stores.** Each channel has its own profile directory (see *Profile,
-identity and channels*). Persistent stores include `preferences.json`,
+**Profile stores.** Each channel has its own profile directory (see _Profile,
+identity and channels_). Persistent stores include `preferences.json`,
 `tabs.json` (session), `window.json`, `engines.json`, `databases.json`,
 `database-panel.json`, `puzzles.json`, `accounts.json`, `directories.json`,
 `instance.json`, `practice/decks.json`, `practice/settings.json` and the
@@ -173,20 +172,20 @@ The native app is compiled for one of two channels via the build-time flag
 identity is in
 [`crates/ec-accounts/src/brand.rs`](../../crates/ec-accounts/src/brand.rs).
 
-| Item | Preview (default) | Stable: Tempozug (`EC_GPUI_CHANNEL=stable`) |
-|---|---|---|
-| Display / short name | `En Croissant Preview` / `En Croissant` | `Tempozug` |
-| Bundle id | `org.encroissant.preview` | `app.tempozug.desktop` |
-| Deep link | `encroissant-preview://` (+ legacy `encroissant://`) | `tempozug://` |
-| Profile directory | `ec-gpui-preview` | `tempozug` |
-| Package / installer | `en-croissant-preview` | `tempozug` |
-| Documents folder | `EnCroissant` | `Tempozug` |
-| Release repo / tags | `martinotten/en-croissant` / `gpui-v*` | `martinotten/tempozug` / `tempozug-v*` |
+| Item                 | Preview (default)                                    | Stable: Kingfisher (`EC_GPUI_CHANNEL=stable`)          |
+| -------------------- | ---------------------------------------------------- | ------------------------------------------------------ |
+| Display / short name | `Kingfisher Preview` / `Kingfisher`              | `Kingfisher`                                           |
+| Bundle id            | `io.github.martinotten.kingfisher-chess.preview`                            | `io.github.martinotten.kingfisher-chess`               |
+| Deep link            | `kingfisher-chess-preview://`  | `kingfisher-chess://`                                  |
+| Profile directory    | `kingfisher-chess-preview`                                    | `kingfisher-chess`                                     |
+| Package / installer  | `kingfisher-chess-preview`                               | `kingfisher-chess`                                     |
+| Documents folder     | `Kingfisher Preview`                                        | `Kingfisher`                                           |
+| Release repo / tags  | `martinotten/kingfisher-chess` / `gpui-v*`                | `martinotten/kingfisher-chess` / `kingfisher-chess-v*` |
 
 Shared network values are identical for both channels: User-Agent token
-`Tempozug`, repo URL `https://github.com/martinotten/tempozug`, Lichess OAuth
-client id `app.tempozug.desktop`; the keyring service stays
-`org.encroissant.accounts` and catalog hosts stay upstream
+`Kingfisher`, repo URL `https://github.com/martinotten/kingfisher-chess`, Lichess OAuth
+client id `io.github.martinotten.kingfisher-chess`; the keyring service is
+`io.github.martinotten.kingfisher-chess.accounts`; catalog hosts stay upstream
 (`www.encroissant.org`, `db.encroissant.org`).
 
 - **Profile resolution.** The profile directory is the channel-specific folder
@@ -198,7 +197,7 @@ client id `app.tempozug.desktop`; the keyring service stays
 - **First run and stable migration.** With no profile marker/preferences the
   welcome screen offers language/theme and **Start fresh** only
   ([`welcome.rs`](../../apps/ec-gpui/src/welcome.rs)). On the first stable launch
-  with a missing/empty `tempozug` profile and an existing `ec-gpui-preview`
+  with a missing/empty `kingfisher-chess` profile and an existing `kingfisher-chess-preview`
   profile, [`profile_migration.rs`](../../apps/ec-gpui/src/profile_migration.rs)
   copies the known stores into a staging directory, verifies them (JSON parse
   plus size/hash), atomically renames them into place and writes
@@ -208,7 +207,7 @@ client id `app.tempozug.desktop`; the keyring service stays
 - **Packaging mirrors.** [`apps/ec-gpui/Packager.toml`](../../apps/ec-gpui/Packager.toml)
   holds the preview identity; `scripts/gpui/configure-packager.mjs` rewrites the
   CI checkout for stable. Unit tests guard the identity (`no_product_literals_outside_brand_inventory`,
-  `stable_identity_is_distinct_from_tauri_identity`). See
+  `channels_are_distinct_from_each_other_and_from_upstream`). See
   [`docs/gpui/packaging.md`](../gpui/packaging.md#default-switch).
 
 ## Migration
@@ -217,8 +216,8 @@ Only one migration remains, and it never reads the Tauri profile.
 
 - **Preview → stable.** Handled by
   [`profile_migration.rs`](../../apps/ec-gpui/src/profile_migration.rs) as
-  described above: a missing/empty `tempozug` profile copies the known
-  `ec-gpui-preview` stores through staging, verification, atomic rename and
+  described above: a missing/empty `kingfisher-chess` profile copies the known
+  `kingfisher-chess-preview` stores through staging, verification, atomic rename and
   `profile_migration.json`, leaving preview untouched. Existing preview profile
   JSON (`preferences.json`, `databases.json`, `puzzles.json`, `practice/*`,
   `tabs.json`/layout) stays byte-compatible and loads (`existing_preview_*`
@@ -226,11 +225,9 @@ Only one migration remains, and it never reads the Tauri profile.
 - **Tauri import removed (decision 2026-12-21, [ADR-014](09_architecture_decisions.md#adr-014-remove-tauri-import-no-automatic-migration-from-en-croissant)).**
   `ec-migration`, the import wizard/Settings Import/Help Import, welcome Tauri
   detection, exporter snapshot/folder import and GPUI profile export were
-  removed. There is no return to Tauri. Users coming from Tauri add their
-  databases manually: the Databases page help note lists the Tauri app-data
-  paths (`org.encroissant.app`, `db/` and `puzzles/` subfolders, per-OS
-  paths), and **Add database → Open database** opens an external database
-  read-only and remembers it in `databases.json` (no copy-to-library option).
+  removed. There is no return to Tauri. Users load their
+  games as PGN databases; the app shows no migration hint.
+  **Add database → Open database** opens an external database read-only and remembers it in `databases.json` (no copy-to-library option).
 
 ## Error Handling and User Feedback
 
@@ -260,13 +257,13 @@ Only one migration remains, and it never reads the Tauri profile.
   [`data.rs`](../../apps/ec-gpui/src/data.rs).
 - **Background panic avoidance.** Background tasks and callbacks are written to
   avoid panics (generation checks, defensive parsing of user-edited
-  preferences/shortcuts); a panic would abort the process (see *Concurrency and
-  threading*).
+  preferences/shortcuts); a panic would abort the process (see _Concurrency and
+  threading_).
 
 ## Security and Privacy
 
 - **Credentials.** Account tokens live only in the OS credential store through
-  the `keyring` crate with service `org.encroissant.accounts`
+  the `keyring` crate with service `io.github.martinotten.kingfisher-chess.accounts`
   ([`crates/ec-accounts/src/credentials.rs`](../../crates/ec-accounts/src/credentials.rs)).
   If no keychain/Secret Service is available, public features still work and
   sign-in explains what is missing; tokens are never written to plain files.
@@ -282,8 +279,7 @@ Only one migration remains, and it never reads the Tauri profile.
   argument counts/paths/cwd lengths are rejected. Forwarded arguments go
   through the same parser as normal CLI arguments; nothing is executed.
 - **Launch and deep-link validation.** [`launch.rs`](../../apps/ec-gpui/src/launch.rs)
-  accepts only the build channel's deep-link scheme (`encroissant-preview://`
-  plus legacy `encroissant://` for preview; `tempozug://` for stable) and only
+  accepts only the build channel's deep-link scheme (`kingfisher-chess-preview://` for preview; `kingfisher-chess://` for stable) and only
   the `import?url=` host with an `http`/`https` target and bounded length.
   `file://` URLs are decoded only for local paths; remote hosts, malformed
   percent-encoding and NUL bytes are rejected. Invalid URLs become visible
@@ -300,7 +296,7 @@ Only one migration remains, and it never reads the Tauri profile.
   never downloads or installs. There is no telemetry client in the native app
   (the persisted `telemetry_enabled` toggle is not wired).
 - **Identifiable client.** Requests use
-  `User-Agent: Tempozug/<version> (https://github.com/martinotten/tempozug)`
+  `User-Agent: Kingfisher/<version> (https://github.com/martinotten/kingfisher-chess)`
   ([`crates/ec-accounts/src/headers.rs`](../../crates/ec-accounts/src/headers.rs)).
   Debug builds may honour `EC_GPUI_CATALOG_MOCK` for offline captures; release
   builds cannot.
@@ -309,7 +305,7 @@ Only one migration remains, and it never reads the Tauri profile.
   chessdb.cn, the upstream catalog hosts (`www.encroissant.org`,
   `db.encroissant.org`), api.github.com for releases and
   `raw.githubusercontent.com` for the optional ChessQ model download (pinned
-  upstream commit; may move to a Tempozug release asset); FIDE data comes
+  upstream commit; may move to a Kingfisher release asset); FIDE data comes
   through the Lichess API, and `ratings.fide.com` profile pages are only opened
   in the browser
   ([`crates/ec-accounts/src/brand.rs`](../../crates/ec-accounts/src/brand.rs)).
@@ -317,8 +313,8 @@ Only one migration remains, and it never reads the Tauri profile.
 ## Internationalisation
 
 - **Shared catalogs.** [`ec-i18n`](../../crates/ec-i18n/src/lib.rs) embeds the
-  16 React catalogs from `src/translation/*.json` verbatim: `en-US`, `en-GB`,
-  `de-DE`, `fr-FR`, `es-ES`, `it-IT`, `pt-PT`, `pl-PL`, `ru-RU`, `uk-UA`,
+  17 catalogs from `crates/ec-i18n/translations/*.json` verbatim: `en-US`, `en-GB`,
+  `de-DE`, `fr-FR`, `es-ES`, `it-IT`, `pt-PT`, `pl-PL`, `cs-CZ`, `ru-RU`, `uk-UA`,
   `be-BY`, `nb-NO`, `tr-TR`, `ko-KR`, `zh-CN`, `zh-TW`. Lookup accepts React
   keys (`Settings.Appearance.Theme`) and English source strings; missing keys
   or locales fall back to English (`en-US`). `LANGUAGES` fixes the Settings
@@ -417,11 +413,10 @@ Only one migration remains, and it never reads the Tauri profile.
   takeback/resign/timeout and engine cleanup, puzzles/resume and FSRS parity. They are mapped in
   [`docs/gpui/acceptance.md`](../gpui/acceptance.md) and run with the accepted
   cargo command in that file.
-- **Parity fixtures.** TypeScript PGN snapshots are exported by
-  `scripts/gpui/export-pgn-fixtures.ts` into
+- **Parity fixtures.** PGN snapshots generated from the former React app are kept in
   [`tests/gpui/fixtures/pgn/cases.json`](../../tests/gpui/fixtures/pgn/cases.json)
   and checked by [`tests/parity.rs`](../../apps/ec-gpui/tests/parity.rs).
-  `gpui-preview.yml` regenerates them and fails on diff. Fixture semantics and
+  Fixture semantics and
   remaining comparison limits are in
   [`docs/gpui/pgn-fixtures.md`](../gpui/pgn-fixtures.md).
 - **Local-engine tests.** [`tests/local_engine.rs`](../../apps/ec-gpui/tests/local_engine.rs)
@@ -435,18 +430,15 @@ Only one migration remains, and it never reads the Tauri profile.
   report tooling has its own tests (`test_perf_report.py`).
 - **CI and quality ratchets.** `.github/workflows/gpui-preview.yml` runs
   formatting, clippy and tests for all shared crates and the app, checks that
-  shared crates depend on neither `tauri` nor `gpui`, verifies fixture
-  freshness and compiles the perf scripts. `gpui-release.yml` also tests before
-  packaging the four targets. `.github/workflows/test.yml` enforces the
-  TypeScript/`src-tauri` ratchets documented in
+  shared crates depend on neither `tauri` nor `gpui` and compiles the perf scripts. `gpui-release.yml` also tests before
+  packaging the four targets. `.github/workflows/gpui-quality.yml` enforces the
+  ratchets documented in
   [`quality/README.md`](../../quality/README.md): new code limits (complexity
   ≤ 10, functions ≤ 50 lines, files ≤ 400 lines, no `unwrap`/`expect`/`panic!`
   outside tests), diff coverage ≥ 90 %, mutation score ≥ 95 %, and gates that
-  may only get stricter. Mutation tooling is described in
-  [`MUTATION-TESTING.md`](../../MUTATION-TESTING.md).
-- **Known coverage gaps.** `quality/baseline/rust.linux.json` is missing, and
-  the quality/coverage/mutation ratchets do not yet cover `apps/ec-gpui` or the
-  shared crates; GPUI runtime/perf coverage, installed-app platform checks and
+  may only get stricter.
+- **Known coverage gaps.** Existing code has not been mutation-tested
+  yet (TD-3 in [Section 11](11_technical_risks.md)); GPUI runtime/perf coverage, installed-app platform checks and
   the x10 performance suite remain open gates
   ([parity checklist](../gpui/parity-checklist.md#c-what-ci-lacks)).
 

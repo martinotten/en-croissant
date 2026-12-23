@@ -293,15 +293,15 @@ To run a single scenario instead of the suite, use these on the Mac (release bui
 `PATH`; add `--results-dir /tmp/...` for throwaway/CI runs so `perf-results/`
 is not touched):
 
-| Protocol metric | Command | Report fields |
-| --- | --- | --- |
-| Drag frame times during analysis (manual or hands-off) | `apps/ec-gpui/scripts/perf-mac.sh /opt/homebrew/bin/stockfish` or `EC_GPUI_PERF_AUTODRAG=1 apps/ec-gpui/scripts/perf-mac.sh /opt/homebrew/bin/stockfish` | `summary.dragging_and_analysing` (raw p50/p95/p99/max, `p95_paced_ms`, `missed_frames`), `scenario_summary.drag_analysis` |
-| GPUI baseline (empty animation) | `apps/ec-gpui/scripts/perf-mac.sh --scenario baseline-animate` | `scenario_summary.baseline_animate` (`frames`, p95/paced/missed, `gate_pass`) |
-| Large PGN open | `apps/ec-gpui/scripts/perf-mac.sh --scenario large-pgn` | `scenario_summary.large_pgn` (`t_board_ms`, `t_indexed_ms`, `games`, `pgn_sha256`, `pgn_bytes`, peak RSS) |
-| Database scrolling | `apps/ec-gpui/scripts/perf-mac.sh --scenario db-scroll` (or `--db /path/to/library.duckdb`) | `scenario_summary.db_scroll` (`scroll` p50/p95/p99/max/paced/missed, `import_ms`, `games`, peak RSS) |
-| Memory after launch / large PGN / analysis + engine | `apps/ec-gpui/scripts/perf-mac.sh --scenario memory` | `scenario_summary.memory` (`after_launch`, `after_large_pgn`, `analysis` app/engine/total peak RSS and PIDs) |
-| Auto-save responsiveness | `apps/ec-gpui/scripts/perf-mac.sh --scenario autosave` | `scenario_summary.autosave` (`edits`, `duration_ms`, `saving` p50/p95/p99/max interval and CPU time, `target_max_ms`, `target_pass`, peak RSS); frames tagged `saving` |
-| Cold/warm launch (repeated fresh processes) | `apps/ec-gpui/scripts/perf-mac.sh --scenario launch --runs 10` | `<report-prefix>-runs.json` (per-run `first_frame_ms`/`first_board_ms`, median/p95/min/max; Tauri window ms when alternating) |
+| Protocol metric                                        | Command                                                                                                                                                  | Report fields                                                                                                                                                          |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Drag frame times during analysis (manual or hands-off) | `apps/ec-gpui/scripts/perf-mac.sh /opt/homebrew/bin/stockfish` or `EC_GPUI_PERF_AUTODRAG=1 apps/ec-gpui/scripts/perf-mac.sh /opt/homebrew/bin/stockfish` | `summary.dragging_and_analysing` (raw p50/p95/p99/max, `p95_paced_ms`, `missed_frames`), `scenario_summary.drag_analysis`                                              |
+| GPUI baseline (empty animation)                        | `apps/ec-gpui/scripts/perf-mac.sh --scenario baseline-animate`                                                                                           | `scenario_summary.baseline_animate` (`frames`, p95/paced/missed, `gate_pass`)                                                                                          |
+| Large PGN open                                         | `apps/ec-gpui/scripts/perf-mac.sh --scenario large-pgn`                                                                                                  | `scenario_summary.large_pgn` (`t_board_ms`, `t_indexed_ms`, `games`, `pgn_sha256`, `pgn_bytes`, peak RSS)                                                              |
+| Database scrolling                                     | `apps/ec-gpui/scripts/perf-mac.sh --scenario db-scroll` (or `--db /path/to/library.duckdb`)                                                              | `scenario_summary.db_scroll` (`scroll` p50/p95/p99/max/paced/missed, `import_ms`, `games`, peak RSS)                                                                   |
+| Memory after launch / large PGN / analysis + engine    | `apps/ec-gpui/scripts/perf-mac.sh --scenario memory`                                                                                                     | `scenario_summary.memory` (`after_launch`, `after_large_pgn`, `analysis` app/engine/total peak RSS and PIDs)                                                           |
+| Auto-save responsiveness                               | `apps/ec-gpui/scripts/perf-mac.sh --scenario autosave`                                                                                                   | `scenario_summary.autosave` (`edits`, `duration_ms`, `saving` p50/p95/p99/max interval and CPU time, `target_max_ms`, `target_pass`, peak RSS); frames tagged `saving` |
+| Cold/warm launch (repeated fresh processes)            | `apps/ec-gpui/scripts/perf-mac.sh --scenario launch --runs 10`                                                                                           | `<report-prefix>-runs.json` (per-run `first_frame_ms`/`first_board_ms`, median/p95/min/max; Tauri window ms when alternating)                                          |
 
 The summary also includes a **Missed-frame diagnostics** section: gate-window
 misses (`dragging && analysing`) are counted and listed separately from
@@ -353,11 +353,11 @@ contributes `sum / k`. Genuine multi-refresh drops (for example 33 ms at
 otherwise **FAIL**. The script prints both p95 values, missed-frame counts and
 the criterion that decided the verdict.
 
-| Date       | Commit     | Platform / GPU                      | Display          | Mode        | Drag + analysis p95 / p99 / max (ms) | n   | Analysis-only p95 | First board | Peak RSS | Gate |
-| ---------- | ---------- | ----------------------------------- | ---------------- | ----------- | ------------------------------------ | --- | ----------------- | ----------- | -------- | ---- |
-| 2026-12-20 | `e063c98f` | macOS 27.2.1, Apple M4 Max (aarch64) | 120 Hz, scale 2.0 | manual drag | 8.38 / 8.42 / 8.51                   | 321 | 8.38 ms           | 267 ms      | 180 MB   | PASS (single run) |
-| 2026-12-20 | `b9dd9099` | macOS 27.2.1, Apple M4 Max (aarch64) | 120 Hz, scale 2.0 | autodrag 30 s | 8.49 / 13.53 / 16.67                 | 3599 | 11.67 ms         | 298 ms      | 181 MB   | PASS |
-| 2026-12-20 | `6950b4b2` | macOS 27.2.1, Apple M4 Max (aarch64) | 60 Hz, scale 2.0, 1200x800 | autodrag 30 s (p50 16.67, 4.9% >16.7) | 16.70 / 23.59 / 25.10                | 1800 | 22.22 ms         | 301.7 ms    | 208.4 MB | PASS (raw p95 16.70, 0 missed frames) |
+| Date       | Commit     | Platform / GPU                       | Display                    | Mode                                  | Drag + analysis p95 / p99 / max (ms) | n    | Analysis-only p95 | First board | Peak RSS | Gate                                  |
+| ---------- | ---------- | ------------------------------------ | -------------------------- | ------------------------------------- | ------------------------------------ | ---- | ----------------- | ----------- | -------- | ------------------------------------- |
+| 2026-12-20 | `e063c98f` | macOS 27.2.1, Apple M4 Max (aarch64) | 120 Hz, scale 2.0          | manual drag                           | 8.38 / 8.42 / 8.51                   | 321  | 8.38 ms           | 267 ms      | 180 MB   | PASS (single run)                     |
+| 2026-12-20 | `b9dd9099` | macOS 27.2.1, Apple M4 Max (aarch64) | 120 Hz, scale 2.0          | autodrag 30 s                         | 8.49 / 13.53 / 16.67                 | 3599 | 11.67 ms          | 298 ms      | 181 MB   | PASS                                  |
+| 2026-12-20 | `6950b4b2` | macOS 27.2.1, Apple M4 Max (aarch64) | 60 Hz, scale 2.0, 1200x800 | autodrag 30 s (p50 16.67, 4.9% >16.7) | 16.70 / 23.59 / 25.10                | 1800 | 22.22 ms          | 301.7 ms    | 208.4 MB | PASS (raw p95 16.70, 0 missed frames) |
 
 Notes: the first manual run held a frame every 8.33 ms (120 Hz) throughout
 dragging with Stockfish streaming. 3 of 6343 frames exceeded 16.7 ms, all
